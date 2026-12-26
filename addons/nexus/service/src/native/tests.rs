@@ -215,6 +215,12 @@ fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
     call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
     assert!(!svc.state.mod_search_open && svc.state.order_tab == order_tab::Tab::Tools);
 
+    // A new profile copies the current one; the active profile offers no removal.
+    call_action(&mut svc, &host, &ctx, "profiles.create", Some("  Segundo  "));
+    let view = call_view(&mut svc, &host, &ctx);
+    let profiles = serde_json::to_string(view.categories.iter().find(|c| c.id == "profiles").unwrap()).unwrap();
+    assert!(profiles.contains("\"Segundo\"") && !profiles.contains("profiles.delete"), "{profiles}");
+
     call_action(&mut svc, &host, &ctx, "mods.batch.toggle", None);
     let view = call_view(&mut svc, &host, &ctx);
     assert_eq!(names(&view), [&start[1], &start[0], &start[2]].map(String::clone));

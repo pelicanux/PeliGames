@@ -33,9 +33,9 @@ pub(super) fn category(
             p_controls.push(Control::Select {
                 id: "profiles.switch".into(),
                 label: t.pick("Perfil ativo", "Active profile").into(),
-                value: active_id.clone(),
+                value: active_id,
                 choices,
-                enabled: true,
+                enabled: !game.running,
             });
         }
         p_controls.push(Control::Input {
@@ -44,20 +44,8 @@ pub(super) fn category(
             placeholder: t.pick("Nome do perfil...", "Profile name...").into(),
             value: state.profile_name_draft.clone(),
             submit_label: t.pick("Criar", "Create").into(),
-            enabled: true,
+            enabled: !game.running,
         });
-        if list.len() > 1 && !active_id.is_empty() {
-            p_controls.push(Control::Button {
-                id: format!("profiles.delete.{}", safe_id(&active_id)),
-                label: t.pick("Excluir perfil selecionado", "Delete active profile").into(),
-                enabled: true,
-                danger: true,
-                confirmation: Some(
-                    t.pick("Excluir este perfil de mods?", "Delete this mod profile?")
-                        .into(),
-                ),
-            });
-        }
         p_controls.push(Control::Inline {
             controls: vec![
                 Control::Button {
@@ -159,20 +147,6 @@ pub(super) fn handle_action(
     if id == "profiles.switch" {
         svc.rt
             .block_on(api::switch_user_profile(game_id, val))
-            .map_err(|e| rpc_err(&e))?;
-        return Ok(Some(json!({ "ok": true })));
-    }
-    if id == "profiles.create" {
-        svc.rt
-            .block_on(api::create_user_profile(game_id, val, false))
-            .map_err(|e| rpc_err(&e))?;
-        svc.state.profile_name_draft.clear();
-        svc.state.note = Some(t.pick("Perfil criado.", "Profile created.").into());
-        return Ok(Some(json!({ "ok": true })));
-    }
-    if let Some(pid) = id.strip_prefix("profiles.delete.") {
-        svc.rt
-            .block_on(api::delete_user_profile(game_id, pid))
             .map_err(|e| rpc_err(&e))?;
         return Ok(Some(json!({ "ok": true })));
     }
