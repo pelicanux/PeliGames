@@ -463,7 +463,7 @@ impl Shell {
         let volume = self.preferences.connections.sound_volume;
         cx.background_executor()
             .spawn(async move {
-                let _ = host.notification_sound(volume);
+                let _ = host.notification_sound(volume, true);
             })
             .detach();
     }

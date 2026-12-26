@@ -9,6 +9,10 @@ pub use peligames_core::discord_presence::{
     Preferences as PresencePreferences, Presence, Status as PresenceStatus,
 };
 use serde::{Deserialize, Serialize};
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 pub use storage::StorageStatus;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
@@ -128,7 +132,21 @@ impl DesktopServices {
             Ok(())
         })
     }
-    pub fn notification_sound(&self, volume: u8) -> Result<bool, String> {
+    /// Plays the notification chime. Chimes keep a minimum interval between them,
+    /// except when the person is testing the sound.
+    pub fn notification_sound(&self, volume: u8, test: bool) -> Result<bool, String> {
+        static LAST_PLAYED: Mutex<Option<Instant>> = Mutex::new(None);
+        if volume == 0 {
+            return Ok(false);
+        }
+        {
+            let mut last = LAST_PLAYED.lock().unwrap_or_else(|e| e.into_inner());
+            let now = Instant::now();
+            if !chime_allowed(*last, now, test) {
+                return Ok(false);
+            }
+            *last = Some(now);
+        }
         peligames_core::notification_sound::play_notification_sound(volume as u32)
     }
     pub fn create_presence(&self) -> Result<peligames_core::discord_presence::Presence, String> {
@@ -145,6 +163,12 @@ impl DesktopServices {
         )
     }
 }
+const CHIME_INTERVAL: Duration = Duration::from_millis(1500);
+
+fn chime_allowed(last: Option<Instant>, now: Instant, test: bool) -> bool {
+    test || last.is_none_or(|last| now.duration_since(last) >= CHIME_INTERVAL)
+}
+
 pub fn verified_benefit(status: &DiscordStatus) -> Option<core::benefits::Claims> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -156,6 +180,15 @@ pub fn verified_benefit(status: &DiscordStatus) -> Option<core::benefits::Claims
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chimes_keep_an_interval_except_when_testing() {
+        let first = Instant::now();
+        let soon = first + Duration::from_millis(1499);
+        assert!(chime_allowed(None, first, false));
+        assert!(!chime_allowed(Some(first), soon, false));
+        assert!(chime_allowed(Some(first), soon, true));
+        assert!(chime_allowed(Some(first), first + CHIME_INTERVAL, false));
+    }
     #[test]
     fn temporary_account_summary_and_modes_never_require_keyring_or_plaintext_files() {
         let root =

@@ -3349,6 +3349,57 @@ fn matrix_channel_settings_save_only_changes_and_report_failures_ui(cx: &mut Tes
 }
 
 #[gpui::test]
+fn matrix_mentions_respect_do_not_disturb_ui(cx: &mut TestAppContext) {
+    let root = std::env::temp_dir().join(format!("peligames-matrix-dnd-ui-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let config = root.join("config");
+    let home = root.join("home");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let host = peligames_desktop::DesktopServices::open(config).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), home, w, cx));
+
+    view.update(cx, |s, cx| {
+        s.library_runtime.loaded = true;
+        s.connections.loaded = true;
+        s.community.session.user_id = Some("@bob:matrix.org".into());
+        // Volume zero: the sound is requested without reaching an audio device.
+        s.preferences.connections.sound_enabled = true;
+        s.preferences.connections.sound_volume = 0;
+        for (index, (presence, alerts)) in [
+            ("dnd", false),
+            ("online", true),
+            ("unavailable", true),
+            ("offline", true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            s.preferences
+                .matrix
+                .presence
+                .insert("@bob:matrix.org".into(), presence.into());
+            s.chrome_ui.toasts.clear();
+            s.community.session.sound_task = None;
+            s.notify_matrix_mention(
+                "!room:matrix.org".into(),
+                format!("$event{index}"),
+                "Geral".into(),
+                "Alice".into(),
+                format!("oi @bob {index}"),
+                cx,
+            );
+            assert_eq!(!s.chrome_ui.toasts.is_empty(), alerts, "{presence}");
+            assert_eq!(s.community.session.sound_task.is_some(), alerts, "{presence}");
+            // The bell keeps every mention, unread.
+            assert_eq!(s.chrome_ui.store.items.len(), index + 1, "{presence}");
+            assert!(s.chrome_ui.store.items[0].unread, "{presence}");
+        }
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[gpui::test]
 fn matrix_voice_call_stage_video_fullscreen_indicator_and_dock_ui(cx: &mut TestAppContext) {
     use crate::screens::community::{call::VoicePhase, sharing::ScreenSharePhase};
     use peligames_desktop::{

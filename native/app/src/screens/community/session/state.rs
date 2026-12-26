@@ -340,6 +340,8 @@ impl Shell {
             return;
         }
         let open = self.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell);
+        // "Do not disturb": the mention only waits in the bell, without a toast or sound.
+        let silent = self.matrix_presence_choice() == MatrixPresence::Dnd;
         let seen = &mut self.chrome_ui.store.seen;
         seen.push(id.clone());
         if seen.len() > 100 {
@@ -357,14 +359,16 @@ impl Shell {
             unread: !open,
         };
         self.chrome_ui.store.feedback(notice.clone());
-        if !open { self.chrome_ui.toasts.push(notice); }
+        if !open && !silent {
+            self.chrome_ui.toasts.push(notice);
+        }
         self.save_notices();
         self.chrome_toast_timer(cx);
-        if self.preferences.connections.sound_enabled {
+        if self.preferences.connections.sound_enabled && !silent {
             let host = self.services.clone();
             let vol = self.preferences.connections.sound_volume;
             self.community.session.sound_task = Some(cx.background_executor().spawn(async move {
-                let _ = host.notification_sound(vol);
+                let _ = host.notification_sound(vol, false);
             }));
         }
         cx.notify();
