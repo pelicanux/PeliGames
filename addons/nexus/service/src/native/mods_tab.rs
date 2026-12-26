@@ -251,14 +251,7 @@ fn shortcut_tiles(t: &UiText, game: &GameView) -> Vec<ActionTile> {
             icon: "plusCircle".into(),
             enabled: !game.running,
             highlight: false,
-            extensions: vec![
-                "zip".into(),
-                "7z".into(),
-                "rar".into(),
-                "fbmod".into(),
-                "pak".into(),
-                "dll".into(),
-            ],
+            extensions: api::archive_formats(),
         },
     ]
 }

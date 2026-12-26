@@ -26,13 +26,6 @@ pub(crate) fn is_obsolete_file(file: &Value) -> bool {
     matches!(nexus_file_category(file), 4 | 6 | 7)
 }
 
-pub(crate) fn supported_archive_file(file_name: &str) -> bool {
-    let lower = file_name.trim().to_ascii_lowercase();
-    [".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".fbmod", ".pak", ".dll", ".asi"]
-        .iter()
-        .any(|ext| lower.ends_with(ext))
-}
-
 /// Exclusive main files (category 1 or fallback non-optional) vs independent additional files.
 pub(crate) fn partition_queue_files(
     files: &[Value],
@@ -43,7 +36,7 @@ pub(crate) fn partition_queue_files(
         .filter(|f| {
             let fname = f["file_name"].as_str().unwrap_or("");
             let fid = f["file_id"].as_u64();
-            supported_archive_file(fname) && (!is_obsolete_file(f) || fid == selected)
+            api::supported_archive_file(fname) && (!is_obsolete_file(f) || fid == selected)
         })
         .cloned()
         .collect();
@@ -332,6 +325,14 @@ pub(crate) fn build_queue(
                     }
                 }
                 entries[idx].details = Some(value);
+
+        // Only what the installer opens is offered.
+        for name in ["a.ZIP", "b.package", "c.ts4script", "d.fbpack", "0123456789abcdef.patch_0"] {
+            assert!(api::supported_archive_file(name), "{name}");
+        }
+        for name in ["a.tar.gz", "b.asi", "readme.txt"] {
+            assert!(!api::supported_archive_file(name), "{name}");
+        }
             }
             Err(err) => {
                 entries[idx].error = Some(err);

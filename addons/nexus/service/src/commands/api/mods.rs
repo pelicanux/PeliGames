@@ -1,5 +1,14 @@
 //! Mod archive library, installation plan, FOMOD/manual root, deployment & per-game settings.
 
+/// Extensions offered when choosing a mod file.
+pub fn archive_formats() -> Vec<String> {
+    super::super::nexus_archive::FORMATS.iter().map(|format| format.to_string()).collect()
+}
+
+pub fn supported_archive_file(name: &str) -> bool {
+    super::super::nexus_archive::supported_filename(name.trim())
+}
+
 pub async fn import_archive(game_id: &str, path: &str) -> Result<(), String> {
     super::super::nexus_local::import_nexus_archive(game_id.to_string(), path.to_string())
         .await?;

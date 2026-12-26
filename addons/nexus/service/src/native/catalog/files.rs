@@ -1,6 +1,6 @@
 //! File summaries for the mod details.
-use super::queue_graph::{nexus_file_category, plain_text, supported_archive_file};
-use crate::{commands::api::GameView, native::UiText};
+use super::queue_graph::{nexus_file_category, plain_text};
+use crate::{commands::api::{self, GameView}, native::UiText};
 use peligames_addon_kit::native_ui::{Choice, Control, DisclosureCard, Section, StatusTone};
 use serde_json::Value;
 use std::cmp::Reverse;
@@ -81,7 +81,7 @@ pub(super) fn detail_section(
                     fields.title,
                     fields.version
                 ),
-                action_enabled: !game.running && supported_archive_file(fields.filename),
+                action_enabled: !game.running && api::supported_archive_file(fields.filename),
             })
         })
         .collect();
