@@ -1,6 +1,7 @@
 //! Unified typed modular facade over Nexus backend commands for the GPUI UI.
 mod catalog;
 mod load_order;
+mod mod_label;
 mod mods;
 mod profiles_saves;
 mod system;
@@ -48,6 +49,8 @@ pub struct ModView {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// The site or the package may still supply the name or version.
+    pub incomplete_label: bool,
     pub identification_note: Option<String>,
     pub archive: String,
     pub size: u64,
@@ -140,10 +143,12 @@ fn game_to_view(g: &super::nexus_local::NexusGame) -> GameView {
         mods: g
             .mods
             .iter()
-            .map(|m| ModView {
+            .map(|m| (m, mod_label::label(m)))
+            .map(|(m, (name, version))| ModView {
                 id: m.id.clone(),
-                name: m.name.clone(),
-                version: m.version.clone(),
+                name,
+                version,
+                incomplete_label: mod_label::incomplete(m),
                 identification_note: m.identification_note.clone(),
                 archive: m.archive.clone(),
                 size: m.size,

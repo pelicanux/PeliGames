@@ -220,6 +220,7 @@ pub(crate) struct UiState {
         Vec<peligames_addon_kit::native_ui::Category>,
         Option<u64>,
     )>,
+    pub labels: super::label_refresh::LabelRefresh,
     pub cached_log_view: Option<super::log_refresh::Cached>,
 }
 
@@ -248,6 +249,7 @@ impl Default for UiState {
             last_report_path: None,
             filter_fast_refresh: false,
             cached_filter_view: None,
+            labels: Default::default(),
             cached_log_view: None,
             pending_select_category: None,
         }

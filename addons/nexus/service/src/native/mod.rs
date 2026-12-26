@@ -7,6 +7,7 @@ mod deployment_job;
 mod downloads_tab;
 mod management;
 pub(crate) mod install_sequence;
+mod label_refresh;
 mod local_time;
 mod log_refresh;
 mod mod_dialogs;
@@ -203,9 +204,12 @@ impl Service {
                     .rt
                     .block_on(api::ensure_game(&req.context))
                     .map_err(|e| rpc_err(&e))?;
-                let game = game_id
-                    .as_deref()
-                    .and_then(|id| self.rt.block_on(api::get_game(id)).ok().flatten());
+                let read_game =
+                    |svc: &Self| game_id.as_deref().and_then(|id| svc.rt.block_on(api::get_game(id)).ok().flatten());
+                let mut game = read_game(self);
+                if game.as_ref().is_some_and(|game| self.refresh_labels(game)) {
+                    game = read_game(self);
+                }
                 if let Some(ref g) = game {
                     self.sync_active_game(&g.id);
                     if self.state.launch_synced_game.as_deref() != Some(&g.id) {
@@ -217,7 +221,7 @@ impl Service {
                     api::claim_waiting_downloads(&g.id, &effective_dom);
                     let (downloads, r_ms) =
                         collect_downloads_and_refresh(&account);
-                    refresh_ms = r_ms;
+                    refresh_ms = r_ms.or(self.state.labels.working().then_some(900));
 
                     select_category = self
                         .state
