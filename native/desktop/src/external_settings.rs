@@ -259,7 +259,7 @@ fn resolve_external_prefix_runner(
     let (prefix, proton) = resolve_external_wine_prefix(services, home, game)?;
     let paths = services.execution_paths(home);
     let backend = peligames_core::installation_validation::runner_backend_with(&proton.to_string_lossy(), || {
-        peligames_core::execution::find_umu_at(&paths.umu_runners, home)
+        peligames_core::umu_manager::resolve(&paths.umu_runners, home, &|| false)
     })?;
     Ok((prefix, proton, backend))
 }

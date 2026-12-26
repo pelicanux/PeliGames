@@ -240,9 +240,10 @@ pub(super) fn apply_in(
                     ],
                 );
             }
-            let umu = crate::execution::find_umu_at(
-                &crate::paths::layout::join(root, "umu-runners"),
+            let umu = crate::umu_manager::resolve(
+                &crate::paths::layout::join(root, "runners/umu"),
                 home,
+                &|| false,
             )?;
             yaml_update(
                 existing[0],

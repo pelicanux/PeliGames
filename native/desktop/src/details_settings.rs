@@ -16,7 +16,8 @@ pub use peligames_core::{
     launch_profiles::Export as PeliRunExport,
 };
 use peligames_core::{
-    execution, game_settings, installation_records, installation_validation, paths, uninstall,
+    execution, game_settings, installation_records, installation_validation, paths, umu_manager,
+    uninstall,
 };
 use std::{
     collections::BTreeMap,
@@ -216,7 +217,7 @@ impl DesktopServices {
         game_settings::validate_winetricks_runner(&proton, action)?;
         let exec_paths = self.execution_paths(home);
         let umu = installation_validation::runner_backend_with(&proton.to_string_lossy(), || {
-            execution::find_umu_at(&exec_paths.umu_runners, &exec_paths.home)
+            umu_manager::resolve(&exec_paths.umu_runners, &exec_paths.home, &|| false)
         })?;
         std::fs::create_dir_all(prefix).map_err(|e| e.to_string())?;
         let join = execution::prefix_in_use(prefix);

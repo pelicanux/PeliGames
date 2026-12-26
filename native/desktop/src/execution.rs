@@ -129,6 +129,10 @@ impl DesktopServices {
             }
         })();
         match &result {
+            Ok(Some(status)) if status.state == "cancelled" => self.log_launcher(
+                "INFO",
+                &format!("Abertura cancelada: {}", game.info.name),
+            ),
             Ok(Some(status)) => self.log_launcher(
                 "INFO",
                 &format!("Jogo iniciado: {} (log={})", game.info.name, status.log),

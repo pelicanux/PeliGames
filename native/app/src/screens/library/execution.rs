@@ -11,6 +11,8 @@ pub struct State {
     pub statuses: Vec<ExecutionStatus>,
     pub pending_path: Option<String>,
     pub cancelling_path: Option<String>,
+    /// Session already asked to stop while its start was still pending.
+    stop_requested: Option<String>,
     pub started_at: HashMap<String, Instant>,
     pub errors_seen: HashSet<String>,
     _poller: Option<Task<()>>,
@@ -57,6 +59,16 @@ impl State {
             || self.statuses.iter().any(ExecutionStatus::active)
     }
 
+    /// Published session of a start that is still pending and was asked to stop.
+    fn pending_stop_id(&self) -> Option<String> {
+        let path = self.pending_path.as_deref()?;
+        (self.cancelling_path.as_deref() == Some(path))
+            .then(|| self.active_status_for(path))
+            .flatten()
+            .map(|status| status.id.clone())
+            .filter(|id| self.stop_requested.as_ref() != Some(id))
+    }
+
     fn clear_completed_stop(&mut self) {
         if self.cancelling_path.as_deref().is_some_and(|path| {
             self.pending_path.as_deref() != Some(path) && self.active_status_for(path).is_none()
@@ -88,6 +100,7 @@ impl Shell {
         // when the in-flight start returns, rather than silently ignoring it.
         if self.library_execution.pending_path.as_deref() == Some(game.id()) {
             self.library_execution.cancelling_path = Some(game.id().into());
+            self.stop_pending_preparation(cx);
             cx.notify();
             return;
         }
@@ -114,6 +127,7 @@ impl Shell {
             return;
         }
         self.library_execution.pending_path = Some(path.clone());
+        self.library_execution.stop_requested = None;
         self.message = None;
         self.ensure_execution_poller(cx);
         cx.notify();
@@ -132,9 +146,14 @@ impl Shell {
                         let cancel =
                             s.library_execution.cancelling_path.as_deref() == Some(path.as_str());
                         let id = status.id.clone();
+                        let must_stop = cancel
+                            && status.active()
+                            && s.library_execution.stop_requested.as_ref() != Some(&id);
                         s.upsert_execution_status(status);
                         if cancel {
                             s.library_execution.cancelling_path = None;
+                        }
+                        if must_stop {
                             s.stop_game_execution(id, path.clone(), cx);
                         } else {
                             s.ensure_execution_poller(cx);
@@ -175,6 +194,23 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    /// A start that first downloads its runtime is already published by its monitor,
+    /// so Stop reaches it right away. The remembered request still covers a session
+    /// that begins in the meantime, which makes a late refusal here harmless.
+    fn stop_pending_preparation(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.library_execution.pending_stop_id() else {
+            return;
+        };
+        self.library_execution.stop_requested = Some(id.clone());
+        let host = self.services.clone();
+        let home = self.library_sources.home.clone();
+        cx.background_executor()
+            .spawn(async move {
+                let _ = host.stop_execution(&home, &id);
+            })
+            .detach();
     }
 
     fn stop_game_execution(&mut self, id: String, path: String, cx: &mut Context<Self>) {
@@ -314,6 +350,7 @@ impl Shell {
             .map(|s| s.path.clone())
             .collect();
         self.library_execution.statuses = statuses;
+        self.stop_pending_preparation(cx);
         self.library_execution.clear_completed_stop();
         let now_active = self
             .library_execution
@@ -357,7 +394,36 @@ impl Shell {
 
 #[cfg(test)]
 mod stop_tests {
-    use super::State;
+    use super::{ExecutionStatus, State};
+    #[test]
+    fn stop_reaches_a_pending_start_once_its_preparation_is_published() {
+        let mut state = State {
+            pending_path: Some("fixture/game".into()),
+            cancelling_path: Some("fixture/game".into()),
+            ..Default::default()
+        };
+        assert_eq!(state.pending_stop_id(), None, "nothing published yet");
+        let status = |id: &str, path: &str| ExecutionStatus {
+            id: id.into(),
+            path: path.into(),
+            state: "starting".into(),
+            log: String::new(),
+            error: None,
+        };
+        state.statuses = vec![
+            status("other", "fixture/other"),
+            status("download", "fixture/game"),
+        ];
+        assert_eq!(state.pending_stop_id().as_deref(), Some("download"));
+        state.stop_requested = Some("download".into());
+        assert_eq!(state.pending_stop_id(), None, "requested only once");
+        state.stop_requested = None;
+        state.cancelling_path = None;
+        assert_eq!(state.pending_stop_id(), None, "not asked to stop");
+        state.cancelling_path = Some("fixture/game".into());
+        state.pending_path = None;
+        assert_eq!(state.pending_stop_id(), None, "already started");
+    }
     #[test]
     fn empty_status_poll_does_not_forget_stop_for_pending_start() {
         let mut state = State {
