@@ -543,3 +543,43 @@ async fn background_service_gets_time_to_finalize_before_removal() {
         .exists());
     host.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn services_learn_which_launcher_opens_their_links() {
+    let f = Fixture::new();
+    f.install("example-service", "1.0.0", "normal");
+    let launcher = |host: ServiceHost| {
+        let f = &f;
+        async move {
+            let result = f.submit(&host, "example-service", "launcher").unwrap();
+            let result = result.wait().await.unwrap();
+            host.shutdown().await.unwrap();
+            result["launcher"].as_str().unwrap().to_owned()
+        }
+    };
+    let known = ServiceHost::new(limits()).with_launcher(Some("/opt/peligames".into()));
+    assert_eq!(launcher(known).await, "/opt/peligames");
+    assert_eq!(launcher(ServiceHost::new(limits())).await, "");
+}
+
+#[tokio::test]
+async fn links_reach_only_a_verified_and_enabled_service() {
+    let f = Fixture::new();
+    f.install("example-service", "1.0.0", "normal");
+    f.install("refusing-service", "1.0.0", "refuse-link");
+    f.install("silent-service", "1.0.0", "silent");
+    let link = "scheme://host/a?key=$(touch injected)&b='c'";
+    let open = |id: &'static str| {
+        let store = f.store.clone();
+        async move { open_link(store, id, link, HOST, PLATFORM, Duration::from_millis(800)).await }
+    };
+    open("example-service").await.unwrap();
+    let directory = f.directory("example-service", "1.0.0");
+    assert_eq!(fs::read_to_string(directory.join("link")).unwrap(), link);
+    assert!(!directory.join("injected").exists());
+    assert_eq!(open("refusing-service").await.unwrap_err().kind, ErrorKind::Remote);
+    assert_eq!(open("silent-service").await.unwrap_err().kind, ErrorKind::Timeout);
+    assert!(open("missing-service").await.is_err());
+    fs::write(directory.join("bin/example-service"), "#!/bin/sh\nexit 0\n").unwrap();
+    assert!(open("example-service").await.is_err());
+}

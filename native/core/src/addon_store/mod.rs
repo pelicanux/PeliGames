@@ -83,6 +83,24 @@ impl Manager {
             services: ServiceHost::default(),
         }
     }
+    /// Executable that add-ons name when they register external links.
+    pub fn with_launcher(mut self, launcher: Option<PathBuf>) -> Self {
+        self.services = self.services.with_launcher(launcher);
+        self
+    }
+    /// Hands an external link to the add-on that registered it.
+    pub async fn open_link(&self, id: &str, link: &str) -> Result<(), String> {
+        peligames_addon_kit::runtime::open_link(
+            self.store(),
+            id,
+            link,
+            &self.host,
+            &self.platform,
+            std::time::Duration::from_secs(20),
+        )
+        .await
+        .map_err(|e| e.to_string())
+    }
     fn store(&self) -> Store {
         Store {
             packages: layout::join(&self.root, layout::ADDON_PACKAGES),

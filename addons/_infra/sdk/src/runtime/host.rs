@@ -6,6 +6,7 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -45,6 +46,7 @@ pub struct ServiceHost {
     slots: Mutex<BTreeMap<String, Slot>>,
     closing: AtomicBool,
     limits: Limits,
+    launcher: Option<PathBuf>,
 }
 impl Default for ServiceHost {
     fn default() -> Self {
@@ -58,7 +60,13 @@ impl ServiceHost {
             slots: Mutex::new(BTreeMap::new()),
             closing: AtomicBool::new(false),
             limits,
+            launcher: None,
         }
+    }
+    /// Executable that services name when they register links with the desktop.
+    pub fn with_launcher(mut self, launcher: Option<PathBuf>) -> Self {
+        self.launcher = launcher;
+        self
     }
     /// Caller holds its registry-operation lock until submission finishes. Waiting
     /// for a response does not hold that lock, and cancelling the caller cannot
@@ -131,6 +139,7 @@ impl ServiceHost {
                 status,
                 done,
                 self.limits.clone(),
+                self.launcher.clone(),
             ));
             slots.insert(
                 id.into(),

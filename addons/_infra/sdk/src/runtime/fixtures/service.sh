@@ -1,4 +1,10 @@
 #!/bin/sh
+if [ "$#" -gt 0 ]; then
+    if [ '__MODE__' = refuse-link ]; then exit 3; fi
+    if [ '__MODE__' = silent ]; then sleep 30; fi
+    printf '%s' "$*" > link
+    exit 0
+fi
 printf '%s\n' "$$" > pid
 while IFS= read -r line; do
     rest=${line#*'"id":'}
@@ -27,6 +33,7 @@ while IFS= read -r line; do
         *'"method":"delay"'*) : > called; sleep 0.1; printf '{"jsonrpc":"2.0","id":%s,"result":null}\n' "$request_id";;
         *'"method":"stderr"'*) head -c 262144 /dev/zero >&2; printf '{"jsonrpc":"2.0","id":%s,"result":null}\n' "$request_id";;
         *'"method":"spawn-child"'*) sleep 30 & child=$!; printf '{"jsonrpc":"2.0","id":%s,"result":{"pid":%s}}\n' "$request_id" "$child";;
+        *'"method":"launcher"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"launcher":"%s"}}\n' "$request_id" "$PELIGAMES_LAUNCHER";;
         *'"method":"environment"'*) printf '{"jsonrpc":"2.0","id":%s,"result":{"secret":"%s"}}\n' "$request_id" "$PELIGAMES_ADDON_TEST_SECRET";;
         *) printf '{"jsonrpc":"2.0","id":%s,"result":{"pid":%s,"version":"__VERSION__"}}\n' "$request_id" "$$";;
     esac

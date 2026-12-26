@@ -1,7 +1,7 @@
 use super::{selection::Verified, Error, ErrorKind, Limits, Result};
-use crate::protocol::{Request, Response, MAX_MESSAGE_BYTES};
+use crate::protocol::{Request, Response, LAUNCHER_ENV, MAX_MESSAGE_BYTES};
 use serde_json::Value;
-use std::{process::Stdio, time::Duration};
+use std::{path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -16,7 +16,7 @@ pub(super) struct Session {
     #[cfg(unix)]
     group: Option<i32>,
 }
-fn command(verified: &Verified) -> Command {
+pub(super) fn command(verified: &Verified, launcher: Option<&Path>) -> Command {
     let mut command = Command::new(&verified.executable);
     command
         .current_dir(&verified.directory)
@@ -59,28 +59,35 @@ fn command(verified: &Verified) -> Command {
             command.env("PATH", path);
         }
     }
+    if let Some(launcher) = launcher {
+        command.env(LAUNCHER_ENV, launcher);
+    }
     #[cfg(unix)]
     command.process_group(0);
     command
 }
-impl Session {
-    pub async fn spawn(verified: Verified) -> Result<Self> {
-        let mut attempts = 0;
-        let mut child = loop {
-            match command(&verified).spawn() {
-                Ok(child) => break child,
-                Err(error) if cfg!(unix) && error.raw_os_error() == Some(26) && attempts < 5 => {
-                    attempts += 1;
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                }
-                Err(_) => {
-                    return Err(Error::new(
-                        ErrorKind::Startup,
-                        "Could not start the add-on service",
-                    ))
-                }
+/// Retries while the executable just installed is still open for writing elsewhere.
+pub(super) async fn start(command: &mut Command) -> Result<Child> {
+    let mut attempts = 0;
+    loop {
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(error) if cfg!(unix) && error.raw_os_error() == Some(26) && attempts < 5 => {
+                attempts += 1;
+                tokio::time::sleep(Duration::from_millis(20)).await;
             }
-        };
+            Err(_) => {
+                return Err(Error::new(
+                    ErrorKind::Startup,
+                    "Could not start the add-on service",
+                ))
+            }
+        }
+    }
+}
+impl Session {
+    pub async fn spawn(verified: Verified, launcher: Option<&Path>) -> Result<Self> {
+        let mut child = start(&mut command(&verified, launcher)).await?;
         let input = child.stdin.take().expect("piped stdin");
         let output = BufReader::new(child.stdout.take().expect("piped stdout"));
         let mut stderr = child.stderr.take().expect("piped stderr");

@@ -72,6 +72,13 @@ impl crate::DesktopServices {
         peligames_core::game_info_cache::clear_files(self.root())
     }
 
+    /// Hands an external link to the add-on that registered it. The link is never logged.
+    pub fn open_addon_link(&self, id: &str, link: &str) -> Result<(), String> {
+        let result = crate::proton::runtime()?.block_on(self.addon_manager.open_link(id, link));
+        self.log_result(&format!("Link externo para o add-on {id}"), &result);
+        result
+    }
+
     pub fn native_addon_session(
         &self,
         id: &str,

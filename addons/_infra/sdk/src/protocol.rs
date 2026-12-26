@@ -6,6 +6,10 @@ use serde_json::Value;
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 pub const INITIALIZE: &str = "initialize";
 pub const SHUTDOWN: &str = "shutdown";
+/// Names the launcher that started the service. A link scheme registered with the desktop runs
+/// `<launcher> --addon-link <add-on id> <link>`; the launcher opens if needed and runs the
+/// service with the link as its only argument.
+pub const LAUNCHER_ENV: &str = "PELIGAMES_LAUNCHER";
 
 /// Assigned by the launcher from the selected reviewed recipe, never by the UI.
 #[derive(Debug, Serialize, Deserialize)]
