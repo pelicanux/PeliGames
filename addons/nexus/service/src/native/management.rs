@@ -281,7 +281,7 @@ fn backup_sections(
         if !arr.is_empty() {
             for item in arr.iter().take(24) {
                 let gid = item["game_id"].as_str().unwrap_or("");
-                let gname = item["game_name"].as_str().filter(|s| !s.is_empty()).unwrap_or(gid);
+                let gname = item["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(gid);
                 let enabled = item["enabled"].as_bool().unwrap_or(false);
                 let status = if let Some(err) = item["error"].as_str().filter(|s| !s.is_empty()) {
                     err.to_string()

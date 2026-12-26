@@ -218,6 +218,31 @@ fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
 }
 
 #[test]
+fn backups_are_listed_by_game_name() {
+    let mut state = UiState::default();
+    state.hub_subtab = "backup".into();
+    let account = api::AccountState {
+        account: None,
+        pending: false,
+        temporary: false,
+        in_use: false,
+        keyring_error: None,
+    };
+    let list = json!([{ "game_id": "0a1b", "name": "Valheim", "enabled": true, "updating": false }]);
+    let hub = management::hub_category(&UiText::from_lang("pt-BR"), &state, &account, &Value::Null, &list);
+    let labels: Vec<_> = hub
+        .sections
+        .iter()
+        .flat_map(|section| &section.controls)
+        .filter_map(|control| match control {
+            ui::Control::Row { label, .. } => Some(label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(labels.contains(&"Valheim") && !labels.contains(&"0a1b"), "{labels:?}");
+}
+
+#[test]
 fn an_open_log_follows_the_file_and_keeps_its_end() {
     let root = fixture_root("logs");
     let comp = root.join("components/addons/nexus");
