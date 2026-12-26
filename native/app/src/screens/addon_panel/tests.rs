@@ -1197,3 +1197,94 @@ fn select_category_and_view_redirect_update_active_category(cx: &mut TestAppCont
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[gpui::test]
+fn a_refreshed_log_follows_its_end_until_the_reader_moves_away(cx: &mut TestAppContext) {
+    fn log_view(lines: std::ops::Range<usize>, latest: bool) -> View {
+        View {
+            title: "Example".into(),
+            notice: None,
+            refresh_ms: None,
+            subpage: None,
+            select_category: None,
+            categories: vec![ui::Category {
+                id: "main".into(),
+                label: "Logs".into(),
+                hint: String::new(),
+                hide_header: true,
+                enabled: true,
+                icon: "logs".into(),
+                sections: vec![ui::Section {
+                    title: String::new(),
+                    columns: false,
+                    controls: vec![Control::LogViewer {
+                        text: lines.map(|n| format!("line {n}\n")).collect(),
+                        copy_label: "Copiar".into(),
+                        more_id: None,
+                        more_label: None,
+                        empty_text: "Vazio".into(),
+                        actions: if latest {
+                            vec![Control::IconButton {
+                                id: "logs.latest".into(),
+                                icon: "logs".into(),
+                                label: "Latest".into(),
+                                enabled: true,
+                                danger: false,
+                                confirmation: None,
+                            }]
+                        } else {
+                            Vec::new()
+                        },
+                    }],
+                }],
+            }],
+        }
+    }
+    let mut root = None;
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (r, mut p) = fixture(cx);
+        root = Some(r);
+        p.view = Some(log_view(0..2000, false).into());
+        p
+    });
+    cx.update(|w, _| w.activate_window());
+    cx.simulate_resize(size(px(1000.), px(700.)));
+    cx.run_until_parked();
+    let show = |cx: &mut gpui::VisualTestContext, lines, latest| {
+        view.update(cx, |p, cx| {
+            p.view = Some(log_view(lines, latest).into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let list = view.update(cx, |p, _| p.scrolls["log-viewer"].list().unwrap().clone());
+    let to_end = || f32::from(list.max_offset_for_scrollbar().height + list.scroll_px_offset_for_scrollbar().y);
+    // More lines than the old limit of 1500, already showing the last one.
+    assert_eq!(list.item_count(), 2000);
+    assert!(to_end().abs() < 1.);
+    assert!(list.bounds_for_item(1999).is_some());
+
+    show(cx, 0..2010, false);
+    assert!(to_end().abs() < 1. && list.bounds_for_item(2009).is_some(), "new lines are followed");
+
+    let read = |index| list.scroll_to(gpui::ListOffset { item_ix: index, offset_in_item: px(3.) });
+    let top = || (list.logical_scroll_top().item_ix, list.logical_scroll_top().offset_in_item);
+    read(500);
+    // The window of latest lines moved: line 500 is now 400 lines from the start.
+    show(cx, 100..2030, false);
+    assert_eq!((list.item_count(), top()), (1930, (400, px(3.))));
+    // Earlier lines were loaded: the same line stays in place.
+    show(cx, 0..2035, true);
+    assert_eq!((list.item_count(), top()), (2035, (500, px(3.))));
+    assert!(cx.debug_bounds("native-icon-logs.latest").is_some());
+    // Back to the latest lines, which no longer include the one being read.
+    show(cx, 1035..2035, false);
+    assert!(list.item_count() == 1000 && to_end().abs() < 1.);
+    // Another log starts at its end.
+    read(3);
+    show(cx, 5000..5400, false);
+    assert!(list.item_count() == 400 && to_end().abs() < 1.);
+    show(cx, 0..0, false);
+    view.update(cx, |p, _| assert!(p.log.is_some()));
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}

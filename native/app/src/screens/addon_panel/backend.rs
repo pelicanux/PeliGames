@@ -359,7 +359,8 @@ impl Panel {
                 let model_setup = s.mochi_setup_working().is_some();
                 let request = s.request.take();
                 // A failed job may already have applied part of its work.
-                let refresh_failed_job = !model_setup && result.is_err() && request.as_ref().is_some_and(|request| request.job);
+                let failed = result.is_err();
+                let refresh_failed_job = !model_setup && failed && request.as_ref().is_some_and(|request| request.job);
                 if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
                 }
@@ -404,6 +405,10 @@ impl Panel {
                     Err(error) if mutated => cx.emit(Event::ActionFailed(error)),
                     Err(error) if !silent => s.error = Some(error),
                     Err(_) => {}
+                }
+                // One failure does not end the periodic refresh of the view.
+                if failed && let Some(ms) = s.view.as_ref().and_then(|view| view.refresh_ms) {
+                    s.schedule_refresh(ms, cx);
                 }
                 let current_page = s.view.as_deref().and_then(subpage_key);
                 while let Some(queued) = s.queued_actions.pop_front() {

@@ -4,7 +4,7 @@ mod controls;
 mod validate;
 
 pub use controls::{ActionTile, CalloutItem, ChoiceFile, Comparison, ComparisonMetric, Control, DisclosureCard, MediaCard, PaletteChoice, PreviewFrame, PreviewLine, PreviewStyle, RadioChoice, RangePreview, RangeUnit, ReorderItem, StatusTone};
-pub use validate::validate;
+pub use validate::{validate, LOG_TEXT_BYTES};
 
 use serde::{Deserialize, Serialize};
 
@@ -374,6 +374,13 @@ mod tests {
                 more_id: None,
                 more_label: None,
                 empty_text: "No logs".into(),
+                actions: vec![Control::Button {
+                    id: "logs.latest".into(),
+                    label: "Latest".into(),
+                    enabled: true,
+                    danger: false,
+                    confirmation: None,
+                }],
             },
         ]);
         validate(&v).unwrap();

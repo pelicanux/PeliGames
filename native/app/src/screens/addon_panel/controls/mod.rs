@@ -7,7 +7,7 @@ mod forms;
 mod file_row;
 mod form_card;
 mod layout;
-mod log_viewer;
+pub(super) mod log_viewer;
 mod media;
 mod media_loading;
 pub(super) mod metric_rails;
@@ -174,7 +174,8 @@ impl Panel {
                 more_id,
                 more_label,
                 empty_text,
-            } => self.render_log_viewer(text, copy_label, more_id, more_label, empty_text, cx),
+                actions,
+            } => self.render_log_viewer(text, copy_label, more_id, more_label, empty_text, actions, cx),
             Control::ScrollList {
                 id,
                 max_height,

@@ -7,6 +7,8 @@ mod deployment_job;
 mod downloads_tab;
 mod management;
 pub(crate) mod install_sequence;
+mod local_time;
+mod log_refresh;
 mod mod_dialogs;
 mod mods_tab;
 mod order_tab;
@@ -126,6 +128,10 @@ impl Service {
                     };
                     ui::validate(&view).map_err(|e| rpc_err(&e))?;
                     return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
+        if let Some(view) = self.refreshed_log_view(&t, &req.context) {
+            ui::validate(&view).map_err(|e| rpc_err(&e))?;
+            return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
+        }
                 }
             }
         }
@@ -139,7 +145,7 @@ impl Service {
         let mut subpage = None;
         let mut notice = None;
         let mut select_category = None;
-        let refresh_ms;
+        let mut refresh_ms;
 
         if is_settings {
             let (_downloads, r_ms) = collect_downloads_and_refresh(&account);
@@ -373,11 +379,12 @@ impl Service {
                         &editing_name,
                         removing_id.as_deref(),
                     )),
-                    Some(Subpage::Logs {
-                        tab,
-                        limit_lines,
-                        content,
-                    }) => Some(dialogs::logs::subpage(&t, g, &tab, limit_lines, &content)),
+                    Some(Subpage::Logs { tab, limit_lines }) => {
+                        self.cache_log_view(&req.context, g, &categories, refresh_ms);
+                        refresh_ms = refresh_ms.or(Some(tab.refresh_ms()));
+                        let content = dialogs::logs::load_content(&self.rt, &g.id, &tab, &t);
+                        Some(dialogs::logs::subpage(&t, g, &tab, limit_lines, &content))
+                    }
                     Some(Subpage::Collection) => {
                         Some(dialogs::collection::subpage(&t, &self.state, g, &account))
                     }
@@ -507,6 +514,7 @@ impl Service {
         self.state.cached_filter_view = None;
 
         if id == "dialog.close" {
+        self.state.cached_log_view = None;
             self.state.subpage = None;
             return Ok(json!({"ok": true}));
         }

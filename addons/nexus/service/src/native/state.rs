@@ -7,6 +7,8 @@ pub(crate) enum LogTab {
     Current,
     Previous,
     Mods,
+    /// Only the crash reports, opened from the diagnostics; shown under `Mods`.
+    Crash,
 }
 
 impl Default for LogTab {
@@ -138,7 +140,6 @@ pub(crate) enum Subpage {
     Logs {
         tab: LogTab,
         limit_lines: usize,
-        content: String,
     },
     Collection,
     LoadOrder,
@@ -219,6 +220,7 @@ pub(crate) struct UiState {
         Vec<peligames_addon_kit::native_ui::Category>,
         Option<u64>,
     )>,
+    pub cached_log_view: Option<super::log_refresh::Cached>,
 }
 
 impl Default for UiState {
@@ -246,6 +248,7 @@ impl Default for UiState {
             last_report_path: None,
             filter_fast_refresh: false,
             cached_filter_view: None,
+            cached_log_view: None,
             pending_select_category: None,
         }
     }

@@ -568,6 +568,8 @@ pub enum Control {
         choices: Vec<RadioChoice>,
         enabled: bool,
     },
+    /// Follows the end of `text` while the view refreshes, unless the reader scrolled
+    /// up. `text` holds at most `LOG_TEXT_BYTES`: a longer log sends its end.
     LogViewer {
         text: String,
         copy_label: String,
@@ -577,6 +579,9 @@ pub enum Control {
         more_label: Option<String>,
         #[serde(default)]
         empty_text: String,
+        /// Extra buttons beside the copy button.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        actions: Vec<Control>,
     },
     Pagination {
         page: u32,

@@ -1,5 +1,5 @@
 //! `Ordem e plugins` category: Bethesda/BG3 plugins, LOOT masterlist sorting, and Archive/PAK deploy order.
-use super::{rpc_err, safe_id, Service, UiText};
+use super::{local_time, rpc_err, safe_id, Service, UiText};
 use crate::commands::api::{self, GameView};
 use peligames_addon_kit::native_ui::{Category, Choice, Control, Section};
 use serde_json::{json, Value};
@@ -126,7 +126,7 @@ fn unavailable(t: &UiText) -> Section {
 }
 
 fn masterlist(t: &UiText, game: &GameView, loot: &Value) -> Section {
-    let label = loot["updated"].as_u64().and_then(|ts| local_date(ts, t.pt));
+    let label = loot["updated"].as_u64().and_then(|ts| local_time::date(ts, t.pt));
     let label = label.map_or_else(
         || t.pick("Baixar masterlist", "Download masterlist").into(),
         |date| {
@@ -152,24 +152,6 @@ fn masterlist(t: &UiText, game: &GameView, loot: &Value) -> Section {
             ],
         }],
     }
-}
-
-fn local_date(timestamp: u64, portuguese: bool) -> Option<String> {
-    let timestamp = libc::time_t::try_from(timestamp).ok()?;
-    let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
-    // localtime_r writes the supplied struct when it returns a non-null pointer.
-    let local = unsafe {
-        if libc::localtime_r(&timestamp, local.as_mut_ptr()).is_null() {
-            return None;
-        }
-        local.assume_init()
-    };
-    let (day, month, year) = (local.tm_mday, local.tm_mon + 1, local.tm_year + 1900);
-    Some(if portuguese {
-        format!("{day:02}/{month:02}/{year}")
-    } else {
-        format!("{month:02}/{day:02}/{year}")
-    })
 }
 
 fn tool(id: &str, icon: &str, label: &str, enabled: bool) -> Control {
