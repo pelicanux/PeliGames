@@ -1,5 +1,5 @@
 //! Private profile reads shared by the GUI and the standalone runner.
-use super::profile::{profile_id, Profile, MAX_BYTES};
+use super::profile::{MAX_BYTES, Profile, profile_id};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

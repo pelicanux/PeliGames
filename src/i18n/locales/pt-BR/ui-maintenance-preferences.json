@@ -25,7 +25,7 @@
   "view_registered_games": "Ver jogos registrados ({{plan_installed_games_length}})",
   "currently_unavailable_its_registration_will_be_kept": "Indisponível neste momento. O registro será preservado.",
   "connected_accounts": "Contas conectadas",
-  "keeps_matrix_discord_and_nexus_mods_sessions_and_credentials": "Mantém as sessões e credenciais do Matrix, Discord e Nexus Mods.",
+  "keeps_discord_and_matrix_sessions_and_credentials": "Mantém as sessões e credenciais do Discord e Matrix.",
   "mangohud_profiles": "Perfis do MangoHUD",
   "keeps_your_current_profile_and_custom_presets_component_files_are_not_kept": "Mantém o perfil atual e os presets personalizados. Os arquivos do componente não são preservados.",
   "nexus_mods": "Mods do Nexus",

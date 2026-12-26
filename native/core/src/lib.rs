@@ -1,0 +1,86 @@
+//! Domain and persistence shared by desktop hosts. No GUI runtime is linked here.
+pub mod config;
+pub mod external_launchers;
+pub mod external_settings;
+pub mod installation_layout;
+pub mod installation_validation;
+pub mod library;
+pub mod paths;
+pub mod playtime;
+pub mod steam;
+#[path = "steam_installation.rs"]
+pub mod steam_installation;
+
+pub mod installation_paths;
+pub mod installation_records;
+pub mod installation_registry;
+pub mod runners;
+
+pub mod proton_manager;
+
+pub mod openrgb;
+
+pub mod connections;
+pub mod matrix;
+
+pub mod discord_presence;
+#[path = "../../../src-tauri/launch-runtime/src/discord_socket.rs"]
+pub mod discord_socket;
+
+pub mod notification_sound;
+
+pub mod maintenance;
+
+pub mod update_channel;
+
+pub mod bounded_logs;
+pub mod gpu;
+pub mod mangohud_config;
+pub mod mangohud_install;
+pub mod mangohud_presets;
+pub mod mangohud_root;
+pub mod mangohud_runtime;
+pub mod pelinstall;
+
+pub mod advanced_settings;
+pub mod execution;
+pub mod execution_registry;
+pub mod game_activity;
+pub mod game_copies;
+pub mod game_installation;
+pub mod game_logs;
+pub mod game_profiles;
+pub mod game_reset;
+pub mod game_settings;
+pub mod installation_targets;
+pub mod launch_environment;
+pub mod launch_profiles;
+pub mod mangohud_benchmarks;
+pub mod uninstall;
+
+pub mod artwork;
+
+pub mod store_artwork;
+
+pub mod legacy_artwork;
+
+pub mod analyzer;
+pub mod game_info_cache;
+pub mod upscalers;
+
+pub mod release_date;
+
+pub mod launcher_updates;
+
+pub mod addon_store;
+
+pub mod reports;
+pub mod storage;
+
+#[path="../../../src-tauri/src/core/pe_imports.rs"]
+mod pe_imports;
+#[path="../../../src-tauri/src/core/game_executable.rs"]
+mod game_executable;
+pub mod game_mod_paths;
+
+pub mod wine_tools;

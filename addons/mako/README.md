@@ -6,9 +6,11 @@ controls and an overview summary. PeliGames keeps the launch contract and its
 own overlay; this package owns MAKO configuration, version discovery, downloads,
 profile generation, live adjustments and the MangoHUD layer adapter.
 
-Download the component under **Manage**, select your `Lossless.dll` from the
-public Steam release of Lossless Scaling, then enable MAKO for a game. The DLL
-is not included. Select an installed runtime version to switch versions for that
+Download MAKO Renderer 5 under **Manage**, then enable MAKO for a game.
+MAKO FG and MAKO Scaler work without Lossless Scaling. The optional LSFG and
+LS1 models require your `Lossless.dll` from the public Steam release; this DLL
+is not included. Choose the frame generation model and MAKO FG quality mode
+under **Adjustments**. Model and quality-mode changes require restarting the game. Select an installed runtime version to switch versions for that
 game. Only one frame generator can be enabled per game.
 
 The component and existing managed profiles retain their established paths.

@@ -1,3 +1,6 @@
+#[cfg(feature = "native-ui")]
+mod native;
+
 use peligames_addon_kit::{
     jobs::Jobs,
     protocol::{RpcError, ServiceCall},
@@ -44,6 +47,8 @@ struct Job {
 pub struct Service {
     runtime: tokio::runtime::Runtime,
     jobs: Jobs,
+    #[cfg(feature = "native-ui")]
+    native: native::State,
 }
 impl Service {
     pub fn new() -> std::io::Result<Self> {
@@ -53,6 +58,8 @@ impl Service {
                 .enable_all()
                 .build()?,
             jobs: Default::default(),
+            #[cfg(feature = "native-ui")]
+            native: Default::default(),
         })
     }
     pub fn handle(&self, method: &str, params: Value) -> Result<Value, RpcError> {
@@ -61,6 +68,16 @@ impl Service {
         if !root.is_absolute() {
             return Err(error("Invalid managed component directory"));
         }
+        #[cfg(feature = "native-ui")]
+        match method {
+            "native.view" => return native::view(self, &root, decode(request)?),
+            "native.action" => return native::action(self, root, decode(request)?),
+            _ => {}
+        }
+        self.dispatch(method, root, request)
+    }
+
+    fn dispatch(&self, method: &str, root: PathBuf, request: Value) -> Result<Value, RpcError> {
         if [
             "runtime.inspect",
             "runtime.check",

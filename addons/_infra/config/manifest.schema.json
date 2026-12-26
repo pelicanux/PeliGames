@@ -99,7 +99,7 @@
                   "$ref": "#/$defs/file"
                 },
                 {
-                  "pattern": "\\.js$"
+                  "pattern": "(?:\\.js|\\.native\\.json)$"
                 }
               ]
             }
@@ -151,7 +151,8 @@
               "game-mods",
               "game-frame-generation",
               "game-captures",
-              "game-overview"
+              "game-overview",
+              "game-monitoring"
             ]
           },
           "route": {
@@ -161,6 +162,9 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80
+          },
+          "reset_category": {
+            "$ref": "#/$defs/identifier"
           },
           "descriptions": {
             "type": "object",
@@ -199,7 +203,8 @@
           "game-files",
           "component-downloads",
           "launch-profiles",
-          "native-launch", "background-service"
+          "native-launch",
+          "background-service"
         ]
       }
     },

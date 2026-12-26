@@ -272,8 +272,6 @@ PeliGames é desenvolvido por Pelicano e distribuído sob [GNU GPL 3.0](LICENSE)
 
 O add-on integra [DLSSNR-AMD, de mochizuki0323](https://gitlab.com/mochizuki0323/DLSSNR-AMD).
 
-A tradução opcional das descrições de mods utiliza a API online [MyMemory, da Translated S.r.l.](https://mymemory.translated.net/). O texto é enviado ao serviço somente ao solicitar a tradução. Consulte os [termos e a privacidade do serviço](https://mymemory.translated.net/terms-and-conditions).
-
 Os componentes de terceiros mantêm suas próprias licenças. Os [créditos e avisos completos](licenses/README.md) acompanham o programa e podem ser consultados na janela **Sobre**.
 
 ## Agradecimentos especiais

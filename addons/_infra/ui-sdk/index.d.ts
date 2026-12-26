@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-export type AddonTarget = "settings" | "game-mods" | "game-frame-generation" | "game-captures" | "game-overview";
+export type AddonTarget = "settings" | "game-mods" | "game-frame-generation" | "game-captures" | "game-overview" | "game-monitoring";
 export type AddonIcon = "settings" | "sliders" | "graphics" | "download" | "info" | "puzzle" | "bolt" | "chip" | "play" | "folder" | "trash" | "repair";
 export interface AddonContext {
   readonly target: AddonTarget;

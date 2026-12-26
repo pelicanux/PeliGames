@@ -480,9 +480,6 @@
 .nexus-install-review-popup .nexus-requirement-list article > div:first-child > small { display: none; }
 .nexus-install-review-popup .nexus-requirement-list .nexus-status { margin: 0; }
 
-.nexus-translate-description { font-size: .82rem; padding: .45rem .65rem; }
-.nexus-translation-hint { display: block; color: var(--tone-94a3b8, #94a3b8); font-size: .7rem; margin-top: .4rem; }
-
 .nexus-mod-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin: .85rem 0 1rem; }
 .nexus-mod-detail-actions > .btn { margin: 0; box-sizing: border-box; min-height: 36px; padding: .45rem .65rem; font-size: .82rem; border-radius: 9px; }
 .modal-content.nexus-popup.nexus-requirements-popup { width: min(720px, calc(100vw - 32px)) !important; }

@@ -24,7 +24,7 @@ fn run(args: &[String]) -> Result<()> {
             }
             println!("{}", serde_json::json!({"file":output, "bytes":bytes.len(), "sha256":package::digest(&bytes)}));
         }
-        _ => return Err("Usage: peligames-addon validate-manifest FILE | validate-catalog FILE | pack MANIFEST PAYLOAD OUTPUT.zip".into()),
+        _ => return Err("Usage: peligames-addon validate-manifest FILE | validate-catalog FILE | pack MANIFEST PAYLOAD OUTPUT.pg".into()),
     }
     Ok(())
 }

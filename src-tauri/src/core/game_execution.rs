@@ -11,19 +11,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct ExecutionStatus {
-    pub id: String,
-    pub path: String,
-    pub state: String,
-    pub log: String,
-    pub error: Option<String>,
-}
-impl ExecutionStatus {
-    pub fn active(&self) -> bool {
-        matches!(self.state.as_str(), "starting" | "running" | "stopping")
-    }
-}
+pub use super::execution_registry::ExecutionStatus;
 struct Session {
     status: Mutex<ExecutionStatus>,
     cancel: AtomicBool,

@@ -6,18 +6,18 @@
         "schema_version": 1,
         "host_api": 1,
         "id": "optiscaler",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "name": "OptiScaler",
         "summary": "Manage OptiScaler installations, official component channels and game configuration.",
         "author": "PeliGames contributors",
         "license": "GPL-3.0-only",
-        "repository": "https://github.com/pelicanux/PeliGames",
+        "repository": "https://github.com/optiscaler/OptiScaler",
         "host_version": ">=0.5.5, <0.6.0",
         "platforms": [
           "linux-x86_64"
         ],
         "entrypoints": {
-          "ui": "ui/index.js",
+          "ui": "ui/index.native.json",
           "service": "bin/optiscaler-service"
         },
         "contributions": [
@@ -45,11 +45,51 @@
         "category": "mods",
         "component_directory": "components/OptiScaler"
       },
+      "presentation": {
+        "summary": {
+          "en": "Manage OptiScaler installations, official channels and per-game settings.",
+          "pt-BR": "Gerencie a instalação do OptiScaler, os canais oficiais e os ajustes por jogo."
+        },
+        "description": {
+          "pt-BR": [
+            "Gerencie o OptiScaler por jogo: instalação, canais de atualização, menu, upscaling, geração de quadros e latência.",
+            "Os ajustes são salvos no INI do jogo. As opções disponíveis dependem dos arquivos e da versão instalada."
+          ],
+          "en": [
+            "Manage OptiScaler installations, official component channels and game configuration."
+          ]
+        },
+        "requirements": {
+          "pt-BR": [
+            "Jogo Windows compatível executado com Proton ou Wine.",
+            "Recursos gráficos dependem da GPU, do jogo e dos componentes instalados."
+          ]
+        },
+        "icon": "glyph:mango-graphics",
+        "screenshots": [],
+        "links": [
+          {
+            "label": {
+              "pt-BR": "Projeto original (OptiScaler)",
+              "en": "Original project (OptiScaler)"
+            },
+            "url": "https://github.com/optiscaler/OptiScaler"
+          },
+          {
+            "label": {
+              "pt-BR": "Projeto oficial OptiPatcher",
+              "en": "Official OptiPatcher project"
+            },
+            "url": "https://github.com/optiscaler/OptiPatcher"
+          }
+        ],
+        "changes": []
+      },
       "artifacts": {
         "linux-x86_64": {
-          "url": "https://github.com/pelicanux/PeliGames/releases/download/addons-v0.1.0/optiscaler-0.1.0-linux-x86_64.zip",
-          "sha256": "2b436386c958d7d2655c5b21ea0d2906d4aaf6ba736a2687898a9ff907a14d5c",
-          "bytes": 3371073
+          "url": "https://github.com/pelicanux/pg-addons/releases/download/v0.1.0/optiscaler-0.2.0-linux-x86_64.pg",
+          "sha256": "c8c37054b11a7647a6586946e6cc182e9b18dc59518e2c1c4dece500f2dcd802",
+          "bytes": 3771567
         }
       }
     },
@@ -57,153 +97,35 @@
       "manifest": {
         "schema_version": 1,
         "host_api": 1,
-        "id": "afmf",
+        "id": "anr",
         "version": "0.1.0",
-        "name": "AFMF",
-        "summary": "Per-game frame generation and presentation compatibility for afmf-linux.",
+        "name": "Apex Neural Rendering (ANR)",
+        "summary": "Neural frame generation (ANR FG), OptiScaler menu settings and nr-record capture/comparison.",
         "author": "PeliGames contributors",
         "license": "GPL-3.0-only",
-        "repository": "https://github.com/serialexperimentslainnnn/afmf-linux",
+        "repository": "https://github.com/apex-compute/ANR",
         "host_version": ">=0.5.5, <0.6.0",
         "platforms": [
           "linux-x86_64"
         ],
-        "category": "frame-generation",
-        "component_directory": "components/FrameGeneration",
         "entrypoints": {
-          "ui": "ui/index.js",
-          "service": "bin/afmf-service"
+          "ui": "ui/index.native.json",
+          "service": "bin/anr-service"
         },
         "contributions": [
           {
             "target": "settings",
             "route": "preferences",
-            "title": "AFMF"
+            "title": "Apex Neural Rendering (ANR)",
+            "descriptions": {
+              "en": "Neural frame generation (ANR FG), OptiScaler menu settings and nr-record capture and comparison.",
+              "pt-BR": "Geração neural de quadros (ANR FG), ajustes de menu do OptiScaler e gravação/comparação com nr-record."
+            }
           },
           {
             "target": "game-frame-generation",
             "route": "game",
-            "title": "Vulkan · 2×",
-            "descriptions": {
-              "en": "Vulkan 2× frame generation, with motion settings and HUD detection.",
-              "pt-BR": "Geração de quadros 2× via Vulkan, com ajustes de movimento e detecção de HUD."
-            }
-          },
-          {
-            "target": "game-overview",
-            "route": "overview",
-            "title": "AFMF"
-          }
-        ],
-        "dependencies": {},
-        "capabilities": [
-          "launch-profiles",
-          "native-launch"
-        ]
-      },
-      "artifacts": {
-        "linux-x86_64": {
-          "url": "https://github.com/pelicanux/PeliGames/releases/download/addons-v0.1.0/afmf-0.1.0-linux-x86_64.zip",
-          "sha256": "bef2a398ad12e4ae4d670c5449f0d17919e05a745818435dacaaf23c594e4a8b",
-          "bytes": 3056429
-        }
-      }
-    },
-    {
-      "manifest": {
-        "schema_version": 1,
-        "host_api": 1,
-        "id": "mako",
-        "version": "0.1.0",
-        "name": "MAKO",
-        "summary": "Per-game MAKO frame generation and runtime management.",
-        "author": "PeliGames contributors",
-        "license": "GPL-3.0-only",
-        "repository": "https://github.com/eugeniosegala/MAKO",
-        "host_version": ">=0.5.5, <0.6.0",
-        "platforms": [
-          "linux-x86_64"
-        ],
-        "category": "frame-generation",
-        "component_directory": "components/FrameGeneration",
-        "entrypoints": {
-          "ui": "ui/index.js",
-          "service": "bin/mako-service"
-        },
-        "contributions": [
-          {
-            "target": "settings",
-            "route": "preferences",
-            "title": "MAKO"
-          },
-          {
-            "target": "game-frame-generation",
-            "route": "game",
-            "title": "MAKO",
-            "descriptions": {
-              "en": "Lossless Scaling frame generation, adaptive output and image scaling.",
-              "pt-BR": "Geração de quadros com Lossless Scaling, saída adaptativa e escala de imagem."
-            }
-          },
-          {
-            "target": "game-overview",
-            "route": "overview",
-            "title": "MAKO"
-          }
-        ],
-        "dependencies": {},
-        "capabilities": [
-          "component-downloads",
-          "launch-profiles",
-          "native-launch"
-        ]
-      },
-      "artifacts": {
-        "linux-x86_64": {
-          "url": "https://github.com/pelicanux/PeliGames/releases/download/addons-v0.1.0/mako-0.1.0-linux-x86_64.zip",
-          "sha256": "c1d9e49ca0d6fb22b003da96d54d39edfae06aefaa497cbfb7b4507b8f749978",
-          "bytes": 3129118
-        }
-      }
-    },
-    {
-      "manifest": {
-        "schema_version": 1,
-        "host_api": 1,
-        "id": "dlssnr-mochizuki",
-        "version": "0.1.0",
-        "name": "DLSSNR · Mochizuki",
-        "summary": "Neural Rendering for Radeon GPUs through DLSSNR-AMD.",
-        "author": "PeliGames contributors",
-        "license": "GPL-3.0-only",
-        "repository": "https://gitlab.com/mochizuki0323/DLSSNR-AMD",
-        "host_version": ">=0.5.5, <0.6.0",
-        "platforms": [
-          "linux-x86_64"
-        ],
-        "entrypoints": {
-          "ui": "ui/index.js",
-          "service": "bin/dlssnr-service"
-        },
-        "contributions": [
-          {
-            "target": "settings",
-            "route": "preferences",
-            "title": "DLSSNR · Mochizuki"
-          },
-          {
-            "target": "game-mods",
-            "route": "game",
-            "title": "Mochizuki",
-            "descriptions": {
-              "en": "Neural Rendering for AMD GPUs through OptiScaler, ReShade, Vulkan or DX9.",
-              "pt-BR": "Renderização neural para GPUs AMD via OptiScaler, ReShade, Vulkan ou DX9."
-            }
-          },
-          {
-            "target": "game-overview",
-            "route": "overview",
-            "title": "DLSSNR"
+            "title": "Apex Neural Rendering (ANR FG)"
           }
         ],
         "dependencies": {},
@@ -212,15 +134,71 @@
           "component-downloads",
           "launch-profiles"
         ],
-        "category": "mods",
-        "component_directory": "components/Mods/DLSSNR/backend-files",
-        "group": "dlssnr"
+        "category": "frame-generation",
+        "component_directory": "components/ANR"
+      },
+      "presentation": {
+        "summary": {
+          "en": "Neural frame generation (ANR FG), OptiScaler menu controls and nr-record capture/comparison.",
+          "pt-BR": "Geração neural de quadros (ANR FG), controles de menu do OptiScaler e gravação/comparação com nr-record."
+        },
+        "description": {
+          "pt-BR": [
+            "Integra o Apex Neural Rendering (ANR FG) para geração neural de quadros até 6× em GPUs NVIDIA, AMD e Intel via Proton.",
+            "Permite instalar o pacote completo (com OptiScaler incluso) ou como provedor de um OptiScaler já instalado, configurar tecla de menu, multiplicador de quadros, corte de cena e gravar/comparar capturas com o nr-record."
+          ],
+          "en": [
+            "Integrates Apex Neural Rendering (ANR FG) for up to 6× neural frame generation on NVIDIA, AMD and Intel GPUs under Proton.",
+            "Install the full package (with bundled OptiScaler) or attach to an existing OptiScaler, configure menu key, frame multiplier, scene cut and record/compare captures with nr-record."
+          ]
+        },
+        "requirements": {
+          "pt-BR": [
+            "Jogo Windows DirectX 12 ou Vulkan executado via Proton.",
+            "Compatível com GPUs NVIDIA RTX 20/30/40/50 e GTX 16, AMD Radeon RX 5000/6000/7000/9000, Steam Deck e Intel Arc."
+          ],
+          "en": [
+            "DirectX 12 or Vulkan Windows game running under Proton.",
+            "Supports NVIDIA RTX 20/30/40/50 & GTX 16, AMD Radeon RX 5000/6000/7000/9000, Steam Deck and Intel Arc."
+          ]
+        },
+        "icon": "https://raw.githubusercontent.com/pelicanux/pg-addons/main/addons/anr/icon.png",
+        "screenshots": [],
+        "links": [
+          {
+            "label": {
+              "pt-BR": "Projeto original (Apex Compute ANR)",
+              "en": "Original project (Apex Compute ANR)"
+            },
+            "url": "https://github.com/apex-compute/ANR"
+          },
+          {
+            "label": {
+              "pt-BR": "Site oficial Apex Neural Rendering",
+              "en": "Official Apex Neural Rendering site"
+            },
+            "url": "https://apexcompute.com/neural-rendering"
+          }
+        ],
+        "changes": [
+          {
+            "version": "0.1.0",
+            "notes": {
+              "pt-BR": [
+                "Suporte inicial ao ANR FG Beta (FG-V.B19) completo e add-on, ajustes do menu OptiScaler e ferramentas de gravação/comparação nr-record 1.2."
+              ],
+              "en": [
+                "Initial support for ANR FG Beta (FG-V.B19) full and add-on modes, OptiScaler menu settings and nr-record 1.2 capture/comparison tools."
+              ]
+            }
+          }
+        ]
       },
       "artifacts": {
         "linux-x86_64": {
-          "url": "https://github.com/pelicanux/PeliGames/releases/download/addons-v0.1.0/dlssnr-mochizuki-0.1.0-linux-x86_64.zip",
-          "sha256": "64ece264e3b0b3280fbfe51e5623860cf1a819a722686a150f18ccd18cce36f1",
-          "bytes": 3126077
+          "url": "https://github.com/pelicanux/pg-addons/releases/download/v0.1.0/anr-0.1.0-linux-x86_64.pg",
+          "sha256": "d0cc25b973fe1aff7ea72790f8885d3fe1a23754b6a2e8c72bc8a8bc99d8a622",
+          "bytes": 3614311
         }
       }
     },
@@ -228,50 +206,88 @@
       "manifest": {
         "schema_version": 1,
         "host_api": 1,
-        "id": "gpu-screen-recorder",
+        "id": "nexus",
         "version": "0.1.0",
-        "name": "GPU Screen Recorder",
-        "summary": "Gameplay recording, instant replay and video library.",
+        "name": "Nexus Mods",
+        "summary": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
         "author": "PeliGames contributors",
         "license": "GPL-3.0-only",
-        "repository": "https://git.dec05eba.com/gpu-screen-recorder/",
+        "repository": "https://www.nexusmods.com",
         "host_version": ">=0.5.5, <0.6.0",
         "platforms": [
           "linux-x86_64"
         ],
-        "category": "captures",
-        "component_directory": "components/GPU-Screen-Recorder",
         "entrypoints": {
-          "ui": "ui/index.js",
-          "service": "bin/capture-service"
+          "ui": "ui/index.native.json",
+          "service": "bin/nexus-service"
         },
         "contributions": [
           {
             "target": "settings",
             "route": "preferences",
-            "title": "GPU Screen Recorder"
+            "title": "Nexus Mods",
+            "descriptions": {
+              "en": "Connect your Nexus Mods account, manage global mod backups, and register nxm:// links.",
+              "pt-BR": "Conecte sua conta do Nexus Mods, gerencie backups globais de mods e registre links nxm://."
+            }
           },
           {
-            "target": "game-captures",
+            "target": "game-mods",
             "route": "game",
-            "title": "Captures",
-            "descriptions": {
-              "en": "Record gameplay, save instant replays and organize your clips.",
-              "pt-BR": "Grave partidas, salve replays instantâneos e organize seus clipes."
-            }
+            "title": "Mods, collections, load order and game recovery"
           }
         ],
         "dependencies": {},
         "capabilities": [
+          "game-files",
           "component-downloads",
+          "launch-profiles",
           "background-service"
-        ]
+        ],
+        "category": "mods",
+        "component_directory": "components/addons/nexus"
+      },
+      "presentation": {
+        "summary": {
+          "en": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
+          "pt-BR": "Gerencie mods do Nexus, coleções, ordem de plugins, instaladores FOMOD/BAIN e backups."
+        },
+        "description": {
+          "pt-BR": [
+            "Gerencie seus mods locais e do Nexus Mods por jogo: instalação de arquivos, assistente FOMOD/BAIN, implantação atômica (symlink, hardlink, cópia ou VFS), ordem de plugins com LOOT, perfis, saves e backup automático.",
+            "Inclui fila de downloads via links nxm:// com verificação MD5, coleções do Nexus e recuperação durável de metadados."
+          ],
+          "en": [
+            "Manage local and Nexus Mods per game: archive installation, FOMOD/BAIN wizards, atomic deployment (symlink, hardlink, copy, or VFS), LOOT plugin sorting, profiles, saves, and automatic backups.",
+            "Includes nxm:// download queue with MD5 verification, Nexus Collections, and durable metadata recovery."
+          ]
+        },
+        "requirements": {
+          "pt-BR": [
+            "Conta do Nexus Mods opcional (OAuth no navegador) para catálogo, coleções e links nxm://; mods locais funcionam offline."
+          ],
+          "en": [
+            "Optional Nexus Mods account (browser OAuth) for catalog, collections, and nxm:// links; local mods work offline."
+          ]
+        },
+        "icon": "https://raw.githubusercontent.com/pelicanux/pg-addons/main/addons/nexus/icon.svg",
+        "screenshots": [],
+        "links": [
+          {
+            "label": {
+              "pt-BR": "Nexus Mods (Site oficial)",
+              "en": "Nexus Mods (Official website)"
+            },
+            "url": "https://www.nexusmods.com"
+          }
+        ],
+        "changes": []
       },
       "artifacts": {
         "linux-x86_64": {
-          "url": "https://github.com/pelicanux/PeliGames/releases/download/addons-v0.1.0/gpu-screen-recorder-0.1.0-linux-x86_64.zip",
-          "sha256": "54360d955a6fdb0fb6505addd57f40c96389398f0fb19a05aa5ee0b4da96a7e5",
-          "bytes": 3650482
+          "url": "https://github.com/pelicanux/pg-addons/releases/download/v0.1.0/nexus-0.1.0-linux-x86_64.pg",
+          "sha256": "a6622a3a0614f6384206ffc1a801cc0e8a11cd7dbbb4e4d265a528144f4ab9c3",
+          "bytes": 8151960
         }
       }
     }

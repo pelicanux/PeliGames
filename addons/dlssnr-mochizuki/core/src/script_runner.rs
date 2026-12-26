@@ -843,9 +843,17 @@ mod menu_shortcut_tests {
 }
 
 /// Read the installed menu key. NR Control hotkeys are a separate upstream menu.
+pub fn default_menu_shortcut(route: &str) -> &'static str {
+    if route == "optiscaler" {
+        "Insert"
+    } else {
+        "Home"
+    }
+}
+
 pub fn menu_shortcut(directory: &Path, route: &str) -> Result<String, String> {
     let opti = route == "optiscaler";
-    let default = if opti { "Insert" } else { "Home" };
+    let default = default_menu_shortcut(route);
     for entry in walkdir::WalkDir::new(directory)
         .max_depth(1)
         .into_iter()

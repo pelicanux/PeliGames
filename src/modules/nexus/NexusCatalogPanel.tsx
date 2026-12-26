@@ -55,23 +55,6 @@ export function NexusCatalogPanel({ game, onAssociate, onImport, onClose, embedd
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloadFileId, setDownloadFileId] = useState<number | undefined>();
   const [details, setDetails] = useState<Details | null>(null);
-  const [translation, setTranslation] = useState("");
-  const [showTranslation, setShowTranslation] = useState(false);
-  const [translating, setTranslating] = useState(false);
-  const [translationError, setTranslationError] = useState("");
-  const translationRequest = useRef(0);
-  useEffect(() => { translationRequest.current++; setTranslation(""); setShowTranslation(false); setTranslating(false); setTranslationError(""); return () => { translationRequest.current++; }; }, [domain, details?.info.mod_id]);
-  const translateDescription = async () => {
-    if (!details || translating) return;
-    if (translation) { setShowTranslation(value => !value); return; }
-    const request = ++translationRequest.current;
-    setTranslating(true); setTranslationError("");
-    try {
-      const translated = await invoke<string>("translate_nexus_description", { text: plain(details.info.description || details.info.summary) });
-      if (request === translationRequest.current) { setTranslation(translated); setShowTranslation(true); }
-    } catch (error) { if (request === translationRequest.current) setTranslationError(String(error)); }
-    finally { if (request === translationRequest.current) setTranslating(false); }
-  };
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -203,7 +186,7 @@ export function NexusCatalogPanel({ game, onAssociate, onImport, onClose, embedd
     {details && <NexusPopup embedded title={details.info.name} onClose={() => { setShowRequirements(false); setDownloadOpen(false); setDetails(null); }}>
         <div>
         {error && <p role="alert" className="nexus-error">{error}</p>}{busy && loadingModId === null && <p role="status" className="nexus-hint">{text.loading}</p>}{message && <p role="status" className="nexus-hint">{message}</p>}
-        <div className="nexus-mod-detail-heading"><ModThumbnail key={details.info.mod_id} mod={details.info} /><div><h3>{details.info.name}</h3><p className="nexus-hint">{details.info.author} · {details.info.version}</p><button type="button" className="btn btn-secondary nexus-translate-description" disabled={translating || !plain(details.info.description || details.info.summary).trim()} onClick={() => void translateDescription()}><MenuIcon name="language" />{translating ? text.translatingDescription : showTranslation ? text.originalDescription : text.translateDescription}</button><small className="nexus-translation-hint">{text.translationHint}</small></div></div>{translationError && <p role="alert" className="nexus-error">{translationError}</p>}<div className="nexus-mod-description" lang={showTranslation ? "pt-BR" : undefined} aria-busy={translating}>{showTranslation ? translation : plain(details.info.description || details.info.summary)}</div>
+        <div className="nexus-mod-detail-heading"><ModThumbnail key={details.info.mod_id} mod={details.info} /><div><h3>{details.info.name}</h3><p className="nexus-hint">{details.info.author} · {details.info.version}</p></div></div><div className="nexus-mod-description">{plain(details.info.description || details.info.summary)}</div>
         <div className="nexus-mod-detail-actions">
           <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => open(`https://www.nexusmods.com/${domain}/mods/${details.info.mod_id}`)}><MenuIcon name="platform" />{text.modPage}</button>
           <button type="button" className="btn btn-secondary" onClick={() => setShowRequirements(true)}><MenuIcon name="puzzle" />{text.requirements}{details.requirements.items.length ? ` (${details.requirements.items.length})` : ""}</button>

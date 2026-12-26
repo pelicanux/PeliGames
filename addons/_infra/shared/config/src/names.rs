@@ -134,13 +134,21 @@ pub fn dated(folder: &Path, label: &str, extension: Option<&str>) -> Result<Path
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let base = format!("{}-{}", slug(label), stamp());
     for number in 1..=16384 {
-        let stem = if number == 1 { base.clone() } else { format!("{base}-{number}") };
+        let stem = if number == 1 {
+            base.clone()
+        } else {
+            format!("{base}-{number}")
+        };
         let path = match extension {
             Some(extension) => folder.join(format!("{stem}.{extension}")),
             None => folder.join(stem),
         };
         let created = match extension {
-            Some(_) => fs::OpenOptions::new().write(true).create_new(true).open(&path).map(|_| ()),
+            Some(_) => fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+                .map(|_| ()),
             None => fs::create_dir(&path),
         };
         match created {
@@ -156,7 +164,11 @@ pub fn unique_directory(folder: &Path, label: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let base = slug(label);
     for number in 1..=16384 {
-        let path = folder.join(if number == 1 { base.clone() } else { format!("{base}-{number}") });
+        let path = folder.join(if number == 1 {
+            base.clone()
+        } else {
+            format!("{base}-{number}")
+        });
         match fs::create_dir(&path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,

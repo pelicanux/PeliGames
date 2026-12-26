@@ -14,6 +14,11 @@ pub struct State {
     pub bits: String,
     pub original: bool,
     pub small: bool,
+    pub selectable: bool,
+    pub unified_networks: bool,
+    pub mixed_int4: bool,
+    pub nr_plugin: bool,
+    pub standalone_optiscaler: bool,
     pub experimental: bool,
     pub optimized: bool,
     pub lumenite: bool,
@@ -65,6 +70,11 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
         bits: bits.into(),
         original: has(ORIGINAL),
         small: has(SMALL) && has(ORIGINAL),
+        selectable: script_runner::selectable_models(&script),
+        unified_networks: script_runner::unified_networks(&script),
+        mixed_int4: script_runner::unified_networks(&script) || script.contains("--int4)"),
+        nr_plugin: script_runner::nr_plugin(&script),
+        standalone_optiscaler: peligames_mod_config::ownership::installed(directory, "optiscaler"),
         experimental: script_runner::experimental_network(&script)
             && component.as_ref().is_some_and(|dir| {
                 dir.join("experimental/dlssnr-small-experimental.delta")
@@ -138,6 +148,9 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
         } => {
             if !matches!(route.as_str(), "optiscaler" | "reshade" | "vulkan" | "dx9") {
                 return Err("Invalid installation route".into());
+            }
+            if bits == "32" && route == "optiscaler" {
+                return Err("OptiScaler requires the 64-bit backend".into());
             }
             if peligames_mod_config::ownership::installed(directory, "optiscaler") {
                 return Err(

@@ -1,0 +1,17 @@
+{
+  "title": "Locate existing library",
+  "intro": "Recover games, programs and copies installed with PeliGames using the records stored in their folders.",
+  "select": "Select folder",
+  "add": "Include another folder",
+  "search": "Search again",
+  "overlay": "For overlays, include the original base and its copies, even on different drives. Reflinks and full copies do not need their source. Searching does not mount overlays or open executables.",
+  "busy": "Searching for games…",
+  "empty": "No PeliGames records found. Select the folder containing the games or an installation with installation.json.",
+  "note": "Local registrations are restored. Proton, wrappers and previous integrations may need configuring again. This does not replace backups of games and saves.",
+  "cancel": "Cancel",
+  "import": "Import selected",
+  "registered": "Already in library",
+  "games": "game(s)",
+  "waiting": "Please wait…",
+  "done": "Library recovered"
+}

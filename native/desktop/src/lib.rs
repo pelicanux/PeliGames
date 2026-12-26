@@ -1,0 +1,189 @@
+//! Typed in-process services. JSON is only a storage/external protocol detail.
+mod addon_launch;
+mod addon_paths;
+pub mod artwork_thumbnails;
+pub mod addons;
+pub mod background;
+pub mod copies;
+pub mod details_workspace;
+pub mod execution;
+mod external_settings;
+pub mod steam_setup;
+pub mod winetricks;
+mod wine_tool_launch;
+pub mod installation;
+pub mod interface;
+pub mod launch_request;
+pub mod library;
+pub mod nav_hover;
+pub mod openrgb;
+pub mod preferences;
+pub mod dock;
+pub mod profile;
+pub mod proton;
+pub mod sidebar;
+pub mod sidebar_motion;
+pub mod tooltip;
+
+pub use peligames_core::{config, game_logs, library::GameInfo, paths};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicBool},
+};
+
+// PeliGames 0.6 keeps the add-on host contract used by existing 0.5.5 packages.
+const ADDON_HOST_VERSION: &str = "0.5.5";
+
+#[derive(Clone)]
+pub struct DesktopServices {
+    root: Arc<PathBuf>,
+    addon_manager: Arc<peligames_core::addon_store::Manager>,
+    executions: Arc<peligames_core::execution::ExecutionManager>,
+    direct_log_capture: Arc<AtomicBool>,
+}
+impl DesktopServices {
+    pub fn open(root: PathBuf) -> Result<Self, String> {
+        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        Ok(Self {
+            addon_manager: Arc::new(peligames_core::addon_store::Manager::new(
+                root.clone(),
+                ADDON_HOST_VERSION.into(),
+            )),
+            root: Arc::new(root),
+            executions: Arc::new(peligames_core::execution::ExecutionManager::new()),
+            direct_log_capture: Arc::new(AtomicBool::new(false)),
+        })
+    }
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+    pub fn artwork_thumbnail_cache_dir(&self) -> PathBuf {
+        artwork_thumbnails::directory(self.root())
+    }
+    pub fn preferences(&self) -> Result<preferences::Preferences, String> {
+        preferences::read(self.root())
+    }
+    pub fn save_preferences(&self, value: &preferences::Preferences) -> Result<(), String> {
+        preferences::save(self.root(), value)
+    }
+    pub fn library(&self) -> Result<Vec<library::LibraryGame>, String> {
+        library::read(self.root())
+    }
+    pub fn favorite_library_game(&self, id: &str) -> Result<Vec<library::LibraryGame>, String> {
+        library::favorite(self.root(), id)
+    }
+    pub fn library_activity(
+        &self,
+        home: &std::path::Path,
+    ) -> Result<Vec<library::LibraryGame>, String> {
+        let mut games = self.library()?;
+        library::refresh_activity(home, self.root(), &mut games);
+        Ok(games)
+    }
+    pub fn discover_library(
+        &self,
+        sources: &library::Sources,
+    ) -> Result<library::Snapshot, String> {
+        let result = library::discover(sources, self.root());
+        match &result {
+            Ok(snapshot) => {
+                let missing_covers = snapshot
+                    .games
+                    .iter()
+                    .filter(|game| game.info.cover_url.is_none())
+                    .count();
+                self.log_launcher(
+                    "INFO",
+                    &format!(
+                        "Biblioteca carregada: {} jogos ({missing_covers} sem capa)",
+                        snapshot.games.len()
+                    ),
+                );
+            }
+            Err(error) => {
+                self.log_launcher("ERROR", &format!("Falha ao carregar biblioteca: {error}"));
+            }
+        }
+        result
+    }
+    pub fn library_activity_from_sources(
+        &self,
+        sources: &library::Sources,
+    ) -> Result<Vec<library::LibraryGame>, String> {
+        let mut games = self.library()?;
+        library::refresh_activity(&sources.home, &sources.peligames_config, &mut games);
+        if sources.peligames_config != self.root() {
+            library::refresh_activity(&sources.home, self.root(), &mut games);
+        }
+        Ok(games)
+    }
+    pub fn scan_library(&self, home: &Path) -> Result<Vec<library::LibraryGame>, String> {
+        self.log_launcher(
+            "INFO",
+            "Varredura de jogos iniciada (Steam, Heroic e pastas manuais)",
+        );
+        let result = library::scan(home, self.root());
+        match &result {
+            Ok(games) => {
+                self.log_launcher(
+                    "INFO",
+                    &format!("Varredura concluída: {} jogos", games.len()),
+                );
+            }
+            Err(error) => {
+                self.log_launcher("ERROR", &format!("Falha na varredura de jogos: {error}"));
+            }
+        }
+        result
+    }
+    pub fn validate_existing_game(
+        &self,
+        request: &peligames_core::installation_validation::InstallationRequest,
+    ) -> Result<peligames_core::installation_validation::ValidatedInstallation, String> {
+        peligames_core::installation_validation::validate_add(request)
+    }
+    pub fn add_library_entry(
+        &self,
+        game: library::LibraryGame,
+    ) -> Result<Vec<library::LibraryGame>, String> {
+        let name = game.info.name.clone();
+        let id = game.id().to_owned();
+        let result = library::add(self.root(), game);
+        self.log_result(&format!("Adição à biblioteca ({name}, {id})"), &result);
+        result
+    }
+    pub fn remove_library_entry(&self, id: &str) -> Result<Vec<library::LibraryGame>, String> {
+        let result = library::remove(self.root(), id);
+        self.log_result(&format!("Remoção da biblioteca ({id})"), &result);
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+pub mod connections;
+
+pub mod details_settings;
+
+pub mod maintenance;
+
+pub mod monitoring;
+
+pub mod library_overrides;
+
+pub mod library_recovery;
+
+pub mod game_details;
+
+pub mod credits;
+pub mod launcher_updates;
+pub mod matrix;
+pub mod notifications;
+pub mod uninstall;
+
+mod banners;
+
+pub mod reports;
+
+pub mod storage;

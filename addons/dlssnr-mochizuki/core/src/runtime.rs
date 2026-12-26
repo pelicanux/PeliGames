@@ -150,6 +150,16 @@ pub fn remove(root: &Path) -> Result<State, String> {
     }
     state(root)
 }
+pub fn cached_models(root: &Path) -> Vec<(String, PathBuf)> {
+    ["64", "32"]
+        .into_iter()
+        .filter_map(|bits| {
+            let directory = component(root, bits).ok()?.join("dlssnr-amd");
+            Some((bits.to_string(), neural_models::find(&directory, ORIGINAL)?))
+        })
+        .collect()
+}
+
 pub fn import_models(root: &Path, source: &Path) -> Result<State, String> {
     let first = ["64", "32"]
         .into_iter()
@@ -167,7 +177,13 @@ pub fn import_models(root: &Path, source: &Path) -> Result<State, String> {
     state(root)
 }
 pub fn extract(root: &Path, dll: &Path) -> Result<State, String> {
-    if !dll.is_absolute() || !dll.is_file() {
+    if !dll.is_absolute()
+        || !dll.is_file()
+        || !dll
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("zip"))
+    {
         return Err("Choose the NVIDIA model DLL or ZIP".into());
     }
     let first = ["64", "32"]
@@ -183,7 +199,11 @@ pub fn extract(root: &Path, dll: &Path) -> Result<State, String> {
         Some(&dll.to_string_lossy().into_owned()),
         None,
         "Insert",
-        Default::default(),
+        crate::script_runner::InstallExtras {
+            int4: Some(false),
+            renodx: Some(false),
+            ..Default::default()
+        },
     )?;
     for bits in ["64", "32"] {
         if let Ok(other) = component(root, bits) {

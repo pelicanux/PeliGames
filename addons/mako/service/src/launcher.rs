@@ -37,8 +37,8 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
             return Err("Conflicting frame-generation environment".into());
         }
     }
-    if !std::path::Path::new(&settings.dll).is_absolute()
-        || !mako::dll_valid(std::path::Path::new(&settings.dll))
+    if mako::settings::requires_dll(&settings) && (!std::path::Path::new(&settings.dll).is_absolute()
+        || !mako::dll_valid(std::path::Path::new(&settings.dll)))
     {
         return Err("Lossless.dll is unavailable; select it again in MAKO".into());
     }

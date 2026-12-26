@@ -1,6 +1,7 @@
 {
   "start": "Iniciar",
   "preparing": "Preparando…",
+  "loading": "Carregando…",
   "starting": "Iniciando…",
   "cancel": "Parar",
   "running": "Em execução",

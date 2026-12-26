@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn pins_only_stable_versions() {
         assert!(release("lsfg").is_err());
-        assert_eq!(release("mako").unwrap().0, "4.5.0");
+        assert_eq!(release("mako").unwrap().0, "5.0.0");
         assert!(release("nightly").is_err())
     }
     #[test]
@@ -419,4 +419,22 @@ mod profile_lifecycle {
         assert!(game::inspect(&root, "fixture", "Fixture", None).is_err());
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[test]
+fn mako5_models_do_not_require_lossless_unless_selected() {
+    let mut settings = crate::Settings::default();
+    settings.runtime_version="5.0.0".into();
+    assert!(!crate::settings::requires_dll(&settings));
+    assert!(crate::profiles::config(&settings).contains("frame_generation_model = \"mako-fg\""));
+    settings.frame_generation_model="lossless-scaling".into();
+    assert!(crate::settings::requires_dll(&settings));
+    settings.frame_generation_model="mako-fg".into();
+    settings.scaling_enabled=true;settings.scaling_method="ls1".into();
+    assert!(crate::settings::requires_dll(&settings));
+    settings.scaling_enabled=false;settings.runtime_version="4.5.0".into();
+    assert!(crate::settings::requires_dll(&settings));
+    assert!(crate::versions::compatible("mako","4.5.0"));
+    assert!(crate::versions::compatible("mako","5.0.0"));
+    assert!(!crate::versions::compatible("mako","6.0.0"));
 }

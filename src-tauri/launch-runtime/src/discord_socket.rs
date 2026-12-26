@@ -7,7 +7,7 @@
 use std::{
     fs,
     io::ErrorKind,
-    os::unix::fs::{symlink, FileTypeExt},
+    os::unix::fs::{FileTypeExt, symlink},
     path::{Path, PathBuf},
 };
 

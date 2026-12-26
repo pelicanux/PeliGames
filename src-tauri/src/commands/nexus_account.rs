@@ -1,177 +1,12 @@
-//! OAuth account access, request throttling and private credential storage.
-use serde::{Deserialize, Serialize};
-use std::{
-    io::{Read, Write},
-    process::{Command, Stdio},
-    time::{Duration, Instant},
-};
-static REQUEST_TIMING: tokio::sync::Mutex<Option<Instant>> = tokio::sync::Mutex::const_new(None);
-static COOLDOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-fn epoch() -> u64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs() }
-pub(super) async fn before_request() -> Result<(), String> {
-    if COOLDOWN.load(std::sync::atomic::Ordering::Relaxed) > epoch() {
-        return Err("Limite de consultas Nexus atingido. Aguarde antes de tentar novamente.".into());
-    }
-    let mut previous = REQUEST_TIMING.lock().await;
-    if let Some(last) = *previous { let delay = Duration::from_millis(200).saturating_sub(last.elapsed()); tokio::time::sleep(delay).await; }
-    *previous = Some(Instant::now());
-    Ok(())
-}
-pub(super) fn observe_response(response: &reqwest::Response) {
-    let headers = response.headers();
-    let exhausted = ["x-rl-hourly-remaining", "x-rl-daily-remaining"].iter().any(|key| headers.get(*key).and_then(|v| v.to_str().ok()) == Some("0"));
-    if response.status().as_u16() == 429 || exhausted {
-        let delay = headers.get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(60).max(1);
-        COOLDOWN.fetch_max(epoch().saturating_add(delay), std::sync::atomic::Ordering::Relaxed);
-    }
-}
-static ACCOUNT_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-// Dropping a download future must not drop the lock halfway through token
-// rotation. The worker owns both the operation and its lock until persistence
-// finishes; logout and account changes wait for that same worker.
-pub(super) async fn with_account<T, F>(operation: F) -> Result<T, String>
-where
-    T: Send + 'static,
-    F: std::future::Future<Output = Result<T, String>> + Send + 'static,
-{
-    tauri::async_runtime::spawn(async move {
-        let _lock = ACCOUNT_LOCK.lock().await;
-        operation.await
-    })
-    .await
-    .map_err(|_| "Não foi possível concluir a operação da conta Nexus.".to_string())?
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct NexusAccount {
-    pub user_id: u64,
-    pub name: String,
-    #[serde(default)]
-    pub is_premium: bool,
-    #[serde(default)]
-    pub is_supporter: bool,
-}
-
-// Pass secrets on stdin, never as process arguments. Only our own item is queried.
-pub(super) fn credential_for(action: &str, key: Option<&str>, service: &str, label: &str) -> Result<Option<String>, String> {
-    super::credential_storage::credential(action,key,service,||system_credential_for(action,key,service,label))
-}
-fn system_credential_for(action: &str, key: Option<&str>, service: &str, label: &str) -> Result<Option<String>, String> {
-    let mut command = Command::new("secret-tool");
-    command.arg(action);
-    // The system helper must use system libraries even when launched from AppImage.
-    command
-        .env_remove("LD_LIBRARY_PATH")
-        .env_remove("LD_PRELOAD");
-    if action == "store" {
-        command.arg(format!("--label={label}"));
-    }
-    command
-        .args([
-            "application",
-            "com.pelicano.peligames",
-            "service",
-            service,
-        ])
-        .stdin(if key.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|_| "Não foi possível acessar o chaveiro. Instale secret-tool (libsecret-tools no Debian/Ubuntu ou libsecret no Fedora) e habilite um serviço de chaveiro compatível.")?;
-    if let Some(key) = key {
-        let written = child
-            .stdin
-            .take()
-            .ok_or("Chaveiro indisponível.")?
-            .write_all(key.as_bytes());
-        if written.is_err() {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("Não foi possível enviar a chave ao chaveiro.".into());
-        }
-    }
-    let stdout = child.stdout.take().ok_or("Chaveiro indisponível.")?;
-    let output_task = std::thread::spawn(move || {
-        let mut output = String::new();
-        stdout.take(65537).read_to_string(&mut output).map(|_| output)
-    });
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < Duration::from_secs(60) => {
-                std::thread::sleep(Duration::from_millis(50))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(
-                    "O chaveiro não respondeu. Desbloqueie o chaveiro e tente novamente.".into(),
-                );
-            }
-        }
-    };
-    let output = output_task.join().map_err(|_| "Não foi possível ler o chaveiro.")?
-        .map_err(|_| "Não foi possível ler o chaveiro.")?;
-    if output.len() > 65536 { return Err("Credencial excedeu o limite do chaveiro.".into()); }
-    let mut diagnostic = Vec::new();
-    if let Some(stderr) = child.stderr.take() {
-        let _ = stderr.take(4096).read_to_end(&mut diagnostic);
-    }
-    credential_result(action, status.code(), output, &diagnostic)
-}
-fn credential_result(action: &str, code: Option<i32>, output: String, diagnostic: &[u8]) -> Result<Option<String>, String> {
-    if code != Some(0) {
-        // Both lookup and clear return 1 without diagnostics for a missing item.
-        // Clearing an already absent credential is successful (idempotent).
-        if matches!(action, "lookup" | "clear")
-            && code == Some(1)
-            && output.is_empty()
-            && diagnostic.is_empty()
-        {
-            return Ok(None);
-        }
-        return Err("Não foi possível concluir a operação no chaveiro. Verifique se ele está disponível e desbloqueado.".into());
-    }
-    if action == "lookup" {
-        Ok(Some(output.trim().to_string()))
-    } else {
-        Ok(None)
-    }
-}
-// Migration only: an old personal key is never read, validated or sent to Nexus.
-pub(super) async fn clear_legacy_key() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        credential_for("clear", None, "nexusmods-personal-api", "PeliGames — Nexus Mods")
-    }).await.map_err(|_| "Falha ao remover a credencial antiga Nexus.".to_string())??;
-    Ok(())
-}
+//! Catalog requests use the same account lock and OAuth session as native hosts.
+use serde_json;
+use std::time::{Duration,Instant};
+use peligames_core::connections::nexus_account::*;
+pub use peligames_core::connections::nexus_account::{credential_for,with_account,before_request,observe_response,clear_legacy_key,NexusAccount};
 #[tauri::command]
-pub async fn load_nexus_account() -> Result<Option<NexusAccount>, String> {
-    with_account(async {
-        if !super::credential_storage::temporary("nexus")? {
-            clear_legacy_key().await?;
-        }
-        super::nexus_oauth::load_account().await
-    }).await
-}
+pub async fn load_nexus_account()->Result<Option<NexusAccount>,String>{peligames_core::connections::nexus_account::load_nexus_account().await}
 #[tauri::command]
-pub async fn disconnect_nexus_account() -> Result<(), String> {
-    super::nexus_oauth::cancel_nexus_oauth().await;
-    with_account(async {
-        // Try both removals even when one service reports an actual failure.
-        let oauth = super::nexus_oauth::clear().await;
-        let personal = clear_legacy_key().await;
-        oauth?;
-        personal?;
-        Ok(())
-    }).await
-}
-
+pub async fn disconnect_nexus_account()->Result<(),String>{peligames_core::connections::nexus_account::disconnect_nexus_account().await}
 // Internal only: callers select fixed metadata endpoints and return typed summaries.
 /// OAuth-authenticated GraphQL request; GraphQL errors are refused.
 pub(super) async fn graphql(body: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -384,7 +219,7 @@ mod auth_regression_tests {
                 let (release_tx, release_rx) = std::sync::mpsc::channel();
                 let requester = tokio::spawn(with_account(async move {
                     if during_write {
-                        tauri::async_runtime::spawn_blocking(move || {
+                        tokio::task::spawn_blocking(move || {
                             let _ = started_tx.send(());
                             release_rx.recv().map_err(|_| "test cancelled".to_string())?;
                             *write_credentials.lock().unwrap() = Some("rotated-refresh".into());
@@ -392,7 +227,7 @@ mod auth_regression_tests {
                         }).await.map_err(|_| "test writer failed".to_string())??;
                     } else {
                         let _ = started_tx.send(());
-                        tauri::async_runtime::spawn_blocking(move || release_rx.recv())
+                        tokio::task::spawn_blocking(move || release_rx.recv())
                             .await.map_err(|_| "test wait failed".to_string())?
                             .map_err(|_| "test cancelled".to_string())?;
                         *write_credentials.lock().unwrap() = Some("rotated-refresh".into());

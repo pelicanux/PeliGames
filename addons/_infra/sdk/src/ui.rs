@@ -1,9 +1,9 @@
 //! Verified, self-contained UI modules. No package path is accepted from the UI.
 use crate::{
+    Result,
     manifest::{Contribution, Target},
     package,
     registry::{self, SelectionSnapshot, State, Store},
-    Result,
 };
 use serde::Serialize;
 
@@ -67,6 +67,31 @@ pub fn load(
     host: &str,
     platform: &str,
 ) -> Result<UiBundle> {
+    load_bundle(store, id, target, route, host, platform, false)
+}
+
+/// GPUI reads a descriptor, while the service host verifies the full package
+/// and its dependencies before spawning the executable.
+pub fn load_native_descriptor(
+    store: &Store,
+    id: &str,
+    target: Target,
+    route: &str,
+    host: &str,
+    platform: &str,
+) -> Result<UiBundle> {
+    load_bundle(store, id, target, route, host, platform, true)
+}
+
+fn load_bundle(
+    store: &Store,
+    id: &str,
+    target: Target,
+    route: &str,
+    host: &str,
+    platform: &str,
+    native: bool,
+) -> Result<UiBundle> {
     let state = store.read()?;
     let selected = registry::resolve_selection(&state, id, host, platform)?;
     let manifest = selected.get(id).ok_or("Missing UI add-on")?;
@@ -77,13 +102,19 @@ pub fn load(
     {
         return Err("UI route is not declared by this add-on".into());
     }
-    let entrypoint = registry::entrypoint_at(store, &state, id, false, host, platform)?;
     let receipt = store.metadata(&state, id, &manifest.version)?;
     let file = manifest
         .entrypoints
         .ui
         .as_ref()
         .ok_or("Missing UI entrypoint")?;
+    let entrypoint = if native {
+        let path = package::version_directory(&store.packages, id, &manifest.version)?.join(file);
+        package::safe_directory(path.parent().ok_or("Invalid UI entrypoint")?, false)?;
+        path
+    } else {
+        registry::entrypoint_at(store, &state, id, false, host, platform)?
+    };
     let expected = receipt
         .contents
         .files
@@ -94,7 +125,7 @@ pub fn load(
     if bytes.len() as u64 != expected.bytes || source_sha256 != expected.sha256 {
         return Err("UI source changed while loading".into());
     }
-    let source = String::from_utf8(bytes).map_err(|_| "UI entrypoint is not UTF-8 JavaScript")?;
+    let source = String::from_utf8(bytes).map_err(|_| "UI entrypoint is not UTF-8")?;
     if source.trim().is_empty() {
         return Err("Empty add-on UI module".into());
     }

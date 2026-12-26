@@ -5,6 +5,7 @@ pub const ADDON_PACKAGES: &str = "addons";
 pub const ADDON_STATE: &str = "settings/addons.json";
 pub const ADDON_CATALOG: &str = "cache/addons/catalog.json";
 pub const ADDON_COMPONENTS: &str = "components/addons";
+pub const DOCK_LAUNCHER_ICON: &str = "settings/dock/launcher-icon.png";
 pub const MOVES: &[(&str, &str)] = &[
     ("config.json", "settings/config.json"),
     ("mod-backup.json", "settings/mod-backup.json"),
@@ -17,8 +18,18 @@ pub const MOVES: &[(&str, &str)] = &[
     ("capture-shortcuts.json", "settings/capture-shortcuts.json"),
     ("capture-storage.json", "settings/capture-storage.json"),
     ("discord-presence.json", "settings/discord-presence.json"),
+    ("notifications.json", "settings/notifications.json"),
+    (
+        "launcher-update-check.json",
+        "cache/launcher/update-check.json",
+    ),
     ("updates.json", "settings/updates.json"),
     ("playtime.json", "library/playtime.json"),
+    (
+        "recovered-installations.json",
+        "library/recovered-installations.json",
+    ),
+    ("game-overrides.json", "library/game-overrides.json"),
     ("installation-records", "library/installations"),
     (
         "installed-destinations.json",

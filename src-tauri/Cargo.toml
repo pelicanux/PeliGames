@@ -28,10 +28,11 @@ serde_json = "1"
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
-peligames-audio-processing={path="../addons/_infra/shared/audio"}
-peligames-capture-contract={path="../addons/_infra/shared/capture-contract"}
-peligames-mangohud-layers={path="../addons/_infra/shared/mangohud-layers"}
-peligames-archive = { path = "../addons/_infra/shared/archive",features=["tar-xz"] }
+peligames-core = {path = "../native/core"}
+peligames-audio-processing= {path="../addons/_infra/shared/audio"}
+peligames-capture-contract= {path="../addons/_infra/shared/capture-contract"}
+peligames-mangohud-layers= {path="../addons/_infra/shared/mangohud-layers"}
+peligames-archive = { path = "../addons/_infra/shared/archive",features= ["tar-xz"] }
 peligames-mod-config = { path = "../addons/_infra/shared/config" }
 peligames-addon-kit = { path = "../addons/_infra/sdk", features = ["runtime"] }
 tokio-stream = "0.1"
@@ -73,6 +74,9 @@ tokio = { version = "1.53.2", features = ["rt-multi-thread", "sync", "time"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[dev-dependencies]
+peligames-core = {path = "../native/core", features = ["test-profile"]}
+
 [profile.release]
 codegen-units = 16
 lto = "thin"

@@ -24,5 +24,6 @@
   "include_versions_already_installed_by_steam_among_your_game_s_options": "Include versions already installed by Steam among your game’s options.",
   "welcome_to_peligames": "Welcome to PeliGames",
   "revisit_the_launcher_s_features_and_shortcuts_whenever_you_like": "Revisit the launcher's features and shortcuts whenever you like.",
-  "view_the_tour": "View the tour"
+  "view_the_tour": "View the tour",
+  "native_blur_pending": "Backdrop blur is still being migrated to GPUI. The value is saved; 100% makes panels opaque."
 }

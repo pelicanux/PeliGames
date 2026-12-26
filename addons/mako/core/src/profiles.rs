@@ -13,6 +13,7 @@ fn toml(s: &str) -> String {
 pub fn config(s: &Settings) -> String {
     let mut out=format!("version = 2\n[global]\ndll = {}\nallow_fp16 = {}\n[[profile]]\nname = \"PeliGames\"\nmultiplier = {}\nflow_scale = {:.2}\nperformance_mode = {}\n",toml(&s.dll),s.allow_fp16,s.multiplier,s.flow_scale,s.performance);
     out.push_str(&format!("frame_generation_provisioned = true\nframe_generation_enabled = {}\nadaptive = {}\ntarget_fps = {}\nadaptive_max_multiplier = {}\nbase_fps_cap = {}\nframe_generation_refresh_threshold = {}\nultra_performance = {}\nscaling_enabled = {}\nscaling_method = {}\nscaling_factor = {:.2}\nscaling_sharpness = {:.2}\n",s.live_enabled,s.adaptive,s.target_fps,s.multiplier,s.base_fps_cap,s.refresh_threshold,s.ultra_performance,s.scaling_enabled,toml(&s.scaling_method),s.scaling_factor,s.scaling_sharpness));
+    if !s.runtime_version.starts_with("4.") { out.push_str(&format!("frame_generation_model = {}\nmako_fg_mode = {}\n",toml(&s.frame_generation_model),toml(&s.mako_fg_mode))); }
     if !s.gpu.is_empty() {
         out.push_str(&format!("gpu = {}\n", toml(&s.gpu)));
     }
@@ -20,7 +21,9 @@ pub fn config(s: &Settings) -> String {
 }
 
 pub fn same_launch_profile(previous: &Settings, next: &Settings) -> bool {
-    previous.backend == next.backend
+    previous.frame_generation_model == next.frame_generation_model
+        && previous.mako_fg_mode == next.mako_fg_mode
+        && previous.backend == next.backend
         && previous.runtime_version == next.runtime_version
         && previous.dll == next.dll
         && previous.enabled == next.enabled
@@ -266,6 +269,7 @@ pub fn prepare(
         if !settings.flatpak {
             validate_runtime_at(&runtime, "mako")?;
         }
+        if crate::settings::requires_dll(&settings) {
         let dll = Path::new(&settings.dll);
         if !dll.is_absolute()
             || !dll_valid(dll)
@@ -280,9 +284,10 @@ pub fn prepare(
             .map_err(|e| e.to_string())?
             .to_string_lossy()
             .into();
+        }
         if settings.flatpak {
             let status =
-                crate::flatpak::inspect(storage, key, &settings.dll, &settings.runtime_version)?;
+                crate::flatpak::inspect(storage, key, if crate::settings::requires_dll(&settings) { &settings.dll } else { "" }, &settings.runtime_version)?;
             if !status.ready {
                 return Err(status.message);
             }

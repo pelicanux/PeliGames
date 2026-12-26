@@ -37,14 +37,27 @@ impl Fixture {
         fs::write(payload.join("LICENSE"), include_str!("../../../../LICENSE")).unwrap();
         fs::create_dir_all(payload.join("ui")).unwrap();
         fs::write(
-            payload.join("ui/index.js"),
-            "export function createAddon() { return {}; }",
+            payload.join(if cfg!(feature = "native-ui") {
+                "ui/index.native.json"
+            } else {
+                "ui/index.js"
+            }),
+            if cfg!(feature = "native-ui") {
+                include_str!("../../ui/index.native.json")
+            } else {
+                "export function createAddon() {return {}; }"
+            },
         )
         .unwrap();
-        let manifest: Manifest = serde_json::from_str(include_str!("../../manifest.json")).unwrap();
+        let manifest: Manifest = serde_json::from_str(if cfg!(feature = "native-ui") {
+            include_str!("../../manifest.native.json")
+        } else {
+            include_str!("../../manifest.json")
+        })
+        .unwrap();
         let bytes = package::pack(manifest.clone(), &payload).unwrap();
-        let entry=Entry {manifest,artifacts:BTreeMap::from([("linux-x86_64".into(),Artifact {
-            url:"https://github.com/pelicanux/PeliGames/releases/download/addon-tests/optiscaler.zip".into(),
+        let entry=Entry {presentation:None,manifest,artifacts:BTreeMap::from([("linux-x86_64".into(),Artifact {
+            url:"https://github.com/pelicanux/PeliGames/releases/download/addon-tests/optiscaler.pg".into(),
             sha256:package::digest(&bytes),bytes:bytes.len() as u64,
         })])};
         let receipt =
@@ -100,6 +113,14 @@ async fn verified_service_reads_a_game_and_prepares_edits_without_mutating_it() 
     assert_eq!(state["installed"], true);
     assert_eq!(state["proxy"], "dxgi.dll");
     assert_eq!(state["settings"]["Menu.Scale"], "auto");
+    let native=f.call(&host,"native.view",json!({"context":{"language":"pt-BR","directory":game,"native_game":false},"action":null})).await.unwrap();
+    let view: peligames_addon_kit::native_ui::View = serde_json::from_value(native).unwrap();
+    peligames_addon_kit::native_ui::validate(&view).unwrap();
+    assert_eq!(view.categories[0].label, "Instalação");
+    assert_eq!(view.categories[1].label, "Menu e atalhos");
+    assert!(view.categories[0].enabled);
+    assert!(view.categories[1].enabled);
+
     let status = &host.statuses()[0];
     assert_eq!(status.phase, Phase::Running);
     let pid = status.pid.unwrap();

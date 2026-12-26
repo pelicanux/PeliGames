@@ -36,7 +36,9 @@ pub(super) fn parse(value: &str) -> Result<Options, String> {
     Ok(result)
 }
 /// Shared syntax for editable launcher arguments and environment variables.
-pub(crate) fn validate_custom(value: &str) -> Result<(), String> { parse(value).map(|_| ()) }
+pub(crate) fn validate_custom(value: &str) -> Result<(), String> {
+    peligames_core::advanced_settings::validate_custom_launch_options(value)
+}
 pub(crate) fn apply_custom(command: &mut Command, value: &str) -> Result<(), String> {
     apply_options(command, parse(value)?, true);
     Ok(())

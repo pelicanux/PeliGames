@@ -257,7 +257,6 @@ fn run_mode(installer: bool) {
             commands::nexus_catalog::list_nexus_catalog_mods,
             commands::nexus_catalog::list_nexus_catalog_page,
             commands::nexus_catalog::get_nexus_catalog_mod,
-            commands::nexus_translation::translate_nexus_description,
             commands::nexus_local::configure_nexus_domain,
             commands::nexus_oauth::connect_nexus_oauth,
             commands::nexus_oauth::cancel_nexus_oauth,

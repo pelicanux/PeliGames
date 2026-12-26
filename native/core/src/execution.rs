@@ -1,0 +1,1421 @@
+//! Lifecycle of PeliGames-owned Wine/Proton executions and tracked Steam/external game sessions.
+use crate::{
+    bounded_logs, execution_registry, game_logs,
+    game_profiles::{self, GameProfile, ProfileKind},
+    installation_records::{self, InstallationRecord, InstalledEntry},
+    installation_registry,
+    installation_validation::{absolute, append_windows_file, native_wine, runner_backend_with, validate_executable, validate_proton, wine_environment},
+    launch_environment, mangohud_config, paths, playtime, uninstall,
+};
+pub use crate::execution_registry::ExecutionStatus;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    fs::{self, File},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant, SystemTime},
+};
+
+pub type RawSettings = BTreeMap<String, serde_json::Value>;
+pub type InstalledRecord = InstallationRecord<RawSettings, GameProfile, ProfileKind>;
+pub type InstalledGameEntry = InstalledEntry<RawSettings, GameProfile>;
+
+#[derive(Clone, Debug)]
+pub struct ExecutionPaths {
+    pub root: PathBuf,
+    pub home: PathBuf,
+    pub index: PathBuf,
+    pub registry: PathBuf,
+    pub game_logs: PathBuf,
+    pub playtime: PathBuf,
+    pub mangohud: PathBuf,
+    pub umu_runners: PathBuf,
+    pub direct_log_capture: bool,
+}
+
+impl ExecutionPaths {
+    pub fn at(root: &Path, home: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            home: home.to_path_buf(),
+            index: paths::layout::join(root, "installed-destinations.json"),
+            registry: execution_registry::directory_at(root),
+            game_logs: paths::layout::join(root, "game-logs"),
+            playtime: paths::layout::join(root, "playtime.json"),
+            mangohud: paths::layout::join(root, "mangohud"),
+            umu_runners: paths::layout::join(root, "runners/umu"),
+            direct_log_capture: false,
+        }
+    }
+}
+
+pub struct PreparedLaunch {
+    pub name: String,
+    pub command: Command,
+    pub prefix: PathBuf,
+    pub executable: PathBuf,
+}
+
+fn apply_custom_launch_options(command: &mut Command, value: &str) -> Result<(), String> {
+    let parsed = crate::advanced_settings::parse_custom_launch_options(value)?;
+    let mut overrides = Command::new("options");
+    for (k, v) in parsed.env {
+        overrides.env(k, v);
+    }
+    launch_environment::apply(command, &overrides);
+    command.args(parsed.args);
+    Ok(())
+}
+
+fn apply_advanced_env(
+    command: &mut Command,
+    settings: &crate::advanced_settings::AdvancedSettings,
+) {
+    for spec in crate::advanced_settings::catalog()
+        .into_iter()
+        .filter(|spec| spec.kind == "env")
+    {
+        if settings.on(&spec.id) {
+            let value = if spec.id == "dll_overrides" {
+                &settings.dll_overrides
+            } else {
+                settings.option_values.get(&spec.id).unwrap_or(&spec.value)
+            };
+            command.env(&spec.key, value);
+            for (k, v) in &spec.extra_env {
+                command.env(k, v);
+            }
+        }
+    }
+    if settings.on("hdr") {
+        command.env("DXVK_HDR", "1");
+    }
+}
+
+#[derive(Deserialize)]
+struct UmuInstalled {
+    version: String,
+    sha256: String,
+}
+
+fn safe_umu_version(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() < 80
+        && ![".", ".."].contains(&value)
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+#[cfg(unix)]
+fn is_executable_mode(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable_mode(path: &Path) -> bool {
+    path.is_file()
+}
+
+fn cached_umu(base: &Path) -> Option<PathBuf> {
+    let installed: UmuInstalled =
+        serde_json::from_slice(&fs::read(base.join("current.json")).ok()?).ok()?;
+    if !safe_umu_version(&installed.version) {
+        return None;
+    }
+    let path = base.join(&installed.version).join("umu/umu-run");
+    let bytes = fs::read(&path).ok()?;
+    if format!("{:x}", Sha256::digest(&bytes)) != installed.sha256 {
+        return None;
+    }
+    is_executable_mode(&path).then_some(path)
+}
+
+pub fn find_umu_at(umu_dir: &Path, home: &Path) -> Result<PathBuf, String> {
+    if let Some(paths) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&paths) {
+            let candidate = directory.join("umu-run");
+            if crate::installation_validation::executable_file(&candidate) {
+                return candidate.canonicalize().map_err(|e| e.to_string());
+            }
+        }
+    }
+    let local = home.join(".local/bin/umu-run");
+    if crate::installation_validation::executable_file(&local) {
+        return Ok(local);
+    }
+    if let Some(cached) = cached_umu(umu_dir) {
+        return Ok(cached);
+    }
+    Err("Runtime UMU não encontrado para executar Proton. Instale o umu-launcher ou selecione Wine nativo.".into())
+}
+
+pub fn lock_prefix(prefix: &Path) -> Result<File, String> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(prefix.join(".peligames-session.lock"))
+        .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err("Outra sessão do PeliGames ou Pelinstall já usa este prefixo.".into());
+        }
+    }
+    Ok(file)
+}
+
+fn find_registered_entry(
+    index: &Path,
+    path: &str,
+) -> Result<(InstalledGameEntry, BTreeSet<String>), String> {
+    let roots = installation_records::destinations(index)?;
+    for root in &roots {
+        if let Some(record) = installation_registry::read::<InstalledRecord>(index, Path::new(root))?
+            && let Some(entry) = record.entries.into_iter().find(|entry| entry.path == path)
+        {
+            return Ok((entry, roots));
+        }
+    }
+    Err("Executável não registrado na biblioteca PeliGames.".into())
+}
+
+fn prepare_peligames_launch(
+    paths: &ExecutionPaths,
+    path: &str,
+    executable: Option<&str>,
+    extra_arguments: &[String],
+) -> Result<PreparedLaunch, String> {
+    let (entry, roots) = find_registered_entry(&paths.index, path)?;
+    uninstall::ensure_no_copy_dependents_at::<RawSettings, ProfileKind>(
+        &paths.index,
+        &roots,
+        Path::new(&entry.prefix),
+    )?;
+    if let Some(profile) = &entry.profile {
+        game_profiles::ensure_ready(profile)?;
+    }
+
+    let registered_program = executable.is_none();
+    let target_exec = executable.unwrap_or(&entry.executable);
+    let executable_path = validate_executable(target_exec)?;
+    let proton_path = validate_proton(&entry.proton)?;
+    let prefix = absolute(&entry.prefix)?;
+    fs::create_dir_all(&prefix)
+        .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
+    let prefix = prefix.canonicalize().map_err(|e| e.to_string())?;
+
+    let backend = runner_backend_with(&entry.proton, || find_umu_at(&paths.umu_runners, &paths.home))?;
+    let settings: crate::advanced_settings::AdvancedSettings = serde_json::from_value(
+        serde_json::to_value(&entry.advanced).map_err(|e| e.to_string())?,
+    )
+    .unwrap_or_default();
+
+    let wine = native_wine(&proton_path);
+    let mut command = Command::new(wine.as_deref().unwrap_or(&backend));
+    peligames_mod_config::process::host_environment(&mut command);
+    apply_advanced_env(&mut command, &settings);
+
+    append_windows_file(&mut command, &executable_path);
+    command.current_dir(
+        executable_path
+            .parent()
+            .ok_or("Diretório do executável indisponível.")?,
+    );
+    command
+        .env("WINEPREFIX", &prefix)
+        .env("PROTONPATH", &proton_path)
+        .env("GAMEID", "umu-default")
+        .env("STORE", "none")
+        .env("PROTON_VERB", "waitforexitandrun")
+        .env("PROTON_LOG", "0")
+        .env_remove("UMU_NO_PROTON")
+        .env_remove("UMU_NO_RUNTIME")
+        .stdin(Stdio::null());
+    if wine.is_some() {
+        wine_environment(&mut command, &proton_path, &prefix);
+    }
+
+    if registered_program {
+        if let Some(options) = &settings.launch_options {
+            apply_custom_launch_options(&mut command, options)?;
+        } else {
+            command.args(&entry.launch_arguments);
+        }
+    } else {
+        command.args(extra_arguments);
+    }
+
+    let mangohud_flag = settings.options.get("mangohud") == Some(&true)
+        || settings.options.get("mangohud_env") == Some(&true);
+    if mangohud_flag
+        || settings.mangohud_fps_limit.is_some()
+        || settings.mangohud_enabled.is_some()
+    {
+        mangohud_config::apply_with_preset_at(
+            &paths.mangohud,
+            &mut command,
+            mangohud_flag,
+            settings.mangohud_fps_limit,
+            settings.mangohud_enabled,
+            settings.mangohud_preset.as_ref(),
+        )?;
+        mangohud_config::apply_game_logs_at(
+            &paths.mangohud,
+            &mut command,
+            &entry.name,
+            settings.mangohud_preset.as_ref(),
+        )?;
+    }
+
+    Ok(PreparedLaunch {
+        name: entry.name,
+        command,
+        prefix,
+        executable: executable_path,
+    })
+}
+
+fn capture_execution_log(
+    paths: &ExecutionPaths,
+    path: &str,
+    prepared: &mut PreparedLaunch,
+) -> Result<PathBuf, String> {
+    let (log_dir, log_path) = game_logs::prepare_at(
+        &paths.game_logs,
+        path,
+        &prepared.name,
+        &prepared.executable,
+        &prepared.prefix,
+    )?;
+    prepared.command.env("PROTON_LOG_DIR", &log_dir);
+    if paths.direct_log_capture {
+        let out = fs::OpenOptions::new()
+            .append(true)
+            .open(&log_path)
+            .map_err(|e| e.to_string())?;
+        let err = out.try_clone().map_err(|e| e.to_string())?;
+        prepared.command.stdout(Stdio::from(out)).stderr(Stdio::from(err));
+    } else {
+        bounded_logs::capture(&mut prepared.command, &log_path)?;
+    }
+    Ok(log_path)
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Clone)]
+struct Process {
+    pid: i32,
+    parent: i32,
+    group: i32,
+    birth: u64,
+    prefix: bool,
+    executable: bool,
+    application: bool,
+}
+
+#[cfg(target_os = "linux")]
+fn processes(prefix: &Path, executable: &Path) -> Vec<Process> {
+    let prefix_env = format!("WINEPREFIX={}", prefix.display());
+    let name = if executable
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("msi"))
+    {
+        std::borrow::Cow::Borrowed("msiexec.exe")
+    } else {
+        executable.file_name().unwrap_or_default().to_string_lossy()
+    };
+    let mut result = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return result;
+    };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let directory = entry.path();
+        let Ok(stat) = fs::read_to_string(directory.join("stat")) else {
+            continue;
+        };
+        let Some((_, fields)) = stat.rsplit_once(") ") else {
+            continue;
+        };
+        let fields: Vec<_> = fields.split_whitespace().collect();
+        if fields.len() < 20 || fields[0] == "Z" {
+            continue;
+        }
+        let (Ok(parent), Ok(group), Ok(birth)) =
+            (fields[1].parse(), fields[2].parse(), fields[19].parse())
+        else {
+            continue;
+        };
+        let env = fs::read(directory.join("environ")).unwrap_or_default();
+        let owns_prefix = env.split(|b| *b == 0).any(|s| s == prefix_env.as_bytes());
+        let cmdline = fs::read(directory.join("cmdline")).unwrap_or_default();
+        let first = String::from_utf8_lossy(cmdline.split(|b| *b == 0).next().unwrap_or_default());
+        let comm = fs::read_to_string(directory.join("comm")).unwrap_or_default();
+        let is_executable = first
+            .rsplit(['/', '\\'])
+            .next()
+            .is_some_and(|s| s.eq_ignore_ascii_case(&name))
+            || comm.trim().eq_ignore_ascii_case(&name);
+        let app_name = first
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let application = app_name.ends_with(".exe")
+            && ![
+                "explorer.exe",
+                "services.exe",
+                "winedevice.exe",
+                "rpcss.exe",
+                "wineboot.exe",
+                "conhost.exe",
+                "plugplay.exe",
+            ]
+            .contains(&app_name.as_str());
+        result.push(Process {
+            pid,
+            parent,
+            group,
+            birth,
+            prefix: owns_prefix,
+            executable: is_executable,
+            application,
+        });
+    }
+    result
+}
+
+pub fn prefix_in_use(prefix: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        processes(prefix, Path::new(""))
+            .iter()
+            .any(|process| process.prefix)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = prefix;
+        false
+    }
+}
+
+pub fn steam_launch_uri(app_id: &str) -> Result<String, String> {
+    let id = app_id
+        .parse::<u32>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or("Steam AppID inválido.")?;
+    Ok(format!("steam://launch/{id}/dialog"))
+}
+
+pub fn open_steam(app_id: &str) -> Result<Child, String> {
+    Command::new("xdg-open")
+        .arg(steam_launch_uri(app_id)?)
+        .env_remove("LD_LIBRARY_PATH")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Falha ao abrir Steam: {e}"))
+}
+
+struct Session {
+    status: Mutex<ExecutionStatus>,
+    cancel: AtomicBool,
+}
+
+pub struct ExecutionManager {
+    owned_sessions: Mutex<Vec<Arc<Session>>>,
+    external_session: Mutex<Option<Arc<Session>>>,
+}
+
+impl Default for ExecutionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ExecutionManager {
+    pub fn new() -> Self {
+        Self {
+            owned_sessions: Mutex::new(Vec::new()),
+            external_session: Mutex::new(None),
+        }
+    }
+
+    pub fn statuses(&self, paths: &ExecutionPaths) -> Result<Vec<ExecutionStatus>, String> {
+        let mut result = execution_registry::statuses_at(&paths.registry);
+        if let Some(session) = self
+            .external_session
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone()
+        {
+            let local = session.status.lock().map_err(|e| e.to_string())?.clone();
+            result.retain(|s| s.id != local.id);
+            result.push(local);
+        }
+        for session in self
+            .owned_sessions
+            .lock()
+            .map_err(|e| e.to_string())?
+            .iter()
+        {
+            let local = session.status.lock().map_err(|e| e.to_string())?.clone();
+            result.retain(|s| s.id != local.id);
+            result.push(local);
+        }
+        Ok(result)
+    }
+
+    pub fn active(&self, paths: &ExecutionPaths) -> bool {
+        self.statuses(paths)
+            .ok()
+            .is_some_and(|list| list.iter().any(ExecutionStatus::active))
+    }
+
+    pub fn start_peligames_program(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        executable: Option<&str>,
+        arguments: &[String],
+    ) -> Result<ExecutionStatus, String> {
+        let mut sessions = self.owned_sessions.lock().map_err(|e| e.to_string())?;
+        let current = sessions
+            .iter()
+            .filter_map(|session| session.status.lock().ok().map(|s| s.clone()))
+            .chain(execution_registry::statuses_at(&paths.registry))
+            .find(|s| s.active() && s.path == path);
+        if let Some(current) = current {
+            if executable.is_none() {
+                return Ok(current);
+            }
+            return Err(
+                "Esta entrada já está em execução. Abra ferramentas pelo próprio prefixo.".into(),
+            );
+        }
+        let may_reuse = executable.is_none();
+        let prepared = prepare_peligames_launch(paths, path, executable, arguments)?;
+        let session = match start_prepared_registered(
+            path.to_string(),
+            prepared,
+            true,
+            paths.clone(),
+        ) {
+            Ok(session) => session,
+            Err(error) => {
+                if may_reuse && error.contains("já usa este prefixo") {
+                    for _ in 0..10 {
+                        if let Some(state) = execution_registry::statuses_at(&paths.registry)
+                            .into_iter()
+                            .find(|s| s.path == path)
+                        {
+                            return Ok(state);
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                }
+                return Err(error);
+            }
+        };
+        let initial = session.status.lock().map_err(|e| e.to_string())?.clone();
+        sessions.retain(|s| s.status.lock().map(|s| s.active()).unwrap_or(true));
+        sessions.push(session);
+        Ok(initial)
+    }
+
+    pub fn run_in_prefix(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        executable: &str,
+        arguments: &[String],
+    ) -> Result<(), String> {
+        let mut prepared = prepare_peligames_launch(paths, path, Some(executable), arguments)?;
+        capture_execution_log(paths, path, &mut prepared)?;
+        prepared.command.env("PROTON_VERB", "runinprefix");
+        let mut child = prepared
+            .command
+            .spawn()
+            .map_err(|e| format!("Não foi possível abrir o programa: {e}"))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+
+    pub fn start_steam(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        app_id: &str,
+    ) -> Result<ExecutionStatus, String> {
+        self.start_steam_request(paths, path, app_id, || open_steam(app_id).map(Some))
+    }
+
+    pub fn start_steam_with(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        app_id: &str,
+        open: impl FnOnce() -> Result<Child, String>,
+    ) -> Result<ExecutionStatus, String> {
+        self.start_steam_request(paths, path, app_id, || open().map(Some))
+    }
+
+    /// A verified add-on may start the game itself. The Steam process monitor
+    /// still owns the session and tracks the game by AppID in either case.
+    pub fn start_steam_request(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        app_id: &str,
+        open: impl FnOnce() -> Result<Option<Child>, String>,
+    ) -> Result<ExecutionStatus, String> {
+        let id = app_id
+            .parse::<u32>()
+            .ok()
+            .filter(|id| *id > 0)
+            .ok_or("Steam AppID inválido.")?
+            .to_string();
+        self.watch_external(paths, path.to_string(), Some(id), "Steam", open)
+    }
+
+    pub fn start_external_with(
+        &self,
+        paths: &ExecutionPaths,
+        path: &str,
+        launcher: &str,
+        open: impl FnOnce() -> Result<Child, String>,
+    ) -> Result<ExecutionStatus, String> {
+        self.watch_external(paths, path.to_string(), None, launcher, || open().map(Some))
+    }
+
+    pub fn cancel(&self, paths: &ExecutionPaths, id: &str) -> Result<ExecutionStatus, String> {
+        let primary = self
+            .external_session
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone();
+        let sessions = self.owned_sessions.lock().map_err(|e| e.to_string())?;
+        let session = sessions
+            .iter()
+            .chain(primary.iter())
+            .find(|s| s.status.lock().is_ok_and(|s| s.id == id));
+        let Some(session) = session else {
+            return execution_registry::cancel_at(&paths.registry, id);
+        };
+        let mut status = session.status.lock().map_err(|e| e.to_string())?;
+        if status.id != id {
+            return Err("Esta execução já foi substituída.".into());
+        }
+        if status.active() {
+            status.state = "stopping".into();
+            session.cancel.store(true, Ordering::Release);
+        }
+        Ok(status.clone())
+    }
+
+    fn watch_external(
+        &self,
+        paths: &ExecutionPaths,
+        path: String,
+        id: Option<String>,
+        launcher: &str,
+        open: impl FnOnce() -> Result<Option<Child>, String>,
+    ) -> Result<ExecutionStatus, String> {
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (paths, path, id, launcher, open);
+            return Err("Monitoramento de sessão disponível apenas no Linux.".into());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let launcher = launcher.to_string();
+            let game = PathBuf::from(&path)
+                .canonicalize()
+                .map_err(|e| format!("Pasta do jogo indisponível: {e}"))?;
+            let mut slot = self.external_session.lock().map_err(|e| e.to_string())?;
+            if let Some(state) = slot
+                .as_ref()
+                .and_then(|s| s.status.lock().ok().map(|s| s.clone()))
+                .filter(|s| s.active())
+                .or_else(|| execution_registry::status_at(&paths.registry))
+            {
+                if state.path == path {
+                    return Ok(state);
+                }
+                return Err("Um jogo ou programa já está em execução.".into());
+            }
+            let session = Arc::new(Session {
+                status: Mutex::new(ExecutionStatus {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    path,
+                    state: "starting".into(),
+                    log: String::new(),
+                    error: None,
+                }),
+                cancel: AtomicBool::new(false),
+            });
+            let initial = session.status.lock().map_err(|e| e.to_string())?.clone();
+            execution_registry::publish(&paths.registry, &initial)?;
+            let mut child = match open() {
+                Ok(child) => child,
+                Err(error) => {
+                    execution_registry::finish(&paths.registry, &initial.id);
+                    return Err(error);
+                }
+            };
+            *slot = Some(session.clone());
+            let registry = paths.registry.clone();
+            let playtime_path = paths.playtime.clone();
+            let session_id = initial.id.clone();
+            std::thread::spawn(move || {
+                let mut published_state = String::from("starting");
+                let began = Instant::now();
+                let mut playing: Option<(SystemTime, Instant)> = None;
+                let mut last_seen = Instant::now();
+                let mut stopping = None;
+                let mut failure = None;
+                let mut observed_launch = false;
+                let mut last_process_seen = None;
+                loop {
+                    if let Some(opener) = child.as_mut() {
+                        match opener.try_wait() {
+                            Ok(Some(exit)) => {
+                                child = None;
+                                if !exit.success() && !session.cancel.load(Ordering::Acquire) {
+                                    failure = Some(format!(
+                                        "{launcher} não aceitou a solicitação de abertura."
+                                    ));
+                                    break;
+                                }
+                            }
+                            Err(e) => {
+                                failure = Some(e.to_string());
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                    if execution_registry::cancellation_requested(&registry, &session_id) {
+                        session.cancel.store(true, Ordering::Release);
+                    }
+                    let processes = steam_snapshot(Path::new("/proc"), id.as_deref(), &game);
+                    if !processes.is_empty() {
+                        observed_launch = true;
+                        last_process_seen = Some(Instant::now());
+                    }
+                    let cancelled = session.cancel.load(Ordering::Acquire);
+                    if cancelled {
+                        let since = stopping.get_or_insert_with(Instant::now);
+                        for (pid, birth, _) in &processes {
+                            let dir = Path::new("/proc").join(pid.to_string());
+                            if steam_process_identity(&dir)
+                                .is_some_and(|(_, current_birth)| current_birth == *birth)
+                                && fs::read(dir.join("cmdline"))
+                                    .is_ok_and(|command| !steam_client(&command))
+                            {
+                                unsafe {
+                                    libc::kill(
+                                        *pid,
+                                        if since.elapsed() < Duration::from_secs(3) {
+                                            libc::SIGTERM
+                                        } else {
+                                            libc::SIGKILL
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                        let quiet = last_process_seen
+                            .map(|last| last.max(*since).elapsed())
+                            .unwrap_or_default();
+                        if processes.is_empty()
+                            && observed_launch
+                            && quiet >= Duration::from_secs(3)
+                        {
+                            break;
+                        }
+                        if since.elapsed() >= Duration::from_secs(180) {
+                            failure = Some("Não foi possível confirmar o cancelamento na Steam. Cancele a preparação pelo cliente Steam antes de tentar novamente.".into());
+                            break;
+                        }
+                    } else if processes.iter().any(|p| p.2) {
+                        playing.get_or_insert_with(|| (SystemTime::now(), Instant::now()));
+                        last_seen = Instant::now();
+                    } else if playing.is_some() && last_seen.elapsed() > Duration::from_secs(3) {
+                        break;
+                    } else if playing.is_none() && began.elapsed() > Duration::from_secs(180) {
+                        failure = Some(format!(
+                            "Nenhum processo do jogo foi detectado. Confira o {launcher} e tente novamente."
+                        ));
+                        break;
+                    }
+                    if let Ok(mut state) = session.status.lock() {
+                        state.state = if cancelled {
+                            "stopping"
+                        } else if playing.is_some() {
+                            "running"
+                        } else {
+                            "starting"
+                        }
+                        .into();
+                        if published_state != state.state
+                            && execution_registry::publish(&registry, &state).is_ok()
+                        {
+                            published_state = state.state.clone();
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                }
+                if let Some(mut opener) = child {
+                    std::thread::spawn(move || {
+                        let _ = opener.wait();
+                    });
+                }
+                if let Ok(mut state) = session.status.lock() {
+                    state.state = if failure.is_some() {
+                        "failed"
+                    } else if session.cancel.load(Ordering::Acquire) {
+                        "cancelled"
+                    } else {
+                        "exited"
+                    }
+                    .into();
+                    state.error = failure;
+                    execution_registry::finish(&registry, &state.id);
+                    if let Some((started, since)) = playing {
+                        let _ = playtime::record_at(
+                            &playtime_path,
+                            &state.path,
+                            started,
+                            since.elapsed(),
+                        );
+                    }
+                }
+            });
+            Ok(initial)
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn start_prepared_registered(
+    path: String,
+    mut prepared: PreparedLaunch,
+    wait_for_children: bool,
+    paths: ExecutionPaths,
+) -> Result<Arc<Session>, String> {
+    use std::os::unix::process::CommandExt;
+    let lease = lock_prefix(&prepared.prefix)?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let current = processes(&prepared.prefix, &prepared.executable);
+        let mut owners = current.iter().filter(|process| process.prefix);
+        let Some(first) = owners.next() else {
+            break;
+        };
+        // A game already using the prefix is a real conflict. Wine services
+        // left briefly after a shutdown can finish before a new launch.
+        if first.application || first.executable
+            || owners.any(|process| process.application || process.executable)
+            || Instant::now() >= deadline
+        {
+            return Err(
+                "Já existe um processo usando este prefixo. Feche-o antes de iniciar pelo launcher."
+                    .into(),
+            );
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let log = capture_execution_log(&paths, &path, &mut prepared)?;
+    prepared.command.process_group(0);
+    let mut child = prepared.command.spawn().map_err(|e| {
+        format!(
+            "Falha ao iniciar: {e}. Log: {}",
+            log.display()
+        )
+    })?;
+    let root = child.id() as i32;
+    let session = Arc::new(Session {
+        status: Mutex::new(ExecutionStatus {
+            id: uuid::Uuid::new_v4().to_string(),
+            path,
+            state: "starting".into(),
+            log: log.display().to_string(),
+            error: None,
+        }),
+        cancel: AtomicBool::new(false),
+    });
+    if let Err(error) = execution_registry::publish(
+        &paths.registry,
+        &*session.status.lock().map_err(|e| e.to_string())?,
+    ) {
+        unsafe {
+            libc::kill(-root, libc::SIGKILL);
+        }
+        let _ = child.wait();
+        return Err(error);
+    }
+    let worker = session.clone();
+    std::thread::spawn(move || {
+        let _lease = lease;
+        let mut published = worker.status.lock().ok().map(|s| s.clone());
+        let mut tracked = BTreeSet::<(i32, u64)>::new();
+        let mut responded = None;
+        let mut playing: Option<(SystemTime, Instant)> = None;
+        let mut stopping = None;
+        let mut exit = None;
+        let mut failure = None;
+        loop {
+            if let Ok(mut status) = worker.status.lock() {
+                if execution_registry::cancellation_requested(&paths.registry, &status.id) {
+                    worker.cancel.store(true, Ordering::Release);
+                    status.state = "stopping".into();
+                }
+                if published.as_ref() != Some(&*status)
+                    && execution_registry::publish(&paths.registry, &status).is_ok()
+                {
+                    published = Some(status.clone());
+                }
+            }
+            let all = processes(&prepared.prefix, &prepared.executable);
+            loop {
+                let before = tracked.len();
+                for p in &all {
+                    if (p.group == root && (exit.is_none() || tracked.contains(&(p.pid, p.birth))))
+                        || p.prefix
+                        || all.iter().any(|parent| {
+                            parent.pid == p.parent && tracked.contains(&(parent.pid, parent.birth))
+                        })
+                    {
+                        tracked.insert((p.pid, p.birth));
+                    }
+                }
+                if tracked.len() == before {
+                    break;
+                }
+            }
+            let owned: Vec<_> = all
+                .iter()
+                .filter(|p| tracked.contains(&(p.pid, p.birth)))
+                .collect();
+            if worker.cancel.load(Ordering::Acquire) {
+                stopping.get_or_insert_with(Instant::now);
+                if owned.iter().any(|p| p.group == root) {
+                    unsafe {
+                        libc::kill(-root, libc::SIGKILL);
+                    }
+                }
+                for p in &owned {
+                    if processes(&prepared.prefix, &prepared.executable)
+                        .iter()
+                        .any(|now| now.pid == p.pid && now.birth == p.birth)
+                    {
+                        if unsafe { libc::kill(p.pid, libc::SIGKILL) } != 0 {
+                            let error = std::io::Error::last_os_error();
+                            if error.raw_os_error() != Some(libc::ESRCH) {
+                                failure = Some(format!(
+                                    "Falha ao encerrar processo {}: {error}",
+                                    p.pid
+                                ));
+                            }
+                        }
+                    }
+                }
+            } else if owned
+                .iter()
+                .any(|p| p.executable || (p.pid != root && p.application))
+            {
+                let since = responded.get_or_insert_with(Instant::now);
+                if since.elapsed() >= Duration::from_millis(500)
+                    && let Ok(mut status) = worker.status.lock()
+                    && status.state == "starting"
+                {
+                    status.state = "running".into();
+                    playing.get_or_insert_with(|| (SystemTime::now(), Instant::now()));
+                }
+            } else {
+                responded = None;
+            }
+            if exit.is_none() {
+                match child.try_wait() {
+                    Ok(value) => exit = value,
+                    Err(error) => {
+                        failure = Some(error.to_string());
+                        break;
+                    }
+                }
+            }
+            if exit.is_some()
+                && (owned.is_empty()
+                    || (!wait_for_children && !worker.cancel.load(Ordering::Acquire)))
+            {
+                break;
+            }
+            if stopping.is_some_and(|since| since.elapsed() > Duration::from_secs(10))
+                && let Ok(mut status) = worker.status.lock()
+            {
+                status.error = Some("Aguardando o sistema encerrar os processos restantes.".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let cancelled = worker.cancel.load(Ordering::Acquire);
+        if !cancelled && exit.is_some_and(|s| !s.success()) {
+            failure = Some(format!(
+                "Proton encerrou com código {:?}. Log: {}",
+                exit.and_then(|s| s.code()),
+                log.display()
+            ));
+        }
+        if let Ok(mut status) = worker.status.lock() {
+            status.state = if failure.is_some() {
+                "failed"
+            } else if cancelled {
+                "cancelled"
+            } else {
+                "exited"
+            }
+            .into();
+            status.error = failure;
+            execution_registry::finish(&paths.registry, &status.id);
+            if let Some((started, since)) = playing {
+                let _ = playtime::record_at(
+                    &paths.playtime,
+                    &status.path,
+                    started,
+                    since.elapsed(),
+                );
+            }
+        }
+    });
+    Ok(session)
+}
+
+#[cfg(target_os = "linux")]
+fn steam_belongs(env: &[u8], id: &str) -> bool {
+    env.split(|b| *b == 0).any(|value| {
+        ["SteamAppId=", "SteamGameId=", "STEAM_COMPAT_APP_ID="]
+            .iter()
+            .any(|key| value == format!("{key}{id}").as_bytes())
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn steam_application(command: &[u8], executable: &Path, cwd: &Path, game: &Path) -> bool {
+    let first = String::from_utf8_lossy(command.split(|b| *b == 0).next().unwrap_or_default());
+    let normalized = first.replace('\\', "/");
+    let normalized = normalized
+        .strip_prefix("Z:")
+        .or_else(|| normalized.strip_prefix("z:"))
+        .unwrap_or(&normalized);
+    let name = normalized
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let helper = [
+        "wine",
+        "wine64",
+        "wine-preloader",
+        "wine64-preloader",
+        "wineserver",
+        "python",
+        "python3",
+        "sh",
+        "bash",
+        "pressure-vessel",
+        "reaper",
+        "steam",
+        "steamwebhelper",
+        "steam-runtime-launcher-service",
+        "explorer.exe",
+        "services.exe",
+        "winedevice.exe",
+        "rpcss.exe",
+        "wineboot.exe",
+        "conhost.exe",
+        "plugplay.exe",
+    ];
+    !helper.contains(&name.as_str())
+        && (executable.starts_with(game)
+            || Path::new(normalized).starts_with(game)
+            || (cwd.starts_with(game) && name.ends_with(".exe")))
+}
+
+#[cfg(target_os = "linux")]
+fn steam_launch_marker(command: &[u8], id: &str) -> bool {
+    let args: Vec<_> = command.split(|b| *b == 0).collect();
+    args.windows(2)
+        .any(|args| args[0] == b"SteamLaunch" && args[1] == format!("AppId={id}").as_bytes())
+}
+
+#[cfg(target_os = "linux")]
+fn steam_client(command: &[u8]) -> bool {
+    let first = command.split(|b| *b == 0).next().unwrap_or_default();
+    matches!(
+        first.rsplit(|b| *b == b'/').next(),
+        Some(b"steam" | b"steamwebhelper")
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn steam_process_identity(dir: &Path) -> Option<(i32, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    if fs::metadata(dir).ok()?.uid() != unsafe { libc::geteuid() } {
+        return None;
+    }
+    let stat = fs::read_to_string(dir.join("stat")).ok()?;
+    let fields: Vec<_> = stat.rsplit_once(") ")?.1.split_whitespace().collect();
+    if fields.first()? == &"Z" {
+        return None;
+    }
+    Some((fields.get(1)?.parse().ok()?, fields.get(19)?.parse().ok()?))
+}
+
+#[cfg(target_os = "linux")]
+fn steam_snapshot(root: &Path, id: Option<&str>, game: &Path) -> Vec<(i32, u64, bool)> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return vec![];
+    };
+    let mut candidates = Vec::new();
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<i32>().ok())
+        else {
+            continue;
+        };
+        let dir = entry.path();
+        let Some((parent, birth)) = steam_process_identity(&dir) else {
+            continue;
+        };
+        let Ok(command) = fs::read(dir.join("cmdline")) else {
+            continue;
+        };
+        if steam_client(&command) {
+            continue;
+        }
+        let matched = if let Some(id) = id {
+            steam_launch_marker(&command, id)
+                || steam_belongs(&fs::read(dir.join("environ")).unwrap_or_default(), id)
+        } else {
+            let executable = fs::read_link(dir.join("exe")).unwrap_or_default();
+            let cwd = fs::read_link(dir.join("cwd")).unwrap_or_default();
+            steam_application(&command, &executable, &cwd, game)
+        };
+        candidates.push((pid, parent, birth, command, matched));
+    }
+    loop {
+        let parents: HashMap<_, _> = candidates
+            .iter()
+            .filter(|p| p.4)
+            .map(|p| (p.0, p.2))
+            .collect();
+        let mut changed = false;
+        for process in &mut candidates {
+            if !process.4
+                && parents
+                    .get(&process.1)
+                    .is_some_and(|birth| *birth <= process.2)
+            {
+                process.4 = true;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    candidates
+        .into_iter()
+        .filter(|p| p.4)
+        .map(|p| {
+            let dir = root.join(p.0.to_string());
+            let own = steam_application(
+                &p.3,
+                &fs::read_link(dir.join("exe")).unwrap_or_default(),
+                &fs::read_link(dir.join("cwd")).unwrap_or_default(),
+                game,
+            );
+            (p.0, p.2, own)
+        })
+        .collect()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("{tag}-{}", uuid::Uuid::new_v4()));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_exec(path: &Path, script: &str) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, script).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn register_fixture_game(
+        temp: &TempDir,
+        name: &str,
+        wine_script: &str,
+    ) -> (ExecutionPaths, String, PathBuf) {
+        let root = temp.0.join("cfg");
+        let home = temp.0.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let mut paths = ExecutionPaths::at(&root, &home);
+        paths.direct_log_capture = true;
+
+        let runner = temp.0.join("wine-runner");
+        write_exec(&runner.join("bin/wine"), wine_script);
+        write_exec(&runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n");
+
+        let game_dir = temp.0.join("games").join(name);
+        let prefix = game_dir.join("prefix");
+        fs::create_dir_all(prefix.join("drive_c")).unwrap();
+        let exe = game_dir.join("fixture.exe");
+        fs::write(&exe, b"MZfixture").unwrap();
+
+        let record = InstalledRecord {
+            name: name.into(),
+            directory: game_dir.to_string_lossy().into_owned(),
+            prefix: prefix.to_string_lossy().into_owned(),
+            proton: runner.to_string_lossy().into_owned(),
+            installer: exe.to_string_lossy().into_owned(),
+            cover_url: None,
+            entries: vec![InstalledGameEntry {
+                discovery_source: None,
+                recommended: true,
+                shortcut: None,
+                profile: None,
+                launch_arguments: vec!["--arg1".into()],
+                advanced: RawSettings::new(),
+                name: name.into(),
+                path: exe.to_string_lossy().into_owned(),
+                directory: game_dir.to_string_lossy().into_owned(),
+                executable: exe.to_string_lossy().into_owned(),
+                prefix: prefix.to_string_lossy().into_owned(),
+                proton: runner.to_string_lossy().into_owned(),
+                cover_url: None,
+                launcher: "PeliGames".into(),
+            }],
+            selected_executable: None,
+            overrides: vec![],
+            baseline: vec![],
+            known_shortcuts: None,
+            launcher_games: vec![],
+            install_shortcuts: None,
+            profile_kind: ProfileKind::Overlay,
+        };
+        installation_registry::store(&paths.index, &record).unwrap();
+        let mut roots = installation_records::destinations(&paths.index).unwrap();
+        roots.insert(game_dir.to_string_lossy().into_owned());
+        fs::create_dir_all(paths.index.parent().unwrap()).unwrap();
+        fs::write(&paths.index, serde_json::to_vec_pretty(&roots).unwrap()).unwrap();
+        (paths, exe.to_string_lossy().into_owned(), game_dir)
+    }
+
+    #[test]
+    fn peligames_execution_tracks_running_writes_log_and_records_playtime() {
+        let temp = TempDir::new("peligames-exec-run");
+        let sleep_bin = temp.0.join("fixture.exe");
+        let runner_script = r#"#!/bin/sh
+echo "mock wine running args=$*"
+python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
+"#;
+        let _ = sleep_bin;
+        let (paths, entry_path, _) = register_fixture_game(&temp, "Fixture Game", runner_script);
+        let manager = ExecutionManager::new();
+        let initial = manager
+            .start_peligames_program(&paths, &entry_path, None, &[])
+            .unwrap();
+        assert_eq!(initial.state, "starting");
+        assert!(Path::new(&initial.log).is_file());
+
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let mut saw_running = false;
+        let mut final_state = String::new();
+        while Instant::now() < deadline {
+            let list = manager.statuses(&paths).unwrap();
+            if let Some(status) = list.iter().find(|s| s.id == initial.id) {
+                if status.state == "running" {
+                    saw_running = true;
+                }
+                if !status.active() {
+                    final_state = status.state.clone();
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        }
+        assert!(saw_running, "session should reach running state");
+        assert_eq!(final_state, "exited");
+        let log_text = fs::read_to_string(&initial.log).unwrap();
+        assert!(log_text.contains("mock wine running args="));
+        assert!(log_text.contains("--arg1"));
+        let recorded = playtime::read_at(&paths.playtime);
+        assert!(recorded.contains_key(&entry_path));
+    }
+
+    #[test]
+    fn peligames_execution_cancels_active_session_gracefully() {
+        let temp = TempDir::new("peligames-exec-cancel");
+        let runner_script = r#"#!/bin/sh
+python3 -c 'import os; os.execv("/bin/sleep", ["fixture.exe", "30"])'
+"#;
+        let (paths, entry_path, _) = register_fixture_game(&temp, "Cancel Game", runner_script);
+        let manager = ExecutionManager::new();
+        let initial = manager
+            .start_peligames_program(&paths, &entry_path, None, &[])
+            .unwrap();
+        let cancelling = manager.cancel(&paths, &initial.id).unwrap();
+        assert_eq!(cancelling.state, "stopping");
+
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let mut settled = None;
+        while Instant::now() < deadline {
+            let list = manager.statuses(&paths).unwrap();
+            if let Some(status) = list.iter().find(|s| s.id == initial.id)
+                && !status.active()
+            {
+                settled = Some(status.state.clone());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(60));
+        }
+        assert_eq!(settled.as_deref(), Some("cancelled"));
+    }
+
+    #[test]
+    fn reserved_base_prefix_is_rejected_before_launch() {
+        let temp = TempDir::new("peligames-exec-reserved");
+        let (paths, entry_path, game_dir) =
+            register_fixture_game(&temp, "Base Game", "#!/bin/sh\nexit 0\n");
+
+        // Register an overlay copy pointing to Base Game's prefix
+        let copy_dir = temp.0.join("games/Base Copy");
+        fs::create_dir_all(&copy_dir).unwrap();
+        fs::write(
+            copy_dir.join("copy.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "kind": "overlay",
+                "source": game_dir.join("prefix").canonicalize().unwrap()
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let copy_exe = copy_dir.join("fixture.exe");
+        fs::write(&copy_exe, b"MZfixture").unwrap();
+        let base_prefix = game_dir.join("prefix").canonicalize().unwrap();
+        let copy_profile = GameProfile {
+            kind: ProfileKind::Overlay,
+            base: base_prefix.to_string_lossy().into_owned(),
+            root: copy_dir
+                .join(".peligames-overlay/profiles")
+                .join(uuid::Uuid::new_v4().to_string())
+                .to_string_lossy()
+                .into_owned(),
+            flat_copy: true,
+        };
+        let mut copy_record =
+            installation_registry::read::<InstalledRecord>(&paths.index, &game_dir)
+                .unwrap()
+                .unwrap();
+        copy_record.name = "Base Copy".into();
+        copy_record.directory = copy_dir.to_string_lossy().into_owned();
+        copy_record.entries[0].profile = Some(copy_profile);
+        copy_record.entries[0].path = copy_exe.to_string_lossy().into_owned();
+        installation_registry::store(&paths.index, &copy_record).unwrap();
+        let mut roots = installation_records::destinations(&paths.index).unwrap();
+        roots.insert(copy_dir.to_string_lossy().into_owned());
+        fs::write(&paths.index, serde_json::to_vec_pretty(&roots).unwrap()).unwrap();
+
+        let manager = ExecutionManager::new();
+        let err = manager
+            .start_peligames_program(&paths, &entry_path, None, &[])
+            .unwrap_err();
+        assert!(err.contains("reservado"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn steam_execution_tracks_app_id_and_records_playtime() {
+        use std::os::unix::process::CommandExt;
+        let temp = TempDir::new("peligames-exec-steam");
+        let root = temp.0.join("cfg");
+        let home = temp.0.join("home");
+        let game_dir = temp.0.join("steam/common/Fixture");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&home).unwrap();
+        let mut paths = ExecutionPaths::at(&root, &home);
+        paths.direct_log_capture = true;
+        let manager = ExecutionManager::new();
+        let fake_arg0 = game_dir.join("fixture-game");
+        let initial = manager
+            .start_steam_with(&paths, game_dir.to_str().unwrap(), "987654", || {
+                Command::new("/bin/sleep")
+                    .arg("0.6")
+                    .arg0(&fake_arg0)
+                    .env("SteamAppId", "987654")
+                    .spawn()
+                    .map_err(|e| e.to_string())
+            })
+            .unwrap();
+        assert_eq!(initial.state, "starting");
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut saw_running = false;
+        let mut final_state = String::new();
+        while Instant::now() < deadline {
+            let list = manager.statuses(&paths).unwrap();
+            if let Some(status) = list.iter().find(|s| s.id == initial.id) {
+                if status.state == "running" {
+                    saw_running = true;
+                }
+                if !status.active() {
+                    final_state = status.state.clone();
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(saw_running, "Steam session should enter running state");
+        assert_eq!(final_state, "exited");
+        let recorded = playtime::read_at(&paths.playtime);
+        assert!(recorded.contains_key(game_dir.to_str().unwrap()));
+    }
+}

@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "host_api": 1,
+  "id": "nexus",
+  "version": "0.1.21",
+  "name": "Nexus Mods",
+  "summary": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
+  "author": "PeliGames contributors",
+  "license": "GPL-3.0-only",
+  "repository": "https://www.nexusmods.com",
+  "host_version": ">=0.5.5, <0.6.0",
+  "platforms": [
+    "linux-x86_64",
+    "linux-aarch64"
+  ],
+  "entrypoints": {
+    "ui": "ui/index.native.json",
+    "service": "bin/nexus-service"
+  },
+  "contributions": [
+    {
+      "target": "settings",
+      "route": "preferences",
+      "title": "Nexus Mods",
+      "descriptions": {
+        "en": "Connect your Nexus Mods account, manage global mod backups, and register nxm:// links.",
+        "pt-BR": "Conecte sua conta do Nexus Mods, gerencie backups globais de mods e registre links nxm://."
+      }
+    },
+    {
+      "target": "game-mods",
+      "route": "game", "reset_category": "management",
+      "title": "Mods, collections, load order and game recovery"
+    }
+  ],
+  "dependencies": {},
+  "capabilities": [
+    "game-files",
+    "component-downloads",
+    "launch-profiles",
+    "background-service"
+  ],
+  "category": "mods",
+  "component_directory": "components/addons/nexus"
+}

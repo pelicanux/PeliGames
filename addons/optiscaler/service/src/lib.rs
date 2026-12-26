@@ -1,5 +1,6 @@
 //! OptiScaler owns its operations. The launcher supplies only managed storage and
 //! checks game writability before dispatching the generic `game.mutate` route.
+mod native;
 use peligames_addon_kit::jobs;
 use peligames_addon_kit::protocol::{RpcError, ServiceCall};
 use peligames_optiscaler::{self as optiscaler, channel::Channel, runtime, settings::Settings};
@@ -82,6 +83,12 @@ impl Service {
         let ServiceCall { host, request }: ServiceCall<Value> = params(value)?;
         if !host.component_directory.is_absolute() {
             return Err(error("Invalid managed component directory"));
+        }
+        if method == "native.view" {
+            return native::view(self, &host.component_directory, params(request)?);
+        }
+        if method == "native.action" {
+            return native::action(self, host, params(request)?);
         }
         let root = host.component_directory;
         match method {

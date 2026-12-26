@@ -1,0 +1,36 @@
+{
+  "summary": {
+    "en": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
+    "pt-BR": "Gerencie mods do Nexus, coleções, ordem de plugins, instaladores FOMOD/BAIN e backups."
+  },
+  "description": {
+    "pt-BR": [
+      "Gerencie seus mods locais e do Nexus Mods por jogo: instalação de arquivos, assistente FOMOD/BAIN, implantação atômica (symlink, hardlink, cópia ou VFS), ordem de plugins com LOOT, perfis, saves e backup automático.",
+      "Inclui fila de downloads via links nxm:// com verificação MD5, coleções do Nexus e recuperação durável de metadados."
+    ],
+    "en": [
+      "Manage local and Nexus Mods per game: archive installation, FOMOD/BAIN wizards, atomic deployment (symlink, hardlink, copy, or VFS), LOOT plugin sorting, profiles, saves, and automatic backups.",
+      "Includes nxm:// download queue with MD5 verification, Nexus Collections, and durable metadata recovery."
+    ]
+  },
+  "requirements": {
+    "pt-BR": [
+      "Conta do Nexus Mods opcional (OAuth no navegador) para catálogo, coleções e links nxm://; mods locais funcionam offline."
+    ],
+    "en": [
+      "Optional Nexus Mods account (browser OAuth) for catalog, collections, and nxm:// links; local mods work offline."
+    ]
+  },
+  "icon": "https://raw.githubusercontent.com/pelicanux/pg-addons/main/addons/nexus/icon.svg",
+  "screenshots": [],
+  "links": [
+    {
+      "label": {
+        "pt-BR": "Nexus Mods (Site oficial)",
+        "en": "Nexus Mods (Official website)"
+      },
+      "url": "https://www.nexusmods.com"
+    }
+  ],
+  "changes": []
+}

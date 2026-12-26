@@ -3,6 +3,9 @@ name="peligames-dlssnr-service"
 version="0.1.0"
 edition="2021"
 license="GPL-3.0-only"
+[features]
+native-ui = []
+
 [dependencies]
 peligames-dlssnr-mochizuki={path="../core"}
 peligames-addon-kit={path="../../_infra/sdk",default-features=false,features=["jobs"]}

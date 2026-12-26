@@ -1,4 +1,7 @@
 //! Contextual support snapshots. No portal prompts, installs, media or network I/O.
+pub(crate) use crate::core::report_privacy as privacy;
+#[path = "../../../../native/core/src/reports/system.rs"]
+mod system;
 mod collectors;
 mod files;
 mod projection;

@@ -6,7 +6,7 @@
   "download": "Download MAKO",
   "check": "Check for updates",
   "folder": "Component directory",
-  "dll_notice": "Requires Lossless.dll from the public Steam release of Lossless Scaling. The DLL is not included.",
+  "dll_notice": "Optional: only LSFG and LS1 require your Lossless Scaling DLL. MAKO FG and MAKO Scaler work without it.",
   "current": "Current",
   "in_use": "Used by profiles",
   "remove_confirm": "Remove this runtime? Game profiles and your DLL will be preserved.",
@@ -66,5 +66,10 @@
   "prepare_first": "Enable MAKO before starting the game.",
   "remove_backup": "Remove backup",
   "remove_all": "Remove downloaded runtimes",
-  "remove_all_confirm": "Remove all downloaded MAKO runtimes? Profiles, game files and your DLL will be preserved."
+  "remove_all_confirm": "Remove all downloaded MAKO runtimes? Profiles, game files and your DLL will be preserved.",
+  "fg_model": "Frame generation model",
+  "fg_mode": "MAKO FG mode",
+  "quality": "Quality",
+  "balanced": "Balanced",
+  "extra-performance": "Extra performance"
 }

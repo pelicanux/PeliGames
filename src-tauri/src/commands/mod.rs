@@ -69,7 +69,6 @@ pub mod matrix_chat;
 pub mod official_build;
 
 pub mod nexus_catalog;
-pub mod nexus_translation;
 
 pub mod nexus_collections;
 mod nexus_download_watch;

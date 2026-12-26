@@ -1,0 +1,8 @@
+{
+  "isolated_update": "This checks published PeliGames releases. The GPUI experiment does not have its own update package yet; automatic installation is unavailable in this version.",
+  "check": "Check for updates",
+  "addon_controls_pending": "This add-on’s controls have not been migrated to the native interface yet. The package remains installed; no settings have been changed.",
+  "details_home": "Home",
+  "addon_reserved_copy": "Manage add-ons for this reserved installation through its copy.",
+  "addon_nr_missing": "The DLSSNR add-on is unavailable. Open the Add-on Hub to manage it."
+}

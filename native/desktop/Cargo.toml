@@ -1,0 +1,22 @@
+[package]
+name = "peligames-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+peligames-core = {path = "../core"}
+peligames-addon-kit = {path = "../../addons/_infra/sdk"}
+peligames-mod-config = {path = "../../addons/_infra/shared/config"}
+serde = {version = "1", features = ["derive"]}
+serde_json = "1"
+dirs = "5"
+tempfile = "3"
+image = {version = "0.25", default-features = false, features = ["jpeg", "png", "webp"]}
+
+tokio = {version = "1", features = ["rt-multi-thread", "sync", "time"]}
+
+libc = "0.2"
+
+[dev-dependencies]
+peligames-core = {path = "../core", features = ["test-profile"]}

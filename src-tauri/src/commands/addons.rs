@@ -12,10 +12,7 @@ use peligames_addon_kit::{
     runtime::{self, ServiceHost},
 };
 use serde::Serialize;
-use std::{
-    sync::{Arc, OnceLock},
-    time::Duration,
-};
+use std::sync::{Arc, OnceLock};
 
 static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SERVICES: OnceLock<ServiceHost> = OnceLock::new();
@@ -129,9 +126,7 @@ pub async fn addon_store_state() -> Result<Overview, String> {
                 .map(ServiceHost::statuses)
                 .unwrap_or_default(),
             contributions,
-            bundled_targets: vec![
-                Target::GameMods,
-            ],
+            bundled_targets: vec![Target::GameMods],
         })
     })
     .await
@@ -189,135 +184,25 @@ pub async fn addon_install_plan(ids: Vec<String>) -> Result<Vec<PlannedAddon>, S
         })
         .collect())
 }
-#[derive(Clone, Serialize)]
-pub struct Progress {
-    id: String,
-    phase: &'static str,
-    downloaded: u64,
-    total: u64,
-}
-async fn download(
-    artifact: &peligames_addon_kit::catalog::Artifact,
-    id: &str,
-    progress: &tauri::ipc::Channel<Progress>,
-) -> Result<Vec<u8>, String> {
-    artifact.validate()?;
-    let client = reqwest::Client::builder()
-        .user_agent("PeliGames")
-        .timeout(Duration::from_secs(180))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            let url = attempt.url();
-            if attempt.previous().len() >= 5
-                || url.scheme() != "https"
-                || !matches!(
-                    url.host_str(),
-                    Some(
-                        "github.com"
-                            | "release-assets.githubusercontent.com"
-                            | "objects.githubusercontent.com"
-                    )
-                )
-            {
-                attempt.error("Invalid add-on download redirect")
-            } else {
-                attempt.follow()
-            }
-        }))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut response = client
-        .get(&artifact.url)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    if response
-        .content_length()
-        .is_some_and(|n| n != artifact.bytes)
-    {
-        return Err("Incorrect add-on download size".into());
-    }
-    let mut bytes = Vec::new();
-    let mut report_at = std::time::Instant::now();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len() as u64 + chunk.len() as u64 > artifact.bytes {
-            return Err("Add-on download exceeds declared size".into());
-        }
-        bytes.extend_from_slice(&chunk);
-        if report_at.elapsed() >= Duration::from_millis(200) {
-            let _ = progress.send(Progress {
-                id: id.into(),
-                phase: "downloading",
-                downloaded: bytes.len() as u64,
-                total: artifact.bytes,
-            });
-            report_at = std::time::Instant::now();
-        }
-    }
-    Ok(bytes)
-}
+pub use peligames_core::addon_store::Progress;
 #[tauri::command]
 pub async fn addon_install(
     ids: Vec<String>,
     on_progress: tauri::ipc::Channel<Progress>,
 ) -> Result<State, String> {
     let _lock = WRITE.lock().await;
-    let catalog = catalog()?;
-    let platform = platform();
-    let plan = catalog.plan(&ids, HOST, &platform)?;
-    let store = store()?;
-    let recovery = Store {
-        packages: store.packages.clone(),
-        state_file: store.state_file.clone(),
-    };
-    tauri::async_runtime::spawn_blocking(move || recovery.recover())
-        .await
-        .map_err(|e| e.to_string())??;
-    let mut receipts = Vec::new();
-    for entry in plan {
-        let cache_root = store.packages.clone();
-        let cache_entry = entry.clone();
-        let cache_platform = platform.clone();
-        if let Some(receipt) = tauri::async_runtime::spawn_blocking(move || {
-            package::cached(&cache_root, &cache_entry, &cache_platform)
-        })
-        .await
-        .map_err(|e| e.to_string())??
-        {
-            receipts.push(receipt);
-            continue;
-        }
-        let artifact = &entry.artifacts[&platform];
-        let _ = on_progress.send(Progress {
-            id: entry.manifest.id.clone(),
-            phase: "connecting",
-            downloaded: 0,
-            total: artifact.bytes,
-        });
-        let bytes = download(artifact, &entry.manifest.id, &on_progress).await?;
-        let _ = on_progress.send(Progress {
-            id: entry.manifest.id.clone(),
-            phase: "verifying",
-            downloaded: bytes.len() as u64,
-            total: artifact.bytes,
-        });
-        let root = store.packages.clone();
-        let entry = entry.clone();
-        let target = platform.clone();
-        receipts.push(
-            tauri::async_runtime::spawn_blocking(move || {
-                package::prepare(&root, &entry, &target, &bytes)
-            })
-            .await
-            .map_err(|e| e.to_string())??,
-        );
-    }
-    // No part of the selection is enabled until every dependency is prepared.
-    let state =
-        tauri::async_runtime::spawn_blocking(move || store.register(&receipts, HOST, &platform))
-            .await
-            .map_err(|e| e.to_string())??;
+    let progress = Arc::new(move |value| {
+        let _ = on_progress.send(value);
+    });
+    let state = peligames_core::addon_store::install(
+        store()?,
+        catalog()?,
+        ids,
+        HOST.into(),
+        platform(),
+        progress,
+    )
+    .await?;
     publish_state(state).await
 }
 #[tauri::command]
@@ -435,7 +320,13 @@ pub async fn addon_service_call(
             })?
             .map_err(|message| runtime::Error::new(runtime::ErrorKind::InvalidRequest, message))?;
         }
-        if manifest.category==Some(peligames_addon_kit::manifest::Category::Captures)&&manifest.capabilities.contains(&peligames_addon_kit::manifest::Capability::BackgroundService){super::capture::watch(id.clone());}
+        if manifest.category == Some(peligames_addon_kit::manifest::Category::Captures)
+            && manifest
+                .capabilities
+                .contains(&peligames_addon_kit::manifest::Capability::BackgroundService)
+        {
+            super::capture::watch(id.clone());
+        }
         SERVICES.get_or_init(ServiceHost::default).submit(
             store,
             &state,
@@ -455,9 +346,25 @@ pub async fn addon_service_stop(
 ) -> Result<(), runtime::Error> {
     let _lock = WRITE.lock().await;
     if let Some(services) = SERVICES.get() {
-        let store=store().map_err(|e|runtime::Error::new(runtime::ErrorKind::Verification,e))?;
-        let state=store.read().map_err(|e|runtime::Error::new(runtime::ErrorKind::Verification,e))?;
-        if state.addons.get(&id).filter(|entry|entry.enabled).and_then(|entry|entry.selected.as_ref().and_then(|v|entry.versions.get(v))).is_some_and(|entry|entry.manifest.capabilities.contains(&peligames_addon_kit::manifest::Capability::BackgroundService)){return Ok(());}
+        let store =
+            store().map_err(|e| runtime::Error::new(runtime::ErrorKind::Verification, e))?;
+        let state = store
+            .read()
+            .map_err(|e| runtime::Error::new(runtime::ErrorKind::Verification, e))?;
+        if state
+            .addons
+            .get(&id)
+            .filter(|entry| entry.enabled)
+            .and_then(|entry| entry.selected.as_ref().and_then(|v| entry.versions.get(v)))
+            .is_some_and(|entry| {
+                entry
+                    .manifest
+                    .capabilities
+                    .contains(&peligames_addon_kit::manifest::Capability::BackgroundService)
+            })
+        {
+            return Ok(());
+        }
         if expected_selection
             .as_ref()
             .is_some_and(|expected| !services.uses_selection(&id, expected))
@@ -487,7 +394,11 @@ pub async fn addon_ui_load(
     route: String,
 ) -> Result<peligames_addon_kit::ui::UiBundle, String> {
     operation(move |store| {
-        peligames_addon_kit::ui::load(&store, &id, target, &route, HOST, &platform())
+        let bundle=peligames_addon_kit::ui::load(&store, &id, target, &route, HOST, &platform())?;
+        if serde_json::from_str::<peligames_addon_kit::native_ui::Descriptor>(&bundle.source).is_ok(){
+            return Err("Este pacote requer a interface nativa GPUI do PeliGames.".into());
+        }
+        Ok(bundle)
     })
     .await
 }
@@ -589,27 +500,83 @@ pub async fn addon_game_refresh(directory: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn addon_machine_context()->Result<serde_json::Value,String>{
- let gpus=super::gpu::detect_linux_gpus().await?;
- let libraries=tauri::async_runtime::spawn_blocking(||dirs::home_dir().map(|home|super::scanner::steam_libraries(&home)).unwrap_or_default()).await.map_err(|e|e.to_string())?;
- Ok(serde_json::json!({"gpus":gpus,"steam_libraries":libraries}))
+pub async fn addon_machine_context() -> Result<serde_json::Value, String> {
+    let gpus = super::gpu::detect_linux_gpus().await?;
+    let libraries = tauri::async_runtime::spawn_blocking(|| {
+        dirs::home_dir()
+            .map(|home| super::scanner::steam_libraries(&home))
+            .unwrap_or_default()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"gpus":gpus,"steam_libraries":libraries}))
 }
 
 /// The host understands only the legacy launch envelope, not module settings.
 #[tauri::command]
-pub async fn addon_launch_settings(mut advanced:crate::core::advanced_settings::AdvancedSettings)->Result<peligames_addon_kit::launch::Selections,String>{
- crate::core::addon_launch::migrate(&mut advanced)?;Ok(advanced.addon_launch)
+pub async fn addon_launch_settings(
+    mut advanced: crate::core::advanced_settings::AdvancedSettings,
+) -> Result<peligames_addon_kit::launch::Selections, String> {
+    crate::core::addon_launch::migrate(&mut advanced)?;
+    Ok(advanced.addon_launch)
 }
 
 /// Capture callers resolve a capability/category, never a vendor-specific module.
-pub(crate) async fn capture_provider()->Result<Option<String>,String>{operation(|store|{
- let state=store.read()?;let mut found=None;
- for(id,entry)in state.addons.iter().filter(|(_,entry)|entry.enabled){if let Some(manifest)=entry.selected.as_ref().and_then(|v|entry.versions.get(v)).map(|v|&v.manifest){if manifest.category==Some(peligames_addon_kit::manifest::Category::Captures)&&manifest.capabilities.contains(&peligames_addon_kit::manifest::Capability::BackgroundService){if found.is_some(){return Err("Enable only one capture provider".into());}found=Some(id.clone());}}}Ok(found)
-}).await}
+pub(crate) async fn capture_provider() -> Result<Option<String>, String> {
+    operation(|store| {
+        let state = store.read()?;
+        let mut found = None;
+        for (id, entry) in state.addons.iter().filter(|(_, entry)| entry.enabled) {
+            if let Some(manifest) = entry
+                .selected
+                .as_ref()
+                .and_then(|v| entry.versions.get(v))
+                .map(|v| &v.manifest)
+            {
+                if manifest.category == Some(peligames_addon_kit::manifest::Category::Captures)
+                    && manifest
+                        .capabilities
+                        .contains(&peligames_addon_kit::manifest::Capability::BackgroundService)
+                {
+                    if found.is_some() {
+                        return Err("Enable only one capture provider".into());
+                    }
+                    found = Some(id.clone());
+                }
+            }
+        }
+        Ok(found)
+    })
+    .await
+}
 
-#[tauri::command]pub async fn addon_open_file(path:String)->Result<(),String>{let file=std::path::Path::new(&path);if !file.is_absolute()||!file.is_file(){return Err("Choose an existing absolute file path".into());}super::backend_folder::open(file)}
+#[tauri::command]
+pub async fn addon_open_file(path: String) -> Result<(), String> {
+    let file = std::path::Path::new(&path);
+    if !file.is_absolute() || !file.is_file() {
+        return Err("Choose an existing absolute file path".into());
+    }
+    super::backend_folder::open(file)
+}
 
-
-pub(crate) fn capture_shortcuts_enabled()->bool{
- store().and_then(|store|store.read()).is_ok_and(|state|state.addons.values().filter(|entry|entry.enabled).any(|entry|entry.selected.as_ref().and_then(|v|entry.versions.get(v)).is_some_and(|entry|entry.manifest.category==Some(peligames_addon_kit::manifest::Category::Captures)&&entry.manifest.capabilities.contains(&peligames_addon_kit::manifest::Capability::BackgroundService))))
+pub(crate) fn capture_shortcuts_enabled() -> bool {
+    store().and_then(|store| store.read()).is_ok_and(|state| {
+        state
+            .addons
+            .values()
+            .filter(|entry| entry.enabled)
+            .any(|entry| {
+                entry
+                    .selected
+                    .as_ref()
+                    .and_then(|v| entry.versions.get(v))
+                    .is_some_and(|entry| {
+                        entry.manifest.category
+                            == Some(peligames_addon_kit::manifest::Category::Captures)
+                            && entry.manifest.capabilities.contains(
+                                &peligames_addon_kit::manifest::Capability::BackgroundService,
+                            )
+                    })
+            })
+    })
 }

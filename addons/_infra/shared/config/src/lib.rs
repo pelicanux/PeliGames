@@ -6,8 +6,8 @@ pub use storage::{write_atomic, write_atomic_bytes, DirectoryLock};
 #[cfg(test)]
 mod tests;
 
-pub mod ownership;
-pub mod names;
-pub mod pci;
 pub mod layout;
+pub mod names;
+pub mod ownership;
+pub mod pci;
 pub mod process;

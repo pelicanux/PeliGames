@@ -1,0 +1,9 @@
+{
+  "copy": "Criar cópia…",
+  "logs": "Exibir logs",
+  "removeTitle": "Remover da biblioteca",
+  "removeBody": "Remover {name} desta biblioteca? O jogo e os mods no disco serão preservados, assim como as entradas nas outras bibliotecas.",
+  "remove": "Remover",
+  "cancel": "Cancelar",
+  "unsupportedStart": "Adicione ao PeliGames para iniciar por aqui."
+}

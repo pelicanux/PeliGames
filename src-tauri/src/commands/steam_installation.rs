@@ -4,17 +4,7 @@ use std::{
     process::Command,
 };
 
-pub(super) fn roots(home: &Path, flatpak: bool) -> Vec<PathBuf> {
-    let paths: &[&str] = if flatpak {
-        &[
-            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
-            ".var/app/com.valvesoftware.Steam/data/Steam",
-        ]
-    } else {
-        &[".local/share/Steam", ".steam/steam", ".steam/root"]
-    };
-    paths.iter().map(|p| home.join(p)).collect()
-}
+pub(super) use peligames_core::steam_installation::roots;
 
 pub(super) fn command(flatpak: bool, proton: Option<&Path>) -> Command {
     if !flatpak {

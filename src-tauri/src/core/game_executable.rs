@@ -147,7 +147,7 @@ pub fn best_executable_dir(root: &Path, max_depth: usize) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::pe_imports::tests::fake_pe;
+    use super::super::pe_imports::tests::fake_pe;
 
     struct Game(PathBuf);
     impl Game {

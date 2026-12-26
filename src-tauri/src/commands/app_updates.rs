@@ -52,28 +52,12 @@ fn newest(releases: Vec<Release>, experimental: bool) -> Option<Release> {
 }
 /// `updates.json`: the update channel, apart from config.json (which the
 /// interface rewrites as a whole).
-fn channel_file() -> Result<PathBuf, String> {
-    Ok(crate::core::paths::app_path("updates.json")?)
-}
-/// Whether test (pre-release) versions are offered; stable only by default.
-fn experimental_updates() -> bool {
-    channel_file().ok().and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|value| value["experimental"].as_bool())
-        .unwrap_or(false)
-}
+fn experimental_updates() -> bool { crate::core::paths::launcher_root().map(|root|peligames_core::update_channel::read(&root)).unwrap_or(false) }
 #[tauri::command]
-pub fn launcher_experimental_updates() -> bool {
-    experimental_updates()
-}
+pub fn launcher_experimental_updates()->bool { experimental_updates() }
 #[tauri::command]
-pub fn set_launcher_experimental_updates(enabled: bool) -> Result<(), String> {
-    let path = channel_file()?;
-    let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    std::fs::write(&temporary, serde_json::json!({"experimental": enabled}).to_string())
-        .and_then(|_| std::fs::rename(&temporary, &path))
-        .map_err(|_| "Não foi possível salvar a preferência de atualizações.".into())
-}
+pub fn set_launcher_experimental_updates(enabled:bool)->Result<(),String> { peligames_core::update_channel::write(&crate::core::paths::launcher_root()?,enabled) }
+
 fn is_newer(tag: &str, current: &str) -> Result<bool, String> {
     let new = semver::Version::parse(tag.trim_start_matches('v')).map_err(|_| "invalidRelease".to_string())?;
     let old = semver::Version::parse(current).map_err(|_| "invalidRelease".to_string())?;

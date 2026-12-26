@@ -272,7 +272,6 @@ export async function demoInvoke(command: string, args: Record<string, unknown>)
       if(game)game.deploy_method = args.method as NexusGame["deploy_method"];
       return {value:clone(orderWorkspaceMods(workspace))};
     }
-    case "translate_nexus_description": await sleep(); return { value: "Tradução simulada para português Brasil.\n\nNesta prévia, nenhuma descrição é enviada ao serviço de tradução. No programa, este botão traduz o texto original do autor e permite voltar ao original." };
     case "get_nexus_catalog_mod": await sleep(); return { value: details(domain, Number(args.modId)) };
     case "list_nexus_modules": return { value: { definitions: specs.map(([, , domain]) => ({ domain, tools: domain === "newvegas" ? [{name:"FNVEdit"},{name:"Wrye Bash"},{name:"FNV 4GB Patcher"}] : [], activation: domain === "baldursgate3" ? { kind: "baldurs_gate3" } : domain === "newvegas" ? {kind:"bethesda"} : null, saves: domain === "newvegas" ? {} : null })), errors: [] } };
     case "nexus_loot_status": return {value:{supported:workspace.games.find(game => game.id === args.gameId)?.adapter === "newvegas",repository:"falloutnv",updated:null}};

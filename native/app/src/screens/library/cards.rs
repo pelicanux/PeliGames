@@ -1,0 +1,672 @@
+use super::artwork::{artwork, artwork_styled, generic_cover};
+use super::*;
+use crate::widgets::icons::icon_colored;
+use std::path::Path;
+
+pub(crate) fn launcher(_cx: &App, name: &str, size: f32) -> Option<AnyElement> {
+    if name == "PeliGames" {
+        return Some(crate::widgets::brand::logo(size).into_any_element());
+    }
+
+    let asset = match name {
+        "Steam" => "library-steam",
+        "Heroic" => "library-heroic",
+        "Lutris" => "library-lutris",
+        "Faugus" => "library-faugus",
+        "Bottles" => "library-bottles",
+        "Epic Games" => "library-epic",
+        _ => return None,
+    };
+    if matches!(name, "Lutris" | "Faugus") {
+        return Some(
+            crate::widgets::artwork::artwork(&format!("{asset}.svg"))
+                .size(px(size))
+                .into_any_element(),
+        );
+    }
+    Some(
+        icon_colored(asset, rgb(0xffffff))
+            .size(px(size))
+            .into_any_element(),
+    )
+}
+pub(crate) fn library_launcher(cx: &App, name: &str, size: f32) -> Option<AnyElement> {
+    if name == "PeliGames" {
+        Some(crate::widgets::brand::monochrome_logo(size).into_any_element())
+    } else {
+        launcher(cx, name, size)
+    }
+}
+
+pub(crate) fn platform(
+    game: &LibraryGame,
+    offset: f32,
+    scale: f32,
+    list: bool,
+) -> Option<AnyElement> {
+    platform_badge(game, scale, list).map(|badge| {
+        badge.right(px(offset)).bottom(px(offset)).into_any_element()
+    })
+}
+
+fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
+    use peligames_scene::CoverPlatform;
+    let drawing = match CoverPlatform::from_kind(game.platform.as_deref()) {
+        CoverPlatform::Windows => "library-windows",
+        CoverPlatform::Linux => "library-linux",
+        CoverPlatform::None => return None,
+    };
+    Some(
+        div()
+            .absolute()
+            .size(px(if list { 21. } else { 24. } * scale))
+            .rounded(px(4. * scale))
+            .border_1()
+            .border_color(rgba(0xb4b9c240))
+            .bg(rgba(0x0a0c12b3))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                icon_colored(drawing, rgb(0xa4a9b2))
+                    .size(px(if drawing == "library-linux" {
+                        if list { 17. * scale } else { 19. * scale }
+                    } else {
+                        if list { 15. * scale } else { 16. * scale }
+                    }))
+                    .opacity(0.8),
+            ),
+    )
+}
+impl Shell {
+    pub(super) fn library_card(
+        &self,
+        index: usize,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let game = self.games[index].clone();
+        let scale = self.preferences.scale;
+        let list = self.preferences.library_list;
+        let launchable = game.is_launchable();
+        let active = self.library_execution.is_active(game.id());
+        let focus = &self.library_runtime.focus[&(model::identity(&game), false)].handle;
+        let pointer_over = self.library_runtime.hovered == Some(index);
+        let keyboard_focus = self.keyboard_navigation && focus.contains_focused(window, cx);
+        let hovered = pointer_over || keyboard_focus;
+        let status = self.library_execution.display_status(game.id());
+        let caption = if let Some(key) = status {
+            self.i18n.section("gameExecution", key)
+        } else {
+            let caption = self.library_played(&game);
+            if caption.is_empty() {
+                if game.info.launcher == "PeliGames" {
+                    game.executable
+                        .as_deref()
+                        .and_then(|s| Path::new(s).file_name())
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| game.info.launcher.clone())
+                } else {
+                    game.info.launcher.clone()
+                }
+            } else {
+                caption
+            }
+        };
+        let is_away = self.is_cover_away(&game) || self.is_cover_launched_away(&game);
+        let active_hold = self.active_hold_for(&game);
+        let (hold_scale, hold_dx, hold_dy) = self.card_hold_transform(&game);
+        let hold_dim = match active_hold {
+            Some((peligames_desktop::interface::LaunchEffect::Particles, p))
+                if !self.preferences.reduce_motion =>
+            {
+                (1.0 - p * 0.95).clamp(0.05, 1.0)
+            }
+            _ => 1.0,
+        };
+        let identity = model::identity(&game);
+        let portrait_bounds = self.library_runtime.portrait_bounds.clone();
+        // modern.css: 1rem outer radius, inset by the one-pixel border.
+        let inner_radius = (16. * scale - 1.).max(0.);
+        let art = artwork_styled(
+            game.info.cover_url.as_deref(),
+            inner_radius,
+            if list { 48. * scale } else { width - 2. },
+            if list { 72. * scale } else { width * 1.5 - 2. },
+            false,
+            is_away,
+        );
+        let has_art = art.is_some();
+        let bounds = self.scene.bounds.clone();
+        let latest = if is_away {
+            None
+        } else {
+            self.scene
+                .latest
+                .as_ref()
+                .filter(|(i, _, _)| *i == index && self.scene.active == Some(index))
+                .map(|(_, image, pose)| (image.clone(), *pose))
+        };
+        let has_3d = !list && latest.is_some();
+        let pose = latest.as_ref().map(|(_, p)| *p).unwrap_or_default();
+        let half_w = width * 0.5;
+        let half_h = width * 0.75;
+        let store_in_scene = has_3d && self.scene.active_appearance.overlay.has_launcher();
+        let store_shift = if has_3d && !store_in_scene {
+            pose.project_offset(-half_w + 32. * scale, half_h - 18. * scale)
+        } else {
+            (0., 0.)
+        };
+        let portrait_w = if list {
+            48. * scale
+        } else {
+            (width - 2.).max(0.)
+        };
+        let portrait_h = if list { 72. * scale } else { width * 1.5 - 2. };
+        // Match the centers painted by cover.wgsl using the displayed frame's pose.
+        let control_offset = |inset: f32, bottom: bool| {
+            has_3d.then(|| {
+                let x = portrait_w * 0.5 - inset * scale;
+                let y = portrait_h * 0.5 - inset * scale;
+                pose.project_offset(x, if bottom { y } else { -y })
+            })
+        };
+        let portrait_inner = div()
+            .relative()
+            .w(px(portrait_w * hold_scale))
+            .h(px(portrait_h * hold_scale))
+            .flex_shrink_0()
+            .when(!has_3d, |d| {
+                d.rounded(px(inner_radius * hold_scale)).overflow_hidden()
+            })
+            .when(is_away, |d| d.opacity(0.45))
+            .when(!is_away && hold_dim < 0.999, |d| d.opacity(hold_dim))
+            .when(latest.is_none() && !has_art, |d| {
+                d.child(generic_cover(inner_radius * hold_scale))
+            })
+            .when(latest.is_none(), |d| d.children(art))
+            .child(
+                canvas(
+                    move |rect, _, _| {
+                        if let Ok(mut map) = bounds.lock() {
+                            map.insert(index, rect);
+                        }
+                        portrait_bounds.borrow_mut().insert(identity.clone(), rect);
+                    },
+                    move |rect, _, window, _| {
+                        if let Some((image, _)) = latest {
+                            let bleed_x = rect.size.width * peligames_scene::BLEED_MARGIN;
+                            let bleed_y = rect.size.height * peligames_scene::BLEED_MARGIN;
+                            let bounds = Bounds::from_corners(
+                                point(rect.left() - bleed_x, rect.top() - bleed_y),
+                                point(rect.right() + bleed_x, rect.bottom() + px(9. * scale)),
+                            );
+                            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                                crate::scene_bridge::paint_cover_scene(window, rect, image);
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .when(!has_art && !list, |d| {
+                let (dx, dy) = pose.project_offset(0., -half_h + 25. * scale);
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(16. * scale + dy))
+                        .left(px(8. * scale + dx))
+                        .right(px(8. * scale - dx))
+                        .text_size(px(14.4 * scale))
+                        .font_weight(FontWeight::BOLD)
+                        .child(game.info.name.clone()),
+                )
+            })
+            .when(!has_3d && ((!hovered && !active) || !launchable), |d| {
+                d.children(platform(&game, 8. * scale, scale, list))
+            });
+        let outer_radius = 16. * scale;
+        let portrait = div()
+            .relative()
+            .w(px(portrait_w))
+            .h(px(portrait_h))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(portrait_inner)
+            .when(list, |d| {
+                d.children(self.card_hold_overlay(
+                    &game,
+                    inner_radius,
+                    false,
+                    (portrait_w, portrait_h),
+                    cx,
+                ))
+            });
+        let mut cover = div()
+            .id(SharedString::from(format!("library-cover-{index}")))
+            .debug_selector(move || format!("library-cover-{index}"))
+            .track_focus(focus)
+            .relative()
+            .left(px(hold_dx))
+            .top(px(hold_dy))
+            .w_full()
+            .rounded(px(outer_radius))
+            .border_1()
+            .border_color(if has_3d {
+                transparent_black()
+            } else if is_away {
+                rgba(0xffffff1f).into()
+            } else {
+                rgba(0xffffff1a).into()
+            })
+            .bg(if has_3d {
+                transparent_black()
+            } else {
+                palette(cx).card2.into()
+            })
+            .when(
+                !list && !has_3d && !is_away && self.launch_teleport.is_none(),
+                |d| {
+                    d.shadow(vec![BoxShadow {
+                        color: rgba(0x0000004d).into(),
+                        offset: point(px(0.), px(8. * scale)),
+                        blur_radius: px(20. * scale),
+                        spread_radius: px(0.),
+                    }])
+                },
+            )
+            .cursor_pointer()
+            .when(list, |d| d.overflow_hidden())
+            .when(!has_3d && !is_away, |d| {
+                d.hover(|d| d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.7)))
+            })
+            .child(portrait)
+            .when(!list, |d| {
+                d.children(self.card_hold_overlay(
+                    &game,
+                    outer_radius,
+                    true,
+                    (width, width * 1.5),
+                    cx,
+                ))
+            })
+            .on_hover(cx.listener(move |s, over, w, cx| {
+                let over = *over && s.route == Route::Library && s.launch_teleport.is_none();
+                if over {
+                    s.library_runtime.hovered = Some(index);
+                    if !s.preferences.library_list && !is_away {
+                        s.enter_cover(index, w.mouse_position(), cx);
+                    }
+                } else {
+                    if s.library_runtime.hovered == Some(index) {
+                        s.library_runtime.hovered = None;
+                    }
+                    if s.scene.surface == crate::scene_bridge::CoverSurface::Library
+                        && s.scene.hovered == Some(index)
+                    {
+                        s.leave_cover(index, cx);
+                    }
+                }
+                cx.notify();
+            }))
+            .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
+                if s.route == Route::Library
+                    && s.library_runtime.hovered == Some(index)
+                    && !s.preferences.library_list
+                    && !is_away
+                {
+                    s.request_cover(index, e.position, cx);
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |s, e: &MouseDownEvent, _, cx| {
+                    s.begin_cover_hold(index, e.position, cx);
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |s, e: &MouseDownEvent, w, cx| {
+                    s.cancel_cover_hold(cx);
+                    s.open_library_context(index, false, e.position, w, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_click(cx.listener(move |s, e: &ClickEvent, _, cx| {
+                if matches!(e, ClickEvent::Mouse(_)) && s.take_suppressed_hold_click(index) {
+                    s.cancel_cover_hold(cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                s.library_open(index, cx);
+            }))
+            .on_key_down(cx.listener(move |s, e: &KeyDownEvent, _, cx| {
+                if ["enter", "space"].contains(&e.keystroke.key.as_str()) {
+                    s.library_open(index, cx);
+                    s.details_runtime.opened_with_keyboard = true;
+                    cx.stop_propagation();
+                }
+            }));
+        if launchable && !is_away && (active || hovered) {
+            cover = cover.child(super::actions::quick_play(
+                index,
+                false,
+                active,
+                self.library_execution.is_stopping(game.id()),
+                1.,
+                scale,
+                control_offset(27., true),
+                cx,
+            ));
+        }
+        if let Some(key) = status.filter(|_| !is_away) {
+            let badge = super::actions::status_badge(key, caption.clone(), scale, cx);
+            cover = cover.child(
+                div()
+                    .absolute()
+                    .left(px(7. * scale))
+                    .right(px(if list { 7. } else { 46. } * scale))
+                    .flex()
+                    .when(list, |d| d.bottom(px(5. * scale)).justify_center())
+                    .when(!list, |d| d.top(px(7. * scale)).justify_end())
+                    .child(badge),
+            );
+        }
+        if list {
+            cover = cover.flex().items_center().min_h(px(76. * scale)).child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .ml(px(22. * scale))
+                    .child(
+                        div()
+                            .text_ellipsis()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.5 * scale))
+                            .line_height(px(20.25 * scale))
+                            .child(game.info.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .mt(px(2.))
+                            .text_size(px(12. * scale))
+                            .line_height(px(18. * scale))
+                            .text_color(rgb(palette(cx).muted))
+                            .child(caption.clone()),
+                    ),
+            );
+        } else if !is_away {
+            let (favorite_dx, favorite_dy) = control_offset(24., false).unwrap_or_default();
+            let favorite_hit_padding = 2. * scale;
+            cover = cover
+                .when(!store_in_scene, |d| d.child(
+                    div()
+                        .absolute()
+                        .left(px(8. * scale + store_shift.0))
+                        .bottom(px(8. * scale - store_shift.1))
+                        .flex()
+                        .items_center()
+                        .gap(px(4. * scale))
+                        .px(px(5. * scale))
+                        .h(px(20. * scale))
+                        .rounded_full()
+                        .bg(rgba(0x00000094))
+                        .text_color(rgb(0xffffff))
+                        .text_size(px(11. * scale))
+                        .font_weight(FontWeight::BOLD)
+                        .line_height(px(16. * scale))
+                        .children(library_launcher(cx, &game.info.launcher, 12. * scale))
+                        .child(game.info.launcher.clone()),
+                ))
+                .when(hovered || game.favorite, |d| d.child(
+                    div()
+                        .id(SharedString::from(format!("library-favorite-{index}")))
+                        .debug_selector(move || format!("library-favorite-{index}"))
+                        .focusable()
+                        .absolute()
+                        .right(px(-favorite_hit_padding - favorite_dx))
+                        .top(px(-favorite_hit_padding + favorite_dy))
+                        .size(px(52. * scale))
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(!has_3d, |target| {
+                            target.child(
+                                div()
+                                    .size(px(32. * scale))
+                                    .rounded_full()
+                                    .bg(rgba(0x00000080))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        icon_colored(
+                                            if game.favorite {
+                                                "library-heart-filled"
+                                            } else {
+                                                "library-heart"
+                                            },
+                                            rgb(if game.favorite { 0xff5c8a } else { 0xffffff }),
+                                        )
+                                        .size(px(18.5 * scale)),
+                                    ),
+                            )
+                        })
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.library_favorite(index, cx);
+                            cx.stop_propagation();
+                        }))
+                        .on_key_down(cx.listener(move |s, e: &KeyDownEvent, _, cx| {
+                            if ["enter", "space"].contains(&e.keystroke.key.as_str()) {
+                                s.library_favorite(index, cx);
+                                cx.stop_propagation();
+                            }
+                        })),
+                ));
+        }
+        div()
+            .id(SharedString::from(format!("game-{index}")))
+            .debug_selector(move || format!("game-{index}"))
+            .w(px(width))
+            .when(!list, |d| d.relative().h(px(width * 1.5 + 47.25 * scale + 2.)))
+            .min_w_0()
+            .child(cover)
+            .when(!list, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(width * 1.5 + 9. * scale))
+                        .px(px(2.))
+                        .child(
+                            div()
+                                .text_ellipsis()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(13.5 * scale))
+                                .line_height(px(20.25 * scale))
+                                .child(game.info.name),
+                        )
+                        .child(
+                            div()
+                                .mt(px(2.))
+                                .text_ellipsis()
+                                .text_size(px(12. * scale))
+                                .line_height(px(18. * scale))
+                                .text_color(rgb(palette(cx).muted))
+                                .child(caption),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+    pub(super) fn library_recent(
+        &self,
+        index: usize,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let game = self.games[index].clone();
+        let scale = self.preferences.scale;
+        let active = self.library_execution.is_active(game.id());
+        let status = self.library_execution.display_status(game.id());
+        let status_label = status.map(|key| self.i18n.section("gameExecution", key));
+        let focus = &self.library_runtime.focus[&(model::identity(&game), true)].handle;
+        let hovered = self.library_runtime.recent_hovered == Some(index)
+            || (self.keyboard_navigation && focus.contains_focused(window, cx));
+        let progress = self
+            .library_runtime
+            .recent_hover_anim
+            .get(&index)
+            .copied()
+            .unwrap_or(if hovered { 1. } else { 0. });
+        let ease = if self.preferences.reduce_motion {
+            if hovered { 1. } else { 0. }
+        } else {
+            let t = progress.clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
+        let border_base = palette(cx).line;
+        let mut border_accent = rgb(palette(cx).accent);
+        border_accent.a *= 0.55;
+        let border_color = Rgba {
+            r: border_base.r + (border_accent.r - border_base.r) * ease,
+            g: border_base.g + (border_accent.g - border_base.g) * ease,
+            b: border_base.b + (border_accent.b - border_base.b) * ease,
+            a: border_base.a + (border_accent.a - border_base.a) * ease,
+        };
+        let art = artwork(
+            game.banner_url.as_deref().or_else(|| {
+                if game.info.launcher != "Steam"
+                    || self.library_runtime.banner_done.contains(game.id())
+                {
+                    game.info.cover_url.as_deref()
+                } else {
+                    None
+                }
+            }),
+            (18. * scale - 1.).max(0.),
+            width - 2.,
+            148. * scale - 2.,
+            true,
+        );
+        div()
+            .id(SharedString::from(format!("recent-{index}")))
+            .debug_selector(move || format!("recent-{index}"))
+            .track_focus(focus)
+            .relative()
+            .top(px(-3. * ease))
+            .w(px(width))
+            .h(px(148. * scale))
+            .rounded(px(18. * scale))
+            .border_1()
+            .border_color(border_color)
+            .bg(palette(cx).card2)
+            .overflow_hidden()
+            .cursor_pointer()
+            .children(art)
+            // Draw the veil directly: a stretched one-pixel atlas texture
+            // can sample neighbouring artwork and introduce horizontal streaks.
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px((18. * scale - 1.).max(0.)))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x00000014), 0.28),
+                        linear_color_stop(rgba(0x000000d9), 1.),
+                    )),
+            )
+            .children(status.zip(status_label.as_ref()).map(|(key, label)| {
+                div()
+                    .absolute()
+                    .top(px(7. * scale))
+                    .left(px(7. * scale))
+                    .right(px(7. * scale))
+                    .flex()
+                    .justify_center()
+                    .child(super::actions::status_badge(key, label.clone(), scale, cx))
+            }))
+            .when(
+                (!hovered && ease < 0.05 && !active) || !game.is_launchable(),
+                |d| d.children(platform(&game, 12. * scale, scale, false)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(16. * scale))
+                    .right(px(
+                        (16. + 46. * ease.max(if active { 1. } else { 0. })) * scale
+                    ))
+                    .bottom(px(14. * scale))
+                    .text_color(rgb(0xffffff))
+                    .child(
+                        div()
+                            .text_ellipsis()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(16. * scale))
+                            .line_height(px(24. * scale))
+                            .child(game.info.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6. * scale))
+                            .mt(px(3. * scale))
+                            .text_size(px(12.5 * scale))
+                            .line_height(px(20. * scale))
+                            .opacity(0.82)
+                            .children(library_launcher(cx, &game.info.launcher, 12. * scale))
+                            .child(status_label.unwrap_or_else(|| self.library_played(&game))),
+                    ),
+            )
+            .on_hover(cx.listener(move |s, over, _, cx| {
+                s.library_runtime.recent_hovered = if *over && s.route == Route::Library {
+                    Some(index)
+                } else {
+                    None
+                };
+                s.library_runtime
+                    .recent_hover_last
+                    .get_or_insert_with(std::time::Instant::now);
+                cx.notify();
+            }))
+            .when(game.is_launchable(), |d| {
+                d.child(super::actions::quick_play(
+                    index,
+                    true,
+                    active,
+                    self.library_execution.is_stopping(game.id()),
+                    if active { 1. } else { ease },
+                    scale,
+                    None,
+                    cx,
+                ))
+            })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |s, e: &MouseDownEvent, w, cx| {
+                    s.open_library_context(index, true, e.position, w, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_click(cx.listener(move |s, _, _, cx| s.library_open(index, cx)))
+            .on_key_down(cx.listener(move |s, e: &KeyDownEvent, _, cx| {
+                if ["enter", "space"].contains(&e.keystroke.key.as_str()) {
+                    s.library_open(index, cx);
+                    s.details_runtime.opened_with_keyboard = true;
+                    cx.stop_propagation();
+                }
+            }))
+            .into_any_element()
+    }
+}

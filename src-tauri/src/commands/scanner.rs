@@ -4,14 +4,7 @@ use std::fs;
 use tauri::{AppHandle, Manager};
 use reqwest::Client;
 
-#[derive(Debug, Serialize, Clone)]
-pub struct GameInfo {
-    pub name: String,
-    pub path: String,
-    pub app_id: Option<String>,
-    pub cover_url: Option<String>,
-    pub launcher: String,
-}
+pub use peligames_core::library::GameInfo;
 
 #[derive(Deserialize, Debug)]
 struct SteamGridSearchResponse {
@@ -36,146 +29,9 @@ struct SteamGridGrid {
     pub url: String,
 }
 
-/// Helper to read ACF files
-pub(super) fn parse_acf_file(path: &Path) -> Option<(String, String, String)> {
-    let content = fs::read_to_string(path).ok()?;
-    
-    let mut appid = String::new();
-    let mut name = String::new();
-    let mut installdir = String::new();
-    
-    for line in content.lines() {
-        let l = line.trim();
-        if l.starts_with("\"appid\"") {
-            appid = l.replace("\"appid\"", "").replace("\"", "").trim().to_string();
-        } else if l.starts_with("\"name\"") {
-            name = l.replace("\"name\"", "").replace("\"", "").trim().to_string();
-        } else if l.starts_with("\"installdir\"") {
-            installdir = l.replace("\"installdir\"", "").replace("\"", "").trim().to_string();
-        }
-    }
-    
-    if !appid.is_empty() && !name.is_empty() && !installdir.is_empty() {
-        Some((appid, name, installdir))
-    } else {
-        None
-    }
-}
-
-/// Helper to read libraryfolders.vdf and extract all library paths
-fn parse_library_folders(path: &Path) -> Vec<PathBuf> {
-    let mut folders = Vec::new();
-    if let Ok(content) = fs::read_to_string(path) {
-        for line in content.lines() {
-            let l = line.trim();
-            if l.starts_with("\"path\"") {
-                let p = l.replace("\"path\"", "").replace("\"", "").trim().to_string();
-                // vdf often double escapes slashes in windows but on linux it's usually just strings
-                let p = p.replace("\\\\", "/");
-                let folder_path = PathBuf::from(p);
-                if folder_path.exists() {
-                    folders.push(folder_path);
-                }
-            }
-        }
-    }
-    folders
-}
-
-/// Steam library roots (each containing `steamapps`), native and Flatpak.
-pub(super) fn steam_libraries(home: &Path) -> Vec<PathBuf> {
-    let steam_paths = vec![
-        home.join(".local/share/Steam"),
-        home.join(".steam/steam"),
-        home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
-        home.join(".var/app/com.valvesoftware.Steam/data/Steam"),
-    ];
-    let mut libraries = Vec::new();
-    for steam_path in steam_paths {
-        let vdf_path = steam_path.join("config/libraryfolders.vdf");
-        if vdf_path.exists() {
-            libraries.extend(parse_library_folders(&vdf_path));
-            libraries.push(steam_path.clone());
-        }
-    }
-    libraries.sort();
-    libraries.dedup();
-    libraries
-}
-
-pub(super) fn scan_steam(home: &Path) -> Vec<GameInfo> { scan_steam_inner(home, true, None) }
-pub(super) fn scan_steam_main(home: &Path, flatpak: bool) -> Vec<GameInfo> { scan_steam_inner(home, false, Some(flatpak)) }
-// Steam also installs support packages as app manifests. These belong to runner
-// discovery, not the main game library. Match narrow families, never words like
-// "legacy", "soldier" or "runtime" anywhere in a game's title.
-fn steam_support_package(appid: &str, name: &str, installdir: &str) -> bool {
-    if ["228980", "1070560", "1391110", "1628350", "4183110", "4690330", "1161040", "1826330", "3086180"].contains(&appid) { return true; }
-    let name=name.trim().to_ascii_lowercase();
-    let folder=installdir.trim().to_ascii_lowercase();
-    let proton = name.strip_prefix("proton ").or_else(||name.strip_prefix("proton-")).is_some_and(|suffix|
-        suffix.as_bytes().first().is_some_and(u8::is_ascii_digit)
-        || ["experimental", "hotfix", "next", "battleye runtime", "easyanticheat runtime", "voice files"].contains(&suffix));
-    name == "proton" || proton
-        || name.starts_with("steam linux runtime") || name.starts_with("legacy steam runtime")
-        || name.starts_with("steamworks common redistributables")
-        || folder == "steamlinuxruntime" || folder.starts_with("steamlinuxruntime_")
-        || folder == "legacysteamruntime" || folder.starts_with("legacysteamruntime_")
-}
-
-fn scan_steam_inner(home: &Path, mod_library: bool, source: Option<bool>) -> Vec<GameInfo> {
-    let mut games = Vec::new();
-    
-    let steam_paths = match source {
-        Some(flatpak) => super::steam_installation::roots(home, flatpak),
-        None => super::steam_installation::roots(home, false).into_iter().chain(super::steam_installation::roots(home, true)).collect(),
-    };
-
-    let mut libraries = Vec::new();
-
-    for steam_path in steam_paths {
-        let vdf_path = steam_path.join("config/libraryfolders.vdf");
-        if vdf_path.exists() || (!mod_library && steam_path.join("steamapps").is_dir()) {
-            libraries.extend(parse_library_folders(&vdf_path));
-            // Add the default steamapps folder as well just in case
-            libraries.push(steam_path.clone());
-        }
-    }
-
-    // Deduplicate libraries
-    libraries.sort();
-    libraries.dedup();
-
-    for lib in libraries {
-        let steamapps = lib.join("steamapps");
-        if !steamapps.exists() { continue; }
-
-        if let Ok(entries) = fs::read_dir(&steamapps) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("acf") {
-                    if let Some((appid, name, installdir)) = parse_acf_file(&p) {
-                        let lower_name = name.to_lowercase();
-                        if (mod_library && (lower_name.contains("proton") || lower_name.contains("steam linux runtime") || lower_name.contains("steamworks common") || lower_name.contains("sniper") || lower_name.contains("soldier") || lower_name.contains("legacy") || lower_name.contains("runtime"))) || (!mod_library && steam_support_package(&appid, &name, &installdir)) {
-                            continue;
-                        }
-                        let game_path = steamapps.join("common").join(&installdir);
-                        if game_path.exists() {
-                            games.push(GameInfo {
-                                name,
-                                path: game_path.to_string_lossy().to_string(),
-                                app_id: Some(appid.clone()),
-                                cover_url: Some(format!("https://steamcdn-a.akamaihd.net/steam/apps/{}/library_600x900.jpg", appid)),
-                                launcher: "Steam".to_string(),
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    games
-}
+pub(super) use peligames_core::steam::{parse_acf_file, steam_libraries, scan_steam, scan_steam_main};
+#[cfg(test)]
+use peligames_core::steam::steam_support_package;
 
 fn scan_heroic(home: &Path) -> Vec<GameInfo> {
     [home.join(".config/heroic"), home.join(".var/app/com.heroicgameslauncher.hgl/config/heroic")]
@@ -348,94 +204,8 @@ pub async fn scan_installed_games(app: AppHandle, api_key: String, custom_folder
     Ok(unique_games)
 }
 
-#[derive(Deserialize, Debug)]
-struct SteamAppDetailsResponse {
-    #[serde(flatten)]
-    apps: std::collections::HashMap<String, SteamAppDetails>,
-}
-
-#[derive(Deserialize, Debug)]
-struct SteamAppDetails {
-    success: bool,
-    data: Option<SteamAppDetailsData>,
-}
-
-#[derive(Deserialize, Debug)]
-struct SteamAppDetailsData {
-    release_date: Option<SteamReleaseDate>,
-}
-
-#[derive(Deserialize, Debug)]
-struct SteamReleaseDate {
-    date: String,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Default)]
-struct ReleaseDateCache {
-    dates: std::collections::HashMap<String, String>,
-}
-
-fn load_date_cache() -> ReleaseDateCache {
-    let cache_dir = crate::core::paths::app_root().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let cache_file = crate::core::paths::layout::join(&cache_dir, "release_date_cache.json");
-    if let Ok(data) = std::fs::read_to_string(cache_file) {
-        if let Ok(cache) = serde_json::from_str(&data) {
-            return cache;
-        }
-    }
-    ReleaseDateCache::default()
-}
-
-fn save_date_cache(cache: &ReleaseDateCache) {
-    let cache_dir = crate::core::paths::app_root().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    std::fs::create_dir_all(&cache_dir).ok();
-    let cache_file = crate::core::paths::layout::join(&cache_dir, "release_date_cache.json");
-    if let Ok(data) = serde_json::to_string(cache) {
-        std::fs::create_dir_all(cache_file.parent().unwrap()).ok();
-        std::fs::write(cache_file, data).ok();
-    }
-}
-
-fn cache_release_date(app_id: &str, date: &str, generation: u64) {
-    let current_generation = crate::core::game_info_cache::lock_generation();
-    if *current_generation != generation { return; }
-    let mut cache = load_date_cache();
-    cache.dates.insert(app_id.to_string(), date.to_string());
-    save_date_cache(&cache);
-}
-
 #[tauri::command]
-pub async fn fetch_steam_release_date(app_id: String) -> Result<String, String> {
-    let (cache, generation) = {
-        let generation = crate::core::game_info_cache::lock_generation();
-        (load_date_cache(), *generation)
-    };
-    if let Some(cached_date) = cache.dates.get(&app_id) {
-        return Ok(cached_date.clone());
-    }
-
-    let url = format!("https://store.steampowered.com/api/appdetails?appids={}", app_id);
-    let client = Client::new();
-    let res = client.get(&url).send().await.map_err(|e| e.to_string())?;
-    let json: SteamAppDetailsResponse = res.json().await.map_err(|e| e.to_string())?;
-    
-    if let Some(app_data) = json.apps.get(&app_id) {
-        if app_data.success {
-            if let Some(data) = &app_data.data {
-                if let Some(release_date) = &data.release_date {
-                    let date = release_date.date.clone();
-                    cache_release_date(&app_id, &date, generation);
-                    return Ok(date);
-                }
-            }
-        }
-    }
-    
-    // Se chegou aqui, não tem data. Grava como "Desconhecido" para não ficar pedindo de novo.
-    let unknown = "Desconhecido".to_string();
-    cache_release_date(&app_id, &unknown, generation);
-    Ok(unknown)
-}
+pub async fn fetch_steam_release_date(app_id:String)->Result<String,String>{peligames_core::release_date::fetch_steam_release_date(&crate::core::paths::app_root()?,app_id).await}
 
 // Delegate launch-mode selection to Steam instead of bypassing it with rungameid.
 // No executable, graphics API, or launch arguments come from the game analysis.

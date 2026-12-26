@@ -80,6 +80,10 @@ pub fn put(text: &str, section: &str, key: &str, value: Option<&str>) -> String 
 }
 
 /// Interpret a boolean INI value, preserving a caller-supplied default.
-pub fn flag(value:Option<&str>,default:bool)->bool {
- match value.map(str::to_ascii_lowercase).as_deref(){Some("1"|"true"|"on"|"yes")=>true,Some("0"|"false"|"off"|"no")=>false,_=>default}
+pub fn flag(value: Option<&str>, default: bool) -> bool {
+    match value.map(str::to_ascii_lowercase).as_deref() {
+        Some("1" | "true" | "on" | "yes") => true,
+        Some("0" | "false" | "off" | "no") => false,
+        _ => default,
+    }
 }

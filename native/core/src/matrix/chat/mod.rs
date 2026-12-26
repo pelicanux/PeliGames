@@ -1,0 +1,31 @@
+//! Pure-Rust Matrix community client split by domain:
+//! `models`, `sync`, `messages`, `media`, `channels`, and `profile`.
+mod channels;
+mod media;
+mod messages;
+mod models;
+mod profile;
+mod sync;
+
+pub use channels::{
+    community_rooms_from_hierarchy, community_rooms_from_state, create_channel, delete_channel,
+    fetch_community_rooms, join_room, joined_members, moderate_user, premium_access,
+    room_state_summary,
+};
+pub use media::{fetch_media, fetch_user_avatar, upload_file_message};
+pub use messages::{
+    edit_message, react_to_message, redact_event, report_event, room_history, send_message,
+    send_read_receipt, send_typing,
+};
+pub use models::{
+    channel_body, channel_creation_error, channel_name, chat_event, decode_presence, display_name,
+    display_names, event_path, list, mxc_parts, now_ms, parse_game_activity_name, power_levels,
+    power_of_user, privileged_creators, room_path, user_valid, valid_id, CallMemberEntry,
+    ChatMessage, HistoryPage, MatrixPresence, PremiumAccess, RoomInfo, RoomStateSummary,
+    RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, VOICE_ROOM_TYPE,
+    VOICE_ROOM_TYPES,
+};
+pub use profile::{
+    fetch_profile_name, set_game_activity, set_profile_avatar, set_profile_name, set_user_blocked,
+};
+pub use sync::{normalize_sync, sync_once};

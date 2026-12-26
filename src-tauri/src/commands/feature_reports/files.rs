@@ -1,5 +1,5 @@
 //! Bounded reads of fixed regular files; never follow a log outside its root.
-use crate::core::report_privacy::sanitize;
+use super::privacy::sanitize;
 use serde_json::Value;
 use std::{
     fs,

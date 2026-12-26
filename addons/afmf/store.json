@@ -1,0 +1,40 @@
+{
+  "summary": {
+    "en": "Vulkan 2× frame generation, with motion settings and HUD detection.",
+    "pt-BR": "Geração de quadros 2× via Vulkan, com ajustes de movimento e detecção de HUD."
+  },
+  "description": {
+    "pt-BR": [
+      "Geração de quadros 2× via Vulkan, com ajustes de movimento e detecção do HUD.",
+      "Prepare o componente e habilite o recurso individualmente nos jogos compatíveis."
+    ],
+    "en": [
+      "Per-game frame generation and presentation compatibility for afmf-linux."
+    ]
+  },
+  "requirements": {
+    "pt-BR": [
+      "Ambiente Vulkan compatível com o componente AFMF.",
+      "Use somente um gerador de quadros por vez."
+    ]
+  },
+  "icon": "asset:addons/afmf.svg",
+  "screenshots": [],
+  "links": [
+    {
+      "label": {
+        "pt-BR": "Projeto original",
+        "en": "Original project"
+      },
+      "url": "https://github.com/serialexperimentslainnnn/afmf-linux"
+    },
+    {
+      "label": {
+        "pt-BR": "Código da integração PeliGames",
+        "en": "PeliGames integration source"
+      },
+      "url": "https://github.com/pelicanux/PeliGames/tree/main/addons/afmf"
+    }
+  ],
+  "changes": []
+}

@@ -3,7 +3,7 @@ import {waitForAddonJob} from '../../../_infra/ui-sdk/helpers/jobs';
 import type {TransferProgress} from '../../../_infra/ui-sdk/helpers/downloadProgress';
 import en from '../locales/en.json';
 import pt from '../locales/pt-BR.json';
-export interface Settings extends Record<string,unknown>{backend:string;runtime_version:string;enabled:boolean;overlay_enabled:boolean;flatpak:boolean;dll:string;multiplier:number;adaptive:boolean;target_fps:number;flow_scale:number;performance:boolean;gpu:string;base_fps_cap:number;refresh_threshold:number;ultra_performance:boolean;allow_fp16:boolean;live_enabled:boolean;scaling_enabled:boolean;scaling_method:string;scaling_factor:number;scaling_sharpness:number}
+export interface Settings extends Record<string,unknown>{backend:string;runtime_version:string;enabled:boolean;overlay_enabled:boolean;flatpak:boolean;dll:string;frame_generation_model:string;mako_fg_mode:string;multiplier:number;adaptive:boolean;target_fps:number;flow_scale:number;performance:boolean;gpu:string;base_fps_cap:number;refresh_threshold:number;ultra_performance:boolean;allow_fp16:boolean;live_enabled:boolean;scaling_enabled:boolean;scaling_method:string;scaling_factor:number;scaling_sharpness:number}
 export interface State{settings:Settings;profile:string|null;installed:boolean;directory:string;versions:{version:string;current:boolean;in_use:boolean;directory:string}[]}
 export interface Saved extends Settings{profile:string;game_key:string;game_name:string;directory:string}
 export interface Sandbox{ready:boolean;message:string;commands:string[]}

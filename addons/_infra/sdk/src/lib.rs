@@ -4,9 +4,11 @@ pub mod catalog;
 #[cfg(feature = "packages")]
 pub mod launch;
 pub mod manifest;
+pub mod storefront;
 #[cfg(feature = "packages")]
 pub mod package;
 pub mod protocol;
+pub mod native_ui;
 #[cfg(feature = "packages")]
 pub mod registry;
 #[cfg(feature = "runtime")]

@@ -23,7 +23,7 @@
   "could_not_save_steam_client_communication": "Não foi possível salvar a comunicação com a Steam.",
   "wine_dll_priorities": "Prioridade das DLLs do Wine",
   "could_not_save_dll_priorities": "Não foi possível salvar as DLLs.",
-  "maintenance": "Manutenção",
+  "maintenance": "Ajustes",
   "wine_tools": "Ferramentas do Wine",
   "file_explorer": "Explorador de arquivos",
   "preparing_or_running_the_tool_please_wait": "Preparando ou executando a ferramenta. Aguarde…",

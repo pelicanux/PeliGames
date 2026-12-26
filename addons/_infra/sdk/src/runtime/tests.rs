@@ -57,14 +57,18 @@ impl Fixture {
         manifest.id = id.into();
         manifest.version = version.into();
         manifest.dependencies = dependencies;
-        if mode == "background" { manifest.capabilities.push(crate::manifest::Capability::BackgroundService); }
+        if mode == "background" {
+            manifest
+                .capabilities
+                .push(crate::manifest::Capability::BackgroundService);
+        }
         if let Some(ui) = &manifest.entrypoints.ui {
             let path = payload.join(ui);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, "export function createAddon() {}").unwrap();
         }
         let bytes = package::pack(manifest.clone(), &payload).unwrap();
-        let entry = Entry { manifest, artifacts: BTreeMap::from([(PLATFORM.into(), Artifact {
+        let entry = Entry { presentation:None, manifest, artifacts: BTreeMap::from([(PLATFORM.into(), Artifact {
             url: "https://github.com/pelicanux/PeliGames/releases/download/addon-tests/service.zip".into(),
             sha256: package::digest(&bytes), bytes: bytes.len() as u64,
         })]) };
@@ -521,13 +525,21 @@ async fn background_service_gets_time_to_finalize_before_removal() {
     let fixture = Fixture::new();
     fixture.install("capture-worker", "0.1.0", "background");
     let host = ServiceHost::new(limits());
-    fixture.submit(&host, "capture-worker", "echo").unwrap().wait().await.unwrap();
-    let pending=fixture.submit(&host,"capture-worker","delay").unwrap();
-    file_ready(&fixture.directory("capture-worker","0.1.0").join("called")).await;
-    let mut state=fixture.store.read().unwrap();
-    state.addons.get_mut("capture-worker").unwrap().enabled=false;
+    fixture
+        .submit(&host, "capture-worker", "echo")
+        .unwrap()
+        .wait()
+        .await
+        .unwrap();
+    let pending = fixture.submit(&host, "capture-worker", "delay").unwrap();
+    file_ready(&fixture.directory("capture-worker", "0.1.0").join("called")).await;
+    let mut state = fixture.store.read().unwrap();
+    state.addons.get_mut("capture-worker").unwrap().enabled = false;
     host.reconcile(&state).await.unwrap();
-    assert_eq!(pending.wait().await.unwrap_err().kind,ErrorKind::Stopped);
-    assert!(fixture.directory("capture-worker","0.1.0").join("finalized").exists());
+    assert_eq!(pending.wait().await.unwrap_err().kind, ErrorKind::Stopped);
+    assert!(fixture
+        .directory("capture-worker", "0.1.0")
+        .join("finalized")
+        .exists());
     host.shutdown().await.unwrap();
 }

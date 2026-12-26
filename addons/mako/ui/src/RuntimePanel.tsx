@@ -11,7 +11,7 @@ export function useRuntime(host:AddonHost,api:Connection){
   void work().then(()=>api.state()).then(value=>{if(!host.lifecycle.signal.aborted)setState(value)}).catch(error=>{if(!host.lifecycle.signal.aborted)setError(String(error))}).finally(()=>{lock.current=false;if(!host.lifecycle.signal.aborted){setBusy(false);host.setBusy(false);setProgress(undefined)}});
  };
  useEffect(()=>{run(api.state)},[]);
- const download=()=>{const rate=createDownloadRateTracker();run(()=>api.download(available||state?.settings.runtime_version||'4.5.0',p=>{if(!host.lifecycle.signal.aborted)setProgress(rate(p))}))};
+ const download=()=>{const rate=createDownloadRateTracker();run(()=>api.download(available||'5.0.0',p=>{if(!host.lifecycle.signal.aborted)setProgress(rate(p))}))};
  return {state,busy,error,progress,run,download,check,available};
 }
 export function RuntimePanel({host,api,operation,blocked}:{host:AddonHost;api:Connection;operation:ReturnType<typeof useRuntime>;blocked:boolean}){

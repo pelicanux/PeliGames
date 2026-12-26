@@ -5,8 +5,8 @@ Its UI, translations, component downloads, model preparation, installation and
 configuration live in this directory. The launcher loads the packaged service
 and interface through the add-on SDK; it does not link this crate.
 
-Install the integration ZIP through the store's **Import local add-on** action,
-or use a published catalog package when available. Open **Manage** to download
+Import the native `.pg` package in the GPUI Add-on Hub, or use a published
+catalog package when available. The Tauri interface uses the legacy ZIP package. Open **Manage** to download
 or import the Linux backend. **Extract DLL / ZIP** accepts your compatible
 `nvngx_dlssnr.dll` (310.8.0 or 310.9.16); **Import BIN** accepts previously
 extracted, verified models. NVIDIA DLLs and model weights are not included.
@@ -29,11 +29,11 @@ Older user configuration files remain readable by the launcher; the add-on
 reads model caches and installed INIs directly instead of requiring the former
 setup wizard.
 
-The integration recipe is `manifest.json`; distributable entrypoints are
-`bin/dlssnr-service` and `ui/index.js`. See the
-[package instructions](../_infra/README.md#validate-and-package) for local ZIPs.
-Build the service from `service/Cargo.toml`, build the UI with
-`addons/_infra/tools/build-ui.ts`, and stage only those outputs and `LICENSE`.
+For GPUI, build the service from `service/Cargo.toml` with `--features native-ui`.
+Package it as `bin/dlssnr-service` together with `ui/index.native.json`, using
+`manifest.native.json`. The Tauri recipe in `manifest.json` uses `ui/index.js`,
+built with `addons/_infra/tools/build-ui.ts`. See the
+[package instructions](../_infra/README.md#validate-and-package).
 Include required notices for any additional materials you choose to distribute.
 The upstream backend is downloaded separately. Increment the recipe version
 when changing an experimental package.

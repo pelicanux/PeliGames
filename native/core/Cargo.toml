@@ -1,0 +1,39 @@
+[package]
+name = "peligames-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+test-profile = []
+
+[dependencies]
+saphyr = "=0.0.6"
+serde = {version = "1", features = ["derive"]}
+serde_json = "1"
+dirs = "5"
+sha2 = "0.10"
+walkdir = "2"
+libc = "0.2"
+peligames-mod-config = {path = "../../addons/_infra/shared/config"}
+uuid = {version = "1", features = ["v4"]}
+reqwest = {version = "0.13.5", features = ["json", "rustls", "form"]}
+flate2 = "1"
+xz2 = "0.1"
+tar = "0.4"
+tokio = {version = "1", features = ["rt-multi-thread", "sync", "time", "macros"]}
+base64 = "0.22.1"
+urlencoding = "2.1.3"
+ring = "0.17"
+cpal = "=0.15.3"
+livekit = {version = "=0.9.5", features = ["rustls-tls-native-roots", "glib-main-loop"]}
+rustls = {version = "0.23", default-features = false, features = ["aws_lc_rs"]}
+tokio-stream = "0.1"
+zbus = "5"
+peligames-audio-processing = {path = "../../addons/_infra/shared/audio"}
+
+rusqlite = {version="0.37",features=["bundled"]}
+
+semver = "1"
+
+peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["runtime"]}

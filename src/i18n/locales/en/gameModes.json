@@ -46,6 +46,8 @@
   "executablePlaceholder": "Executable path (.exe)",
   "browseExecutable": "Browse executable",
   "browseDirectory": "Browse installation location",
+  "selectInstallationFolder": "Select folder",
+  "selectExecutable": "Select executable",
   "pickerError": "Could not open the picker. You can enter the path manually.",
   "locationSelectionError": "Could not select the location. Try Default or Choose again.",
   "installWithProton": "Install with Proton",

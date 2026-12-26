@@ -107,7 +107,7 @@ impl Drop for Fixture {
     }
 }
 fn entry(manifest: Manifest, bytes: &[u8]) -> Entry {
-    Entry { manifest, artifacts: BTreeMap::from([(PLATFORM.into(), Artifact {
+    Entry { presentation:None, manifest, artifacts: BTreeMap::from([(PLATFORM.into(), Artifact {
         url: "https://github.com/pelicanux/PeliGames/releases/download/addons-example/example.zip".into(),
         bytes: bytes.len() as u64, sha256: package::digest(bytes),
     })]) }
@@ -139,7 +139,7 @@ fn rewrite(
 fn catalog_and_template_validate_without_publishing_examples() {
     let catalog: Catalog = serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
     catalog.validate().unwrap();
-    assert!(catalog.addons.is_empty());
+    assert!(catalog.addons.iter().all(|entry| entry.manifest.id != "example-service"));
     manifest("example-service", "0.1.0").validate().unwrap();
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../../config/manifest.schema.json")).unwrap();
@@ -183,6 +183,7 @@ fn ui_manifest() -> Manifest {
         route: "preferences".into(),
         title: "Example preferences".into(),
         descriptions: Default::default(),
+        reset_category: None,
     }];
     m
 }
@@ -228,6 +229,7 @@ fn component_storage_is_relative_and_optional_game_categories_are_portable() {
             route: "view".into(),
             title: "View".into(),
             descriptions: Default::default(),
+            reset_category: None,
         }];
         m.validate().unwrap();
         let encoded = serde_json::to_vec(&m).unwrap();
@@ -772,4 +774,37 @@ fn local_package_removal_preserves_other_versions() {
     f.store().remove("experiment", "0.1.0").unwrap();
     assert!(package::verify(&f.store().packages, "experiment", "0.2.0").is_ok());
     assert!(f.store().remove("experiment", "0.2.0").is_err());
+}
+
+#[test]
+fn native_pg_package_roundtrip_keeps_the_verified_descriptor_and_rejects_tampering(){
+    let f=Fixture::new();let mut m=manifest("native-example","0.2.0");
+    m.entrypoints.ui=Some("ui/index.native.json".into());m.validate().unwrap();
+    let payload=f.root.join("native-payload");fs::create_dir_all(payload.join("bin")).unwrap();fs::create_dir_all(payload.join("ui")).unwrap();
+    fs::write(payload.join("bin/example-service"),b"synthetic service").unwrap();
+    fs::write(payload.join("LICENSE"),b"GPL-3.0-only fixture").unwrap();
+    fs::write(payload.join("ui/index.native.json"),r#"{"schema_version":1}"#).unwrap();
+    let bytes=package::pack(m.clone(),&payload).unwrap();let mut e=entry(m,&bytes);
+    e.artifacts.get_mut(PLATFORM).unwrap().url="https://github.com/pelicanux/PeliGames/releases/download/addons-test/native-example.pg".into();
+    e.artifacts[PLATFORM].validate().unwrap();
+    fs::write(f.root.join("native-example.pg"),&bytes).unwrap();
+    let receipt=package::prepare(&f.store().packages,&e,PLATFORM,&bytes).unwrap();
+    f.store().register(&[receipt],HOST,PLATFORM).unwrap();
+    let target=e.manifest.contributions[0].target.clone();let route=&e.manifest.contributions[0].route;
+    let store = f.store();
+    let load_descriptor = || {
+        crate::ui::load_native_descriptor(
+            &store, "native-example", target.clone(), route, HOST, PLATFORM,
+        )
+    };
+    let loaded = load_descriptor().unwrap();
+    let installed = store.packages.join("installed/native-example/0.2.0");
+    fs::write(installed.join("bin/example-service"), "changed binary").unwrap();
+    assert!(load_descriptor().is_ok());
+    assert!(package::verify(&store.packages, "native-example", "0.2.0").is_err());
+    fs::write(installed.join("ui/index.native.json"), "changed descriptor").unwrap();
+    assert!(load_descriptor().is_err());
+    assert_eq!(serde_json::from_str::<crate::native_ui::Descriptor>(&loaded.source).unwrap().schema_version,1);
+    let mut changed=bytes;changed.push(0);assert!(package::prepare(&f.store().packages,&e,PLATFORM,&changed).is_err());
+    let mut wrong=e.artifacts[PLATFORM].clone();wrong.url=wrong.url.replace(".pg",".exe");assert!(wrong.validate().is_err());
 }

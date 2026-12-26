@@ -10,9 +10,11 @@
   "uninstall_2": "Uninstall",
   "remove_prefix": "Remove prefix",
   "deletes_the_wine_proton_folder_and_everything_installed_in_it_saves_included": "Deletes the Wine/Proton folder and everything installed in it, saves included.",
-  "delete_settings_logs_and_profiles": "Delete settings, logs and profiles",
-  "deletes_the_game_record_and_log_folders_when_removing_the_prefix_too_also_deletes_profil": "Deletes the game record and log folders. When removing the prefix too, also deletes profiles and mod data created by PeliGames. Mod recovery backups are preserved.",
+  "delete_settings_logs_and_profiles": "Delete the game's PeliGames data",
+  "deletes_the_game_record_and_log_folders_when_removing_the_prefix_too_also_deletes_profil": "Clears the registration, logs, play history and artwork and icons generated for this installation. Keeps cached files used by other games or shortcuts. Removing the prefix also removes the data inside it.",
   "only_remove_from_library": "Only remove from library",
   "keeps_all_files_and_removes_only_this_peligames_entry": "Keeps all files and removes only this PeliGames entry.",
-  "all_games_using_this_prefix_leave_the_library_with_their_shortcuts_complete_cleanup_incl": "All games using this prefix leave the library, with their shortcuts. Complete cleanup includes associated PeliGames data outside the prefix; external game files not owned by PeliGames are preserved."
+  "all_games_using_this_prefix_leave_the_library_with_their_shortcuts_complete_cleanup_incl": "All games using this prefix leave the library, with their shortcuts. Complete cleanup includes associated PeliGames data outside the prefix; external game files not owned by PeliGames are preserved.",
+  "close_game_first": "Close the game before uninstalling.",
+  "finishing_library_work": "Updating library…"
 }

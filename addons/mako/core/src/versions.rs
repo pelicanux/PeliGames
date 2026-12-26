@@ -64,7 +64,7 @@ pub fn newer(a: &str, b: &str) -> bool {
 pub fn compatible(backend: &str, version: &str) -> bool {
     semver(version)
         .zip(release(backend).ok().and_then(|r| semver(r.0)))
-        .is_some_and(|(v, min)| v[0] == min[0] && v >= min)
+        .is_some_and(|(v, min)| (v[0] == 4 && v >= [4,5,0]) || (v[0] == min[0] && v >= min))
 }
 pub fn location(storage: &Path, backend: &str, version: &str) -> Result<PathBuf, String> {
     location_at(storage, backend, version)
@@ -258,7 +258,7 @@ fn referenced_at(profiles: &std::path::Path, backend: &str, version: &str) -> Re
             let settings: Settings = serde_json::from_slice(&bytes)
                 .map_err(|_| "Há um perfil ilegível; o backup foi preservado.")?;
             let used = if settings.runtime_version.is_empty() {
-                release(&settings.backend)?.0
+                "4.5.0"
             } else {
                 &settings.runtime_version
             };
@@ -408,7 +408,8 @@ mod tests {
         assert!(semver("4.5.0-rc1").is_none());
         assert!(semver("../../4.5.0").is_none());
         assert!(compatible("mako", "4.6.0"));
-        assert!(!compatible("mako", "5.0.0"));
+        assert!(compatible("mako", "5.0.0"));
+        assert!(!compatible("mako", "6.0.0"));
         assert!(!compatible("mako", "4.4.0"));
         let mut r = builtin("mako").unwrap();
         r.url = "https://example.com/a".into();

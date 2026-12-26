@@ -1,0 +1,9 @@
+{
+  "copy": "Create copy…",
+  "logs": "Show logs",
+  "removeTitle": "Remove from library",
+  "removeBody": "Remove {name} from this library? The game and mods on disk will be preserved, as will entries in other libraries.",
+  "remove": "Remove",
+  "cancel": "Cancel",
+  "unsupportedStart": "Add to PeliGames to launch it here."
+}

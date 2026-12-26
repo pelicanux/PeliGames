@@ -1,7 +1,7 @@
 //! Allowlisted, typed diagnostic settings; no arbitrary configuration dumps.
-use crate::core::report_privacy::select;
+use super::privacy::select;
 use serde_json::{json, Value};
-pub(super) fn same_installation(game: &Value, path: &str, directory: &str) -> bool {
+pub fn same_installation(game: &Value, path: &str, directory: &str) -> bool {
     if game["path"].as_str() == Some(path) && !path.is_empty() {
         return true;
     }
@@ -90,7 +90,7 @@ pub(super) fn advanced(value: &Value) -> Value {
     out["custom_wrappers"] = json!(value["wrappers"].as_array().map_or(0, |a| a.len()));
     out
 }
-pub(super) fn neural_settings_snapshot(text: &str) -> Value {
+pub fn neural_settings_snapshot(text: &str) -> Value {
     let schema: Value =
         serde_json::from_str(include_str!("../../../resources/neural-controls.json"))
             .unwrap_or_default();

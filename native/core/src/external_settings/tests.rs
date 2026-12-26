@@ -1,0 +1,357 @@
+use super::*;
+use crate::{
+    external_launchers::{self, LaunchTarget},
+    launch_profiles::profile_io,
+};
+use std::{os::unix::fs::PermissionsExt, path::PathBuf};
+struct Fixture {
+    home: PathBuf,
+    root: PathBuf,
+    profiles: PathBuf,
+    game: DiscoveredExternalGame,
+}
+impl Fixture {
+    fn new(launcher: &str) -> Self {
+        let home =
+            std::env::temp_dir().join(format!("peligames-external-{}", uuid::Uuid::new_v4()));
+        let root = home.join("peligames");
+        let profiles = home.join("pelirun");
+        let directory = home.join("games/Fixture");
+        fs::create_dir_all(&directory).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        Self {
+            game: DiscoveredExternalGame {
+                name: "Fixture Game".into(),
+                path: directory.to_string_lossy().into_owned(),
+                directory: directory.to_string_lossy().into_owned(),
+                launcher: launcher.into(),
+                app_id: Some("42".into()),
+                cover_url: Some("fixture-cover".into()),
+                native_linux: false,
+                prefix: Some(home.join("prefix").to_string_lossy().into_owned()),
+                proton: None,
+                executable: Some(directory.join("game.exe").to_string_lossy().into_owned()),
+                external_id: format!("{launcher}:native:42"),
+                external_store: None,
+                flatpak: false,
+            },
+            home,
+            root,
+            profiles,
+        }
+    }
+    fn configure(
+        &self,
+        advanced: AdvancedSettings,
+        proton: Option<&str>,
+    ) -> Result<SavedExternalSettings, String> {
+        configure(
+            &self.root,
+            &self.root,
+            &self.home,
+            &self.profiles,
+            Some(b"#!/bin/sh\nexit 0\n"),
+            &self.game,
+            advanced,
+            proton,
+            None,
+        )
+    }
+    fn runner(&self, name: &str) -> PathBuf {
+        let path = self.home.join(name);
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("proton"), "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(path.join("proton"), fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(
+            path.join("toolmanifest.vdf"),
+            r#""manifest" { "commandline" "/proton %verb%" }"#,
+        )
+        .unwrap();
+        path
+    }
+    fn steam(&self) -> PathBuf {
+        let root = self.home.join(".local/share/Steam");
+        fs::create_dir_all(root.join("config")).unwrap();
+        fs::create_dir_all(root.join("userdata/1/config")).unwrap();
+        fs::write(
+            root.join("config/config.vdf"),
+            r#""InstallConfigStore" { "Software" { "Valve" { "Steam" {} } } }"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("config/loginusers.vdf"),
+            r#""users" { "76561197960265729" { "MostRecent" "1" } }"#,
+        )
+        .unwrap();
+        let path = root.join("userdata/1/config/localconfig.vdf");
+        fs::write(&path,r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "42" { "Other" "preserve" } "99" { "LaunchOptions" "keep" } } } } } }"#).unwrap();
+        path
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.home);
+    }
+}
+#[test]
+fn external_settings_survive_reload_and_reach_launcher_command() {
+    let f = Fixture::new("Faugus");
+    let mut settings = AdvancedSettings::default();
+    settings.launch_options = Some("FIXTURE_ENV=works".into());
+    settings.overlay_enabled = Some(false);
+    f.configure(settings.clone(), None).unwrap();
+    let saved = load_from(&f.root, &f.root, &f.game.external_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.advanced.launch_options, settings.launch_options);
+    assert_eq!(saved.advanced.overlay_enabled, Some(false));
+    let target = LaunchTarget {
+        name: &f.game.name,
+        path: &f.game.path,
+        launcher: "Faugus",
+        app_id: Some("42"),
+        external_id: Some(&f.game.external_id),
+        ..Default::default()
+    };
+    let command = external_launchers::build_launch_command(
+        &f.home,
+        &f.root,
+        &f.root,
+        &f.root.join("umu"),
+        &target,
+    )
+    .unwrap();
+    assert!(
+        command
+            .get_envs()
+            .any(|(k, v)| k == "FIXTURE_ENV" && v.is_some_and(|v| v == "works"))
+    );
+    let reset = crate::game_reset::settings(saved.advanced, crate::game_reset::Section::Options);
+    f.configure(reset, None).unwrap();
+    assert!(
+        load_from(&f.root, &f.root, &f.game.external_id)
+            .unwrap()
+            .unwrap()
+            .advanced
+            .launch_options
+            .is_none()
+    );
+}
+#[test]
+fn rejected_runner_and_corrupt_settings_preserve_existing_data() {
+    let f = Fixture::new("Heroic");
+    f.configure(AdvancedSettings::default(), None).unwrap();
+    let path = paths::layout::join(&f.root, "external-game-settings.json");
+    let before = fs::read(&path).unwrap();
+    assert!(
+        f.configure(AdvancedSettings::default(), Some("/missing/runner"))
+            .is_err()
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    fs::write(&path, b"not-json").unwrap();
+    assert!(f.configure(AdvancedSettings::default(), None).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"not-json");
+}
+#[test]
+fn heroic_runner_change_preserves_launcher_fields_and_rolls_back_failed_edits() {
+    let f = Fixture::new("Heroic");
+    let runner = f.runner("Proton-fixture");
+    let file = f.home.join(".config/heroic/GamesConfig/42.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(
+        &file,
+        r#"{"42":{"winePrefix":"keep-prefix","other":true},"unrelated":42}"#,
+    )
+    .unwrap();
+    f.configure(AdvancedSettings::default(), Some(runner.to_str().unwrap()))
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(json["42"]["winePrefix"], "keep-prefix");
+    assert_eq!(json["unrelated"], 42);
+    assert_eq!(json["42"]["wineVersion"]["type"], "proton");
+    let prefs = paths::layout::join(&f.root, "external-game-settings.json");
+    let before = fs::read(&prefs).unwrap();
+    fs::write(&file, b"broken").unwrap();
+    let other = f.runner("Other-proton");
+    assert!(
+        f.configure(AdvancedSettings::default(), Some(other.to_str().unwrap()))
+            .is_err()
+    );
+    assert_eq!(fs::read(&prefs).unwrap(), before);
+}
+#[test]
+fn native_and_bottles_games_reject_per_game_runner_changes() {
+    let mut f = Fixture::new("Bottles");
+    let runner = f.runner("Proton");
+    assert!(
+        f.configure(AdvancedSettings::default(), Some(runner.to_str().unwrap()))
+            .unwrap_err()
+            .contains("Bottles")
+    );
+    f.game.launcher = "Steam".into();
+    f.game.native_linux = true;
+    assert!(
+        f.configure(AdvancedSettings::default(), Some(runner.to_str().unwrap()))
+            .unwrap_err()
+            .contains("nativa")
+    );
+    assert!(!paths::layout::join(&f.root, "external-game-settings.json").exists());
+}
+#[test]
+fn steam_profile_updates_are_stable_and_do_not_edit_live_client_configuration() {
+    let f = Fixture::new("Steam");
+    let local = f.steam();
+    let before = fs::read(&local).unwrap();
+    let runner = f.runner("Proton-A");
+    let mut settings = AdvancedSettings::default();
+    settings.launch_options = Some("FIXTURE_ENV=first %command% --windowed".into());
+    let saved = f
+        .configure(settings.clone(), Some(runner.to_str().unwrap()))
+        .unwrap();
+    assert_eq!(fs::read(&local).unwrap(), before);
+    let export = steam::prepare_at(
+        &f.home,
+        &f.profiles,
+        Some(b"#!/bin/sh\nexit 0\n"),
+        &f.game,
+        &saved,
+    )
+    .unwrap();
+    let profile = profile_io::universal(&f.profiles.join("profiles"), &export.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        profile.steam_proton.unwrap().directory,
+        runner.to_string_lossy()
+    );
+    assert_eq!(profile.extra_args, ["--windowed"]);
+    assert_eq!(profile.environment["FIXTURE_ENV"].as_deref(), Some("first"));
+    let actual = steam_options::write_launch_options(
+        std::str::from_utf8(&before).unwrap(),
+        "42",
+        &format!("{} %command%", export.line),
+    )
+    .unwrap();
+    fs::write(&local, &actual).unwrap();
+    assert!(steam::linked(&f.home, &f.game, &export).unwrap());
+    assert!(actual.contains("\"keep\""));
+    settings.launch_options = Some("FIXTURE_ENV=second".into());
+    let saved = f.configure(settings, Some("")).unwrap();
+    assert!(saved.steam_profile_proton.is_none());
+    assert_eq!(fs::read_to_string(&local).unwrap(), actual);
+    let again = steam::prepare_at(
+        &f.home,
+        &f.profiles,
+        Some(b"#!/bin/sh\nexit 0\n"),
+        &f.game,
+        &saved,
+    )
+    .unwrap();
+    assert_eq!(export.id, again.id);
+    let profile = profile_io::universal(&f.profiles.join("profiles"), &again.id)
+        .unwrap()
+        .unwrap();
+    assert!(profile.steam_proton.is_none());
+    assert_eq!(
+        profile.environment["FIXTURE_ENV"].as_deref(),
+        Some("second")
+    );
+}
+#[test]
+fn steam_account_ambiguity_and_foreign_entries_are_preserved() {
+    let f = Fixture::new("Steam");
+    let local = f.steam();
+    let before = fs::read(&local).unwrap();
+    fs::write(f.home.join(".local/share/Steam/config/loginusers.vdf"),r#""users" { "76561197960265729" { "MostRecent" "1" } "76561197960265730" { "MostRecent" "1" } }"#).unwrap();
+    let saved = f.configure(AdvancedSettings::default(), None).unwrap();
+    let export = steam::prepare_at(
+        &f.home,
+        &f.profiles,
+        Some(b"#!/bin/sh\nexit 0\n"),
+        &f.game,
+        &saved,
+    )
+    .unwrap();
+    assert!(steam::linked(&f.home, &f.game, &export).is_err());
+    assert_eq!(fs::read(&local).unwrap(), before);
+}
+
+#[test]
+fn refreshing_steam_settings_preserves_mod_owned_dlls() {
+    let f = Fixture::new("Steam");
+    f.steam();
+    let saved = f.configure(AdvancedSettings::default(), None).unwrap();
+    let export = steam::prepare_at(
+        &f.home,
+        &f.profiles,
+        Some(b"#!/bin/sh\nexit 0\n"),
+        &f.game,
+        &saved,
+    )
+    .unwrap();
+    let path = f
+        .profiles
+        .join("profiles")
+        .join(format!("{}.json", export.id));
+    let mut profile: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    profile["source"]["mod_options"] =
+        serde_json::Value::String("WINEDLLOVERRIDES=\"dxgi=n,b\"".into());
+    fs::write(&path, serde_json::to_vec(&profile).unwrap()).unwrap();
+    let mut next = AdvancedSettings::default();
+    next.launch_options = Some("WINEDLLOVERRIDES=\"dinput8=n,b\" %command% --windowed".into());
+    f.configure(next, None).unwrap();
+    let profile = profile_io::universal(&f.profiles.join("profiles"), &export.id)
+        .unwrap()
+        .unwrap();
+    let dlls = profile.environment["WINEDLLOVERRIDES"].as_deref().unwrap();
+    assert!(dlls.contains("dxgi=n,b"));
+    assert!(dlls.contains("dinput8=n,b"));
+    assert_eq!(profile.extra_args, ["--windowed"]);
+}
+
+#[test]
+fn flatpak_steam_keeps_its_runtime_and_proton_mapping_separate() {
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    let native = f.home.join(".local/share/Steam");
+    let sandbox = f
+        .home
+        .join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::rename(&native, &sandbox).unwrap();
+    f.game.flatpak = true;
+    f.game.external_id = "Steam:flatpak:42".into();
+    let runner = f.runner("Sandbox-Proton");
+    let saved = f
+        .configure(AdvancedSettings::default(), Some(runner.to_str().unwrap()))
+        .unwrap();
+    let export = steam::prepare_at(
+        &f.home,
+        &f.profiles,
+        Some(b"#!/bin/sh\nexit 0\n"),
+        &f.game,
+        &saved,
+    )
+    .unwrap();
+    assert!(Path::new(&export.executable).starts_with(&sandbox));
+    assert!(!f.profiles.exists());
+    steam_tool::steam(&f.home, &f.game, &runner).unwrap();
+    let config = fs::read_to_string(sandbox.join("config/config.vdf")).unwrap();
+    let json = vdf::vdf(&config).unwrap();
+    let tool = json["InstallConfigStore"]["Software"]["Valve"]["Steam"]["CompatToolMapping"]["42"]
+        ["name"]
+        .as_str()
+        .unwrap();
+    assert!(tool.starts_with("peligames-"));
+    assert_eq!(
+        fs::read_to_string(
+            sandbox
+                .join("compatibilitytools.d")
+                .join(tool)
+                .join(".peligames-proton-path")
+        )
+        .unwrap(),
+        runner.to_string_lossy()
+    );
+    assert!(!native.exists());
+}

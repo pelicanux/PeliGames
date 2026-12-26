@@ -17,7 +17,7 @@ impl Fixture {
         Self(path)
     }
     pub fn runtime(&self) -> PathBuf {
-        let path = self.0.join("mako/versions/4.5.0");
+        let path = self.0.join("mako/versions/5.0.0");
         for file in [
             "bin/mako-launch",
             "bin/mako-cli",

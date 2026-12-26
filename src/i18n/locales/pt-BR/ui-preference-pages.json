@@ -24,5 +24,6 @@
   "include_versions_already_installed_by_steam_among_your_game_s_options": "Inclua as versões já instaladas pela Steam na lista de opções dos jogos.",
   "welcome_to_peligames": "Boas-vindas ao PeliGames",
   "revisit_the_launcher_s_features_and_shortcuts_whenever_you_like": "Reveja a apresentação dos recursos do launcher e seus atalhos, quando quiser.",
-  "view_the_tour": "Rever apresentação"
+  "view_the_tour": "Rever apresentação",
+  "native_blur_pending": "O desfoque atrás dos painéis ainda está em migração no GPUI. O valor é salvo; 100% deixa os painéis opacos."
 }

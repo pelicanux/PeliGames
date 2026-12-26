@@ -2,9 +2,9 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "mako",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "MAKO",
-  "summary": "Per-game MAKO frame generation and runtime management.",
+  "summary": "MAKO frame generation and scaling, with optional Lossless Scaling models.",
   "author": "PeliGames contributors",
   "license": "GPL-3.0-only",
   "repository": "https://github.com/eugeniosegala/MAKO",
@@ -29,8 +29,8 @@
       "route": "game",
       "title": "MAKO",
       "descriptions": {
-        "en": "Lossless Scaling frame generation, adaptive output and image scaling.",
-        "pt-BR": "Gera\u00e7\u00e3o de quadros com Lossless Scaling, sa\u00edda adaptativa e escala de imagem."
+        "en": "Frame generation with MAKO FG and scaling. Lossless Scaling models are optional.",
+        "pt-BR": "Geração de quadros com MAKO FG e escala de imagem. Modelos do Lossless Scaling são opcionais."
       }
     },
     {

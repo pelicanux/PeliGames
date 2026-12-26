@@ -1,0 +1,17 @@
+{
+  "title": "Localizar biblioteca existente",
+  "intro": "Recupere jogos, programas e cópias já instalados pelo PeliGames, usando os registros que ficam nas pastas.",
+  "select": "Selecionar pasta",
+  "add": "Incluir outra pasta",
+  "search": "Buscar novamente",
+  "overlay": "Para overlays, inclua a base original e as cópias, mesmo que estejam em discos diferentes. Reflinks e cópias completas não precisam da origem. A busca não monta overlays nem abre executáveis.",
+  "busy": "Buscando jogos…",
+  "empty": "Nenhum registro PeliGames encontrado. Selecione a pasta que contém os jogos ou uma instalação com o arquivo installation.json.",
+  "note": "São restaurados os registros locais. Proton, wrappers e integrações da instalação anterior podem precisar ser configurados novamente. Esta opção não substitui o backup dos jogos e dos saves.",
+  "cancel": "Cancelar",
+  "import": "Importar selecionados",
+  "registered": "Já na biblioteca",
+  "games": "jogo(s)",
+  "waiting": "Aguarde…",
+  "done": "Biblioteca recuperada"
+}

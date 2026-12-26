@@ -46,6 +46,8 @@
   "executablePlaceholder": "Caminho do executável (.exe)",
   "browseExecutable": "Procurar executável",
   "browseDirectory": "Procurar local de instalação",
+  "selectInstallationFolder": "Selecionar pasta",
+  "selectExecutable": "Selecionar executável",
   "pickerError": "Não foi possível abrir o seletor. Você pode digitar o caminho.",
   "locationSelectionError": "Não foi possível selecionar o local. Tente Padrão ou Escolher novamente.",
   "installWithProton": "Instalar com Proton",

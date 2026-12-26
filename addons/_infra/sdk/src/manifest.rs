@@ -51,6 +51,9 @@ pub struct Contribution {
     /// Module-owned card descriptions, keyed by UI language tag.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub descriptions: BTreeMap<String, String>,
+    /// Native game category that owns the add-on's reset controls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_category: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +64,7 @@ pub enum Target {
     GameFrameGeneration,
     GameCaptures,
     GameOverview,
+    GameMonitoring,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,9 +198,9 @@ impl Manifest {
             .entrypoints
             .ui
             .as_ref()
-            .is_some_and(|p| !p.ends_with(".js"))
+            .is_some_and(|p| !p.ends_with(".js") && !p.ends_with(".native.json"))
         {
-            return Err("The UI entrypoint must be a compiled JavaScript module".into());
+            return Err("The UI entrypoint must be a compiled JavaScript module or a .native.json descriptor".into());
         }
         if self.contributions.len() > 16 || self.dependencies.len() > 32 {
             return Err("Too many add-on contributions or dependencies".into());
@@ -204,6 +208,14 @@ impl Manifest {
         let mut routes = BTreeSet::new();
         for c in &self.contributions {
             identifier(&c.route)?;
+            if let Some(category) = &c.reset_category {
+                identifier(category)?;
+                if c.target == Target::Settings
+                    || !self.entrypoints.ui.as_deref().is_some_and(|ui| ui.ends_with(".native.json"))
+                {
+                    return Err("Reset shortcuts require a native game contribution".into());
+                }
+            }
             if self.entrypoints.ui.is_none()
                 || !routes.insert(&c.route)
                 || c.title.trim().is_empty()
@@ -211,11 +223,18 @@ impl Manifest {
             {
                 return Err("Invalid or duplicate UI contribution".into());
             }
-            if c.descriptions.len() > 32 || c.descriptions.iter().any(|(language, text)| {
-                language.is_empty() || language.len() > 35
-                    || language.split('-').any(|part| part.is_empty() || !part.bytes().all(|c| c.is_ascii_alphanumeric()))
-                    || text.trim().is_empty() || text.len() > 320 || text.chars().any(char::is_control)
-            }) {
+            if c.descriptions.len() > 32
+                || c.descriptions.iter().any(|(language, text)| {
+                    language.is_empty()
+                        || language.len() > 35
+                        || language.split('-').any(|part| {
+                            part.is_empty() || !part.bytes().all(|c| c.is_ascii_alphanumeric())
+                        })
+                        || text.trim().is_empty()
+                        || text.len() > 320
+                        || text.chars().any(char::is_control)
+                })
+            {
                 return Err("Invalid UI contribution descriptions".into());
             }
         }

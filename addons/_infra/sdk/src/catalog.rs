@@ -18,6 +18,8 @@ pub struct Catalog {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub presentation: Option<crate::storefront::Presentation>,
     pub manifest: Manifest,
     pub artifacts: BTreeMap<String, Artifact>,
 }
@@ -43,7 +45,15 @@ impl Artifact {
         // Deliberately fixed publisher; recipes cannot add arbitrary download origins.
         let suffix = self
             .url
-            .strip_prefix("https://github.com/pelicanux/PeliGames/releases/download/")
+            .strip_prefix("https://raw.githubusercontent.com/pelicanux/pg-addons/main/")
+            .or_else(|| {
+                self.url
+                    .strip_prefix("https://github.com/pelicanux/pg-addons/releases/download/")
+            })
+            .or_else(|| {
+                self.url
+                    .strip_prefix("https://github.com/pelicanux/PeliGames/releases/download/")
+            })
             .ok_or("Add-on artifacts must come from the official release repository")?;
         let parts: Vec<_> = suffix.split('/').collect();
         if parts.len() != 2
@@ -54,7 +64,7 @@ impl Artifact {
                         .bytes()
                         .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
             })
-            || !parts[1].ends_with(".zip")
+            || !(parts[1].ends_with(".zip") || parts[1].ends_with(".pg"))
         {
             return Err("Invalid add-on artifact URL".into());
         }
@@ -69,6 +79,7 @@ impl Catalog {
         let mut ids = BTreeSet::new();
         for entry in &self.addons {
             entry.manifest.validate()?;
+            if let Some(page)=&entry.presentation{page.validate()?;}
             if !ids.insert(&entry.manifest.id) {
                 return Err("Duplicate catalog identifier".into());
             }

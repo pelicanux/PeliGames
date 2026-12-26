@@ -1,0 +1,63 @@
+# Native modifier-key events
+
+The optional `modifier-key-events` feature forwards physical modifier key press and
+release events on X11 and Wayland. Their XKB names are delivered in
+`Keystroke.key`, with `key_char: None`. This lets shortcut recorders distinguish
+left and right Ctrl, Alt, Shift and Super. Without this feature, upstream behavior
+is preserved. This copy is based on GPUI 0.2.2; the original Apache-2.0 license
+and notices are retained. The changes are confined to the Linux input adapters
+and the opt-in Cargo feature.
+
+## Backdrop diffusion on Linux/Blade
+
+`Styled::backdrop_blur(Pixels)` filters previously drawn content without filtering
+foreground text or children. `backdrop_saturation(f32)` controls only the filtered
+backdrop. The Linux/Blade path uses a region-limited, half-resolution separable
+Gaussian, persistent scratch textures, rounded clipping and a composition barrier.
+Frames without a backdrop retain the original direct rendering path. Other
+platform renderers do not emit this effect.
+Composition barriers preserve bounds-tree ordering within each subsequent epoch,
+so overlapping foreground labels remain above image-backed panel materials.
+
+The sidebar enables diffusion only while the rail is expanded, and honors the
+interface glass setting, opaque surfaces and performance mode.
+
+GPU pixel/resize checks and a bounded rendering measurement are in
+`src/platform/blade/backdrop_tests.rs`; scene ordering/replay is checked in
+`src/scene.rs`. The original Apache-2.0 license remains in force.
+
+## Sized full-color SVGs
+
+`SvgSize` is re-exported so clients can use the existing public
+`SvgRenderer::render_pixmap` with explicit device dimensions, rather than always
+rasterizing intrinsic SVG dimensions. The monochrome SVG path is unchanged.
+
+## Rounded image viewport
+
+`Window::paint_image_in_rounded_viewport` separates the image plane from its
+rounded viewport. Cover/zoom images can extend beyond a panel while preserving
+both aspect ratio and antialiased panel corners. Existing `paint_image` calls
+retain their previous behavior. Sprite layout and clipping agree across Blade,
+Metal and DirectX; the Vulkan pixel regression is in
+`src/platform/blade/rounded_image_tests.rs`.
+
+## Test selector bounds
+
+With `test-support`, frame reset clears selector bounds together with the scene.
+`VisualTestContext::debug_bounds` therefore describes the current frame and does
+not return stale bounds for elements removed in earlier frames. This change is
+compiled out of normal application builds.
+
+## Atlas image edge isolation
+
+Full-color image sampling is clamped to the tile's first and last texel centers
+on Blade, Metal and DirectX. Linear filtering cannot blend neighbouring atlas
+allocations into expanded images or translucent shading masks.
+
+## Atomic backdrop shade composition
+
+`Window::paint_shaded_image_in_rounded_viewport` applies the details veil in the
+image shader before element opacity and rounded coverage. The banner and veil
+share one draw primitive and one antialiased edge. Existing image APIs retain
+unshaded rendering. The sprite alignment word carries the shade mode without
+changing the binary layout; Blade, DirectX and Metal use the same gradient stops.

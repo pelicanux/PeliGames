@@ -20,47 +20,8 @@ fn process_lock(index: &Path) -> Result<fs::File, String> {
     #[cfg(unix)] { use std::os::fd::AsRawFd; if unsafe {libc::flock(file.as_raw_fd(),libc::LOCK_EX)} != 0 { return Err(std::io::Error::last_os_error().to_string()); } }
     Ok(file)
 }
-#[derive(Clone, Serialize, Deserialize)]
-pub struct InstalledEntry {
-    #[serde(default)]
-    pub discovery_source: Option<String>,
-    /// The clear favourite among the installation's executables (see `rank`).
-    #[serde(default)]
-    pub recommended: bool,
-    /// Launcher shortcut this library entry opens (Programs panel).
-    #[serde(default)]
-    pub shortcut: Option<String>,
-    /// Its own prefix, mirrored from the launcher's (overlay or reflink).
-    #[serde(default)]
-    pub profile: Option<super::game_profiles::GameProfile>,
-    #[serde(default)]
-    pub launch_arguments: Vec<String>,
-    #[serde(default)]
-    pub advanced: super::advanced_settings::AdvancedSettings,
-    pub name: String,
-    pub path: String,
-    pub directory: String,
-    pub executable: String,
-    pub prefix: String,
-    #[serde(deserialize_with = "deserialize_proton")]
-    pub proton: String,
-    pub cover_url: Option<String>,
-    pub launcher: String,
-}
-#[derive(Clone, Serialize, Deserialize)]
-pub struct EntryOverride {
-    #[serde(default)]
-    pub cover_url: Option<String>,
-    #[serde(default)]
-    pub advanced: Option<super::advanced_settings::AdvancedSettings>,
-    #[serde(default)]
-    pub prefix: Option<String>,
-    pub source: String,
-    pub name: String,
-    #[serde(deserialize_with = "deserialize_proton")]
-    pub proton: String,
-    pub executable: String,
-}
+pub type InstalledEntry = peligames_core::installation_records::InstalledEntry<super::advanced_settings::AdvancedSettings,super::game_profiles::GameProfile>;
+pub type EntryOverride = peligames_core::installation_records::EntryOverride<super::advanced_settings::AdvancedSettings>;
 #[derive(Deserialize)]
 pub struct EntrySettings {
     #[serde(default)]
@@ -73,41 +34,7 @@ pub struct EntrySettings {
     pub proton: String,
     pub executable: String,
 }
-#[derive(Clone, Serialize, Deserialize)]
-pub struct InstallationRecord {
-    pub name: String,
-    pub directory: String,
-    pub prefix: String,
-    #[serde(deserialize_with = "deserialize_proton")]
-    pub proton: String,
-    pub installer: String,
-    pub cover_url: Option<String>,
-    pub entries: Vec<InstalledEntry>,
-    /// Explicit executable choice; rescans must not register new helpers as games.
-    #[serde(default)]
-    pub selected_executable: Option<String>,
-    #[serde(default)]
-    pub overrides: Vec<EntryOverride>,
-    /// Executables already in the prefix before the installer ran (Proton's own
-    /// files, other games): never offered as this installation's game.
-    #[serde(default)]
-    pub baseline: Vec<String>,
-    /// Shortcut targets already seen in the prefix. A launcher (EA app,
-    /// Battle.net…) that installs a game adds a shortcut; new ones are offered.
-    #[serde(default)]
-    pub known_shortcuts: Option<Vec<String>>,
-    /// Executables of games a launcher installed (added or declined): separate
-    /// games, never alternatives to another executable of the installation.
-    #[serde(default)]
-    pub launcher_games: Vec<String>,
-    /// Shortcut files the installer created: later ones belong to games a
-    /// launcher installed (Programs panel).
-    #[serde(default)]
-    pub install_shortcuts: Option<Vec<String>>,
-    /// How profiles of this launcher's games are made.
-    #[serde(default)]
-    pub profile_kind: super::game_profiles::ProfileKind,
-}
+pub type InstallationRecord = peligames_core::installation_records::InstallationRecord<super::advanced_settings::AdvancedSettings,super::game_profiles::GameProfile,super::game_profiles::ProfileKind>;
 fn library_file() -> Result<PathBuf, String> {
     Ok(super::paths::app_path("installed-destinations.json")?)
 }
@@ -997,96 +924,8 @@ pub fn add(
 ) -> Result<InstalledEntry, String> {
     add_at(&library_file()?, request)
 }
-fn add_at(
-    index: &Path,
-    request: super::game_installation::InstallationRequest,
-) -> Result<InstalledEntry, String> {
-    let _guard = LIBRARY_LOCK.lock().map_err(|e| e.to_string())?;
-    let _process_guard = process_lock(index)?;
-    let name = request.name.trim();
-    if name.is_empty() {
-        return Err("Confirme o nome do jogo ou programa.".into());
-    }
-    let executable = super::game_installation::validate_executable(&request.executable)?;
-    let proton = super::game_installation::validate_proton(&request.proton)?;
-    let mut directory = super::game_installation::absolute(&request.directory)?;
-    // The add form may point at an older installation's prefix subfolder.
-    // Resolve its recorded owner before applying new-destination validation.
-    if directory.is_dir() && !directory.join("installation.json").exists() {
-        let selected = directory.canonicalize().map_err(|e|e.to_string())?;
-        if let Some(parent) = selected.parent() {
-            if let Some(record) = read_record(index, parent)? {
-                if Path::new(&record.directory).canonicalize().ok().as_deref() == Some(parent)
-                    && Path::new(&record.prefix).canonicalize().ok().as_ref() == Some(&selected)
-                    && super::installation_layout::prefix_for(parent).canonicalize().ok().as_ref() == Some(&selected) {
-                    directory = parent.to_path_buf();
-                }
-            }
-        }
-    }
-    super::installation_layout::check_new_destination(&directory)?;
-    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
-    let directory = directory.canonicalize().map_err(|e| e.to_string())?;
-    if directory.parent().is_none() {
-        return Err("Escolha uma pasta dedicada ao jogo.".into());
-    }
-    super::installation_layout::claim(&directory)?;
-    let prefix = super::installation_layout::prefix_for(&directory);
-    if fs::symlink_metadata(&prefix).is_ok_and(|m| m.file_type().is_symlink() || !m.is_dir()) {
-        return Err("O prefixo deve ser uma pasta real dentro do destino.".into());
-    }
-    fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
-    let entry = InstalledEntry {
-        discovery_source: None,
-        recommended: false, shortcut: None, profile: None,
-        launch_arguments: Vec::new(),
-        advanced: Default::default(),
-        name: name.into(),
-        path: format!("peligames:{}", uuid::Uuid::new_v4()),
-        directory: executable
-            .parent()
-            .ok_or("Executável sem diretório.")?
-            .to_string_lossy()
-            .into_owned(),
-        executable: executable.to_string_lossy().into_owned(),
-        prefix: prefix.to_string_lossy().into_owned(),
-        proton: proton.to_string_lossy().into_owned(),
-        cover_url: request.cover_url,
-        launcher: "PeliGames".into(),
-    };
-    let mut record = if let Some(existing) = read_record(index, &directory)? {
-        if Path::new(&existing.directory) != directory {
-            return Err("O destino registrado foi redirecionado.".into());
-        }
-        existing
-    } else {
-        InstallationRecord {
-            name: entry.name.clone(), directory: directory.to_string_lossy().into_owned(),
-            prefix: entry.prefix.clone(), proton: entry.proton.clone(), installer: String::new(),
-            cover_url: entry.cover_url.clone(), entries: vec![], selected_executable: None, overrides: vec![], baseline: vec![], known_shortcuts: None, launcher_games: vec![], install_shortcuts: None, profile_kind: Default::default(),
-        }
-    };
-    // Repeated registration in the same prefix is idempotent. A different
-    // prefix remains a separate installation, even with the same executable.
-    if let Some(existing) = record.entries.iter().find(|existing|
-        Path::new(&existing.executable).canonicalize().ok().as_ref() == Some(&executable)
-        && Path::new(&existing.prefix).canonicalize().ok().as_ref() == Some(&prefix)) {
-        let mut roots = destinations(index)?;
-        roots.insert(record.directory.clone());
-        write_json(index, &roots)?;
-        return Ok(existing.clone());
-    }
-    record.entries.push(entry.clone());
-    record.overrides.push(EntryOverride {
-        cover_url: entry.cover_url.clone(),
-        advanced: None, prefix: None, source: entry.path.clone(), name: entry.name.clone(),
-        proton: entry.proton.clone(), executable: entry.executable.clone(),
-    });
-    write_record(&index, &record)?;
-    let mut roots = destinations(index)?;
-    roots.insert(record.directory);
-    write_json(index, &roots)?;
-    Ok(entry)
+fn add_at(index:&Path,request:super::game_installation::InstallationRequest)->Result<InstalledEntry,String>{
+ peligames_core::installation_records::add_at::<super::advanced_settings::AdvancedSettings,super::game_profiles::GameProfile,super::game_profiles::ProfileKind>(index,request)
 }
 /// Locate the selected entry and its owning installation, never a caller-supplied prefix.
 pub fn copy_source(path: &str) -> Result<(InstalledEntry, PathBuf), String> {

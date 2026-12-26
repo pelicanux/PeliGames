@@ -137,9 +137,9 @@ pub fn inspect(storage: &Path, game_key: &str, dll: &str, version: &str) -> Resu
     let profiles = storage.join("profiles");
     fs::create_dir_all(&profiles).map_err(|e| e.to_string())?;
     let valid_dll = Path::new(dll).is_absolute() && super::dll_valid(Path::new(dll));
-    let ready = extension_installed && valid_dll && command(&[
+    let ready = extension_installed && (dll.is_empty() || valid_dll) && command(&[
         "run".into(),"--command=sh".into(),app.into(),"-c".into(),
-        "test -r \"$1/VkLayer_MAKO_render.json\" && test -d \"$2\" && test -r \"$2\" && test -w \"$2\" && test -r \"$3\"".into(),
+        "test -r \"$1/VkLayer_MAKO_render.json\" && test -d \"$2\" && test -r \"$2\" && test -w \"$2\" && { test -z \"$3\" || test -r \"$3\"; }".into(),
         "peligames-check".into(),LAYERS.into(),profiles.to_string_lossy().into(),dll.into(),
     ]).is_ok();
     let mut commands = Vec::new();
@@ -160,9 +160,9 @@ pub fn inspect(storage: &Path, game_key: &str, dll: &str, version: &str) -> Resu
         }
     }
     Ok(Status { app_id:app.into(), runtime, branch:branch.clone(), extension_installed, ready,
-        message: if ready {"Extensão e acesso ao perfil e à DLL confirmados no sandbox."}
+        message: if ready {"Extensão e acessos necessários confirmados no sandbox."}
         else if branch.is_none() {"Runtime ou arquitetura sem extensão MAKO compatível. Não selecione uma ramificação por aproximação."}
-        else if !valid_dll {"Selecione primeiro a Lossless.dll da sua instalação legítima do Lossless Scaling."}
+        else if !dll.is_empty() && !valid_dll {"Selecione primeiro a Lossless.dll da sua instalação legítima do Lossless Scaling."}
         else {"Instale a extensão da mesma versão do MAKO e conceda acesso às duas pastas indicadas. Feche o launcher e seus jogos antes do preparo."}.into(),
         commands, release_url:format!("https://github.com/eugeniosegala/MAKO/releases/tag/render-v{version}"),
     })

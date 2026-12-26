@@ -1,3 +1,4 @@
+import editorData from "../../config/mangohudEditor.json";
 import {useLinuxGpus,gpuChoices} from "../../hooks/useLinuxGpus";
 import { MangoHudCustomPresets } from "./MangoHudCustomPresets";
 import { MangoHudMetrics } from "./MangoHudMetrics";
@@ -27,18 +28,11 @@ const presetOf = (settings: MangoHudSettings) => PRESETS.find(preset => {
     && options.every(option => option.kind !== "toggle" || expected[option.key] === settings[option.key]);
 })?.id;
 
-const PALETTES = [
-  { name: "PeliGames", colors: ["FFFFFF", "54C58D", "55B9F3", "DCA0D5", "B793EF"] },
-  { name: "Terminal", colors: ["9BEDB0", "41D77A", "67C993", "8FDF9F", "56AC7E"] },
-  { name: "Mono", colors: ["FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF", "FFFFFF"] },
-  { name: "Âmbar", colors: ["FFE5B0", "F4B350", "FFD787", "E7A25D", "C99568"] },
-  { name: "Oceano", colors: ["E6F7FF", "4DD0E1", "64B5F6", "80DEEA", "90CAF9"] },
-  { name: "Violeta", colors: ["F5EDFF", "B39DDB", "CE93D8", "D1C4E9", "F0ABFC"] },
-];
-const POSITIONS: [string, string][] = [["top-left", "Superior esquerdo"], ["top-center", "Topo, centro"], ["top-right", "Superior direito"], ["middle-left", "Meio, esquerda"], ["", ""], ["middle-right", "Meio, direita"], ["bottom-left", "Inferior esquerdo"], ["bottom-center", "Base, centro"], ["bottom-right", "Inferior direito"]];
-const LIMITS: [number, string][] = [[0, "Sem limite"], [30, "30"], [60, "60"], [120, "120"], [144, "144"]];
-const SECTION_NAMES: Record<string, string> = { fps: "FPS e quadros", visual: "Aparência", gpu: "Placa de vídeo", cpu: "Processador e memória", extras: "Sistema e extras", logs: "Registro de desempenho" };
-const SELECT_LABELS: Record<string, Record<string, string>> = { gpu_load_value: { "50,80": "50% / 80%", "60,90": "60% / 90%", "70,95": "70% / 95%" }, gpu_load_color: { "4ADE80,FBBF24,F87171": "Verde, amarelo e vermelho", "64B5F6,CE93D8,F472B6": "Azul, lilás e rosa", "80DEEA,FDE68A,FB923C": "Ciano, amarelo e laranja" }, launcher_hud_order: { "fps-first": "FPS primeiro", "hardware-first": "Hardware primeiro" }, fps_color: { "E06C75,E5C07B,98C379": "Suave", "F87171,FBBF24,4ADE80": "Vermelho, âmbar e verde", "FF5555,FFCC55,55CCFF": "Vermelho, âmbar e azul" }, position: { "top-left": "Superior esquerdo", "top-center": "Superior central", "top-right": "Superior direito", "middle-left": "Centro esquerdo", "middle-right": "Centro direito", "bottom-left": "Inferior esquerdo", "bottom-center": "Inferior central", "bottom-right": "Inferior direito" }, fps_metrics: { "": "Desativado", avg: "Média", "avg,0.01": "Média e 1% Low", "avg,0.01,0.001": "Média, 1% Low e 0.1% Low" }, vsync: { "-1": "Padrão do jogo", "0": "Adaptativo", "1": "Desativado", "2": "Mailbox", "3": "Ativado" }, gl_vsync: { "-2": "Padrão do jogo", "0": "Desativado", "1": "A cada quadro", "2": "A cada 2 quadros", "3": "A cada 3 quadros", "4": "A cada 4 quadros" }, gpu_list: { "": "Seleção automática", "0": "GPU 0", "1": "GPU 1", "0,1": "GPU 0 e GPU 1" }, fps_limit_method: { late: "Após apresentar o quadro", early: "Antes de apresentar o quadro" } };
+const PALETTES = editorData.PALETTES;
+const POSITIONS: [string,string][] = editorData.POSITIONS as [string,string][];
+const LIMITS: [number,string][] = editorData.LIMITS as [number,string][];
+const SECTION_NAMES: Record<string,string> = editorData.SECTION_NAMES;
+const SELECT_LABELS: Record<string,Record<string,string>> = editorData.SELECT_LABELS;
 const keyLabel = shortcutLabel;
 
 /** Simulated overlay drawn from the settings, so every change shows at once. */

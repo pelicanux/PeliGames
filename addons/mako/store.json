@@ -1,0 +1,40 @@
+{
+  "summary": {
+    "en": "Frame generation with MAKO FG and scaling. Lossless Scaling models are optional.",
+    "pt-BR": "Geração de quadros com MAKO FG e escala de imagem. Modelos do Lossless Scaling são opcionais."
+  },
+  "description": {
+    "pt-BR": [
+      "Gerencie a geração de quadros MAKO e seus ajustes por jogo.",
+      "A integração prepara o componente e mantém as escolhas no perfil de execução do jogo."
+    ],
+    "en": [
+      "MAKO frame generation and scaling, with optional Lossless Scaling models."
+    ]
+  },
+  "requirements": {
+    "pt-BR": [
+      "Confira os requisitos da versão do MAKO utilizada.",
+      "Use somente um gerador de quadros por vez."
+    ]
+  },
+  "icon": "asset:addons/mako.png",
+  "screenshots": [],
+  "links": [
+    {
+      "label": {
+        "pt-BR": "Projeto original",
+        "en": "Original project"
+      },
+      "url": "https://github.com/eugeniosegala/MAKO"
+    },
+    {
+      "label": {
+        "pt-BR": "Código da integração PeliGames",
+        "en": "PeliGames integration source"
+      },
+      "url": "https://github.com/pelicanux/PeliGames/tree/main/addons/mako"
+    }
+  ],
+  "changes": []
+}

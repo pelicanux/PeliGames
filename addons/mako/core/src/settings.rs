@@ -8,6 +8,8 @@ pub struct Settings {
     pub overlay_enabled: bool,
     pub flatpak: bool,
     pub dll: String,
+    pub frame_generation_model: String,
+    pub mako_fg_mode: String,
     pub multiplier: u8,
     pub adaptive: bool,
     pub target_fps: u16,
@@ -33,6 +35,8 @@ impl Default for Settings {
             overlay_enabled: false,
             flatpak: false,
             dll: String::new(),
+            frame_generation_model: "mako-fg".into(),
+            mako_fg_mode: "balanced".into(),
             multiplier: 2,
             adaptive: false,
             target_fps: 60,
@@ -52,6 +56,7 @@ impl Default for Settings {
     }
 }
 pub fn check_settings(s: &Settings) -> Result<(), String> {
+    if !["mako-fg", "lossless-scaling"].contains(&s.frame_generation_model.as_str()) || !["quality", "balanced", "performance", "extra-performance"].contains(&s.mako_fg_mode.as_str()) { return Err("Invalid MAKO FG model or mode".into()); }
     if s.backend != "mako" {
         return Err("Invalid generator".into());
     }
@@ -79,3 +84,8 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
     Ok(())
 }
 pub use peligames_mod_config::pci::valid_pci_address;
+
+pub fn requires_dll(s: &Settings) -> bool {
+    let legacy = s.runtime_version.split('.').next().and_then(|v| v.parse::<u32>().ok()).is_some_and(|v| v < 5);
+    legacy || s.frame_generation_model == "lossless-scaling" || (s.scaling_enabled && ["ls1", "ls1-performance"].contains(&s.scaling_method.as_str()))
+}

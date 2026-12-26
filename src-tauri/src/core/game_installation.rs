@@ -1,5 +1,6 @@
 //! Windows installer execution, shared by Tauri and the development service.
 use serde::{Deserialize, Serialize};
+pub(crate) use peligames_core::installation_validation::{absolute, executable_file, wine_server, native_wine, validate_proton, validate_executable};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::{
@@ -26,15 +27,7 @@ pub fn cancel_installation() -> Result<(), String> {
     Ok(())
 }
 
-#[derive(Clone, Deserialize)]
-pub struct InstallationRequest {
-    pub name: String,
-    pub directory: String,
-    pub executable: String,
-    pub proton: String,
-    #[serde(default)]
-    pub cover_url: Option<String>,
-}
+pub use peligames_core::installation_validation::InstallationRequest;
 #[derive(Debug, Serialize)]
 pub struct InstallationResult {
     pub prefix: String,
@@ -43,33 +36,8 @@ pub struct InstallationResult {
     pub library_error: Option<String>,
 }
 
-pub(crate) fn absolute(value: &str) -> Result<PathBuf, String> {
-    let value = value.trim();
-    let path = if let Some(rest) = value.strip_prefix("~/") {
-        dirs::home_dir()
-            .ok_or("Pasta pessoal indisponível.")?
-            .join(rest)
-    } else {
-        PathBuf::from(value)
-    };
-    if !path.is_absolute() {
-        return Err("Use caminhos absolutos para o destino, o executável e o Proton.".into());
-    }
-    Ok(path)
-}
-fn executable_file(path: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        path.is_file()
-            && fs::metadata(path)
-                .map(|m| m.permissions().mode() & 0o111 != 0)
-                .unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        path.is_file()
-    }
-}
+
+
 pub(crate) fn find_umu() -> Result<PathBuf, String> {
     if let Some(paths) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&paths) {
@@ -344,47 +312,13 @@ pub(crate) fn lock_prefix(prefix: &Path) -> Result<File,String> {
     Ok(file)
 }
 /// Standalone Wine uses its own prefix and never goes through the Proton/UMU protocol.
-pub(crate) fn runner_backend(value: &str) -> Result<PathBuf, String> {
-    let runner = validate_proton(value)?;
-    if let Some(wine) = native_wine(&runner) { Ok(wine) } else { find_umu() }
+pub(crate) fn runner_backend(value:&str)->Result<PathBuf,String>{
+ peligames_core::installation_validation::runner_backend_with(value,find_umu)
 }
-pub(crate) fn wine_server(runner: &Path) -> Option<PathBuf> {
-    let bin = if runner.is_file() { runner.parent()?.to_path_buf() } else { runner.join("bin") };
-    ["wineserver", "wineserver64"].into_iter().map(|name|bin.join(name)).find(|path|executable_file(path))
-}
-pub(crate) fn native_wine(runner: &Path) -> Option<PathBuf> {
-    if runner.is_file() {
-        let name=runner.file_name()?.to_str()?;
-        return (["wine","wine64","wine-stable","wine-staging"].contains(&name) && executable_file(runner) && wine_server(runner).is_some()).then(||runner.to_path_buf());
-    }
-    let wine = runner.join("bin/wine");
-    (!runner.join("proton").is_file() && executable_file(&wine) && wine_server(runner).is_some()).then_some(wine)
-}
-pub(crate) fn wine_environment(command: &mut Command, runner: &Path, prefix: &Path) {
-    let prefix = if prefix.join("pfx/system.reg").is_file() { prefix.join("pfx") } else { prefix.to_path_buf() };
-    let wine=native_wine(runner).unwrap_or_else(||runner.join("bin/wine"));
-    command.env("WINEPREFIX", prefix).env("WINE", &wine)
-        .env("WINESERVER", wine_server(runner).unwrap_or_else(||runner.join("bin/wineserver")))
-        .env_remove("PROTONPATH").env_remove("PROTON_VERB").env_remove("STEAM_COMPAT_DATA_PATH");
-    let mut paths = vec![wine.parent().unwrap_or(runner).to_path_buf()];
-    if let Some(path) = std::env::var_os("PATH") { paths.extend(std::env::split_paths(&path)); }
-    if let Ok(path) = std::env::join_paths(paths) { command.env("PATH", path); }
-}
-pub(crate) fn validate_proton(value: &str) -> Result<PathBuf, String> {
-    let migrated = super::paths::migrated_runner_path(value);
-    let value = migrated.as_str();
-    let path = absolute(value)?;
-    // Preserve a system command's symlink path: its sibling wineserver is often
-    // in /usr/bin while the real Wine executable lives under /usr/lib.
-    if path.is_file() && native_wine(&path).is_some() { return Ok(path); }
-    let proton = path
-        .canonicalize()
-        .map_err(|e| format!("Proton não encontrado: {e}"))?;
-    if !executable_file(&proton.join("proton")) && native_wine(&proton).is_none() {
-        return Err("A versão selecionada não contém um executável Proton ou Wine.".into());
-    }
-    Ok(proton)
-}
+
+
+pub(crate) use peligames_core::installation_validation::wine_environment;
+
 /// Proton that last ran a prefix, as Proton itself records it in `config_info`
 /// (second line: `<proton>/files/share/fonts/`, or `dist/` on older builds).
 /// The file sits beside `pfx`, so both the prefix and its parent are checked.
@@ -394,28 +328,7 @@ pub(crate) fn proton_from_prefix(prefix: &Path) -> Option<String> {
     let root = ["/files/", "/dist/"].iter().find_map(|marker| fonts.rfind(marker).map(|at| &fonts[..at]))?;
     validate_proton(root).ok().map(|path| path.to_string_lossy().into_owned())
 }
-pub(crate) fn validate_executable(value: &str) -> Result<PathBuf, String> {
-    let executable = absolute(value)?
-        .canonicalize()
-        .map_err(|e| format!("Executável não encontrado: {e}"))?;
-    let extension = executable
-        .extension()
-        .and_then(|x| x.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let mut header = [0u8; 8];
-    let read = File::open(&executable)
-        .and_then(|mut f| f.read(&mut header))
-        .map_err(|e| format!("Não foi possível ler o instalador: {e}"))?;
-    if !((extension == "exe" && read >= 2 && &header[..2] == b"MZ")
-        || (extension == "msi"
-            && read == 8
-            && header == [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
-    {
-        return Err("Selecione um instalador Windows válido (.exe ou .msi).".into());
-    }
-    Ok(executable)
-}
+
 // Inno Setup accepts /DIR; detect its data header before supplying that option.
 fn inno_destination(executable: &Path, name: &str) -> Result<Option<String>, String> {
     let mut file = File::open(executable).map_err(|e| e.to_string())?;

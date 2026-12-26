@@ -16,7 +16,7 @@ pub fn profile_key(key: &str) -> String {
 }
 pub fn release(backend: &str) -> Result<(&'static str, &'static str, &'static str), String> {
     match backend{
- "mako"=>Ok(("4.5.0","https://github.com/eugeniosegala/MAKO/releases/download/render-v4.5.0/MAKO-Renderer-v4.5.0-linux.tar.xz","4dd3e70743a08a0f2f0e6006d35d1e08dfcf751932678a6217cbdcf87c784305")),
+ "mako"=>Ok(("5.0.0","https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz","c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f")),
  _=>Err("Tecnologia de geração de quadros inválida.".into())}
 }
 pub fn dll_valid(path: &Path) -> bool {

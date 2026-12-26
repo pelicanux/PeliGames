@@ -1,0 +1,91 @@
+//! Typed host facade for the shared add-on manager.
+pub use peligames_core::addon_store::{
+    Operation, Overview, Progress, category, local::Plan as LocalPlan,
+};
+impl crate::DesktopServices {
+    pub fn addon_overview(&self) -> Result<Overview, String> {
+        crate::proton::runtime()?.block_on(self.addon_manager.snapshot())
+    }
+    pub fn refresh_addon_catalog(&self) -> Result<peligames_addon_kit::catalog::Catalog, String> {
+        let result = crate::proton::runtime()?.block_on(self.addon_manager.refresh_catalog());
+        match &result {
+            Ok(catalog) => self.log_launcher(
+                "INFO",
+                &format!(
+                    "Catálogo do Add-on Hub atualizado ({} add-ons)",
+                    catalog.addons.len()
+                ),
+            ),
+            Err(error) => self.log_launcher(
+                "WARN",
+                &format!(
+                    "Não foi possível atualizar o catálogo remoto do Add-on Hub (usando catálogo local): {error}"
+                ),
+            ),
+        }
+        result
+    }
+    pub fn addon_inspect_local(&self, path: &std::path::Path) -> Result<LocalPlan, String> {
+        self.addon_manager.inspect(path)
+    }
+    pub fn addon_operation(
+        &self,
+        operation: Operation,
+        progress: std::sync::Arc<dyn Fn(Progress) + Send + Sync>,
+    ) -> Result<Overview, String> {
+        let label = match &operation {
+            Operation::Install(id) => format!("Instalação do add-on {id}"),
+            Operation::Enable(id, true) => format!("Ativação do add-on {id}"),
+            Operation::Enable(id, false) => format!("Desativação do add-on {id}"),
+            Operation::Select(id, version) => {
+                format!("Seleção de versão do add-on {id} ({version})")
+            }
+            Operation::Remove(id) => format!("Remoção do add-on {id}"),
+            Operation::Import(path, _) => {
+                format!("Importação local de add-on ({})", path.display())
+            }
+            Operation::Complete => "Conclusão de configuração de add-ons".into(),
+        };
+        self.log_launcher("INFO", &format!("{label}: iniciada"));
+        let result = crate::proton::runtime()?.block_on(self.addon_manager.run(operation, progress));
+        self.log_result(&label, &result);
+        result
+    }
+    pub fn addon_media_cached(&self, url: &str) -> Option<Vec<u8>> {
+        let dir = peligames_core::paths::layout::join(self.root(), "cache/addons/media");
+        peligames_core::addon_store::catalog::read_media_cache(&dir, url)
+    }
+    pub fn addon_media(&self, url: &str) -> Result<Vec<u8>, String> {
+        let dir = peligames_core::paths::layout::join(self.root(), "cache/addons/media");
+        crate::proton::runtime()?.block_on(
+            peligames_core::addon_store::catalog::fetch_media_cached(&dir, url),
+        )
+    }
+    pub fn addon_media_memory(&self, url: &str) -> Result<Vec<u8>, String> {
+        crate::proton::runtime()?
+            .block_on(peligames_core::addon_store::catalog::fetch_media(url))
+    }
+}
+
+impl crate::DesktopServices {
+    pub fn clear_cached_game_information(&self) -> Result<(), String> {
+        peligames_core::game_info_cache::clear_files(self.root())
+    }
+
+    pub fn native_addon_session(
+        &self,
+        id: &str,
+        target: peligames_addon_kit::manifest::Target,
+        route: &str,
+    ) -> Result<peligames_addon_kit::native_ui::Session, String> {
+        crate::proton::runtime()?.block_on(self.addon_manager.native_session(id, target, route))
+    }
+    pub fn native_addon_call(
+        &self,
+        session: &peligames_addon_kit::native_ui::Session,
+        method: &str,
+        request: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        crate::proton::runtime()?.block_on(self.addon_manager.native_call(session, method, request))
+    }
+}
