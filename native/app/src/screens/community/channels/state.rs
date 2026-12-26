@@ -1,4 +1,5 @@
 //! Channels domain state, room list/selection, room settings, and channel operations.
+use super::settings_change;
 use crate::{
     screens::community::{chat::state::message_mentions_me, crt::MenuAnchor},
     state::Shell,
@@ -66,6 +67,38 @@ pub struct ChannelSettingsModalState {
     pub users_draft: Vec<(String, i64)>,
     pub new_role_power: i64,
     pub scroll: ScrollHandle,
+}
+
+impl ChannelSettingsModalState {
+    /// Shows what the room has, dropping the drafts.
+    pub fn load(&mut self, settings: ChannelSettings, cx: &mut App) {
+        self.name_input
+            .update(cx, |i, cx| i.set_content(settings.name.clone(), cx));
+        self.topic_input
+            .update(cx, |i, cx| i.set_content(settings.topic.clone(), cx));
+        self.join_rule = settings.join_rule.clone();
+        self.permissions_draft = settings.permissions.clone();
+        self.users_draft = settings.users.clone();
+        self.settings = Some(settings);
+    }
+
+    /// What saving the open tab would send, if anything.
+    pub fn pending_change(&self, cx: &App) -> Option<ChannelChange> {
+        let settings = self.settings.as_ref()?;
+        match self.tab {
+            ChannelEditTab::Overview => settings_change::overview_change(
+                settings,
+                &self.name_input.read(cx).content,
+                &self.topic_input.read(cx).content,
+                &self.join_rule,
+            ),
+            ChannelEditTab::Permissions => {
+                settings_change::permissions_change(settings, &self.permissions_draft)
+            }
+            ChannelEditTab::Roles => settings_change::roles_change(settings, &self.users_draft),
+            ChannelEditTab::Invite => None,
+        }
+    }
 }
 
 pub struct ChannelsState {
@@ -911,16 +944,7 @@ impl Shell {
                 if let Some(m) = &mut s.community.channels.channel_settings_modal {
                     m.loading = false;
                     match res {
-                        Ok(st) => {
-                            m.name_input
-                                .update(cx, |i, cx| i.set_content(st.name.clone(), cx));
-                            m.topic_input
-                                .update(cx, |i, cx| i.set_content(st.topic.clone(), cx));
-                            m.join_rule = st.join_rule.clone();
-                            m.permissions_draft = st.permissions.clone();
-                            m.users_draft = st.users.clone();
-                            m.settings = Some(st);
-                        }
+                        Ok(st) => m.load(st, cx),
                         Err(e) => m.error = Some(e),
                     }
                 }
@@ -930,6 +954,7 @@ impl Shell {
         cx.notify();
     }
 
+    /// Saves the open tab: only what the person changed in it.
     pub fn save_channel_settings(&mut self, cx: &mut Context<Self>) {
         let Some(m) = &mut self.community.channels.channel_settings_modal else {
             return;
@@ -937,52 +962,69 @@ impl Shell {
         if m.saving {
             return;
         }
+        let Some(change) = m.pending_change(cx) else {
+            return;
+        };
         let room_id = m.room_id.clone();
-        let name = m.name_input.read(cx).content.to_string();
-        let topic = m.topic_input.read(cx).content.to_string();
-        let change = ChannelChange {
-            name: Some(name),
-            topic: Some(topic),
-            join_rule: (room_id != ROOM).then_some(m.join_rule.clone()),
-            permissions: m.permissions_draft.clone(),
-            users: m
-                .users_draft
-                .clone()
-                .into_iter()
-                .map(|(u, p)| (u, Some(p)))
-                .collect(),
+        let done = match m.tab {
+            ChannelEditTab::Permissions => "permissions_saved_on_matrix",
+            ChannelEditTab::Roles => "role_updated",
+            ChannelEditTab::Overview | ChannelEditTab::Invite => "channel_updated_on_matrix",
         };
         m.saving = true;
         m.error = None;
         m.notice = None;
         let host = self.services.clone();
         self.community.channels.op_task = Some(cx.spawn(async move |this, cx| {
-            let res = cx
+            let (res, current) = cx
                 .background_executor()
-                .spawn(async move { host.matrix_update_channel_settings(&room_id, change) })
+                .spawn(async move {
+                    let res = host.matrix_update_channel_settings(&room_id, change);
+                    // Part of the change may be in the room already: compare the
+                    // next attempt with what is really there.
+                    let current = match &res {
+                        Ok(_) => None,
+                        Err(_) => host.matrix_get_channel_settings(&room_id).ok(),
+                    };
+                    (res, current)
+                })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.community.channels.op_task = None;
-                if let Some(m) = &mut s.community.channels.channel_settings_modal {
-                    m.saving = false;
-                    match res {
-                        Ok(st) => {
-                            m.join_rule = st.join_rule.clone();
-                            m.permissions_draft = st.permissions.clone();
-                            m.users_draft = st.users.clone();
-                            m.settings = Some(st);
-                            m.notice = Some(s.i18n.section(
-                                "ui-matrix-channel-settings",
-                                "channel_updated_on_matrix",
-                            ));
-                            s.refresh_matrix_rooms(cx);
-                        }
-                        Err(e) => m.error = Some(e),
-                    }
-                }
-                cx.notify();
+                s.finish_channel_settings_save(res, current, done, cx);
             });
         }));
+        cx.notify();
+    }
+
+    pub fn finish_channel_settings_save(
+        &mut self,
+        result: Result<ChannelSettings, String>,
+        current: Option<ChannelSettings>,
+        done: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let saved = result.is_ok();
+        match (&mut self.community.channels.channel_settings_modal, result) {
+            (Some(m), Ok(settings)) => {
+                m.saving = false;
+                m.load(settings, cx);
+                m.notice = Some(self.i18n.section("ui-matrix-channel-settings", done));
+            }
+            (Some(m), Err(error)) => {
+                m.saving = false;
+                m.error = Some(error);
+                if current.is_some() {
+                    m.settings = current.clone();
+                }
+            }
+            (None, Ok(_)) => {}
+            // The window was closed meanwhile; the failure still has to be seen.
+            (None, Err(error)) => self.message = Some(error),
+        }
+        if saved || current.is_some() {
+            self.refresh_matrix_rooms(cx);
+        }
         cx.notify();
     }
 

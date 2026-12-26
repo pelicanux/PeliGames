@@ -1,4 +1,5 @@
 //! Matrix CRT channel domain: state, sidebar (`230px` wide), creation/deletion, settings, and context menu.
+mod settings_change;
 mod settings_modal;
 pub mod state;
 pub use state::*;

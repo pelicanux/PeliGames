@@ -1,5 +1,6 @@
 //! Matrix Channel Settings modal (Overview, Permissions, Roles, Invite).
 use super::super::crt::*;
+use super::settings_change::{can_edit_levels, can_set_permission, next_role};
 use super::state::ChannelEditTab;
 use crate::state::Shell;
 use gpui::{prelude::*, *};
@@ -52,6 +53,34 @@ impl Shell {
                     cx.notify();
                 }))
                 .child(label)
+        };
+
+        let settings = modal.settings.as_ref();
+        let editable = settings.is_some_and(can_edit_levels);
+        let can_save = !modal.saving && modal.pending_change(cx).is_some();
+        let save_btn = |id: &'static str, label: &'static str| {
+            div().flex().child(
+                div()
+                    .id(id)
+                    .debug_selector(move || id.into())
+                    .px(px(14.0))
+                    .py(px(6.0))
+                    .rounded(px(6.0))
+                    .border_1()
+                    .border_color(rgb(accent))
+                    .bg(Hsla::from(rgb(accent)).opacity(0.24))
+                    .text_size(px(14.5 * scale))
+                    .text_color(rgb(CRT_MINT))
+                    .map(|d| {
+                        if can_save {
+                            d.cursor_pointer()
+                                .on_click(cx.listener(|s, _, _, cx| s.save_channel_settings(cx)))
+                        } else {
+                            d.opacity(0.5)
+                        }
+                    })
+                    .child(label),
+            )
         };
 
         let mut body = div().flex().flex_col().gap(px(12.0));
@@ -165,25 +194,10 @@ impl Shell {
                             ),
                         );
                     }
-                    body = body.child(
-                        div().flex().child(
-                            div()
-                                .id("mcs-save-overview")
-                                .cursor_pointer()
-                                .px(px(14.0))
-                                .py(px(6.0))
-                                .rounded(px(6.0))
-                                .border_1()
-                                .border_color(rgb(accent))
-                                .bg(Hsla::from(rgb(accent)).opacity(0.24))
-                                .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_MINT))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.save_channel_settings(cx);
-                                }))
-                                .child(if modal.saving { "..." } else { "Salvar" }),
-                        ),
-                    );
+                    body = body.child(save_btn(
+                        "mcs-save-overview",
+                        if modal.saving { "..." } else { "Salvar" },
+                    ));
                 }
                 ChannelEditTab::Permissions => {
                     let perms: Vec<(String, i64)> = modal
@@ -221,9 +235,11 @@ impl Shell {
                                             |(b_idx, (lvl, lbl))| {
                                                 let active = level == lvl;
                                                 let k = pk_row.clone();
+                                                let allowed = settings.is_some_and(|s| {
+                                                    can_set_permission(s, &k, lvl)
+                                                });
                                                 div()
                                                     .id(("mcs-perm", p_idx * 8 + b_idx))
-                                                    .cursor_pointer()
                                                     .px(px(7.0))
                                                     .py(px(2.0))
                                                     .rounded(px(4.0))
@@ -235,17 +251,22 @@ impl Shell {
                                                     })
                                                     .text_size(px(12.5 * scale))
                                                     .text_color(rgb(CRT_MINT))
-                                                    .on_click(cx.listener(move |s, _, _, cx| {
-                                                        if let Some(m) = &mut s
-                                                            .community
-                                                            .channels
-                                                            .channel_settings_modal
-                                                        {
-                                                            m.permissions_draft
-                                                                .insert(k.clone(), lvl);
-                                                        }
-                                                        cx.notify();
-                                                    }))
+                                                    .when(!allowed && !active, |d| d.opacity(0.5))
+                                                    .when(allowed, |d| {
+                                                        d.cursor_pointer().on_click(cx.listener(
+                                                            move |s, _, _, cx| {
+                                                                if let Some(m) = &mut s
+                                                                    .community
+                                                                    .channels
+                                                                    .channel_settings_modal
+                                                                {
+                                                                    m.permissions_draft
+                                                                        .insert(k.clone(), lvl);
+                                                                }
+                                                                cx.notify();
+                                                            },
+                                                        ))
+                                                    })
                                                     .child(lbl)
                                             },
                                         ),
@@ -253,28 +274,11 @@ impl Shell {
                                 ),
                         );
                     }
-                    body = body.child(
-                        div().flex().child(
-                            div()
-                                .id("mcs-save-perms")
-                                .cursor_pointer()
-                                .px(px(14.0))
-                                .py(px(6.0))
-                                .rounded(px(6.0))
-                                .border_1()
-                                .border_color(rgb(accent))
-                                .bg(Hsla::from(rgb(accent)).opacity(0.24))
-                                .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_MINT))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.save_channel_settings(cx);
-                                }))
-                                .child("Salvar"),
-                        ),
-                    );
+                    body = body.child(save_btn("mcs-save-perms", "Salvar"));
                 }
                 ChannelEditTab::Roles => {
                     for (r_idx, (uid, power)) in modal.users_draft.clone().into_iter().enumerate() {
+                        let next = settings.and_then(|s| next_role(s, &uid, power));
                         body = body.child(
                             div()
                                 .p(px(8.0))
@@ -303,7 +307,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .id(("mcs-role-toggle", r_idx))
-                                        .cursor_pointer()
+                                        .debug_selector(move || format!("mcs-role-toggle-{r_idx}"))
                                         .px(px(8.0))
                                         .py(px(3.0))
                                         .rounded(px(4.0))
@@ -311,19 +315,23 @@ impl Shell {
                                         .border_color(rgba(0xb4ffcd44))
                                         .text_size(px(12.5 * scale))
                                         .text_color(rgb(CRT_MINT))
-                                        .on_click(cx.listener(move |s, _, _, cx| {
-                                            if let Some(m) =
-                                                &mut s.community.channels.channel_settings_modal
-                                                && let Some((_, p)) = m.users_draft.get_mut(r_idx)
-                                            {
-                                                *p = match *p {
-                                                    0 => 50,
-                                                    50 => 100,
-                                                    _ => 0,
-                                                };
-                                            }
-                                            cx.notify();
-                                        }))
+                                        .map(|d| match next {
+                                            None => d.opacity(0.5),
+                                            Some(next) => d.cursor_pointer().on_click(cx.listener(
+                                                move |s, _, _, cx| {
+                                                    if let Some(m) = &mut s
+                                                        .community
+                                                        .channels
+                                                        .channel_settings_modal
+                                                        && let Some((_, p)) =
+                                                            m.users_draft.get_mut(r_idx)
+                                                    {
+                                                        *p = next;
+                                                    }
+                                                    cx.notify();
+                                                },
+                                            )),
+                                        })
                                         .child("⇄"),
                                 ),
                         );
@@ -348,7 +356,6 @@ impl Shell {
                                 .child(
                                     div()
                                         .id("mcs-add-role")
-                                        .cursor_pointer()
                                         .px(px(12.0))
                                         .py(px(6.0))
                                         .rounded(px(6.0))
@@ -356,48 +363,40 @@ impl Shell {
                                         .border_color(rgb(accent))
                                         .text_size(px(14.0 * scale))
                                         .text_color(rgb(CRT_MINT))
-                                        .on_click(cx.listener(|s, _, _, cx| {
-                                            if let Some(m) =
-                                                &mut s.community.channels.channel_settings_modal
-                                            {
-                                                let uid = m
-                                                    .role_user_input
-                                                    .read(cx)
-                                                    .content
-                                                    .trim()
-                                                    .to_string();
-                                                if !uid.is_empty()
-                                                    && !m.users_draft.iter().any(|(u, _)| u == &uid)
-                                                {
-                                                    m.users_draft.push((uid, 50));
-                                                    m.role_user_input
-                                                        .update(cx, |i, cx| i.clear(cx));
-                                                }
-                                            }
-                                            cx.notify();
-                                        }))
+                                        .when(!editable, |d| d.opacity(0.5))
+                                        .when(editable, |d| {
+                                            d.cursor_pointer().on_click(cx.listener(
+                                                |s, _, _, cx| {
+                                                    if let Some(m) = &mut s
+                                                        .community
+                                                        .channels
+                                                        .channel_settings_modal
+                                                    {
+                                                        let uid = m
+                                                            .role_user_input
+                                                            .read(cx)
+                                                            .content
+                                                            .trim()
+                                                            .to_string();
+                                                        if uid.starts_with('@')
+                                                            && !m
+                                                                .users_draft
+                                                                .iter()
+                                                                .any(|(u, _)| u == &uid)
+                                                        {
+                                                            m.users_draft.push((uid, 50));
+                                                            m.role_user_input
+                                                                .update(cx, |i, cx| i.clear(cx));
+                                                        }
+                                                    }
+                                                    cx.notify();
+                                                },
+                                            ))
+                                        })
                                         .child("+"),
                                 ),
                         )
-                        .child(
-                            div().flex().child(
-                                div()
-                                    .id("mcs-save-roles")
-                                    .cursor_pointer()
-                                    .px(px(14.0))
-                                    .py(px(6.0))
-                                    .rounded(px(6.0))
-                                    .border_1()
-                                    .border_color(rgb(accent))
-                                    .bg(Hsla::from(rgb(accent)).opacity(0.24))
-                                    .text_size(px(14.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.save_channel_settings(cx);
-                                    }))
-                                    .child("Salvar"),
-                            ),
-                        );
+                        .child(save_btn("mcs-save-roles", "Salvar"));
                 }
                 ChannelEditTab::Invite => {
                     body = body.child(
