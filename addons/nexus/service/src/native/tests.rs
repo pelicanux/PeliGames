@@ -208,6 +208,13 @@ fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
     assert_eq!(installed_rows(&view).iter().map(|row| row.0.as_str()).collect::<Vec<_>>(), ["2"]);
     call_action(&mut svc, &host, &ctx, "mods.filter", Some(""));
 
+    // Closing the search only clears the search.
+    call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
+    call_view(&mut svc, &host, &ctx);
+    svc.state.order_tab = order_tab::Tab::Tools;
+    call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
+    assert!(!svc.state.mod_search_open && svc.state.order_tab == order_tab::Tab::Tools);
+
     call_action(&mut svc, &host, &ctx, "mods.batch.toggle", None);
     let view = call_view(&mut svc, &host, &ctx);
     assert_eq!(names(&view), [&start[1], &start[0], &start[2]].map(String::clone));
@@ -240,6 +247,25 @@ fn backups_are_listed_by_game_name() {
         })
         .collect();
     assert!(labels.contains(&"Valheim") && !labels.contains(&"0a1b"), "{labels:?}");
+}
+
+#[test]
+fn only_another_game_discards_the_choices_of_the_page() {
+    let mut svc = Service::new().unwrap();
+    svc.sync_active_game("first");
+    svc.state.order_tab = order_tab::Tab::Tools;
+    svc.state.plugins.query = "sky".into();
+    svc.state.collection.optional.insert(7);
+    svc.state.mod_filter = "ui".into();
+    svc.sync_active_game("first");
+    assert!(svc.state.order_tab == order_tab::Tab::Tools);
+    assert_eq!(svc.state.plugins.query, "sky");
+
+    svc.state.collection.reference = "collections/first".into();
+    svc.sync_active_game("second");
+    assert!(svc.state.order_tab == order_tab::Tab::Plugins);
+    assert!(svc.state.plugins.query.is_empty() && svc.state.mod_filter.is_empty());
+    assert!(svc.state.collection.optional.is_empty() && svc.state.collection.reference.is_empty());
 }
 
 #[test]
@@ -307,6 +333,12 @@ fn an_open_log_follows_the_file_and_keeps_its_end() {
 
     call_action(&mut svc, &host, &ctx, "logs.tab", Some("mods"));
     assert_eq!(call_view(&mut svc, &host, &ctx).refresh_ms, Some(6000));
+    // A collection link opens even while a log is on screen.
+    use tauri_shim::Emitter;
+    tauri_shim::app_handle().emit("nexus-collection-request", "collections/linked").unwrap();
+    call_view(&mut svc, &host, &ctx);
+    assert!(matches!(svc.state.subpage, Some(Subpage::Collection)));
+    assert_eq!(svc.state.collection.reference, "collections/linked");
     call_action(&mut svc, &host, &ctx, "dialog.close", None);
     assert_eq!(call_view(&mut svc, &host, &ctx).refresh_ms, None);
 

@@ -46,6 +46,7 @@ impl Service {
             || state.error.is_some()
             || state.note.is_some()
             || tauri_shim::last_error().is_some()
+            || tauri_shim::collection_requested()
         {
             return None;
         }

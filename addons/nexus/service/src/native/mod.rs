@@ -73,10 +73,6 @@ impl Service {
                 compat::paths::set_component_directory(&host.component_directory);
                 nxm_ipc::ensure_listener();
                 nxm_ipc::drain_pending();
-                if let Some(col_req) = tauri_shim::take_collection_request() {
-                    self.state.collection.reference = col_req;
-                    self.state.subpage = Some(Subpage::Collection);
-                }
                 self.build_view(req)
             }
             "native.action" => {
@@ -109,6 +105,7 @@ impl Service {
         let fast_filter = self.state.filter_fast_refresh;
         self.state.filter_fast_refresh = false;
         if fast_filter
+            && !tauri_shim::collection_requested()
             && self.state.subpage.is_none()
             && self.state.pending_select_category.is_none()
         {
@@ -129,12 +126,12 @@ impl Service {
                     };
                     ui::validate(&view).map_err(|e| rpc_err(&e))?;
                     return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
+                }
+            }
+        }
         if let Some(view) = self.refreshed_log_view(&t, &req.context) {
             ui::validate(&view).map_err(|e| rpc_err(&e))?;
             return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
-        }
-                }
-            }
         }
         let account = self
             .rt
@@ -212,6 +209,10 @@ impl Service {
                 }
                 if let Some(ref g) = game {
                     self.sync_active_game(&g.id);
+                    if let Some(reference) = tauri_shim::take_collection_request() {
+                        self.state.collection.reference = reference;
+                        self.state.subpage = Some(Subpage::Collection);
+                    }
                     if self.state.launch_synced_game.as_deref() != Some(&g.id) {
                         self.state.launch_draft = g.launch_options.clone().unwrap_or_default();
                         self.state.launch_synced_game = Some(g.id.clone());
@@ -504,9 +505,7 @@ impl Service {
                     } else {
                         self.state.mod_search_open = !self.state.mod_search_open;
                         if !self.state.mod_search_open {
-                            self.state.order_tab = Default::default();
-            self.state.plugins = Default::default();
-            self.state.mod_filter.clear();
+                            self.state.mod_filter.clear();
                         }
                     }
                     self.state.filter_fast_refresh = true;
@@ -516,9 +515,9 @@ impl Service {
         }
         self.state.filter_fast_refresh = false;
         self.state.cached_filter_view = None;
+        self.state.cached_log_view = None;
 
         if id == "dialog.close" {
-        self.state.cached_log_view = None;
             self.state.subpage = None;
             return Ok(json!({"ok": true}));
         }
@@ -620,7 +619,10 @@ impl Service {
             self.state.active_game_id = Some(gid.to_string());
             self.state.install_sequence = None;
             self.state.subpage = None;
+            self.state.order_tab = Default::default();
+            self.state.plugins = Default::default();
             self.state.catalog = CatalogDraft::default();
+            self.state.collection = Default::default();
             self.state.mod_filter.clear();
             self.state.mod_search_open = false;
             self.state.selecting_mods = false;
