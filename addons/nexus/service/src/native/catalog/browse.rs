@@ -1,5 +1,5 @@
 //! Catálogo Nexus (visual media grid, feed pills, game matcher, search + URL/ID lookup, pagination).
-use super::queue_graph::{parse_nexus_mod_link, plain_text};
+use super::{plain_text::plain_text, queue_graph::parse_nexus_mod_link};
 use crate::commands::api::{self, AccountState, GameView};
 use crate::native::{
     Service, UiState, UiText, rpc_err,

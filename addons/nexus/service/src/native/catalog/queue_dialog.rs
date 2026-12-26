@@ -1,6 +1,7 @@
 //! Inline download selection page ("Selecionar mods para baixar" with main radio + optional checkboxes + external links).
 use super::browse::effective_domain;
-use super::queue_graph::{build_queue, partition_queue_files, plain_text, MAX_QUEUE_FILES};
+use super::plain_text::plain_text;
+use super::queue_graph::{build_queue, partition_queue_files, MAX_QUEUE_FILES};
 use crate::commands::api::{self, GameView};
 use crate::native::{
     rpc_err,

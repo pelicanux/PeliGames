@@ -1,5 +1,5 @@
 //! File summaries for the mod details.
-use super::queue_graph::{nexus_file_category, plain_text};
+use super::{plain_text::plain_text, queue_graph::nexus_file_category};
 use crate::{commands::api::{self, GameView}, native::UiText};
 use peligames_addon_kit::native_ui::{Choice, Control, DisclosureCard, Section, StatusTone};
 use serde_json::Value;
