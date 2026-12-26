@@ -278,10 +278,11 @@ pub(crate) fn handle_action(
         if let Ok(extras) = svc.rt.block_on(api::game_checks(game_id)) {
             if let Some(log_path) = extras["extender_errors"]
                 .as_array()
-                .and_then(|arr| arr.iter().find_map(|e| e["log"].as_str()))
-                .filter(|p| safe_id(p) == sid)
+                .and_then(|errors| {
+                    errors.iter().filter_map(|error| error["log"].as_str()).find(|path| safe_id(path) == sid)
+                })
             {
-                api::open_folder(Path::new(log_path)).map_err(|e| rpc_err(&e))?;
+                api::open_file(Path::new(log_path)).map_err(|e| rpc_err(&e))?;
             }
         }
         return Ok(Some(json!({ "ok": true })));

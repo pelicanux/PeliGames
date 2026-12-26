@@ -711,7 +711,7 @@ pub(crate) fn handle_action(
     if id == "bg3.open_settings" {
         if let Ok(v) = svc.rt.block_on(api::load_order(game_id)) {
             if let Some(p) = v["settings"].as_str() {
-                api::open_folder(Path::new(p)).map_err(|e| rpc_err(&e))?;
+                api::open_file(Path::new(p)).map_err(|e| rpc_err(&e))?;
             }
         }
         return Ok(Some(json!({ "ok": true })));
