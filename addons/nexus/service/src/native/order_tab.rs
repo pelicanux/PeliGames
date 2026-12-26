@@ -373,7 +373,7 @@ mod tests {
         let checks = json!({"redirection": false, "checks": [{
             "kind": "unwanted_file", "path": "Data/FalloutNV_lang.esp",
         }]});
-        let build = |state, loot: &Value| {
+        let build = |state: &super::super::UiState, loot: &Value| {
             let view = View {
                 title: "Nexus Mods".into(),
                 notice: None,
