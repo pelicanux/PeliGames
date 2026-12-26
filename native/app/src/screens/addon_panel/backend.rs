@@ -357,7 +357,10 @@ impl Panel {
                     s.metric_drop = None;
                 }
                 let model_setup = s.mochi_setup_working().is_some();
-                if let Some(id) = s.request.take().and_then(|request| request.id) {
+                let request = s.request.take();
+                // A failed job may already have applied part of its work.
+                let refresh_failed_job = !model_setup && result.is_err() && request.as_ref().is_some_and(|request| request.job);
+                if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
                 }
                 s.cancel_mangohud_download = false;
@@ -414,6 +417,9 @@ impl Panel {
                     } else {
                         "The page changed before this action could be applied.".into()
                     });
+                }
+                if refresh_failed_job && s.request.is_none() {
+                    s.load_inner(None, true, cx);
                 }
                 cx.notify();
             });

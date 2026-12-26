@@ -4,7 +4,7 @@ use super::{
     Service, UiState, UiText, rpc_err, safe_id,
 };
 use crate::commands::api::{self, GameView};
-use peligames_addon_kit::native_ui::{ActionTile, Category, Control, Section, SwitchStyle};
+use peligames_addon_kit::native_ui::{ActionTile, Category, Control, ReorderItem, Section, SwitchStyle};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -105,6 +105,11 @@ pub(crate) fn category(
                 subtitle: desc,
                 accent: if !m.installed || !m.enabled { Some(false) } else { None },
                 actions,
+                reorder: (!game.running && !state.selecting_mods).then(|| ReorderItem {
+                    action: "mods.reorder".into(),
+                    group: "mods".into(),
+                    value: sid.clone(),
+                }),
             });
         }
 
@@ -371,17 +376,23 @@ pub(crate) fn handle_action(
         }
         return Ok(Some(json!({ "ok": true })));
     }
-    if let Some(sid) = id.strip_prefix("mods.up.") {
-        if let Some(mid) = resolve_mod_id(svc, game_id, sid) {
-            svc.rt.block_on(api::move_mod(game_id, &mid, true)).map_err(|e| rpc_err(&e))?;
-        }
-        return Ok(Some(json!({ "ok": true })));
-    }
-    if let Some(sid) = id.strip_prefix("mods.down.") {
-        if let Some(mid) = resolve_mod_id(svc, game_id, sid) {
-            svc.rt.block_on(api::move_mod(game_id, &mid, false)).map_err(|e| rpc_err(&e))?;
-        }
-        return Ok(Some(json!({ "ok": true })));
+    if id == "mods.reorder" {
+        let Some(game) = svc.rt.block_on(api::get_game(game_id)).map_err(|e| rpc_err(&e))? else {
+            return Ok(Some(json!({ "ok": true })));
+        };
+        let order: Vec<String> = game.mods.iter().map(|m| safe_id(&m.id)).collect();
+        let Some((from, to)) = reorder_move(&order, val).filter(|(from, to)| from != to) else {
+            return Ok(Some(json!({ "ok": true })));
+        };
+        let (game_id, mod_id) = (game_id.to_owned(), game.mods[from].id.clone());
+        let label = t.pick("Salvando ordem dos mods…", "Saving mod order…");
+        return super::deployment_job::start_labelled(svc, label, async move {
+            // One position at a time: the first refusal keeps the steps already made.
+            for _ in 0..from.abs_diff(to) {
+                api::move_mod(&game_id, &mod_id, to < from).await?;
+            }
+            Ok(())
+        });
     }
     if let Some(sid) = id.strip_prefix("mods.remove.") {
         if let Some(mid) = resolve_mod_id(svc, game_id, sid) {
@@ -395,10 +406,62 @@ pub(crate) fn handle_action(
     Ok(None)
 }
 
+/// Current and final positions asked for by a row drop (`source:target:before|after`)
+/// or by the keyboard (`source:up|down`), always over the complete list.
+fn reorder_move(order: &[String], value: &str) -> Option<(usize, usize)> {
+    let position = |id: &str| order.iter().position(|item| item == id);
+    let mut parts = value.split(':');
+    let from = position(parts.next()?)?;
+    let to = match (parts.next()?, parts.next(), parts.next()) {
+        ("up", None, None) => from.saturating_sub(1),
+        ("down", None, None) => from + 1,
+        (target, Some(side @ ("before" | "after")), None) => {
+            let slot = position(target)? + usize::from(side == "after");
+            slot - usize::from(from < slot)
+        }
+        _ => return None,
+    };
+    Some((from, to.min(order.len() - 1)))
+}
+
 pub(crate) fn resolve_mod_id(svc: &Service, game_id: &str, sid: &str) -> Option<String> {
     let g = svc.rt.block_on(api::get_game(game_id)).ok().flatten()?;
     g.mods
         .into_iter()
         .find(|m| safe_id(&m.id) == sid || m.id == sid)
         .map(|m| m.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reorder_move;
+
+    #[test]
+    fn row_moves_match_the_drop_side_and_stay_inside_the_list() {
+        let order: Vec<String> = ["a", "b", "c", "d"].map(String::from).into();
+        for (value, expected) in [
+            ("a:c:before", Some((0, 1))),
+            ("a:c:after", Some((0, 2))),
+            ("d:b:before", Some((3, 1))),
+            ("d:b:after", Some((3, 2))),
+            ("a:d:after", Some((0, 3))),
+            ("d:a:before", Some((3, 0))),
+            // Dropping beside itself or beside the neighbour already there changes nothing.
+            ("b:b:before", Some((1, 1))),
+            ("b:b:after", Some((1, 1))),
+            ("b:c:before", Some((1, 1))),
+            ("b:a:after", Some((1, 1))),
+            ("a:up", Some((0, 0))),
+            ("b:up", Some((1, 0))),
+            ("c:down", Some((2, 3))),
+            ("d:down", Some((3, 3))),
+            ("x:down", None),
+            ("a:x:after", None),
+            ("a:b", None),
+            ("a:b:middle", None),
+            ("a:b:after:c", None),
+        ] {
+            assert_eq!(reorder_move(&order, value), expected, "{value}");
+        }
+    }
 }

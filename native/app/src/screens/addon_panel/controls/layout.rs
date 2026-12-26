@@ -170,6 +170,7 @@ impl Panel {
     }
 
     #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn render_item(
         &mut self,
         badge: Option<String>,
@@ -178,9 +179,11 @@ impl Panel {
         subtitle: String,
         accent: Option<bool>,
         actions: Vec<Control>,
+        reorder: Option<ui::ReorderItem>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
+        let drag_label = title.clone();
         let accent_hsla = Hsla::from(rgb(p.accent));
         let inactive = accent == Some(false);
         let (border, bg) = match accent {
@@ -251,7 +254,15 @@ impl Panel {
                 }),
         );
         if !actions.is_empty() {
-            let mut right = div().flex_shrink_0().flex().items_center().gap(px(8.));
+            let mut right = div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                // Holding a button must not start dragging the row.
+                .when(reorder.is_some(), |d| {
+                    d.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                });
             if self.id == "nexus" {
                 if let Some(toggle_id) = actions.iter().find_map(|action| match action {
                     Control::Switch { id, .. } if id.starts_with("mods.toggle.") => Some(id.as_str()),
@@ -278,7 +289,10 @@ impl Panel {
             }
             row = row.child(right);
         }
-        row.into_any_element()
+        match reorder {
+            Some(target) => self.sortable_row(row, target, drag_label, cx).into_any_element(),
+            None => row.into_any_element(),
+        }
     }
 
     pub(super) fn render_toolbar(
@@ -561,7 +575,7 @@ impl Panel {
                 .h(height),
             )
         } else {
-            scroll_box
+            Self::autoscroll_rows(scroll_box, &items, &state.scroll, cx)
                 .max_h(height)
                 .overflow_y_scroll()
                 .track_scroll(&state.scroll)

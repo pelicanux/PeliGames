@@ -585,8 +585,10 @@ fn validate_controls(
                 title,
                 subtitle,
                 actions,
+                reorder,
                 ..
             } => {
+                validate_reorder(reorder.as_ref())?;
                 if let Some(b) = badge {
                     text(b)?;
                 }

@@ -239,6 +239,11 @@ fn mods_layout_stacked_tiles_item_cards_and_fullscreen_catalog_render_bounds(cx:
                                                 off: "false".into(),
                                             },
                                         ],
+                                        reorder: Some(ui::ReorderItem {
+                                            action: "mods.reorder".into(),
+                                            group: "mods".into(),
+                                            value: format!("m{n}"),
+                                        }),
                                     })
                                     .collect(),
                             },
@@ -307,6 +312,42 @@ fn mods_layout_stacked_tiles_item_cards_and_fullscreen_catalog_render_bounds(cx:
     assert!(cat_tile.size.width >= px(108.));
     assert!(local_tile.top() > cat_tile.bottom(), "Mod Local must stack below Catálogo Nexus");
     assert!(rail_sw.left() > info_btn.right());
+
+    // Rows are dropped before or after another one, or moved by keyboard. A pending
+    // request keeps the resulting actions queued so they can be inspected.
+    view.update(cx, |p, _| {
+        p.request = Some(super::backend::Request { id: None, job: false, started: std::time::Instant::now() });
+    });
+    let row = |cx: &mut gpui::VisualTestContext, n: usize| {
+        cx.debug_bounds(["", "native-row-mods.reorder:m1", "native-row-mods.reorder:m2", "native-row-mods.reorder:m3"][n]).unwrap()
+    };
+    let queued = |cx: &mut gpui::VisualTestContext| {
+        view.update(cx, |p, _| p.queued_actions.drain(..).map(|q| (q.action.id, q.action.value)).collect::<Vec<_>>())
+    };
+    let (first, third) = (row(cx, 1), row(cx, 3));
+    let grab = gpui::point(first.left() + px(180.), first.center().y);
+    let left = gpui::MouseButton::Left;
+    cx.simulate_mouse_down(grab, left, Modifiers::default());
+    cx.simulate_mouse_move(grab + gpui::point(px(0.), px(12.)), left, Modifiers::default());
+    let destination = gpui::point(grab.x, third.bottom() - px(8.));
+    cx.simulate_mouse_move(destination, left, Modifiers::default());
+    cx.run_until_parked();
+    let marker = cx.debug_bounds("native-row-drop-marker").expect("drop marker");
+    assert!(marker.top() >= third.bottom(), "marker sits after the row under its lower half");
+    cx.simulate_mouse_up(destination, left, Modifiers::default());
+    assert_eq!(queued(cx), [("mods.reorder".to_string(), Some("m1:m3:after".to_string()))]);
+
+    // Holding a button of the row never starts a drag.
+    let button = info_btn.center();
+    cx.simulate_mouse_down(button, left, Modifiers::default());
+    cx.simulate_mouse_move(destination, left, Modifiers::default());
+    cx.simulate_mouse_up(destination, left, Modifiers::default());
+    assert!(queued(cx).is_empty());
+
+    cx.simulate_click(grab, Modifiers::default());
+    cx.simulate_keystrokes("down alt-down");
+    assert_eq!(queued(cx), [("mods.reorder".to_string(), Some("m1:down".to_string()))]);
+    view.update(cx, |p, _| p.request = None);
 
     // Clicking anywhere on live search input focuses it and keystrokes are never overwritten by stale views.
     cx.simulate_click(search_box.center(), Modifiers::default());
@@ -577,6 +618,7 @@ fn parent_render_update_and_animation_frames_with_scroll_list_do_not_panic(
                                             subtitle: "v1.0".into(),
                                             accent: Some(true),
                                             actions: Vec::new(),
+                                            reorder: None,
                                         })
                                         .collect(),
                                 },

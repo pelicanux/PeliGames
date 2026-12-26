@@ -14,6 +14,7 @@ pub(super) mod metric_rails;
 mod preview;
 mod progress;
 pub(super) mod range;
+pub(super) mod reorder;
 mod status_card;
 mod panel_details;
 #[cfg(all(test, feature = "ui-tests"))]
@@ -136,7 +137,8 @@ impl Panel {
                 subtitle,
                 accent,
                 actions,
-            } => self.render_item(badge, leading, title, subtitle, accent, actions, cx),
+                reorder,
+            } => self.render_item(badge, leading, title, subtitle, accent, actions, reorder, cx),
             Control::Toolbar { text, controls } => self.render_toolbar(text, controls, cx),
             Control::MediaGrid { items } => self.render_media_grid(items, cx),
             Control::MediaHero {

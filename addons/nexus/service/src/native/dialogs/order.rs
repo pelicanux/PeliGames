@@ -215,6 +215,7 @@ pub(crate) fn plugin_sections(
             subtitle: flags.join(" · "),
             accent: (!enabled).then_some(false),
             actions: row_btns,
+            reorder: None,
         };
 
         let body = if expanded {

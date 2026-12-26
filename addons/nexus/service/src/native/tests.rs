@@ -128,6 +128,95 @@ fn hub_and_game_views_place_connection_inside_gerenciar_and_validate() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// Runs an action whose work continues in the background and returns its outcome.
+fn finish_job(svc: &mut Service, host: &Value, ctx: &Value, id: &str, val: &str) -> Value {
+    let started = svc
+        .handle(
+            "native.action",
+            json!({ "host": host, "request": { "context": ctx, "action": { "id": id, "value": val } } }),
+        )
+        .unwrap();
+    let job = started["job"].as_u64().expect("background job");
+    loop {
+        let status = svc.handle("job.inspect", json!({ "id": job })).unwrap();
+        if status["done"] == true {
+            return status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn installed_rows(view: &View) -> Vec<(String, String, Option<ui::ReorderItem>)> {
+    let Some(ui::Control::Split { left, .. }) = view.categories[0].sections[0].controls.first() else {
+        panic!("mods dashboard expected");
+    };
+    left.iter()
+        .find_map(|control| match control {
+            ui::Control::ScrollList { items, .. } => Some(items),
+            _ => None,
+        })
+        .unwrap()
+        .iter()
+        .filter_map(|item| match item {
+            ui::Control::Item { badge, title, reorder, .. } => {
+                Some((badge.clone().unwrap(), title.clone(), reorder.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
+    let root = fixture_root("reorder");
+    let comp = root.join("components/addons/nexus");
+    fs::create_dir_all(&comp).unwrap();
+    let game_dir = root.join("FakeValheim");
+    fs::create_dir_all(game_dir.join("valheim_Data")).unwrap();
+    fs::write(game_dir.join("valheim.x86_64"), b"\x7fELFfixture").unwrap();
+    fs::write(game_dir.join("valheim_Data/globalgamemanagers"), b"fixture").unwrap();
+    let mut svc = Service::new().unwrap();
+    let host = json!({ "component_directory": comp });
+    let ctx = json!({
+        "language": "pt-BR", "directory": game_dir, "native_game": true, "game_name": "Valheim"
+    });
+    call_view(&mut svc, &host, &ctx);
+    for name in ["Alfa", "Beta", "Gama"] {
+        let path = root.join(format!("{name}.zip"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(format!("plugins/{name}.dll"), zip::write::FileOptions::default()).unwrap();
+        zip.write_all(name.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        call_action(&mut svc, &host, &ctx, "mods.import", path.to_str());
+    }
+    let names = |view: &View| installed_rows(view).into_iter().map(|row| row.1).collect::<Vec<_>>();
+    let view = call_view(&mut svc, &host, &ctx);
+    let start = names(&view);
+    assert_eq!(start.len(), 3);
+    let id = |view: &View, index: usize| installed_rows(view)[index].2.clone().expect("sortable row").value;
+
+    let (first, last) = (id(&view, 0), id(&view, 2));
+    let status = finish_job(&mut svc, &host, &ctx, "mods.reorder", &format!("{first}:{last}:after"));
+    assert!(status["error"].is_null(), "{status}");
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(names(&view), [&start[1], &start[2], &start[0]].map(String::clone));
+
+    finish_job(&mut svc, &host, &ctx, "mods.reorder", &format!("{first}:up"));
+    // A filtered list keeps the positions of the complete one.
+    call_action(&mut svc, &host, &ctx, "mods.filter", Some(&start[0]));
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(installed_rows(&view).iter().map(|row| row.0.as_str()).collect::<Vec<_>>(), ["2"]);
+    call_action(&mut svc, &host, &ctx, "mods.filter", Some(""));
+
+    call_action(&mut svc, &host, &ctx, "mods.batch.toggle", None);
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(names(&view), [&start[1], &start[0], &start[2]].map(String::clone));
+    assert!(installed_rows(&view).iter().all(|row| row.2.is_none()), "selecting blocks ordering");
+
+    paths::reset_for_test();
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn subpages_and_local_mod_lifecycle_validate() {
     let root = fixture_root("subpages");

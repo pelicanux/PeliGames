@@ -376,56 +376,6 @@ impl Panel {
                 }
             }))
     }
-    pub(super) fn sortable(
-        &self,
-        item: Stateful<Div>,
-        order: Option<ui::ReorderItem>,
-        label: String,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let Some(target) = order.filter(|_| !self.busy) else {
-            return item;
-        };
-        let drag = SortDrag {
-            source: target.clone(),
-            label,
-        };
-        item.on_drag(drag, |drag, _, _, cx| cx.new(|_| drag.clone()))
-            .on_drop(cx.listener(move |panel, drag: &SortDrag, _, cx| {
-                if drag.source.action == target.action
-                    && drag.source.group == target.group
-                    && drag.source.value != target.value
-                {
-                    panel.load(
-                        Some(Action {
-                            id: target.action.clone(),
-                            value: Some(format!("{}:{}", drag.source.value, target.value)),
-                        }),
-                        cx,
-                    );
-                }
-            }))
-    }
-}
-
-#[derive(Clone)]
-struct SortDrag {
-    source: ui::ReorderItem,
-    label: String,
-}
-
-impl Render for SortDrag {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette(cx);
-        div()
-            .px(px(10.))
-            .py(px(6.))
-            .rounded_full()
-            .bg(p.card)
-            .border_1()
-            .border_color(p.line)
-            .child(self.label.clone())
-    }
 }
 
 fn stage(frame: &ui::PreviewFrame, small: bool, height: f32) -> Div {

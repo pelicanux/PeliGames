@@ -318,6 +318,11 @@ mod tests {
                     danger: false,
                     confirmation: None,
                 }],
+                reorder: Some(ReorderItem {
+                    action: "item.reorder".into(),
+                    group: "items".into(),
+                    value: "mod-a".into(),
+                }),
             },
             Control::Toolbar {
                 text: "Selecione".into(),

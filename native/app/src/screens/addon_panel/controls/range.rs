@@ -97,7 +97,7 @@ impl Panel {
             ui::RangeUnit::Percent => format!("{:.0}%", shown * 100.),
         };
         let focus = self
-            .range_focus
+            .control_focus
             .entry(range.id.clone())
             .or_insert_with(|| cx.focus_handle())
             .clone();
