@@ -175,11 +175,13 @@ impl Shell {
         self.community.session.sync_task = Some(cx.spawn(async move |this, cx| {
             let mut backoff_secs = 2_u64;
             loop {
-                let Some((since, filter, connected, need_device)) = this
+                // Read again for each request: a new choice applies from the next one on.
+                let Some((since, filter, presence, connected, need_device)) = this
                     .update(cx, |s, _| {
                         (
                             s.community.session.sync_since.clone(),
                             s.community.session.sync_filter.clone(),
+                            s.matrix_presence_choice(),
                             s.connections.cards[Service::Matrix.index()].connected,
                             s.community.session.device_id.is_none(),
                         )
@@ -204,7 +206,7 @@ impl Shell {
                             } else {
                                 None
                             };
-                            host.matrix_sync_once(since, timeout, filter)
+                            host.matrix_sync_once(since, timeout, filter, presence)
                                 .map(|sync| (sync, device_id))
                         }
                     })
@@ -401,6 +403,12 @@ impl Shell {
         }));
     }
 
+    /// Presence chosen by the signed-in account.
+    pub fn matrix_presence_choice(&self) -> MatrixPresence {
+        let me = self.community.session.user_id.as_deref().unwrap_or_default();
+        self.preferences.matrix.presence_for(me)
+    }
+
     pub fn set_matrix_presence(&mut self, value: &'static str, cx: &mut Context<Self>) {
         let Some(me) = self.community.session.user_id.clone() else {
             return;
@@ -440,7 +448,7 @@ impl Shell {
             // Still update if user just changed presence preference.
         }
         self.community.session.last_published_game = running_game.clone();
-        let presence = self.preferences.matrix.presence_for(&me);
+        let presence = self.matrix_presence_choice();
         if cfg!(test) {
             self.community.session.presence.insert(me.clone(), presence);
             if let Some(name) = running_game

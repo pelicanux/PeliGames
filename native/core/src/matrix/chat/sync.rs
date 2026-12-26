@@ -210,10 +210,32 @@ async fn ensure_filter(http: &reqwest::Client, data: &Session) -> Option<String>
         .map(str::to_string)
 }
 
+/// Without `set_presence` the server marks the account online on every request, so
+/// the chosen presence travels with each one.
+fn sync_url(
+    since: Option<&str>,
+    timeout_ms: u64,
+    filter_id: Option<&str>,
+    presence: MatrixPresence,
+) -> String {
+    let mut url = format!(
+        "{API}/_matrix/client/v3/sync?timeout={timeout_ms}&set_presence={}",
+        presence.wire_value()
+    );
+    if let Some(since) = since.filter(|s| !s.is_empty()) {
+        url.push_str(&format!("&since={}", urlencoding::encode(since)));
+    }
+    if let Some(filter_id) = filter_id {
+        url.push_str(&format!("&filter={}", urlencoding::encode(filter_id)));
+    }
+    url
+}
+
 pub async fn sync_once(
     since: Option<&str>,
     timeout_ms: u64,
     cached_filter: Option<String>,
+    presence: MatrixPresence,
 ) -> Result<SyncResult, SyncError> {
     let data = session().await.map_err(SyncError::ExpiredSession)?;
     let http = client().map_err(SyncError::Network)?;
@@ -221,13 +243,7 @@ pub async fn sync_once(
         Some(f) => Some(f),
         None => ensure_filter(&http, &data).await,
     };
-    let mut url = format!("{API}/_matrix/client/v3/sync?timeout={timeout_ms}");
-    if let Some(since) = since.filter(|s| !s.is_empty()) {
-        url.push_str(&format!("&since={}", urlencoding::encode(since)));
-    }
-    if let Some(ref fid) = filter_id {
-        url.push_str(&format!("&filter={}", urlencoding::encode(fid)));
-    }
+    let url = sync_url(since, timeout_ms, filter_id.as_deref(), presence);
     let response = http
         .get(url)
         .timeout(Duration::from_millis(timeout_ms + 15_000))
@@ -265,6 +281,35 @@ pub async fn sync_once(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_sync_request_carries_the_chosen_presence() {
+        for (presence, wire) in [
+            (MatrixPresence::Online, "online"),
+            (MatrixPresence::Idle, "unavailable"),
+            (MatrixPresence::Dnd, "unavailable"),
+            (MatrixPresence::Offline, "offline"),
+        ] {
+            // First request, long poll, and long poll with the cached filter.
+            for (since, timeout, filter) in [
+                (None, 0, None),
+                (Some("s1&set_presence=online"), 20_000, None),
+                (Some("s2"), 20_000, Some("f/1")),
+            ] {
+                let url = reqwest::Url::parse(&sync_url(since, timeout, filter, presence)).unwrap();
+                let values = |name: &str| -> Vec<String> {
+                    url.query_pairs()
+                        .filter(|(key, _)| key == name)
+                        .map(|(_, value)| value.into_owned())
+                        .collect()
+                };
+                assert_eq!(values("set_presence"), [wire], "{presence:?}");
+                assert_eq!(values("since"), since.into_iter().collect::<Vec<_>>());
+                assert_eq!(values("filter"), filter.into_iter().collect::<Vec<_>>());
+                assert_eq!(values("timeout"), [timeout.to_string()]);
+            }
+        }
+    }
 
     #[test]
     fn normalizes_timeline_edits_reactions_presence_and_call_members() {
