@@ -48,7 +48,7 @@ impl ExecutionPaths {
             registry: execution_registry::directory_at(root),
             game_logs: paths::layout::join(root, "game-logs"),
             playtime: paths::layout::join(root, "playtime.json"),
-            mangohud: paths::layout::join(root, "mangohud"),
+            mangohud: paths::layout::join(root, "MangoHUD"),
             umu_runners: paths::layout::join(root, "runners/umu"),
             direct_log_capture: false,
         }
@@ -71,31 +71,6 @@ fn apply_custom_launch_options(command: &mut Command, value: &str) -> Result<(),
     launch_environment::apply(command, &overrides);
     command.args(parsed.args);
     Ok(())
-}
-
-fn apply_advanced_env(
-    command: &mut Command,
-    settings: &crate::advanced_settings::AdvancedSettings,
-) {
-    for spec in crate::advanced_settings::catalog()
-        .into_iter()
-        .filter(|spec| spec.kind == "env")
-    {
-        if settings.on(&spec.id) {
-            let value = if spec.id == "dll_overrides" {
-                &settings.dll_overrides
-            } else {
-                settings.option_values.get(&spec.id).unwrap_or(&spec.value)
-            };
-            command.env(&spec.key, value);
-            for (k, v) in &spec.extra_env {
-                command.env(k, v);
-            }
-        }
-    }
-    if settings.on("hdr") {
-        command.env("DXVK_HDR", "1");
-    }
 }
 
 #[derive(Deserialize)]
@@ -196,6 +171,22 @@ fn prepare_peligames_launch(
     executable: Option<&str>,
     extra_arguments: &[String],
 ) -> Result<PreparedLaunch, String> {
+    prepare_peligames_launch_with(
+        paths,
+        path,
+        executable,
+        extra_arguments,
+        crate::advanced_settings::executable_on_path,
+    )
+}
+
+fn prepare_peligames_launch_with(
+    paths: &ExecutionPaths,
+    path: &str,
+    executable: Option<&str>,
+    extra_arguments: &[String],
+    resolve_wrapper: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<PreparedLaunch, String> {
     let (entry, roots) = find_registered_entry(&paths.index, path)?;
     uninstall::ensure_no_copy_dependents_at::<RawSettings, ProfileKind>(
         &paths.index,
@@ -221,10 +212,15 @@ fn prepare_peligames_launch(
     )
     .unwrap_or_default();
 
-    let wine = native_wine(&proton_path);
-    let mut command = Command::new(wine.as_deref().unwrap_or(&backend));
+    settings.validate_runner(&proton_path)?;
+
+    let mut command = crate::advanced_settings::configured_launch_command_at(
+        &paths.mangohud,
+        &backend,
+        Some(&settings),
+        resolve_wrapper,
+    )?;
     peligames_mod_config::process::host_environment(&mut command);
-    apply_advanced_env(&mut command, &settings);
 
     append_windows_file(&mut command, &executable_path);
     command.current_dir(
@@ -242,7 +238,7 @@ fn prepare_peligames_launch(
         .env_remove("UMU_NO_PROTON")
         .env_remove("UMU_NO_RUNTIME")
         .stdin(Stdio::null());
-    if wine.is_some() {
+    if native_wine(&proton_path).is_some() {
         wine_environment(&mut command, &proton_path, &prefix);
     }
 
@@ -256,27 +252,12 @@ fn prepare_peligames_launch(
         command.args(extra_arguments);
     }
 
-    let mangohud_flag = settings.options.get("mangohud") == Some(&true)
-        || settings.options.get("mangohud_env") == Some(&true);
-    if mangohud_flag
-        || settings.mangohud_fps_limit.is_some()
-        || settings.mangohud_enabled.is_some()
-    {
-        mangohud_config::apply_with_preset_at(
-            &paths.mangohud,
-            &mut command,
-            mangohud_flag,
-            settings.mangohud_fps_limit,
-            settings.mangohud_enabled,
-            settings.mangohud_preset.as_ref(),
-        )?;
-        mangohud_config::apply_game_logs_at(
-            &paths.mangohud,
-            &mut command,
-            &entry.name,
-            settings.mangohud_preset.as_ref(),
-        )?;
-    }
+    mangohud_config::apply_game_logs_at(
+        &paths.mangohud,
+        &mut command,
+        &entry.name,
+        settings.mangohud_preset.as_ref(),
+    )?;
 
     Ok(PreparedLaunch {
         name: entry.name,
@@ -1290,6 +1271,158 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         assert!(log_text.contains("--arg1"));
         let recorded = playtime::read_at(&paths.playtime);
         assert!(recorded.contains_key(&entry_path));
+    }
+
+    fn edit_entry(
+        paths: &ExecutionPaths,
+        game_dir: &Path,
+        edit: impl FnOnce(&mut InstalledGameEntry),
+    ) {
+        let mut record = installation_registry::read::<InstalledRecord>(&paths.index, game_dir)
+            .unwrap()
+            .unwrap();
+        edit(&mut record.entries[0]);
+        installation_registry::store(&paths.index, &record).unwrap();
+    }
+
+    fn save_options(paths: &ExecutionPaths, game_dir: &Path, advanced: serde_json::Value) {
+        edit_entry(paths, game_dir, |entry| {
+            entry.advanced = serde_json::from_value(advanced).unwrap();
+            entry.advanced.insert("schema_version".into(), 2.into());
+        });
+    }
+
+    fn prepared_words(paths: &ExecutionPaths, path: &str, program: Option<&str>) -> Vec<String> {
+        let command = prepare_peligames_launch_with(paths, path, program, &["--extra".into()], |tool| {
+            Ok(Path::new("/tools").join(tool))
+        })
+        .unwrap()
+        .command;
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn saved_launch_tools_wrap_the_runner_in_the_original_order() {
+        let temp = TempDir::new("peligames-exec-tools");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Tools Game", "#!/bin/sh\nexit 0\n");
+        let wine = temp
+            .0
+            .canonicalize()
+            .unwrap()
+            .join("wine-runner/bin/wine")
+            .to_string_lossy()
+            .into_owned();
+        let wrapper = |enabled| {
+            serde_json::json!({"program": "/opt/my wrapper", "arguments": "--mode 'a b'", "enabled": enabled})
+        };
+        let gamescope = serde_json::json!({
+            "model_version": 2, "enable_upscaling": true, "width": 1280, "height": 720,
+            "output_width": 2560, "output_height": 1440, "filter": "fsr", "window_type": "fullscreen"
+        });
+        let scope_words = [
+            "/tools/gamescope", "-w", "1280", "-h", "720", "-W", "2560", "-H", "1440", "-F", "fsr",
+            "-f", "--",
+        ];
+        let gamemode = serde_json::json!({"gamemode": true});
+        let cases: [(serde_json::Value, Vec<&str>); 6] = [
+            (serde_json::json!({}), vec![]),
+            (serde_json::json!({"wrappers": [wrapper(false)], "options": {"gamemode": false}}), vec![]),
+            (serde_json::json!({"wrappers": [wrapper(true)]}), vec!["/opt/my wrapper", "--mode", "a b"]),
+            (serde_json::json!({"gamescope": gamescope}), scope_words.to_vec()),
+            (serde_json::json!({"options": gamemode}), vec!["/tools/gamemoderun"]),
+            (
+                serde_json::json!({"wrappers": [wrapper(true)], "gamescope": gamescope, "options": gamemode}),
+                ["/opt/my wrapper", "--mode", "a b"]
+                    .into_iter()
+                    .chain(scope_words)
+                    .chain(["/tools/gamemoderun"])
+                    .collect(),
+            ),
+        ];
+        for (options, tools) in cases {
+            save_options(&paths, &game_dir, options.clone());
+            let mut expected = tools;
+            expected.extend([wine.as_str(), path.as_str(), "--arg1"]);
+            assert_eq!(prepared_words(&paths, &path, None), expected, "{options}");
+        }
+
+        // Another program of the prefix gets the same tools and its own arguments.
+        let words = prepared_words(&paths, &path, Some(&path));
+        assert_eq!(words.first().unwrap(), "/opt/my wrapper");
+        assert_eq!(words[words.len() - 3..], [wine.as_str(), &path, "--extra"]);
+
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"options": gamemode, "launch_options": "FOO=bar %command% -dx11"}),
+        );
+        assert_eq!(
+            prepared_words(&paths, &path, None),
+            ["/tools/gamemoderun", &wine, &path, "-dx11"]
+        );
+
+        let missing = prepare_peligames_launch_with(&paths, &path, None, &[], |tool| {
+            Err(format!("{tool} ausente"))
+        });
+        assert_eq!(missing.err().unwrap(), "gamemoderun ausente");
+    }
+
+    #[test]
+    fn enabled_wrapper_really_runs_around_the_game() {
+        let temp = TempDir::new("peligames-exec-wrapper");
+        let (paths, path, game_dir) = register_fixture_game(
+            &temp,
+            "Wrapped Game",
+            "#!/bin/sh\necho \"wrapped=$PELI_WRAPPED args=$*\"\n",
+        );
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"wrappers": [
+                {"program": "/usr/bin/env", "arguments": "PELI_WRAPPED=yes", "enabled": true}
+            ]}),
+        );
+        let manager = ExecutionManager::new();
+        let initial = manager
+            .start_peligames_program(&paths, &path, None, &[])
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while Instant::now() < deadline && manager.active(&paths) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let log = fs::read_to_string(&initial.log).unwrap();
+        assert!(log.contains("wrapped=yes args="), "{log}");
+    }
+
+    #[test]
+    fn disabled_options_clear_inherited_variables_and_unsupported_ones_are_refused() {
+        let temp = TempDir::new("peligames-exec-env");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Env Game", "#!/bin/sh\nexit 0\n");
+        let variable = |name: &str| {
+            prepare_peligames_launch(&paths, &path, None, &[])
+                .unwrap()
+                .command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(variable("DXVK_HDR"), Some(None));
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"options": {"dxvk_hdr": true, "pulse_latency": true}}),
+        );
+        assert_eq!(variable("PULSE_LATENCY_MSEC"), Some(Some("60".into())));
+        assert_eq!(variable("DXVK_HDR"), Some(Some("1".into())));
+
+        save_options(&paths, &game_dir, serde_json::json!({"options": {"wow64": true}}));
+        let error = prepare_peligames_launch(&paths, &path, None, &[]).err().unwrap();
+        assert!(error.contains("não funciona com Wine"), "{error}");
     }
 
     #[test]

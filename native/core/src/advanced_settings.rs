@@ -715,7 +715,23 @@ pub fn configured_launch_command(
     umu: &Path,
     settings: Option<&AdvancedSettings>,
 ) -> Result<std::process::Command, String> {
-    let global = mangohud_config::global_enabled().unwrap_or(false);
+    configured_launch_command_at(
+        &mangohud_config::directory()?,
+        umu,
+        settings,
+        executable_on_path,
+    )
+}
+
+/// `mangohud` is the profile folder in use; `resolve` locates each program placed
+/// before the runner.
+pub fn configured_launch_command_at(
+    mangohud: &Path,
+    umu: &Path,
+    settings: Option<&AdvancedSettings>,
+    resolve: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<std::process::Command, String> {
+    let global = mangohud_config::global_enabled_at(mangohud).unwrap_or(false);
     let Some(settings) = settings else {
         return Ok(std::process::Command::new(umu));
     };
@@ -743,18 +759,18 @@ pub fn configured_launch_command(
     let mut wrappers: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for wrapper in effective.wrappers.iter().filter(|w| w.enabled) {
         wrappers.push((
-            executable_on_path(wrapper.program.trim())?,
+            resolve(wrapper.program.trim())?,
             wrapper_args(&wrapper.arguments)?,
         ));
     }
     if effective.gamescope.enabled() {
         let mut args = gamescope_args(&effective);
         args.push("--".into());
-        wrappers.push((executable_on_path("gamescope")?, args));
+        wrappers.push((resolve("gamescope")?, args));
     }
     for spec in catalog().into_iter().filter(|s| s.kind == "wrapper") {
         if effective.on(&spec.id) {
-            wrappers.push((executable_on_path(&spec.key)?, Vec::new()));
+            wrappers.push((resolve(&spec.key)?, Vec::new()));
         }
     }
     let mut command = if let Some((first, args)) = wrappers.first() {
@@ -800,10 +816,12 @@ pub fn configured_launch_command(
     }
     if effective.on("hdr") {
         command.env("DXVK_HDR", "1");
-    } else {
+    } else if !effective.on("dxvk_hdr") {
+        // "dxvk_hdr" sets the same variable on its own, without Wine-Wayland.
         command.env_remove("DXVK_HDR");
     }
-    mangohud_config::apply_with_preset(
+    mangohud_config::apply_with_preset_at(
+        mangohud,
         &mut command,
         settings.on("mangohud") || settings.on("mangohud_env"),
         effective.mangohud_fps_limit,

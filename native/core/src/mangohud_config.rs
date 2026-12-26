@@ -407,11 +407,14 @@ pub fn write_in(dir: &Path, settings: &Settings, preview: bool) -> Result<String
     Ok(path.to_string_lossy().into_owned())
 }
 pub fn global_enabled() -> Result<bool, String> {
+    global_enabled_at(&directory()?)
+}
+pub fn global_enabled_at(dir: &Path) -> Result<bool, String> {
     // Tests must not depend on the user's launcher switch (shared home in containers).
     if cfg!(test) {
         return Ok(false);
     }
-    Ok(load()?
+    Ok(load_from(dir)?
         .settings
         .get("launcher_enabled")
         .and_then(Value::as_bool)
