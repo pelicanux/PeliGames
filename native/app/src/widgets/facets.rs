@@ -2,7 +2,7 @@
 use gpui::{prelude::*, *};
 use std::{cell::RefCell, collections::BTreeMap, sync::Arc};
 
-const ARTWORK: &[u8] = include_bytes!("../../../../public/images/button-facets.svg");
+const ARTWORK: &[u8] = include_bytes!("../../assets/textures/button-facets.svg");
 /// Size of the repeated tile, in logical pixels.
 const TILE: (u32, u32) = (192, 96);
 const OPACITY: f32 = 0.35;

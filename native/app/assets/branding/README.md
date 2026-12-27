@@ -5,7 +5,7 @@
 
 Keep the emblem's proportions when placing it. Leave space around its silhouette.
 Use the glass artwork for promotional surfaces; `public/peligames.svg` remains
-the application logo. Community banners are in `public/addons/banners/`; their
+the application logo. Community banners are in `../addons/banners/`; their
 headlines and links are translated interface elements rather than baked-in text.
 
 The Hub composites this same emblem image over each banner background. Color
