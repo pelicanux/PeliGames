@@ -1,5 +1,5 @@
 //! From the project's source to a checked package, in one command.
-use super::{check, notices, platform, Scratch};
+use super::{check, notices, platform, Scratch, STORE_PAGE};
 use peligames_addon_kit::{manifest::Manifest, package, Result};
 use serde_json::Value;
 use std::{
@@ -39,6 +39,9 @@ pub fn run(project: &Path) -> Result<()> {
     };
     copy(&program, &service)?;
     copy(&project.join("LICENSE"), "LICENSE")?;
+    if project.join(STORE_PAGE).is_file() {
+        copy(&project.join(STORE_PAGE), STORE_PAGE)?;
+    }
     if let Some(ui) = &manifest.entrypoints.ui {
         copy(&project.join(ui), ui)?;
     }

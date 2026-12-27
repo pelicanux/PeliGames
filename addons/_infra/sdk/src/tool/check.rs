@@ -1,6 +1,6 @@
 //! Installs the package in a temporary directory, starts its service as the launcher does and
 //! validates the screens it answers with. Actions are never sent: they may change files.
-use super::{locate, platform, Scratch};
+use super::{locate, platform, Scratch, STORE_PAGE};
 use peligames_addon_kit::{
     manifest::{Capability, Contribution, Manifest, Target, HOST_VERSION},
     native_ui::{Context, Descriptor, Request},
@@ -8,6 +8,7 @@ use peligames_addon_kit::{
     protocol::{ServiceCall, ServiceContext},
     registry::Store,
     runtime::{Error, ErrorKind, Limits, ServiceHost},
+    storefront::Presentation,
     ui, Result,
 };
 use semver::{Version, VersionReq};
@@ -18,7 +19,8 @@ const LANGUAGES: [&str; 2] = ["en", "pt-BR"];
 /// One sentence with the result, or with what is wrong.
 pub fn run(bytes: &[u8]) -> Result<String> {
     let platform = platform();
-    let manifest = package::inspect_local(bytes)?.manifest;
+    let contents = package::inspect_local(bytes)?;
+    let manifest = contents.manifest;
     compatible(&manifest, &platform)?;
 
     let scratch = Scratch::new("check")?;
@@ -36,6 +38,10 @@ pub fn run(bytes: &[u8]) -> Result<String> {
     store.register(&[receipt], HOST_VERSION, &platform)?;
     for contribution in &manifest.contributions {
         descriptor(&store, &manifest, contribution, &platform)?;
+    }
+    if contents.files.contains_key(STORE_PAGE) {
+        let installed = store.packages.join("installed").join(&manifest.id);
+        store_page(&installed.join(&manifest.version).join(STORE_PAGE))?;
     }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -118,6 +124,27 @@ fn descriptor(
         Ok(Descriptor { schema_version: 1 }) => Ok(()),
         _ => Err(format!("{file} must contain {{\"schema_version\":1}}")),
     }
+}
+
+/// The launcher ignores a page it cannot read, so this is where its author finds out.
+fn store_page(file: &Path) -> Result<()> {
+    let explain = |error: String| format!("{STORE_PAGE}: {error}");
+    let bytes = package::bounded_read(file, 256 * 1024).map_err(explain)?;
+    let page: Presentation = serde_json::from_slice(&bytes).map_err(|e| explain(e.to_string()))?;
+    page.validate().map_err(explain)?;
+    let pictures = page.screenshots.iter().map(|screenshot| &screenshot.image);
+    if page
+        .icon
+        .iter()
+        .chain(pictures)
+        .any(|picture| picture.starts_with("https://"))
+    {
+        eprintln!(
+            "warning: {STORE_PAGE}: PeliGames does not show https:// pictures of a package \
+             imported from a file"
+        );
+    }
+    Ok(())
 }
 
 async fn screens(store: &Store, manifest: &Manifest, root: &Path, platform: &str) -> Result<()> {

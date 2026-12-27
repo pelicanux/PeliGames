@@ -9,6 +9,7 @@ use peligames_addon_kit::{
     },
     native_ui::*,
     protocol::{Initialize, LaunchContext, Response, RpcError, ServiceCall, ServiceContext},
+    storefront::{Link, Presentation, Release, Screenshot},
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Map, Value};
@@ -98,10 +99,17 @@ fn received() -> Value {
     }
     let manifest: Value =
         serde_json::from_str(include_str!("../../template/manifest.json")).unwrap();
+    let publishing = include_str!("../../docs/publishing.md");
+    let (_, page) = publishing.split_once("```json\n").unwrap();
+    let page: Value = serde_json::from_str(page.split_once("\n```").unwrap().0).unwrap();
     more!(
         Contribution: manifest["contributions"][0],
         Entrypoints: manifest["entrypoints"],
         Manifest: manifest,
+        Presentation: page,
+        Screenshot: json!({"image": "glyph:folder", "caption": {}}),
+        Link: page["links"][0],
+        Release: page["changes"][0],
         Descriptor: json!({"schema_version": 1}),
         Initialize: json!({"host_api": 1, "addon_id": "a", "addon_version": "1.0.0"}),
         Response: json!({"jsonrpc": "2.0", "id": 1, "result": 1}),
@@ -370,8 +378,11 @@ fn the_context_is_documented() {
             assert!(page.lines().any(row), "{field}");
         }
     }
-    let manifest = &received()["types"]["Manifest"];
-    for field in manifest.as_object().unwrap().keys() {
-        assert!(guide.contains(&format!("`{field}`")), "{field}");
+    let types = &received()["types"];
+    let publishing = include_str!("../../docs/publishing.md");
+    for (page, name) in [(guide, "Manifest"), (publishing, "Presentation")] {
+        for field in types[name].as_object().unwrap().keys() {
+            assert!(page.contains(&format!("`{field}`")), "{name}: {field}");
+        }
     }
 }

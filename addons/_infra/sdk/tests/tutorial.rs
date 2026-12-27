@@ -251,6 +251,12 @@ fn the_tutorial_works_from_the_first_command_to_the_last() {
                     assert!(output.contains(expected), "{expected}\nis not in\n{output}");
                 }
             }
+            // The page of the Hub is shown exactly as the new project has it.
+            "json" => {
+                let read = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+                let file = fs::read_to_string(directory.join("store.json")).unwrap();
+                assert_eq!(read(&block.lines.join("\n")), read(&file));
+            }
             "diff" => apply(&block, &directory),
             other => panic!("The tutorial has a block this test does not follow: {other}"),
         }
@@ -267,6 +273,7 @@ fn the_tutorial_works_from_the_first_command_to_the_last() {
             "LICENSE",
             "bin/my-addon",
             "licenses/Rust-Dependencies.txt",
+            "store.json",
             "ui/index.native.json"
         ]
     );

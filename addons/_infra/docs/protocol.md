@@ -29,6 +29,9 @@ editors that support JSON Schema. `peligames-addon validate-manifest` checks the
 
 An add-on without screens has `ui` as `null` and no `contributions`.
 
+The page of the add-on in the Hub is another file, `store.json`. See
+[The page in the Hub](publishing.md#the-page-in-the-hub).
+
 ### Where the screens appear
 
 Each item of `contributions` has a `target`, a `route`, which is a name without repetition,

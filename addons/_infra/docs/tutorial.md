@@ -39,10 +39,35 @@ digits and hyphens, and it cannot change after people start using the add-on.
 | `service/src/settings.rs` | What the add-on remembers |
 | `ui/locales/` | The texts, one file for each language |
 | `service/src/main.rs` | The conversation with PeliGames; you rarely change it |
+| `store.json` | The page of the add-on in the Hub |
 | `LICENSE` | The license that goes inside the package |
 
 Open `manifest.json` and fill in `name`, `summary`, `author` and `repository` with your
-own information.
+own information. Then write in `store.json` what people see on the page of the add-on. It
+starts like this:
+
+```json
+{
+  "summary": {
+    "en": "Shows a greeting in the style you choose.",
+    "pt-BR": "Mostra uma saudação no estilo que você escolher."
+  },
+  "description": {
+    "en": ["Pick a casual or a formal greeting. The add-on remembers your choice."],
+    "pt-BR": ["Escolha uma saudação informal ou formal. O add-on lembra da sua escolha."]
+  },
+  "requirements": {
+    "en": ["Nothing besides PeliGames."],
+    "pt-BR": ["Nada além do PeliGames."]
+  },
+  "icon": "glyph:menu-gamepad"
+}
+```
+
+For `icon`, use `glyph:` and the name of an [icon of PeliGames](controls.md#how-controls-work)
+written only with lowercase letters, digits and hyphens. **An add-on imported from a file
+cannot have an icon or pictures of its own yet.** PeliGames ignores `https://` pictures on
+these pages.
 
 ## 3. Test it
 
@@ -76,7 +101,8 @@ PeliGames does and checks its screen. When something is wrong, it says what and 
 1. Open the **Add-on Hub** and choose **Import package**.
 2. Choose **Import local add-on** and pick the file in the `dist` folder.
 3. Check the name and choose **Import and enable**.
-4. Open the page of the add-on in the Hub and choose **Configure**.
+4. Open the page of the add-on in the Hub, with the texts of `store.json`, and choose
+   **Configure**.
 
 Pick another greeting: the text changes. Close PeliGames and open it again: your choice
 is still there. With PeliGames in Portuguese, the texts are in Portuguese.

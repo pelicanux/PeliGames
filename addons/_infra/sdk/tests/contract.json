@@ -477,6 +477,10 @@
         "addon_version": "required: a string",
         "host_api": "required: u32"
       },
+      "Link": {
+        "label": "required: a string",
+        "url": "required: a string"
+      },
       "Manifest": {
         "author": "required: a string",
         "capabilities": "required: a sequence",
@@ -513,6 +517,15 @@
         "name": "required: a string",
         "selected": "required: a boolean"
       },
+      "Presentation": {
+        "changes": "optional, []: a sequence",
+        "description": "optional, {}: a sequence",
+        "icon": "optional, null: a string",
+        "links": "optional, []: a sequence",
+        "requirements": "optional, {}: a sequence",
+        "screenshots": "optional, []: a sequence",
+        "summary": "optional, {}: a string"
+      },
       "PreviewFrame": {
         "background_color": "required: u32",
         "background_opacity": "required: f32",
@@ -544,6 +557,10 @@
         "label": "required: a string",
         "value": "required: a string"
       },
+      "Release": {
+        "notes": "required: a sequence",
+        "version": "required: a string"
+      },
       "ReorderItem": {
         "action": "required: a string",
         "group": "required: a string",
@@ -558,6 +575,10 @@
       "RpcError": {
         "code": "required: i32",
         "message": "required: a string"
+      },
+      "Screenshot": {
+        "caption": "optional, {}: a string",
+        "image": "required: a string"
       },
       "Section": {
         "columns": "optional, false: a boolean",

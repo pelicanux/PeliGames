@@ -179,6 +179,14 @@ fn files_prepared_by_another_build_are_packaged_and_checked() {
         (output.status.success(), String::from_utf8(text).unwrap())
     };
     let ready = "broken 0.1.0: ready to import (1 screen checked)\n";
+    let page = |content: &str| {
+        fs::write(root.join("payload/store.json"), content).unwrap();
+        run(&["check", "manifest.json", "payload"])
+    };
+    let unknown = page(r#"{"colour":"red"}"#);
+    let icon = page(r#"{"icon":"glyph:Not An Icon"}"#);
+    let remote = page(r#"{"icon":"https://example.com/icon.png"}"#);
+    let good = page(r#"{"summary":{"en":"Test"},"icon":"glyph:folder"}"#);
     let results = [
         run(&["validate-manifest", "manifest.json"]),
         run(&["check", "manifest.json", "payload"]),
@@ -187,6 +195,16 @@ fn files_prepared_by_another_build_are_packaged_and_checked() {
         run(&["pack", "manifest.json", "payload", "output.pg"]),
     ];
     fs::remove_dir_all(&root).unwrap();
+    assert!(
+        !unknown.0 && unknown.1.starts_with("store.json: unknown field `colour`"),
+        "{unknown:?}"
+    );
+    assert!(!icon.0 && icon.1.starts_with("store.json: "), "{icon:?}");
+    assert!(
+        remote.0 && remote.1.contains("warning: store.json: "),
+        "{remote:?}"
+    );
+    assert_eq!(good, (true, ready.into()));
     assert_eq!(results[0], (true, "broken 0.1.0: valid\n".into()));
     assert_eq!(results[1], (true, ready.into()));
     assert!(

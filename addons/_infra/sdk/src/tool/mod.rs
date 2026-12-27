@@ -8,6 +8,9 @@ mod notices;
 use peligames_addon_kit::Result;
 use std::{fs, path::PathBuf};
 
+/// The page of the add-on in the Hub, at the root of the package.
+const STORE_PAGE: &str = "store.json";
+
 pub fn platform() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
 }

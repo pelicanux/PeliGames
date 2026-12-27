@@ -39,10 +39,35 @@ hifens, e não pode mudar depois que as pessoas começarem a usar o add-on.
 | `service/src/settings.rs` | O que o add-on lembra |
 | `ui/locales/` | Os textos, um arquivo para cada idioma |
 | `service/src/main.rs` | A conversa com o PeliGames; você raramente muda |
+| `store.json` | A página do add-on no Hub |
 | `LICENSE` | A licença que vai dentro do pacote |
 
 Abra o `manifest.json` e preencha `name`, `summary`, `author` e `repository` com os seus
-dados.
+dados. Depois escreva no `store.json` o que as pessoas veem na página do add-on. Ele começa
+assim:
+
+```json
+{
+  "summary": {
+    "en": "Shows a greeting in the style you choose.",
+    "pt-BR": "Mostra uma saudação no estilo que você escolher."
+  },
+  "description": {
+    "en": ["Pick a casual or a formal greeting. The add-on remembers your choice."],
+    "pt-BR": ["Escolha uma saudação informal ou formal. O add-on lembra da sua escolha."]
+  },
+  "requirements": {
+    "en": ["Nothing besides PeliGames."],
+    "pt-BR": ["Nada além do PeliGames."]
+  },
+  "icon": "glyph:menu-gamepad"
+}
+```
+
+Em `icon`, use `glyph:` e o nome de um [ícone do PeliGames](controls.md#how-controls-work)
+escrito só com letras minúsculas, números e hifens. **Um add-on importado de arquivo ainda
+não pode ter ícone nem imagens próprias.** O PeliGames ignora imagens `https://` nessas
+páginas.
 
 ## 3. Teste
 
@@ -77,7 +102,8 @@ onde.
 1. Abra o **Add-on Hub** e escolha **Importar pacote**.
 2. Escolha **Importar add-on local** e selecione o arquivo da pasta `dist`.
 3. Confira o nome e escolha **Importar e habilitar**.
-4. Abra a página do add-on no Hub e escolha **Configurar**.
+4. Abra a página do add-on no Hub, com os textos do `store.json`, e escolha
+   **Configurar**.
 
 Escolha outra saudação: o texto muda. Feche o PeliGames e abra de novo: a sua escolha
 continua lá. Com o PeliGames em inglês, os textos ficam em inglês.

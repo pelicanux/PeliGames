@@ -1,0 +1,15 @@
+{
+  "summary": {
+    "en": "Shows a greeting in the style you choose.",
+    "pt-BR": "Mostra uma saudação no estilo que você escolher."
+  },
+  "description": {
+    "en": ["Pick a casual or a formal greeting. The add-on remembers your choice."],
+    "pt-BR": ["Escolha uma saudação informal ou formal. O add-on lembra da sua escolha."]
+  },
+  "requirements": {
+    "en": ["Nothing besides PeliGames."],
+    "pt-BR": ["Nada além do PeliGames."]
+  },
+  "icon": "glyph:menu-gamepad"
+}

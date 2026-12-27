@@ -18,7 +18,7 @@ macro_rules! template {
     };
 }
 /// Copied as they are.
-const FILES: [(&str, &str); 10] = template![
+const FILES: [(&str, &str); 11] = template![
     ".gitignore",
     "Cargo.toml",
     "service/src/main.rs",
@@ -26,6 +26,7 @@ const FILES: [(&str, &str); 10] = template![
     "service/src/settings.rs",
     "service/src/tests.rs",
     "service/src/text.rs",
+    "store.json",
     "ui/index.native.json",
     "ui/locales/en.json",
     "ui/locales/pt-BR.json",
@@ -85,7 +86,7 @@ fn manifest(id: &str) -> Result<String> {
     words[..1].make_ascii_uppercase();
     manifest.id = id.into();
     manifest.name = words.clone();
-    manifest.summary = "Says what this add-on does, in one sentence.".into();
+    manifest.summary = "Shows a greeting in the style you choose.".into();
     manifest.author = "Your name".into();
     manifest.repository = format!("https://example.com/{id}");
     manifest.entrypoints.service = Some(format!("bin/{id}"));
