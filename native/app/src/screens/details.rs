@@ -1385,3 +1385,6 @@ mod corner_tests;
 #[cfg(all(test, feature = "ui-tests"))]
 #[path = "details/geometry_tests.rs"]
 mod geometry_tests;
+#[cfg(all(test, feature = "ui-tests"))]
+#[path = "details/overview_layout_tests.rs"]
+mod overview_layout_tests;
