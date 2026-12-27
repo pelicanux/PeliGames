@@ -1,6 +1,6 @@
 //! The foot of a card: what the add-on needs next, said on the left and done by the pill.
 use super::*;
-use crate::widgets::{icons::loading_ring, progress_ring::progress_ring};
+use crate::widgets::{icons::loading_ring, progress_ring::progress_ring, typography};
 
 /// The operation running on an add-on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +56,14 @@ impl Step {
     }
 }
 
+const GAP: f32 = 10.;
+const STATE_TEXT: f32 = 11.;
+
+/// The narrowest pill, which is also the one of the shortest labels.
+fn pill_width(featured: bool) -> f32 {
+    if featured { 104. } else { 92. }
+}
+
 #[derive(Clone, Copy)]
 enum Fill {
     /// The step the store recommends.
@@ -85,6 +93,7 @@ impl Shell {
         step: Step,
         status: &Status,
         featured: bool,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> Div {
         // Where the installed add-ons are managed, the state of each one is its switch.
@@ -92,7 +101,8 @@ impl Shell {
         let state = if switch {
             self.hub_card_switch(id, &step, status.enabled, cx).into_any_element()
         } else {
-            self.hub_card_state(&step, status.enabled, cx).into_any_element()
+            let width = width - pill_width(featured) - GAP;
+            self.hub_card_state(&step, status.enabled, width, cx).into_any_element()
         };
         let install = if featured { Fill::Solid } else { Fill::Tonal };
         // The update takes the pill, and what is on can still be set up.
@@ -121,7 +131,7 @@ impl Shell {
             .flex_shrink_0()
             .items_center()
             .justify_between()
-            .gap(px(10.))
+            .gap(px(GAP))
             .child(state)
             .children(settings)
             .children(pill)
@@ -168,12 +178,16 @@ impl Shell {
         .child(div().flex_1().min_w_0().truncate().child(text))
     }
 
-    fn hub_card_state(&self, step: &Step, enabled: bool, cx: &App) -> Div {
+    fn hub_card_state(&self, step: &Step, enabled: bool, width: f32, cx: &App) -> Div {
         let p = palette(cx);
         let text = match step {
             Step::Working(work) => self.ht(work.label()),
             Step::Update { from, to } if enabled => format!("v{from} → v{to}"),
-            Step::Update { from, to } => format!("{} · v{from} → v{to}", self.ht("disabled")),
+            Step::Update { from, to } => {
+                let text = format!("{} · v{from} → v{to}", self.ht("disabled"));
+                let (width, size) = (px(width), px(STATE_TEXT));
+                typography::clamp(&text, 1, width, size, FontWeight::SEMIBOLD, cx).concat()
+            }
             Step::Enable => self.ht("disabled"),
             Step::Configure | Step::Ready => self.ht("installed_state"),
             Step::Install { bytes } => format_transfer_bytes(*bytes as f64),
@@ -187,7 +201,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(6.))
-            .text_size(px(11.))
+            .text_size(px(STATE_TEXT))
             .text_color(rgb(if update { p.accent } else { p.muted }))
             .when(update, |d| d.font_weight(FontWeight::SEMIBOLD))
             .when(in_use, |d| {
@@ -230,7 +244,7 @@ impl Shell {
         )
         .flex_shrink_0()
         .h(px(if featured { 36. } else { 32. }))
-        .min_w(px(if featured { 104. } else { 92. }))
+        .min_w(px(pill_width(featured)))
         .px(px(16.))
         .rounded_full()
         .text_size(px(if featured { 13. } else { 12.5 }))
