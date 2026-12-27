@@ -5,7 +5,8 @@ mod support;
 pub use session::{Level, Session, last_session};
 pub use support::check_game;
 
-use crate::{advanced_settings::AdvancedSettings, paths};
+pub(crate) use crate::release_features::OVERLAY_RUNNER as RUNNER;
+use crate::{advanced_settings::AdvancedSettings, paths, release_features};
 use peligames_mod_config::write_atomic_bytes;
 use sha2::{Digest, Sha256};
 use std::{
@@ -16,7 +17,6 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-pub(crate) const RUNNER: &str = "peligames-overlay-run";
 const MISSING: &str = "O overlay interno exige a edição Linux x86_64 do PeliGames.";
 const PREFERENCES: &str = "frame-overlay.json";
 const PREFERENCES_LIMIT: u64 = 65536;
@@ -48,9 +48,9 @@ static EMBEDDED: Payload<'static> = Payload {
 #[cfg(all(test, not(feature = "game-overlay")))]
 static EMBEDDED: Payload<'static> = tests::PAYLOAD;
 
-/// Whether this build carries the overlay. Add-on services do not.
+/// Whether this build carries the overlay and publishes it. Add-on services do not carry it.
 pub fn bundled() -> bool {
-    EMBEDDED.complete()
+    release_features::enabled() && EMBEDDED.complete()
 }
 
 /// An installed overlay, ready to go into a game command.

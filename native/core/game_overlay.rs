@@ -1,6 +1,6 @@
 //! Builds the in-game overlay (tools/game-overlay) and hands it to the crate that embeds it.
-//! Without the `game-overlay` feature, or away from Linux x86_64, the payload is empty and
-//! nothing is compiled: add-on services and unit tests do not carry the overlay.
+//! Without the `game-overlay` feature, with the publication switch off or away from Linux
+//! x86_64, the payload is empty and nothing is compiled: add-on services and unit tests do not carry the overlay.
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -45,6 +45,7 @@ pub fn embed() {
     let embedded = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("game-overlay");
     fs::create_dir_all(&embedded).expect("criar a pasta do overlay");
     let wanted = env::var_os("CARGO_FEATURE_GAME_OVERLAY").is_some()
+        && published()
         && env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
         && env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64");
     let built = wanted.then(|| match env::var_os("PELIGAMES_OVERLAY_BUNDLE") {
@@ -71,6 +72,14 @@ pub fn embed() {
         fs::write(&target, bytes).expect("incorporar o overlay");
         println!("cargo:rustc-env={}={}", payload.variable, target.display());
     }
+}
+
+/// The switch that PeliRun also obeys. `launch_helper` already watches the file.
+fn published() -> bool {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../launch-runtime/release-features.json");
+    let text = fs::read_to_string(path).expect("ler release-features.json");
+    let features: serde_json::Value = serde_json::from_str(&text).expect("release-features.json");
+    features["experimental_frame_generation"] == true
 }
 
 /// The folder with each file of `PAYLOADS`, in the same order.

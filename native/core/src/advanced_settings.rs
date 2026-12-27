@@ -5,6 +5,7 @@ use crate::{
     mangohud_config,
     mangohud_presets::Preset,
     paths,
+    release_features,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -768,7 +769,11 @@ pub fn configured_launch_command_at(
         );
     }
     let mut wrappers: Vec<(PathBuf, Vec<String>)> = Vec::new();
+    let published = release_features::enabled();
     for wrapper in effective.wrappers.iter().filter(|w| w.enabled) {
+        if !published && release_features::experimental_program(wrapper.program.trim()) {
+            continue;
+        }
         wrappers.push((
             resolve(wrapper.program.trim())?,
             wrapper_args(&wrapper.arguments)?,
@@ -846,7 +851,30 @@ pub fn configured_launch_command_at(
     if effective.on("dxvk_limit") {
         command.env("MANGOHUD_CONFIG", "read_cfg,fps_limit=0");
     }
-    Ok(command)
+    Ok(if published { command } else { restricted(&command) })
+}
+
+/// What PeliRun would drop from the same command while the publication switch is off.
+fn restricted(command: &std::process::Command) -> std::process::Command {
+    let text = |value: &std::ffi::OsStr| value.to_string_lossy().into_owned();
+    let mut words: Vec<String> = std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(text)
+        .collect();
+    let mut environment = command
+        .get_envs()
+        .map(|(key, value)| (text(key), value.map(text)))
+        .collect();
+    release_features::restrict(&mut words, &mut environment, false);
+    let mut result = std::process::Command::new(&words[0]);
+    result.args(&words[1..]);
+    for (key, value) in environment {
+        match value {
+            Some(value) => result.env(key, value),
+            None => result.env_remove(key),
+        };
+    }
+    result
 }
 
 fn managed_program<'de, D: serde::Deserializer<'de>>(
@@ -929,5 +957,32 @@ mod tests {
         let parsed = parse_custom_launch_options("FOO=bar %command% --windowed").unwrap();
         assert_eq!(parsed.env.get("FOO").map(String::as_str), Some("bar"));
         assert_eq!(parsed.args, vec!["--windowed"]);
+    }
+
+    fn words(command: &std::process::Command) -> Vec<String> {
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn an_unpublished_overlay_leaves_the_command_of_the_other_tools() {
+        let mut command = std::process::Command::new("/usr/bin/gamemoderun");
+        command
+            .args(["/c/peligames-overlay-run", "--", "/usr/bin/umu-run", "--"])
+            .env("PELI_OVERLAY_GENERAL", "1")
+            .env("DXVK_HDR", "1")
+            .env_remove("MANGOHUD_CONFIG");
+        let command = restricted(&command);
+        assert_eq!(words(&command), ["/usr/bin/gamemoderun", "/usr/bin/umu-run", "--"]);
+        let environment: Vec<_> = command.get_envs().collect();
+        assert_eq!(
+            environment,
+            [
+                ("DXVK_HDR".as_ref(), Some("1".as_ref())),
+                ("MANGOHUD_CONFIG".as_ref(), None),
+            ]
+        );
     }
 }

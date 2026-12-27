@@ -1,8 +1,9 @@
-//! Shared publication switch. The committed release is restricted; local work
-//! can restore the JSON switch without changing the published source/artifacts.
+//! Shared publication switch, read by PeliRun and by the launcher. The committed release is
+//! restricted; local work can restore the JSON switch without changing the published
+//! source/artifacts.
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 
-const OVERLAY_RUNNER: &str = "peligames-overlay-run";
+pub const OVERLAY_RUNNER: &str = "peligames-overlay-run";
 const OVERLAY_VARIABLES: &str = "PELI_OVERLAY_";
 
 pub fn enabled() -> bool {

@@ -4,6 +4,7 @@ use crate::{
     library::{LibraryGame, Sources},
 };
 pub use peligames_core::game_overlay::{Level, Session};
+pub use peligames_core::release_features::enabled as published;
 use peligames_core::{advanced_settings::executable_on_path, external_settings, game_overlay};
 use std::path::Path;
 

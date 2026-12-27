@@ -25,6 +25,8 @@ pub mod connections;
 pub mod matrix;
 
 pub mod discord_presence;
+#[path = "../../launch-runtime/src/release_features.rs"]
+pub mod release_features;
 #[path = "../../launch-runtime/src/discord_socket.rs"]
 pub mod discord_socket;
 

@@ -32,6 +32,12 @@ impl OptionsCategory {
         Self::Advanced,
     ];
 
+    pub fn available() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().filter(|category| {
+            *category != Self::Overlay || peligames_desktop::game_overlay::published()
+        })
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Execution => "execution",
