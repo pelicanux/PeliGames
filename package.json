@@ -9,9 +9,5 @@
     "i18n:test": "bun test ./scripts/i18n",
     "recipes:check": "bun scripts/validate-launcher-recipes.ts"
   },
-  "devDependencies": {
-    "@types/react": "^19.1.8",
-    "typescript": "~6.0.3"
-  },
   "license": "GPL-3.0-only"
 }

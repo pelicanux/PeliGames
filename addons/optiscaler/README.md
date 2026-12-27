@@ -39,13 +39,11 @@ service. Poll `job.inspect` until `done`; terminal errors release the operation
 slot. The service does not access the user's home directory to discover storage.
 The manifest retains `components/OptiScaler` without moving existing caches.
 
-`ui/` owns the interface, translations, credits and styles. Its source depends
-on the UI SDK and the module's own resources, not on launcher source files.
+The service describes the interface; `ui/` holds its translations and credits. Its
+source depends on the add-on SDK, not on launcher source files.
 The `preferences` and `game` routes use the selected service, shared host controls
-and generic game/PeliRun facilities. Build it with the shared UI builder and stage
-the result at `ui/index.js`. The integration is not yet published in the official
-catalog. The launcher discovers its menus from installed contributions; its old
-OptiScaler-specific commands and bundled implementation are removed.
+and generic game/PeliRun facilities. The launcher discovers its menus from installed contributions; it has no
+OptiScaler-specific code.
 
 ## Configuration coordination
 
@@ -87,7 +85,7 @@ corresponda ao manifesto nativo. Após compilar os serviços e o empacotador, pr
 os artefatos nativos com:
 
 ```sh
-bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR RELEASE_TAG --native
+bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR RELEASE_TAG
 ```
 
-Esse modo empacota os add-ons com interface nativa.
+O comando empacota os add-ons com interface nativa.

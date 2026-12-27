@@ -21,8 +21,8 @@ service and finalizes the current recording. Downloaded runtime removal preserve
 videos and per-game preferences. Existing component and profile paths are
 retained, so the integration can use previously saved preferences.
 
-The ZIP contains a compiled service, bundled interface, English and Portuguese
-translations, manifest and licenses. The third-party recorder is downloaded
+The current launcher draws add-on interfaces natively, and this integration does not
+have a native interface yet; until then it cannot be packaged for use. The third-party recorder is downloaded
 separately and its archive is checked before installation. Capture requires
 compatible graphics hardware and drivers; portal capture also requires a working
 PipeWire/desktop portal session.

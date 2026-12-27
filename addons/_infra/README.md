@@ -15,19 +15,17 @@ Each integration has its own directory under `addons/<id>/`. Shared development
 and host infrastructure lives under `addons/_infra/`:
 
 - `sdk/`: Rust contracts, package tooling and service lifecycle.
-- `ui-sdk/`: contracts of the web interface used by PeliGames 0.5.
 - `shared/`: neutral libraries shared with the host.
 - `template/`: starting point for a new integration.
 - `config/`: reviewed catalog and manifest schema.
-- `tools/`: interface build tooling.
+- `tools/`: release packaging.
 
 Only actual integrations belong next to `_infra/`; infrastructure directories
 are not installable add-ons.
 
 ## Create an integration
 
-1. Copy `template/` to a new add-on directory. Its `ui/` folder is the web sample of
-   PeliGames 0.5: replace it with the native descriptor.
+1. Copy `template/` to a new add-on directory.
 2. Change the identifier, version, project URL, author and summary in `manifest.json`.
 3. Implement the service using `sdk` with `default-features = false`. The example
    demonstrates initialization, a request, error handling and shutdown.
@@ -274,32 +272,14 @@ The launcher draws add-on screens itself. Declare `ui/index.native.json`, contai
 The data types live in `peligames_addon_kit::native_ui`
 ([contract](sdk/src/native_ui/mod.rs), [controls](sdk/src/native_ui/controls.rs)).
 Texts come from the add-on's own catalogs, such as `ui/locales/en.json` and
-`ui/locales/pt-BR.json`. The [ANR integration](../anr/service/src/native.rs) is a small example.
+`ui/locales/pt-BR.json`. The [ANR integration](../anr/service/src/native.rs) is a complete example.
 Build the `.pg` packages of the integrations in this repository with
-`bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR RELEASE_TAG --native`.
-
-## Web interface of earlier versions
-
-PeliGames 0.5 displayed add-on interfaces compiled from TypeScript. Current versions
-do not display them: an integration that still uses one needs a native interface.
-The AFMF, MAKO and GPU Screen Recorder sources keep the format described in the
-[UI SDK](ui-sdk/README.md) until they are converted.
-
-```sh
-bun addons/_infra/tools/build-ui.ts addons/afmf/ui/src/index.tsx OUTPUT.js
-```
-
-The builder compiles one ESM factory, binds React to the host instance, and includes
-module-owned CSS and translation catalogs. Styles are attached to the view's
-lifecycle and removed when it closes. Renderer imports are refused. The output
-path must not already exist; stage the result at the UI entrypoint declared by
-the recipe before packaging it. Users receive this compiled output, not a frontend
-build environment.
+`bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR RELEASE_TAG`.
 
 ## Install a local experiment
 
 Open the add-on store in the left sidebar and choose **Import local add-on**.
-Select the ZIP produced by `pack`, review its name, version and author, then
+Select the package produced by `pack`, review its name, version and author, then
 choose **Import and enable**. No GitHub repository, release or catalog entry is
 required. A mod's upstream ZIP is not an add-on package: stage the integration's
 service and interface descriptor and package its manifest with the SDK first.
@@ -329,16 +309,16 @@ Do not rely on a view's timers to manage a recording's lifetime.
 
 ## Publish a release
 
-Build each service and the SDK packager in a compatible Linux environment, using a
-shared Cargo target directory. Remap build paths so binaries contain no personal
+Build each service with `--features native-ui`, and the SDK packager, in a compatible
+Linux environment, using a shared Cargo target directory. Remap build paths so binaries contain no personal
 source paths. Generate third-party Rust notices before staging a release. Then run:
 
 ```sh
 bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR addons-v0.1.0
 ```
 
-The tool stages only compiled services, self-contained interfaces and license
+The tool stages only compiled services, interface descriptors and license
 notices. It packages Linux x86_64 artifacts and validates the generated catalog.
 Test each service handshake and inspect every archive before publishing. Upload
-the ZIPs to the matching GitHub release first; publish its catalog only after the
+the packages to the matching GitHub release first; publish its catalog only after the
 assets are downloadable and their byte counts and SHA-256 digests match.

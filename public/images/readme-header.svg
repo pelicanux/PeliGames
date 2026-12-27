@@ -1,7 +1,7 @@
 <ns0:svg xmlns:ns0="http://www.w3.org/2000/svg" width="1379" height="228" viewBox="0 0 1378.71 228" role="img" aria-labelledby="brand-title brand-desc">
   <ns0:title id="brand-title">PeliGames</ns0:title>
   <ns0:desc id="brand-desc">PeliGames logo on the left and PeliGames in white and blue Jersey 10 pixel lettering.</ns0:desc>
-  <!--Jersey 10 outlines: Copyright 2023 The Soft Type Project Authors; SIL OFL 1.1. License preserved in public/fonts/jersey-10/OFL.txt.-->
+  <!--Jersey 10 outlines: Copyright 2023 The Soft Type Project Authors; SIL OFL 1.1. License preserved in native/app/assets/fonts/jersey-10/OFL.txt.-->
   <ns0:defs>
     <ns0:filter id="glow" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
       <ns0:feGaussianBlur stdDeviation="0.65" />
