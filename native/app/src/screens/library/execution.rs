@@ -124,6 +124,9 @@ impl Shell {
     fn launch_game(&mut self, game: LibraryGame, cx: &mut Context<Self>) {
         let path = game.id().to_string();
         if self.library_execution.pending_path.is_some() {
+            // Starting may include a download, too long to ignore the click silently.
+            let busy = peligames_desktop::execution::BUSY.to_string();
+            self.report_execution_error(&path, busy, cx);
             return;
         }
         self.library_execution.pending_path = Some(path.clone());

@@ -1,6 +1,6 @@
 //! Thin desktop facade for launching and monitoring PeliGames and external launcher sessions.
 use crate::{DesktopServices, library::LibraryGame};
-pub use peligames_core::execution::{ExecutionPaths, ExecutionStatus};
+pub use peligames_core::execution::{BUSY, ExecutionPaths, ExecutionStatus};
 use peligames_core::external_launchers::{LaunchTarget, build_launch_command};
 use std::{path::Path, process::Stdio, sync::atomic::Ordering, time::Duration};
 

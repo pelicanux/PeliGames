@@ -20,7 +20,8 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const BUSY: &str = "Um jogo ou programa já está em execução.";
+/// Refusal shown when only one start can be handled at a time.
+pub const BUSY: &str = "Um jogo ou programa já está em execução.";
 
 pub type RawSettings = BTreeMap<String, serde_json::Value>;
 pub type InstalledRecord = InstallationRecord<RawSettings, GameProfile, ProfileKind>;
