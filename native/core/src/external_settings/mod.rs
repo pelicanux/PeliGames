@@ -192,7 +192,11 @@ fn configure_with(
             }
             Some(runner.to_string_lossy().into_owned())
         }
-        None => previous.proton.clone().or_else(|| game.proton.clone()),
+        None if matches!(game.launcher.as_str(), "Steam" | "Epic Games") => {
+            previous.proton.clone().or_else(|| game.proton.clone())
+        }
+        // The runner of the source launcher is not an adjustment made here.
+        None => previous.proton.clone(),
     };
     let directory = match directory_patch {
         Some(value) => {

@@ -191,7 +191,8 @@ fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
 
 #[test]
 fn external_settings_survive_reload_and_reach_launcher_command() {
-    let f = Fixture::new("Faugus");
+    let mut f = Fixture::new("Faugus");
+    f.game.proton = Some("/runners/chosen-in-the-source".into());
     let mut settings = AdvancedSettings::default();
     settings.launch_options = Some("FIXTURE_ENV=works".into());
     settings.overlay_enabled = Some(false);
@@ -201,6 +202,7 @@ fn external_settings_survive_reload_and_reach_launcher_command() {
         .unwrap();
     assert_eq!(saved.advanced.launch_options, settings.launch_options);
     assert_eq!(saved.advanced.overlay_enabled, Some(false));
+    assert_eq!(saved.proton, None);
     let target = LaunchTarget {
         name: &f.game.name,
         path: &f.game.path,
