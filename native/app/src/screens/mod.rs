@@ -384,6 +384,7 @@ impl Render for Shell {
             .children(self.winetricks_layer(cx))
             .children(self.feature_report_layer(window, cx))
             .children(self.hub_report_layer(cx))
+            .children(self.hub_guide_layer(window, cx))
             .children(self.library_context_layer(window, cx))
             .children(self.library_remove_layer(window, cx))
             .children(self.library_uninstall_layer(window, cx))

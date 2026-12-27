@@ -76,15 +76,7 @@ impl Integration {
             .child(
                 self.controls.add(
                     "appimage-prompt-close",
-                    div()
-                        .id("appimage-prompt-close")
-                        .size(px(30.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .hover(look.button_hover())
-                        .child(icon(cx, "close").size(px(14.))),
+                    look.close_button("appimage-prompt-close", cx),
                     15.,
                     idle,
                     window,

@@ -304,6 +304,8 @@ impl Store {
     }
     /// Commit a complete, already-prepared selection once. A failed dependency
     /// check or write keeps the previous selection; prepared bytes remain cached.
+    /// A new add-on starts enabled; one that was installed stays as it was, unless
+    /// an enabled add-on of the same selection needs it.
     pub fn register(&self, receipts: &[Receipt], host: &str, platform: &str) -> Result<State> {
         let mut state = self.read()?;
         for receipt in receipts {
@@ -336,9 +338,10 @@ impl Store {
                     consumers,
                 },
             );
-            addon.selected = Some(manifest.version.clone());
-            addon.enabled = true;
+            let installed = addon.selected.replace(manifest.version.clone()).is_some();
+            addon.enabled |= !installed;
         }
+        enable_required(&mut state, receipts);
         if state.addons.len() > 128 {
             return Err("Too many installed add-ons".into());
         }
@@ -452,6 +455,30 @@ impl Store {
                 .map_err(|e| format!("Add-on unregistered; cached files need cleanup: {e}"))?;
         }
         Ok(state)
+    }
+}
+
+/// Turns on what the enabled add-ons among `receipts` depend on, when it is also among them.
+fn enable_required(state: &mut State, receipts: &[Receipt]) {
+    let manifests: BTreeMap<_, _> = receipts
+        .iter()
+        .map(|receipt| (&receipt.contents.manifest.id, &receipt.contents.manifest))
+        .collect();
+    let mut enabled: Vec<_> = manifests
+        .values()
+        .copied()
+        .filter(|manifest| state.addons[&manifest.id].enabled)
+        .collect();
+    while let Some(manifest) = enabled.pop() {
+        for id in manifest.dependencies.keys() {
+            let (Some(required), Some(addon)) = (manifests.get(id), state.addons.get_mut(id))
+            else {
+                continue;
+            };
+            if !std::mem::replace(&mut addon.enabled, true) {
+                enabled.push(required);
+            }
+        }
     }
 }
 

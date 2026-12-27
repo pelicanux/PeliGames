@@ -133,16 +133,7 @@ impl Tour {
                     .child("Peli")
                     .child(div().text_color(look.accent).child("Games")),
             )
-            .child(
-                look.text(12.48, 1.4)
-                    .px(px(9.))
-                    .py(px(5.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(look.line)
-                    .text_color(look.muted)
-                    .child(i18n.section("ui-welcome-modal", "getting_started")),
-            )
+            .child(look.badge(i18n.section("ui-welcome-modal", "getting_started")))
             .child(div().flex_1())
             .child(self.controls.add(
                 "welcome-language",
@@ -205,22 +196,7 @@ impl Tour {
         let last = self.step + 1 == count;
         let skip = self.controls.add(
             "welcome-skip",
-            look.text(12., 1.5)
-                .id("welcome-skip")
-                .px(px(8.))
-                .py(px(6.))
-                .rounded(px(7.))
-                .border_1()
-                .border_color(transparent_black())
-                .text_color(look.muted)
-                .when(idle, |d| {
-                    d.hover(|d| {
-                        d.bg(look.accent.opacity(0.12))
-                            .border_color(look.accent.opacity(0.3))
-                            .text_color(look.accent_light)
-                    })
-                })
-                .child(text("explore_on_my_own")),
+            look.quiet_button("welcome-skip", idle, text("explore_on_my_own")),
             7.,
             idle,
             window,

@@ -66,16 +66,13 @@ impl Shell {
     /// The first start explains the Add-on Hub; later ones go to the library.
     fn start_from_welcome(&mut self, cx: &mut Context<Self>) {
         self.complete_welcome(cx);
-        let chose_addons = self
-            .hub
-            .overview
-            .as_ref()
-            .is_some_and(|overview| overview.state.selection_completed);
-        if chose_addons {
+        if self.hub.chose_addons() {
             self.navigate(Route::Library, cx);
         } else {
             self.navigate(Route::AddonHub, cx);
-            self.hub.guide = self.route == Route::AddonHub;
+            if self.route == Route::AddonHub {
+                self.hub.guide.show();
+            }
         }
     }
 

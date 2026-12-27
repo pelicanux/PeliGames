@@ -404,7 +404,7 @@ mod tests {
         let manifest: peligames_addon_kit::manifest::Manifest =
             serde_json::from_str(include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../addons/optiscaler/manifest.json"
+                "/../../addons/optiscaler/manifest.native.json"
             )))
             .unwrap();
         let version = manifest.version.clone();

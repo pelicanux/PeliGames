@@ -536,6 +536,46 @@ fn real_package_round_trip_keeps_versions_and_rollback_preserves_profile_data() 
     );
 }
 #[test]
+fn an_update_keeps_a_disabled_addon_disabled() {
+    let f = Fixture::new();
+    let store = f.store();
+    let register = |version| {
+        let receipt = f.prepare(manifest("example", version));
+        let state = store.register(&[receipt], HOST, PLATFORM).unwrap();
+        let addon = &state.addons["example"];
+        assert_eq!(addon.selected.as_deref(), Some(version));
+        addon.enabled
+    };
+    assert!(register("0.6.0"), "a new add-on is ready to use");
+    assert!(register("0.7.0"));
+    store.enable("example", false, HOST, PLATFORM).unwrap();
+    assert!(!register("0.8.0"));
+    // Without its version in use it is no longer installed, even with another one kept.
+    store.remove("example", "0.8.0").unwrap();
+    assert!(register("0.9.0"));
+}
+#[test]
+fn a_new_addon_turns_on_the_disabled_one_it_needs() {
+    let f = Fixture::new();
+    let store = f.store();
+    let mut dependent = manifest("dependent", "1.0.0");
+    dependent.dependencies.insert("dependency".into(), "^1.0".into());
+    let dependency = f.prepare(manifest("dependency", "1.0.0"));
+    store.register(&[dependency], HOST, PLATFORM).unwrap();
+    store.enable("dependency", false, HOST, PLATFORM).unwrap();
+    let newer = f.prepare(manifest("dependency", "1.1.0"));
+    let state = store.register(&[newer, f.prepare(dependent)], HOST, PLATFORM).unwrap();
+    assert!(state.addons["dependency"].enabled && state.addons["dependent"].enabled);
+    // Updated while both are off, neither returns.
+    store.enable("dependent", false, HOST, PLATFORM).unwrap();
+    store.enable("dependency", false, HOST, PLATFORM).unwrap();
+    let mut dependent = manifest("dependent", "1.1.0");
+    dependent.dependencies.insert("dependency".into(), "^1.0".into());
+    let newer = f.prepare(manifest("dependency", "1.2.0"));
+    let state = store.register(&[newer, f.prepare(dependent)], HOST, PLATFORM).unwrap();
+    assert!(!state.addons["dependency"].enabled && !state.addons["dependent"].enabled);
+}
+#[test]
 fn failed_upgrade_keeps_previous_selection_and_detects_payload_tampering() {
     let f = Fixture::new();
     let store = f.store();
