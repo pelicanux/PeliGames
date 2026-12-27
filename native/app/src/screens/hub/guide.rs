@@ -155,30 +155,12 @@ impl Shell {
                     .font_weight(FontWeight::BOLD)
                     .child(self.ht("store")),
             )
-            .child(
-                look.text(12.48, 1.4)
-                    .px(px(9.))
-                    .py(px(5.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(look.line)
-                    .text_color(look.muted)
-                    .child(self.ht("guide_help")),
-            )
+            .child(look.badge(self.ht("guide_help")))
             .child(div().flex_1())
             .child(
                 self.hub.guide.controls.add(
                     "hub-guide-close",
-                    div()
-                        .id("hub-guide-close")
-                        .size(px(30.))
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .hover(look.button_hover())
-                        .child(icon(cx, "close").size(px(14.)).text_color(look.text)),
+                    look.close_button("hub-guide-close", cx),
                     15.,
                     self.hub_idle(cx),
                     window,
@@ -277,22 +259,7 @@ impl Shell {
         let skip = first.then(|| {
             self.hub.guide.controls.add(
                 "hub-guide-skip",
-                look.text(12., 1.5)
-                    .id("hub-guide-skip")
-                    .px(px(8.))
-                    .py(px(6.))
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(transparent_black())
-                    .text_color(look.muted)
-                    .when(idle, |d| {
-                        d.hover(|d| {
-                            d.bg(look.accent.opacity(0.12))
-                                .border_color(look.accent.opacity(0.3))
-                                .text_color(look.accent_light)
-                        })
-                    })
-                    .child(self.ht("guide_later")),
+                look.quiet_button("hub-guide-skip", idle, self.ht("guide_later")),
                 7.,
                 idle,
                 window,

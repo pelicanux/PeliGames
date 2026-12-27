@@ -1,6 +1,6 @@
 //! The plain surface of the welcome tour and of the AppImage question: `.welcome-tour-modern` in
 //! WelcomeModal.css. Every size is the one of the stylesheet, before the interface scale.
-use crate::widgets::palette;
+use crate::widgets::{icons::icon, palette};
 use gpui::{prelude::*, *};
 use std::{
     cell::{Cell, RefCell},
@@ -151,6 +151,52 @@ impl Look {
 
     pub fn button_hover(self) -> impl Fn(StyleRefinement) -> StyleRefinement {
         move |style| style.bg(self.accent.opacity(0.25))
+    }
+
+    /// A label with an outline, after the title of a dialog.
+    pub fn badge(self, label: String) -> Div {
+        self.text(12.48, 1.4)
+            .px(px(9.))
+            .py(px(5.))
+            .rounded_full()
+            .border_1()
+            .border_color(self.line)
+            .text_color(self.muted)
+            .child(label)
+    }
+
+    /// Closes the dialog, from the end of its header.
+    pub fn close_button(self, id: &'static str, cx: &App) -> Stateful<Div> {
+        div()
+            .id(id)
+            .size(px(30.))
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .hover(self.button_hover())
+            .child(icon(cx, "close").size(px(14.)))
+    }
+
+    /// The way out that does not compete with the buttons of the footer.
+    pub fn quiet_button(self, id: &'static str, enabled: bool, label: String) -> Stateful<Div> {
+        self.text(12., 1.5)
+            .id(id)
+            .px(px(8.))
+            .py(px(6.))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(transparent_black())
+            .text_color(self.muted)
+            .when(enabled, |d| {
+                d.hover(move |d| {
+                    d.bg(self.accent.opacity(0.12))
+                        .border_color(self.accent.opacity(0.3))
+                        .text_color(self.accent_light)
+                })
+            })
+            .child(label)
     }
 
     pub fn error(self, message: String) -> Div {
