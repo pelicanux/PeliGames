@@ -3234,9 +3234,10 @@ impl Window {
         self.paint_image_in_viewport_impl(bounds, viewport, corner_radii, data, frame_index, grayscale, 0, true)
     }
 
-    /// Paint an image plane through a rounded viewport without moving either to whole device
-    /// pixels, so an image in slow motion glides instead of stepping. The image is resampled at
-    /// fractional positions; use [`Self::paint_image`] for anything that rests or scrolls.
+    /// Paint an image plane through a rounded viewport, leaving the plane where it is given. The
+    /// other functions move the plane, though never the viewport, to whole device pixels, which
+    /// makes an image in slow motion step instead of gliding. The image is resampled at fractional
+    /// positions; use [`Self::paint_image`] for anything that rests or scrolls.
     ///
     /// The viewport edge is antialiased only where the plane covers it. Extend the plane half a
     /// device pixel past the viewport when the image is opaque up to its edges.
