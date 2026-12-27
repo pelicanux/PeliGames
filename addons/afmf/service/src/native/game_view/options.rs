@@ -11,7 +11,7 @@ const FAST_MOTION: &str = "game.tuning.fast_motion";
 const HUD: &str = "game.tuning.hud_detect";
 const PACING: &str = "game.tuning.pacing";
 const DEFAULTS: &str = "game.tuning.defaults";
-const MAX_FPS: f64 = 240.;
+const MAX_FPS: u32 = 240;
 
 pub(super) fn sections(t: Text, game: &Game) -> Vec<Section> {
     let settings = &game.settings;
@@ -56,14 +56,14 @@ pub(super) fn sections(t: Text, game: &Game) -> Vec<Section> {
         row(
             t.get("min_fps"),
             t.get("min_fps_hint"),
-            // The number field has no disabled state.
+            // The number field has no disabled state. This one is saved when the person leaves it.
             if editable {
-                Control::NumberField {
+                Control::OptionalNumberField {
                     id: MIN_FPS.into(),
-                    value: settings.min_fps.into(),
-                    min: 0.,
+                    value: Some(settings.min_fps),
+                    min: 0,
                     max: MAX_FPS,
-                    step: 1.,
+                    placeholder: Settings::default().min_fps.to_string(),
                 }
             } else {
                 paragraph(settings.min_fps.to_string())
@@ -125,13 +125,14 @@ fn defaults(settings: &Settings) -> Settings {
     }
 }
 
-/// Changes one option. The accepted values are checked by the settings themselves.
+/// Changes one option and tells how it is confirmed, when that depends on the value.
+/// The accepted values are checked by the settings themselves.
 pub(super) fn change(
     t: Text,
     settings: &mut Settings,
     id: &str,
     value: &str,
-) -> Result<(), RpcError> {
+) -> Result<Option<String>, RpcError> {
     match id {
         MODE => settings.performance_mode = value.into(),
         SEARCH => settings.search_mode = value.into(),
@@ -140,13 +141,29 @@ pub(super) fn change(
         PACING => settings.pacing = flag(t, value)?,
         DEFAULTS => *settings = defaults(settings),
         MIN_FPS => {
-            // The field reports every keystroke: an empty one is still being typed.
-            let number = value.trim().replace(',', ".").parse::<f64>().ok();
-            if let Some(number) = number.filter(|number| number.is_finite()) {
-                settings.min_fps = number.round().clamp(0., MAX_FPS) as u32;
+            settings.min_fps = min_fps(t, value.trim())?;
+            // The field may still show the number that was typed.
+            if value.trim() != settings.min_fps.to_string() && settings.min_fps == MAX_FPS {
+                return Ok(Some(t.with("saved_max", "value", &MAX_FPS.to_string())));
             }
         }
         _ => return Err(error("Unknown AFMF option")),
     }
-    Ok(())
+    Ok(None)
+}
+
+/// An empty field goes back to the default, which it shows as a hint.
+fn min_fps(t: Text, typed: &str) -> Result<u32, RpcError> {
+    if typed.is_empty() {
+        return Ok(Settings::default().min_fps);
+    }
+    if !typed.bytes().all(|digit| digit.is_ascii_digit()) {
+        return Err(error(t.with(
+            "error_min_fps",
+            "value",
+            &MAX_FPS.to_string(),
+        )));
+    }
+    // Only a number too long to read can fail here.
+    Ok(typed.parse().unwrap_or(MAX_FPS).min(MAX_FPS))
 }

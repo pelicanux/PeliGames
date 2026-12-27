@@ -13,6 +13,7 @@
   "ready_detail": "Pronto para usar neste jogo.",
   "next_open": "Vale na próxima abertura do jogo.",
   "saved": "Salvo. Vale na próxima abertura do jogo.",
+  "saved_max": "Salvo como {value}, o máximo. Vale na próxima abertura do jogo.",
   "enable": "Ativar AFMF neste jogo",
   "enable_hint": "Cria um quadro extra entre cada dois quadros do jogo (2×).",
   "open_manage": "Abrir Gerenciar",
@@ -101,5 +102,6 @@
   "error_version": "Esta versão do AFMF não funciona com este PeliGames. Use outra em Gerenciar.",
   "error_space": "Falta espaço em disco. Libere espaço e tente de novo.",
   "error_files": "Não deu para usar a pasta do AFMF. Confira as permissões e tente de novo. ({detail})",
-  "error_option": "Esta opção do AFMF não aceita esse valor."
+  "error_option": "Esta opção do AFMF não aceita esse valor.",
+  "error_min_fps": "Digite um número inteiro de 0 a {value}."
 }

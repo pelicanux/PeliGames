@@ -8,7 +8,7 @@ mod tests;
 
 use super::{error, RpcError, Service, Value};
 use peligames_addon_kit::native_ui::{self as ui, Category, Context, Control, Section, View};
-use peligames_afmf::{management as component, Settings};
+use peligames_afmf::management as component;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -29,7 +29,7 @@ pub(super) struct State {
 #[derive(Default)]
 struct Pending {
     category: Option<&'static str>,
-    saved: Option<Settings>,
+    change: Option<game_view::Change>,
 }
 
 impl State {
@@ -94,8 +94,10 @@ pub(super) fn view(
         let pending = service.native.take(id);
         view.select_category = pending.category.map(Into::into);
         // The launcher may have refused the change; only a saved one is confirmed.
-        view.notice =
-            (pending.saved.as_ref() == Some(&game.settings)).then(|| t.get("saved").into());
+        view.notice = pending
+            .change
+            .filter(|change| change.settings == game.settings)
+            .and_then(|change| change.notice);
         view.categories = game_view::categories(t, &game);
     }
     view.categories
@@ -127,18 +129,16 @@ pub(super) fn action(
     let state = component::state(&root).map_err(|e| errors::explain(t, "error_files", &e))?;
     let game = game_view::Game::new(&context, state.ready);
     let value = action.value.unwrap_or_default();
-    match game_view::action(t, &game, &action.id, &value)? {
-        Some(settings) => {
-            let answer = launch::select(&settings)?;
-            if game_view::owns_option(&action.id) {
-                service
-                    .native
-                    .next_view(&context, |next| next.saved = Some(settings));
-            }
-            Ok(answer)
-        }
-        None => Ok(Value::Null),
-    }
+    let change = game_view::action(t, &game, &action.id, &value)?;
+    let answer = if change.settings == game.settings {
+        Value::Null
+    } else {
+        launch::select(&change.settings)?
+    };
+    service
+        .native
+        .next_view(&context, |next| next.change = Some(change));
+    Ok(answer)
 }
 
 fn category(id: &str, label: &str, icon: &str, hint: &str, sections: Vec<Section>) -> Category {

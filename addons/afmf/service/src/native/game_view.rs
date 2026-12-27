@@ -116,21 +116,18 @@ fn activation(t: Text, game: &Game) -> Vec<Control> {
     controls
 }
 
-pub(super) fn owns_option(id: &str) -> bool {
-    id.starts_with(options::PREFIX)
+/// The settings after an action, and what to tell once the launcher has them.
+pub(super) struct Change {
+    pub(super) settings: Settings,
+    pub(super) notice: Option<String>,
 }
 
-/// The settings to save, or nothing when the action does not change them.
-pub(super) fn action(
-    t: Text,
-    game: &Game,
-    id: &str,
-    value: &str,
-) -> Result<Option<Settings>, RpcError> {
+pub(super) fn action(t: Text, game: &Game, id: &str, value: &str) -> Result<Change, RpcError> {
     if game.launch.is_none() {
         return Err(error(t.get("blocked_old_launcher")));
     }
     let mut next = game.settings.clone();
+    let mut notice = None;
     if id == ENABLED {
         next.enabled = flag(t, value)?;
         if let Some(blocker) = game
@@ -139,13 +136,19 @@ pub(super) fn action(
         {
             return Err(error(blocker.refusal(t)));
         }
-    } else if owns_option(id) {
-        options::change(t, &mut next, id, value)?;
+    } else if id.starts_with(options::PREFIX) {
+        notice = options::change(t, &mut next, id, value)?;
+        if notice.is_none() && next != game.settings {
+            notice = Some(t.get("saved").into());
+        }
     } else {
         return Err(error("Unknown AFMF action"));
     }
     next.validate().map_err(|_| error(t.get("error_option")))?;
-    Ok((next != game.settings).then_some(next))
+    Ok(Change {
+        settings: next,
+        notice,
+    })
 }
 
 fn switch(id: &str, checked: bool, enabled: bool) -> Control {

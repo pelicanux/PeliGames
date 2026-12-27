@@ -232,6 +232,19 @@ fn a_saved_option_is_confirmed_once_and_a_refused_one_is_not() {
     );
     assert_eq!(desk.view().notice, None);
 
+    // A number above the limit is confirmed with the one that was kept, even when nothing changes.
+    let capped = "Salvo como 240, o máximo. Vale na próxima abertura do jogo.";
+    let answer = desk.act("game.tuning.min_fps", Some("999")).unwrap();
+    desk.save(&answer);
+    assert_eq!(desk.view().notice.as_deref(), Some(capped));
+    assert!(desk
+        .act("game.tuning.min_fps", Some("999"))
+        .unwrap()
+        .is_null());
+    assert_eq!(desk.view().notice.as_deref(), Some(capped));
+    let answer = desk.act("game.tuning.min_fps", Some("45")).unwrap();
+    desk.save(&answer);
+
     let answer = desk.act("game.enabled", Some("on")).unwrap();
     let saved = &answer["launch"]["selection"];
     assert_eq!(

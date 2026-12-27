@@ -113,8 +113,8 @@ fn each_obstacle_takes_the_place_of_the_switch_and_refuses_the_action() {
             (cards(&controls), has_switch(&controls)),
             (1, Some(supported))
         );
-        let next = action(t, &game, ENABLED, "off").unwrap().unwrap();
-        assert!(!next.enabled);
+        let next = action(t, &game, ENABLED, "off").unwrap();
+        assert!(!next.settings.enabled);
     }
 }
 
@@ -200,15 +200,24 @@ fn options_are_limited_and_restoring_them_keeps_afmf_on() {
     let change = |context: &Context, id: &str, value: &str| {
         action(t, &Game::inspect(context, true, || true), id, value)
     };
-    for (typed, saved) in [("45", 45), ("999", 240), ("-3", 0), ("59.6", 60)] {
+    for (typed, saved, notice) in [
+        ("45", 45, Some("saved")),
+        ("0", 0, Some("saved")),
+        ("240", 240, Some("saved")),
+        ("999", 240, Some("saved_max")),
+        ("99999999999", 240, Some("saved_max")),
+        ("30", 30, None),
+        ("", 30, None),
+    ] {
         let next = change(&context, "game.tuning.min_fps", typed).unwrap();
-        assert_eq!(next.unwrap().min_fps, saved);
-    }
-    for unchanged in ["", "abc", "30"] {
-        let next = change(&context, "game.tuning.min_fps", unchanged).unwrap();
-        assert!(next.is_none(), "{unchanged}");
+        assert_eq!(next.settings.min_fps, saved);
+        let expected = notice.map(|key| t.with(key, "value", "240"));
+        assert_eq!(next.notice, expected, "{typed}");
     }
     for (id, value) in [
+        ("game.tuning.min_fps", "-3"),
+        ("game.tuning.min_fps", "59.6"),
+        ("game.tuning.min_fps", "abc"),
         ("game.tuning.performance_mode", "turbo"),
         ("game.tuning.hud_detect", "maybe"),
         ("game.tuning.unknown", "on"),
@@ -217,9 +226,8 @@ fn options_are_limited_and_restoring_them_keeps_afmf_on() {
     ] {
         assert!(change(&context, id, value).is_err(), "{id}");
     }
-    assert!(change(&context, "game.tuning.defaults", "")
-        .unwrap()
-        .is_none());
+    let restored = change(&context, "game.tuning.defaults", "").unwrap();
+    assert_eq!((restored.settings.min_fps, restored.notice), (30, None));
     context
         .launch
         .as_mut()
@@ -233,5 +241,5 @@ fn options_are_limited_and_restoring_them_keeps_afmf_on() {
         enabled: true,
         ..Default::default()
     };
-    assert_eq!(restored, Some(expected));
+    assert_eq!(restored.settings, expected);
 }

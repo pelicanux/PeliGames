@@ -13,6 +13,7 @@
   "ready_detail": "Ready to use in this game.",
   "next_open": "Applies the next time the game opens.",
   "saved": "Saved. Applies the next time the game opens.",
+  "saved_max": "Saved as {value}, the maximum. It applies the next time the game opens.",
   "enable": "Turn on AFMF in this game",
   "enable_hint": "Creates one extra frame between every two frames of the game (2×).",
   "open_manage": "Open Manage",
@@ -101,5 +102,6 @@
   "error_version": "This AFMF version does not work with this PeliGames. Use another one in Manage.",
   "error_space": "The disk is full. Free some space and try again.",
   "error_files": "Could not use the AFMF folder. Check its permissions and try again. ({detail})",
-  "error_option": "This AFMF option does not accept that value."
+  "error_option": "This AFMF option does not accept that value.",
+  "error_min_fps": "Type a whole number from 0 to {value}."
 }
