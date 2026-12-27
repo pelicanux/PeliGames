@@ -846,6 +846,14 @@ fn apply_winetricks_dependencies(
     })
 }
 
+/// Wine must never run as root: the prefix would belong to it.
+fn refuse_root(user: libc::uid_t) -> Result<(), String> {
+    if user == 0 {
+        return Err("Execute a instalação como usuário comum, sem root.".into());
+    }
+    Ok(())
+}
+
 /// Installs an official launcher from its pinned recipe with optional dependencies. Its installer
 /// only starts after the signature and the publisher are confirmed.
 pub fn install_launcher<S, P, K>(
@@ -861,6 +869,7 @@ where
     K: installation_records::Metadata + Default,
 {
     check_cancelled(cancel)?;
+    refuse_root(unsafe { libc::geteuid() })?;
     let recipe = find_launcher_recipe(&request.recipe_id)?;
     let allowed_verbs: BTreeSet<&str> = recipe.dependencies.iter().map(|d| d.verb.as_str()).collect();
     for dep in &request.dependencies {
@@ -1217,6 +1226,15 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             })
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn launchers_are_not_installed_as_root() {
+        assert_eq!(
+            refuse_root(0),
+            Err("Execute a instalação como usuário comum, sem root.".into())
+        );
+        assert_eq!(refuse_root(1000), Ok(()));
     }
 
     #[test]
