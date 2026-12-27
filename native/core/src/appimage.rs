@@ -58,7 +58,7 @@ impl Layout {
     }
 
     pub fn command(&self) -> PathBuf {
-        self.root().join("peligames")
+        command_in(&self.root())
     }
 
     /// The folder of the installation is removed whole. An unusual XDG setup may put the profile in
@@ -79,12 +79,18 @@ impl Layout {
     }
 }
 
+/// What starts the copy installed under `root`, whichever its version is.
+pub(crate) fn command_in(root: &Path) -> PathBuf {
+    root.join("peligames")
+}
+
 /// Installs the AppImage file `source`, with its menu entries, and returns the command to start.
 /// The file is only removed once everything else is in place, so a failure can be tried again.
 pub fn install(source: &Path, layout: &Layout, icon: &[u8]) -> Result<PathBuf, String> {
     layout.check_profile()?;
     let root = layout.root();
-    let app = extract(source, &root)?;
+    let app = extract(source, &root)
+        .map_err(|error| format!("Não foi possível extrair o AppImage: {error}"))?;
     let command = layout.command();
     write_command(&app, &root, &command)?;
     link_command(&command, &layout.bin);
@@ -127,14 +133,13 @@ fn link_command(command: &Path, bin: &Path) {
     }
 }
 
-/// Extracts `image` with its own runtime and swaps it in as `root/app`. The version it replaces
-/// stays in `root/app.previous`.
-fn extract(image: &Path, root: &Path) -> Result<PathBuf, String> {
+/// Extracts `image` with its own runtime, which needs neither FUSE nor other tools, and swaps it in
+/// as `root/app`. The version it replaces stays in `root/app.previous`.
+pub(crate) fn extract(image: &Path, root: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(root).map_err(|error| error.to_string())?;
     let staging = root.join(format!(".app-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&staging).map_err(|error| error.to_string())?;
-    let result = extract_in(&staging, image, root)
-        .map_err(|error| format!("Não foi possível extrair o AppImage: {error}"));
+    let result = extract_in(&staging, image, root);
     let _ = fs::remove_dir_all(&staging);
     result
 }
@@ -172,7 +177,7 @@ fn extract_in(staging: &Path, image: &Path, root: &Path) -> Result<PathBuf, Stri
 }
 
 /// Leaves out the loader variables of the AppImage this process was mounted from.
-fn outside_appimage(command: &mut Command) {
+pub fn outside_appimage(command: &mut Command) {
     for key in ["APPIMAGE", "APPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD"] {
         command.env_remove(key);
     }

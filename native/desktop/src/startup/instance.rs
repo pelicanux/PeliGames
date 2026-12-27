@@ -247,9 +247,7 @@ pub(super) fn launcher_command() -> Result<Command, String> {
 fn command_of(launcher: &Path) -> Command {
     let mut command = Command::new(launcher);
     if std::env::var_os("APPDIR").is_some() {
-        for key in ["LD_LIBRARY_PATH", "LD_PRELOAD", "APPDIR", "APPIMAGE"] {
-            command.env_remove(key);
-        }
+        peligames_core::appimage::outside_appimage(&mut command);
     }
     command.stdin(Stdio::null());
     command
