@@ -31,9 +31,10 @@ pub fn export(
 ) -> Result<Report, String> {
     use files::{section, technical};
     let mut content = format!(
-        "PELIGAMES — RELATÓRIO\nJogo: {}\nÁrea: {}\nLauncher: PeliGames GPUI experimental\nOrigem: {}\n\nAjustes configurados; não comprovam ativação no jogo. Logs podem pertencer à última execução.\n",
+        "PELIGAMES — RELATÓRIO\nJogo: {}\nÁrea: {}\nLauncher: PeliGames {}\nOrigem: {}\n\nAjustes configurados; não comprovam ativação no jogo. Logs podem pertencer à última execução.\n",
         context.name.replace(['\n', '\r'], " "),
         context.category,
+        env!("CARGO_PKG_VERSION"),
         context.launcher
     );
     system::system(&mut content);

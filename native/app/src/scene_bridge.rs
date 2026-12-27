@@ -1,4 +1,4 @@
-//! Experimental GPUI image adapter. Replace only this boundary when upstream
+//! GPUI image adapter. Replace only this boundary when upstream
 //! exposes Linux texture composition; the cover scene and application stay intact.
 use crate::{
     state::Shell,

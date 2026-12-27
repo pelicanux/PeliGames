@@ -141,7 +141,7 @@ impl Shell {
                 m.title.read(cx).content.to_string(),
                 m.description.read(cx).content.to_string(),
                 m.discord.read(cx).content.to_string(),
-                "GPUI experimental".into(),
+                env!("CARGO_PKG_VERSION").into(),
                 report.content.clone(),
             ) {
                 Ok(review) => {

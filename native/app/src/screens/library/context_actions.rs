@@ -1,4 +1,4 @@
-//! Context-menu changes use the experimental profile and preserve game files.
+//! Context-menu changes preserve game files.
 use super::*;
 impl Shell {
     pub(crate) fn library_mutation_busy(&self) -> bool {

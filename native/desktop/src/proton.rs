@@ -1,4 +1,4 @@
-//! The same runner manager used by the Tauri host, with typed progress callbacks.
+//! Runner manager of the core with typed progress callbacks.
 use crate::DesktopServices;
 pub use peligames_core::proton_manager::{Family, Progress, RunnerRelease};
 use std::sync::{

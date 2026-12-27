@@ -65,7 +65,6 @@ pub struct ChannelSettingsModalState {
     pub join_rule: String,
     pub permissions_draft: HashMap<String, i64>,
     pub users_draft: Vec<(String, i64)>,
-    pub new_role_power: i64,
     pub scroll: ScrollHandle,
 }
 
@@ -915,7 +914,6 @@ impl Shell {
             join_rule: "restricted".into(),
             permissions_draft: Default::default(),
             users_draft: Vec::new(),
-            new_role_power: 50,
             scroll: ScrollHandle::new(),
         });
         if cfg!(test) {

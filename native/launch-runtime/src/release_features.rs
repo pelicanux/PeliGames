@@ -13,30 +13,7 @@ pub fn enabled() -> bool {
             .unwrap_or(false)
     })
 }
-/// Independent switch: hiding Daniel must not disable capture, overlays or other NR backends.
-pub fn daniel_enabled() -> bool {
-    static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| {
-        serde_json::from_str::<serde_json::Value>(include_str!("../release-features.json"))
-            .ok()
-            .and_then(|v| v.get("experimental_daniel_nr").and_then(|v| v.as_bool()))
-            .unwrap_or(false)
-    })
-}
-pub fn require_daniel() -> Result<(), String> {
-    if daniel_enabled() {
-        Ok(())
-    } else {
-        Err("Daniel NR está desativado nesta versão.".into())
-    }
-}
-pub fn require() -> Result<(), String> {
-    if enabled() {
-        Ok(())
-    } else {
-        Err("Geração de quadros e overlay em desenvolvimento; indisponíveis nesta versão.".into())
-    }
-}
+
 pub fn experimental_program(program: &str) -> bool {
     let p = Path::new(program);
     let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");

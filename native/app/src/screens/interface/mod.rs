@@ -1,4 +1,4 @@
-//! ThemePreferences and its connected modern/interface CSS. No WebKit frontend.
+//! Theme preferences.
 mod appearance;
 pub(crate) mod backend;
 mod effects;

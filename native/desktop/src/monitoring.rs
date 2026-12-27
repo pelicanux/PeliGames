@@ -1,4 +1,4 @@
-//! MangoHUD services and frontend state rules ported from the existing editor.
+//! MangoHUD services and the state rules of its editor.
 use crate::DesktopServices;
 pub use peligames_core::{
     gpu::GpuInfo,
