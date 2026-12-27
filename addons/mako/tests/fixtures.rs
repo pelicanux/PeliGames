@@ -1,3 +1,4 @@
+#![allow(dead_code)] // Each test target uses a part of this file.
 use std::{
     fs,
     os::unix::fs::PermissionsExt,

@@ -1,3 +1,4 @@
+use crate::Failure;
 use std::{fs, io::Read, path::Path};
 pub(crate) fn optiscaler_fg_enabled(text: &str) -> bool {
     let mut frame_gen = false;
@@ -30,28 +31,28 @@ pub fn check_local_fg(root: &Path) -> Result<(), String> {
                 .read_to_string(&mut text)
                 .map_err(|e| e.to_string())?;
             if optiscaler_fg_enabled(&text) {
-                return Err("A configuração do OptiScaler indica FrameGen ativado. Desative-o no OptiScaler antes de ativar MAKO.".into());
+                return Err(Failure::OptiScaler.into());
             }
         }
     }
     Ok(())
 }
 
+/// Launch options of the game that cannot be on together with MAKO.
+pub const CONFLICTING_OPTIONS: [&str; 5] = [
+    "hdr",
+    "mlfg",
+    "vkd3d_latency",
+    "vulkan_latency",
+    "obs_capture",
+];
+
 pub fn constraints(options: &[String]) -> Result<(), String> {
-    if options.iter().any(|value| {
-        [
-            "hdr",
-            "mlfg",
-            "vkd3d_latency",
-            "vulkan_latency",
-            "obs_capture",
-        ]
-        .contains(&value.as_str())
-    }) {
-        return Err(
-            "Disable HDR and conflicting generation/capture/latency layers before enabling MAKO"
-                .into(),
-        );
+    if options
+        .iter()
+        .any(|value| CONFLICTING_OPTIONS.contains(&value.as_str()))
+    {
+        return Err(Failure::Options.into());
     }
     Ok(())
 }

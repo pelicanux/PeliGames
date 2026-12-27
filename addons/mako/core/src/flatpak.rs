@@ -1,5 +1,5 @@
 //! Read-only preparation checks. Native MAKO binaries must never wrap a Flatpak sandbox.
-use serde::Serialize;
+use crate::Failure;
 use std::{
     fs,
     io::Read,
@@ -15,7 +15,7 @@ pub fn app_id(game_key: &str) -> Result<&'static str, String> {
     let mut parts = game_key.split(':');
     let launcher = parts.next().unwrap_or_default();
     if parts.next() != Some("flatpak") {
-        return Err("Identificação Flatpak inválida.".into());
+        return Err(Failure::FlatpakLauncher.into());
     }
     match launcher {
         "Steam" => Ok("com.valvesoftware.Steam"),
@@ -23,7 +23,7 @@ pub fn app_id(game_key: &str) -> Result<&'static str, String> {
         "Lutris" => Ok("net.lutris.Lutris"),
         "Faugus" => Ok("io.github.Faugus.faugus-launcher"),
         "Bottles" => Ok("com.usebottles.bottles"),
-        _ => Err("Este launcher Flatpak ainda não tem integração MAKO.".into()),
+        _ => Err(Failure::FlatpakLauncher.into()),
     }
 }
 
@@ -52,21 +52,16 @@ fn command(args: &[String]) -> Result<String, String> {
         .stdout(output)
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "O comando Flatpak não está disponível.")?;
+        .map_err(|_| Failure::FlatpakMissing)?;
     let started = Instant::now();
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) if status.success() => break,
-            Some(_) => {
-                return Err(
-                    "O Flatpak não confirmou o aplicativo, a extensão ou o acesso aos arquivos."
-                        .into(),
-                )
-            }
+            Some(_) => return Err(Failure::FlatpakCheck.into()),
             None if started.elapsed() > Duration::from_secs(12) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("A verificação do Flatpak expirou.".into());
+                return Err(Failure::FlatpakTimeout.into());
             }
             None => std::thread::sleep(Duration::from_millis(40)),
         }
@@ -77,7 +72,7 @@ fn command(args: &[String]) -> Result<String, String> {
         .take(128 * 1024)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
-    String::from_utf8(bytes).map_err(|_| "Resposta Flatpak inválida.".into())
+    String::from_utf8(bytes).map_err(|_| Failure::FlatpakCheck.into())
 }
 
 fn runtime_branch(runtime: &str, metadata: &str) -> Option<String> {
@@ -107,14 +102,11 @@ fn runtime_branch(runtime: &str, metadata: &str) -> Option<String> {
     (parts[0] == "org.freedesktop.Platform" && supported(parts[2])).then(|| parts[2].into())
 }
 
-#[derive(Serialize)]
+/// What a Flatpak launcher still needs before it can open games with MAKO.
+#[derive(Clone)]
 pub struct Status {
-    pub app_id: String,
-    pub runtime: String,
-    pub branch: Option<String>,
-    pub extension_installed: bool,
-    pub ready: bool,
-    pub message: String,
+    /// Nothing when the launcher is ready.
+    pub missing: Option<Failure>,
     pub commands: Vec<String>,
     pub release_url: String,
 }
@@ -159,12 +151,21 @@ pub fn inspect(storage: &Path, game_key: &str, dll: &str, version: &str) -> Resu
             ));
         }
     }
-    Ok(Status { app_id:app.into(), runtime, branch:branch.clone(), extension_installed, ready,
-        message: if ready {"Extensão e acessos necessários confirmados no sandbox."}
-        else if branch.is_none() {"Runtime ou arquitetura sem extensão MAKO compatível. Não selecione uma ramificação por aproximação."}
-        else if !dll.is_empty() && !valid_dll {"Selecione primeiro a Lossless.dll da sua instalação legítima do Lossless Scaling."}
-        else {"Instale a extensão da mesma versão do MAKO e conceda acesso às duas pastas indicadas. Feche o launcher e seus jogos antes do preparo."}.into(),
-        commands, release_url:format!("https://github.com/eugeniosegala/MAKO/releases/tag/render-v{version}"),
+    let missing = if ready {
+        None
+    } else if branch.is_none() {
+        Some(Failure::FlatpakRuntime)
+    } else if !dll.is_empty() && !valid_dll {
+        Some(Failure::Dll)
+    } else {
+        Some(Failure::FlatpakSetup)
+    };
+    Ok(Status {
+        missing,
+        commands,
+        release_url: format!(
+            "https://github.com/eugeniosegala/MAKO/releases/tag/render-v{version}"
+        ),
     })
 }
 

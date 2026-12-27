@@ -8,7 +8,11 @@ use peligames_addon_kit::{
     runtime::{Limits, ServiceHost},
 };
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 struct Fixture {
     root: PathBuf,
     store: Store,
@@ -33,12 +37,13 @@ impl Fixture {
         )
         .unwrap();
         fs::write(
-            payload.join("ui/index.js"),
-            "export function createAddon() {return {}};",
+            payload.join("ui/index.native.json"),
+            include_str!("../../ui/index.native.json"),
         )
         .unwrap();
         fs::write(payload.join("LICENSE"), include_str!("../../LICENSE")).unwrap();
-        let manifest: Manifest = serde_json::from_str(include_str!("../../manifest.json")).unwrap();
+        let manifest: Manifest =
+            serde_json::from_str(include_str!("../../manifest.native.json")).unwrap();
         let bytes = package::pack(manifest, &payload).unwrap();
         let receipt = package::prepare_local(
             &self.store.packages,
@@ -78,8 +83,24 @@ impl Drop for Fixture {
         let _ = fs::remove_dir_all(&self.root);
     }
 }
+/// What the host sends for a game, with the selection it saved from the last answer.
+fn request(directory: &Path, running: bool, selection: &Value, action: Value) -> Value {
+    json!({
+        "context": {
+            "language": "pt-BR",
+            "directory": null,
+            "native_game": false,
+            "running": running,
+            "app_id": "Steam:native::10",
+            "game_name": "Fixture Game",
+            "launch": {"supported": true, "directory": directory, "selection": selection},
+        },
+        "action": action,
+    })
+}
+
 #[tokio::test]
-async fn local_package_prepares_live_profiles_and_stops_after_disable() {
+async fn local_package_turns_a_game_on_adjusts_it_live_and_stops_after_disable() {
     let f = Fixture::new();
     f.install();
     let host = ServiceHost::new(Limits {
@@ -87,66 +108,60 @@ async fn local_package_prepares_live_profiles_and_stops_after_disable() {
         request: Duration::from_secs(3),
         ..Default::default()
     });
+    let component = fixtures::Fixture(f.root.join("component"));
+    component.runtime();
     assert!(host.statuses().is_empty());
-    assert_eq!(
-        f.call(&host, "runtime.inspect", Value::Null).await.unwrap()["installed"],
-        false
-    );
-    let settings = peligames_mako::Settings::default();
-    let data=f.call(&host,"config.prepare",json!({"key":"fixture-game","label":"Fixture Game","directory":f.root,"settings":settings,"profile":null,"options":["hdr"]})).await.unwrap();
-    assert_eq!(data["enabled"], false);
-    let profile = PathBuf::from(data["profile"].as_str().unwrap());
+    let act = |running, selection: &Value, id: &str, value: &str| {
+        let action = json!({"id": id, "value": value});
+        f.call(
+            &host,
+            "native.action",
+            request(&f.root, running, selection, action),
+        )
+    };
+    let on = act(false, &Value::Null, "game.enabled", "true")
+        .await
+        .unwrap();
+    let selection = &on["launch"]["selection"];
+    assert_eq!(selection["enabled"], true);
+    let profile = PathBuf::from(selection["data"]["profile"].as_str().unwrap());
     assert!(profile
         .file_name()
         .unwrap()
         .to_string_lossy()
         .starts_with("fixture-game"));
-    assert!(profile.with_extension("toml").is_file());
-    let inspected = f
+    act(true, selection, "game.multiplier", "4").await.unwrap();
+    let config = fs::read_to_string(profile.with_extension("toml")).unwrap();
+    assert!(config.contains("multiplier = 4"));
+    let view = f
         .call(
             &host,
-            "game.inspect",
-            json!({"key":"fixture-game","label":"Fixture Game","profiles":[profile]}),
+            "native.view",
+            request(&f.root, false, selection, Value::Null),
         )
         .await
         .unwrap();
-    assert_eq!(inspected["profile"], data["profile"]);
-    let error=f.call(&host,"config.prepare",json!({"key":"fixture-game","label":"Fixture Game","directory":f.root,"settings":peligames_mako::Settings{enabled:true,..settings},"profile":null,"options":["hdr"]})).await.unwrap_err();
-    assert!(error.contains("HDR"));
-    let component = fixtures::Fixture(f.root.join("component"));
-    component.runtime();
-    let enabled = mako_settings(&component);
-    let data=f.call(&host,"config.prepare",json!({"key":"fixture-game","label":"Fixture Game","directory":f.root,"settings":enabled,"profile":null,"options":[]})).await.unwrap();
-    let profile = PathBuf::from(data["profile"].as_str().unwrap());
-    let mut live = enabled;
-    live.target_fps = 144;
-    live.multiplier = 4;
-    live.adaptive = true;
-    f.call(
-        &host,
-        "config.live",
-        json!({"profile":profile,"settings":live}),
-    )
-    .await
-    .unwrap();
-    let config = fs::read_to_string(profile.with_extension("toml")).unwrap();
-    assert!(config.contains("target_fps = 144"));
-    assert!(config.contains("multiplier = 4"));
-    assert!(config.contains("adaptive = true"));
+    assert_eq!(view["categories"].as_array().unwrap().len(), 5);
     let disabled = f
         .store
         .enable("mako", false, "0.5.5", "linux-x86_64")
         .unwrap();
     host.reconcile(&disabled).await.unwrap();
-    assert!(f.call(&host, "runtime.inspect", Value::Null).await.is_err());
+    assert!(act(false, selection, "game.enabled", "false")
+        .await
+        .is_err());
     assert!(profile.with_extension("json").exists());
     host.shutdown().await.unwrap();
 }
 
-fn mako_settings(component: &fixtures::Fixture) -> peligames_mako::Settings {
-    peligames_mako::Settings {
-        enabled: true,
-        dll: component.dll().to_string_lossy().into(),
-        ..Default::default()
-    }
+#[test]
+fn the_package_recipe_matches_the_service() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_peligames-mako-service"))
+        .arg("--package-info")
+        .output()
+        .unwrap();
+    let printed: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let manifest: Manifest =
+        serde_json::from_str(include_str!("../../manifest.native.json")).unwrap();
+    assert_eq!(printed, serde_json::to_value(manifest).unwrap());
 }

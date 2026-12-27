@@ -360,7 +360,7 @@ mod profile_lifecycle {
         let root =
             std::env::temp_dir().join(format!("peligames-mako-read-only-{}", uuid::Uuid::new_v4()));
         assert!(
-            !game::inspect(&root, "fixture", "Fixture", None)
+            !game::inspect(&root, "fixture", None)
                 .unwrap()
                 .installed
         );
@@ -379,7 +379,7 @@ mod profile_lifecycle {
         )
         .unwrap();
         assert_eq!(
-            game::inspect(&root, "fixture", "Fixture", None)
+            game::inspect(&root, "fixture", None)
                 .unwrap()
                 .settings
                 .multiplier,
@@ -416,7 +416,7 @@ mod profile_lifecycle {
         )
         .is_err());
         assert_eq!(fs::read_dir(root.join("outside")).unwrap().count(), 0);
-        assert!(game::inspect(&root, "fixture", "Fixture", None).is_err());
+        assert!(game::inspect(&root, "fixture", None).is_err());
         fs::remove_dir_all(root).unwrap();
     }
     /// A runtime with every file the add-on looks for.
@@ -466,7 +466,8 @@ mod profile_lifecycle {
             assert!(!profiles::read(&root, script).unwrap().enabled);
         }
         assert!(in_use());
-        assert!(crate::versions::uninstall(&root, "mako".into()).is_err());
+        let error = crate::versions::uninstall(&root, "mako".into()).unwrap_err();
+        assert_eq!(error, crate::Failure::InUse.code());
         save("two", &Settings::default(), None);
         assert!(!in_use());
         crate::versions::uninstall(&root, "mako".into()).unwrap();

@@ -1,11 +1,16 @@
 //! Remove only explicitly named runtime directories, never game data or profiles.
+use crate::Failure;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+/// A runtime that a game has loaded must stay where it is.
+pub(crate) fn ensure_unloaded(paths: &[PathBuf]) -> Result<(), String> {
+    peligames_addon_kit::files::ensure_unmapped(paths).map_err(|_| Failure::Loaded.into())
+}
 pub fn remove_runtime(storage: &Path, backend: &str) -> Result<(), String> {
     if backend != "mako" {
-        return Err("Componente inválido.".into());
+        return Err("Unknown frame generation component".into());
     }
     let mut targets = Vec::<PathBuf>::new();
     if !storage.exists() {
@@ -16,7 +21,7 @@ pub fn remove_runtime(storage: &Path, backend: &str) -> Result<(), String> {
         .file_type()
         .is_symlink()
     {
-        return Err("Pasta de componentes inválida.".into());
+        return Err(Failure::ComponentFolder.into());
     }
     for entry in fs::read_dir(storage).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -33,12 +38,12 @@ pub fn remove_runtime(storage: &Path, backend: &str) -> Result<(), String> {
         if name == backend || legacy {
             let meta = fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
             if !meta.is_dir() || meta.file_type().is_symlink() {
-                return Err("Runtime inválido; desinstalação recusada.".into());
+                return Err(Failure::ComponentFolder.into());
             }
             targets.push(entry.path());
         }
     }
-    peligames_addon_kit::files::ensure_unmapped(&targets)?;
+    ensure_unloaded(&targets)?;
     for target in targets {
         fs::remove_dir_all(target).map_err(|e| e.to_string())?;
     }
@@ -95,7 +100,7 @@ mod tests {
         unsafe {
             libc::munmap(mapping, 4096);
         }
-        assert!(result.unwrap_err().contains("Close games"));
+        assert_eq!(result.unwrap_err(), Failure::Loaded.code());
         assert!(root.join("mako/module").is_file());
         remove_runtime(&root, "mako").unwrap();
         fs::remove_dir(root).unwrap();

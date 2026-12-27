@@ -1,6 +1,6 @@
 //! Stable release discovery and immutable runtime history. Updating never rewrites
 //! a runtime referenced by a game's launch profile.
-use super::{release, validate_runtime_at, Settings};
+use super::{release, removal::ensure_unloaded, validate_runtime_at, Failure, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::{fs, path::PathBuf};
@@ -16,13 +16,14 @@ struct Cached {
     checked: u64,
     release: Release,
 }
-#[derive(Serialize)]
 pub struct Installed {
     pub version: String,
     pub current: bool,
     pub in_use: bool,
     pub directory: String,
 }
+/// For how long the last consultation of the project counts, in seconds.
+const RECENT: u64 = 6 * 60 * 60;
 fn semver(s: &str) -> Option<[u32; 3]> {
     let parts = s
         .split('.')
@@ -72,7 +73,7 @@ pub fn location(storage: &Path, backend: &str, version: &str) -> Result<PathBuf,
 fn location_at(storage: &std::path::Path, backend: &str, version: &str) -> Result<PathBuf, String> {
     release(backend)?;
     if semver(version).is_none() {
-        return Err("Versão de runtime inválida.".into());
+        return Err(Failure::Version.into());
     }
     let legacy = storage.join(format!("{backend}-{version}"));
     if legacy.is_dir() && !legacy.is_symlink() {
@@ -103,6 +104,28 @@ pub fn latest(storage: &Path, backend: &str) -> Result<Release, String> {
         }
     }
     builtin(backend)
+}
+/// What is known about newer versions without going online.
+pub struct Known {
+    pub version: String,
+    /// Newer than the version in use.
+    pub newer: bool,
+    pub compatible: bool,
+    /// The project was consulted recently, so "nothing newer" can be trusted.
+    pub recent: bool,
+}
+pub fn known(storage: &Path, backend: &str) -> Result<Known, String> {
+    let version = latest(storage, backend)?.version;
+    let recent = fs::read(base(storage, backend)?.join("release.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok())
+        .is_some_and(|cache| now().saturating_sub(cache.checked) < RECENT);
+    Ok(Known {
+        newer: newer(&version, &current(storage, backend)?),
+        compatible: compatible(backend, &version),
+        recent,
+        version,
+    })
 }
 pub fn publish(storage: &Path, backend: &str, r: &Release) -> Result<(), String> {
     let path = base(storage, backend)?;
@@ -163,84 +186,48 @@ fn parse_release(backend: &str, json: &serde_json::Value) -> Option<Release> {
         .max_by_key(|(v, _)| *v)
         .map(|(_, r)| r)
 }
-#[derive(Serialize)]
-pub struct Update {
-    pub version: String,
-    pub available: bool,
-    pub compatible: bool,
-    pub download_url: String,
-    pub install_directory: String,
-    pub package_name: String,
-}
-pub async fn check_updates(storage: &Path, backend: String, force: bool) -> Result<Update, String> {
-    let builtin = builtin(&backend)?;
-    let cache_path = base(storage, &backend)?.join("release.json");
-    let cached = fs::read(&cache_path)
+/// Asks the project for its newest stable version and remembers the answer for `known`.
+pub async fn check_updates(storage: &Path, backend: &str) -> Result<(), String> {
+    let builtin = builtin(backend)?;
+    let (url, _, _) = catalog(backend).ok_or("Unknown frame generation component")?;
+    let mut response = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .user_agent("PeliGames-frame-generation")
+        .build()
+        .map_err(|e| e.to_string())?
+        .get(url)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|_| Failure::Network)?;
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
+        if data.len() + chunk.len() > 2 * 1024 * 1024 {
+            return Err(Failure::Catalog.into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    let found = serde_json::from_slice(&data)
         .ok()
-        .and_then(|b| serde_json::from_slice::<Cached>(&b).ok());
-    let r = if !force
-        && cached
-            .as_ref()
-            .is_some_and(|c| now().saturating_sub(c.checked) < 21600 && valid(&backend, &c.release))
-    {
-        cached.unwrap().release
-    } else {
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(20))
-            .user_agent("PeliGames-frame-generation")
-            .build()
-            .map_err(|e| e.to_string())?;
-        let (url, _, _) = catalog(&backend).ok_or("Tecnologia de geração de quadros inválida.")?;
-        let response = client
-            .get(url)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
-        let mut response = response;
-        let mut data = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-            if data.len() + chunk.len() > 2 * 1024 * 1024 {
-                return Err("Catálogo de versões excedeu o limite.".into());
-            }
-            data.extend_from_slice(&chunk);
-        }
-        let found = serde_json::from_slice(&data)
-            .ok()
-            .and_then(|j| parse_release(&backend, &j))
-            .ok_or("Não foi possível identificar uma versão estável oficial.")?;
-        if !valid(&backend, &found) {
-            return Err("O endereço do pacote oficial não corresponde ao esperado.".into());
-        }
-        let found = if semver(&found.version) <= semver(&builtin.version) {
-            builtin
-        } else {
-            found
-        };
-        fs::create_dir_all(base(storage, &backend)?).map_err(|e| e.to_string())?;
-        super::write(
-            &cache_path,
-            &serde_json::to_vec(&Cached {
-                checked: now(),
-                release: found.clone(),
-            })
-            .map_err(|e| e.to_string())?,
-            0o600,
-        )?;
+        .and_then(|j| parse_release(backend, &j))
+        .filter(|found| valid(backend, found))
+        .ok_or(Failure::Catalog)?;
+    let release = if newer(&found.version, &builtin.version) {
         found
+    } else {
+        builtin
     };
-    let installed = current(storage, &backend)?;
-    Ok(Update {
-        download_url: r.url.clone(),
-        install_directory: location(storage, &backend, &r.version)?
-            .to_string_lossy()
-            .into(),
-        package_name: r.url.rsplit('/').next().unwrap_or_default().into(),
-        available: semver(&r.version) > semver(&installed),
-        compatible: compatible(&backend, &r.version),
-        version: r.version,
-    })
+    let cache = base(storage, backend)?;
+    fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let checked = Cached {
+        checked: now(),
+        release,
+    };
+    super::write(
+        &cache.join("release.json"),
+        &serde_json::to_vec(&checked).map_err(|e| e.to_string())?,
+        0o600,
+    )
 }
 /// Only profiles in this application's private directory are considered. Old
 /// snapshot files count too: pending Steam changes may still reference them,
@@ -257,7 +244,7 @@ fn referenced_at(profiles: &std::path::Path, backend: &str, version: &str) -> Re
         if p.extension().is_some_and(|e| e == "json") {
             let bytes = fs::read(p).map_err(|e| e.to_string())?;
             let settings: Settings = serde_json::from_slice(&bytes)
-                .map_err(|_| "Há um perfil ilegível; o backup foi preservado.")?;
+                .map_err(|_| Failure::ProfileUnreadable)?;
             let used = if settings.runtime_version.is_empty() {
                 "4.5.0"
             } else {
@@ -291,7 +278,8 @@ pub fn installed(storage: &Path, backend: &str) -> Result<Vec<Installed>, String
         if validate_runtime_at(&location(storage, backend, &version)?, backend).is_ok() {
             all.push(Installed {
                 current: version == current,
-                in_use: referenced(storage, backend, &version)?,
+                // An unreadable profile may need any of them.
+                in_use: referenced(storage, backend, &version).unwrap_or(true),
                 directory: location(storage, backend, &version)?
                     .to_string_lossy()
                     .into(),
@@ -305,22 +293,22 @@ pub fn installed(storage: &Path, backend: &str) -> Result<Vec<Installed>, String
 pub fn remove_backup(storage: &Path, backend: String, version: String) -> Result<(), String> {
     let _lock = peligames_mod_config::DirectoryLock::acquire(storage)?;
     if current(storage, &backend)? == version {
-        return Err("The current runtime cannot be removed".into());
+        return Err(Failure::CurrentVersion.into());
     }
     if referenced(storage, &backend, &version)? {
-        return Err("The runtime is still referenced by a game profile".into());
+        return Err(Failure::InUse.into());
     }
     let path = location(storage, &backend, &version)?;
     peligames_addon_kit::files::check_directory(&path)?;
-    peligames_addon_kit::files::ensure_unmapped(std::slice::from_ref(&path))?;
+    ensure_unloaded(std::slice::from_ref(&path))?;
     fs::remove_dir_all(path).map_err(|e| e.to_string())
 }
 pub fn uninstall(storage: &Path, backend: String) -> Result<(), String> {
     release(&backend)?;
     let _lock = peligames_mod_config::DirectoryLock::acquire(storage)?;
     for runtime in installed(storage, &backend)? {
-        if runtime.in_use {
-            return Err("Disable MAKO in the games using it before removing its runtime".into());
+        if referenced(storage, &backend, &runtime.version)? {
+            return Err(Failure::InUse.into());
         }
     }
     crate::removal::remove_runtime(storage, &backend)
@@ -393,15 +381,11 @@ mod tests {
             .unwrap_or_default()
             .starts_with("/tmp/peligames-fg-"));
         for backend in ["mako"] {
-            let update = check_updates(
-                Path::new(&std::env::var("XDG_CONFIG_HOME").unwrap()),
-                backend.into(),
-                true,
-            )
-            .await
-            .unwrap();
-            assert!(semver(&update.version) >= semver(release(backend).unwrap().0));
-            assert!(!update.download_url.is_empty());
+            let storage = std::env::var("XDG_CONFIG_HOME").unwrap();
+            check_updates(Path::new(&storage), backend).await.unwrap();
+            let known = known(Path::new(&storage), backend).unwrap();
+            assert!(known.recent);
+            assert!(semver(&known.version) >= semver(release(backend).unwrap().0));
         }
     }
     #[test]
