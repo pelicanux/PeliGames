@@ -1,7 +1,7 @@
 //! Tab "Record": what is happening now, the button that fits, and the three simple choices.
 use super::{
-    button, capture_errors, game::Game, more, presets, refusal::refuse, row, start::Problem,
-    switch, Screen, Text,
+    available, button, capture_errors, game::Game, more, presets, refusal::refuse, row,
+    start::Problem, switch, Screen, Text,
 };
 use crate::service::{error, Service};
 use peligames_addon_kit::{
@@ -251,6 +251,9 @@ pub(super) fn action(
     value: &str,
 ) -> Result<Value, RpcError> {
     let session = |action: &str| {
+        if !service.cancels(action) {
+            available(service, t)?;
+        }
         let (failed, over) = (t.get("capture_action_failed"), t.get("capture_over"));
         let (refusal, manager) = (service.native.refusal.clone(), service.manager.clone());
         let owner = Some(game.key.clone());

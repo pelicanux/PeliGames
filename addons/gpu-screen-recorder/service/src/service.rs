@@ -109,14 +109,18 @@ impl Service {
         capture::save_settings(options)
     }
 
-    /// Runs a capture action as a job, except a cancellation: the start still in progress
-    /// must not hold it back.
+    /// The start still in progress must not hold back its own cancellation.
+    pub(crate) fn cancels(&self, action: &str) -> bool {
+        action == "stop" && self.manager.status().phase == "starting"
+    }
+
+    /// Runs a capture action as a job, except a cancellation.
     pub(crate) fn session_action(
         &self,
         action: &str,
         describe: impl FnOnce(String) -> String + Send + 'static,
     ) -> Result<Value, RpcError> {
-        if action == "stop" && self.manager.status().phase == "starting" {
+        if self.cancels(action) {
             let status = self
                 .manager
                 .action(action, self.notify())

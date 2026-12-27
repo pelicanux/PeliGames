@@ -1,5 +1,5 @@
 //! Tab "Manage": only the recorder itself.
-use super::{game::Game, link, note, refusal::refuse, row, Screen, Text, PROJECT};
+use super::{available, game::Game, link, note, refusal::refuse, row, Screen, Text, PROJECT};
 use crate::service::{error, Service};
 use peligames_addon_kit::{
     native_ui::{Category, Control, StatusTone},
@@ -44,10 +44,13 @@ impl Recorder {
 
 pub(super) fn category(screen: &Screen) -> Category {
     let t = screen.t;
-    let free = !screen.capturing();
+    let running = screen.service.jobs.idle().is_err();
+    let free = !screen.capturing() && !running;
     let mut controls = Vec::new();
-    if !free {
+    if screen.capturing() {
         controls.push(note(t, "manage_locked"));
+    } else if running {
+        controls.push(note(t, "operation_running"));
     }
     match &screen.recorder {
         Recorder::Missing => controls.push(download_card(t, "recorder_missing", free)),
@@ -176,6 +179,7 @@ pub(super) fn action(
     if !service.idle() || service.native.start.pending().is_some() {
         return Err(error(t.get("manage_locked")));
     }
+    available(service, t)?;
     match id {
         "runtime.download" | "runtime.download.primary" => {
             // Only the first download continues to the capture tab; a repair stays here.
@@ -199,7 +203,6 @@ pub(super) fn action(
             })
         }
         "runtime.remove" => {
-            service.jobs.idle()?;
             let removed = capture_runtime::remove(|| !service.idle());
             service.native.recorder_changed();
             removed

@@ -183,5 +183,6 @@
   "technical_detail": "Technical detail of the last notice",
   "settings_failed": "This setting could not be saved.",
   "capture_over": "The recording had already ended.",
-  "number_refused": "Use a whole number from {min} to {max}."
+  "number_refused": "Use a whole number from {min} to {max}.",
+  "operation_running": "Wait for the recorder to finish what it is already doing."
 }

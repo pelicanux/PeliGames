@@ -183,5 +183,6 @@
   "technical_detail": "Detalhe técnico do último aviso",
   "settings_failed": "Não consegui salvar esse ajuste.",
   "capture_over": "A gravação já tinha terminado.",
-  "number_refused": "Use um número inteiro de {min} a {max}."
+  "number_refused": "Use um número inteiro de {min} a {max}.",
+  "operation_running": "Espere terminar o que o gravador já está fazendo."
 }

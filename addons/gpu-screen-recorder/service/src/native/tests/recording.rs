@@ -257,3 +257,37 @@ fn losing_the_race_to_the_in_game_shortcut_is_not_a_failure() {
     start.fixture(&options, busy());
     assert!(capture().contains("ainda está terminando"));
 }
+
+#[test]
+fn a_running_download_locks_the_recorder_in_every_panel_and_language() {
+    let mut fixture = Fixture::new();
+    let (finish, finished) = std::sync::mpsc::channel::<()>();
+    let job = fixture.service.blocking_job(move || {
+        let _ = finished.recv();
+        Ok(Value::Null)
+    });
+    let manage = |fixture: &Fixture| {
+        let view = serde_json::to_value(fixture.view()).unwrap();
+        let enabled = |id: &str| search(&view, &|found| found == id).unwrap()["enabled"] == true;
+        (enabled("runtime.download"), enabled("runtime.remove"))
+    };
+    assert_eq!(manage(&fixture), (false, false));
+    let refused = |fixture: &Fixture, id: &str| fixture.act(id, None).unwrap_err().message;
+    for id in ["runtime.download", "runtime.remove", "capture.stop.primary"] {
+        let message = refused(&fixture, id);
+        assert_eq!(message, "Espere terminar o que o gravador já está fazendo.");
+    }
+    fixture.context.language = "en".into();
+    assert!(refused(&fixture, "runtime.remove").starts_with("Wait for the recorder"));
+    drop(finish);
+    let job = json!({"id": job.unwrap()["job"]});
+    while fixture
+        .profile
+        .call(&fixture.service, "job.inspect", job.clone())
+        .unwrap()["done"]
+        != true
+    {
+        std::thread::yield_now();
+    }
+    assert_eq!(manage(&fixture), (true, true));
+}

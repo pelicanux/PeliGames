@@ -157,6 +157,12 @@ fn action(
     }
 }
 
+/// One download, removal or capture action at a time, even with two panels open.
+fn available(service: &Service, t: &Text) -> Result<(), RpcError> {
+    let idle = service.jobs.idle();
+    idle.map_err(|_| error(t.get("operation_running")))
+}
+
 fn usage(t: &Text) -> Category {
     category(
         t,
