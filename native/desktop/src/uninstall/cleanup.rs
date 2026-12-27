@@ -271,7 +271,7 @@ fn clean_shortcut_icons(
     }
     let directory = paths::layout::join(root, "icons/executables");
     validate_ancestors(&directory.join("icon"))?;
-    let used: BTreeSet<_> = peligames_core::uninstall::referenced_shortcut_icons(shortcuts)?
+    let used: BTreeSet<_> = peligames_core::desktop_shortcuts::referenced_icons(shortcuts)?
         .into_iter()
         .map(normalize)
         .collect();

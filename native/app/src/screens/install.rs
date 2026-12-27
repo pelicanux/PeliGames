@@ -16,48 +16,12 @@ fn surface() -> Div {
         .border_color(rgba(0x96a0b42e))
         .bg(rgba(0x0c1018f5))
 }
-fn action_icon(cx: &App, add: bool) -> Div {
-    let (high, low, name) = if add {
-        (0x3ee0a6, 0x06946a, "plusCircle")
+fn action_icon(add: bool) -> Div {
+    if add {
+        icons::action_badge("plusCircle", rgb(0x3ee0a6), rgb(0x06946a))
     } else {
-        (0x5aa9ff, 0x2058d8, "entry-download")
-    };
-    div()
-        .relative()
-        .size(px(36.))
-        .flex_shrink_0()
-        .rounded(px(11.))
-        .bg(linear_gradient(
-            150.,
-            linear_color_stop(rgb(high), 0.),
-            linear_color_stop(rgb(low), 1.),
-        ))
-        .shadow(vec![BoxShadow {
-            color: rgb(low).into(),
-            offset: point(px(0.), px(4.)),
-            blur_radius: px(10.),
-            spread_radius: px(-3.),
-        }])
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .w_full()
-                .h(px(18.))
-                .rounded_t(px(11.))
-                .border_t_1()
-                .border_color(rgba(0xffffff61))
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(rgba(0xffffff47), 0.),
-                    linear_color_stop(rgba(0xffffff00), 1.),
-                )),
-        )
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon(cx, name).size(px(19.)).text_color(rgb(0xffffff)))
+        icons::action_badge("entry-download", rgb(0x5aa9ff), rgb(0x2058d8))
+    }
 }
 impl Shell {
     pub(super) fn entry_text(&self, key: &str) -> String {
@@ -92,7 +56,7 @@ impl Shell {
                     s.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.4))
                         .bg(Hsla::from(rgb(palette(cx).accent)).opacity(0.08))
                 })
-                .child(action_icon(cx, add))
+                .child(action_icon(add))
                 .child(
                     div()
                         .debug_selector(move || {

@@ -22,7 +22,7 @@ mod report_dialog;
 mod settings;
 mod sidebar;
 pub(crate) mod titlebar;
-mod window_frame;
+pub(crate) mod window_frame;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 impl Render for Shell {

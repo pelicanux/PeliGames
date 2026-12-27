@@ -16,6 +16,7 @@ pub(crate) mod logs;
 pub(crate) mod model;
 mod recovery;
 pub(crate) mod uninstall;
+pub(crate) mod uninstall_dialog;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;

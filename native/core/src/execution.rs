@@ -8,9 +8,11 @@ use crate::{
     launch_environment, mangohud_config, paths, playtime, umu_manager, uninstall,
 };
 pub use crate::execution_registry::ExecutionStatus;
+pub use crate::prefix_processes::{lock_prefix, prefix_in_use};
+use crate::prefix_processes::{Tracker, wait_until_free};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    fs::{self, File},
+    fs,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -72,24 +74,6 @@ fn apply_custom_launch_options(command: &mut Command, value: &str) -> Result<(),
     launch_environment::apply(command, &overrides);
     command.args(parsed.args);
     Ok(())
-}
-
-pub fn lock_prefix(prefix: &Path) -> Result<File, String> {
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(prefix.join(".peligames-session.lock"))
-        .map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err("Outra sessão do PeliGames ou Pelinstall já usa este prefixo.".into());
-        }
-    }
-    Ok(file)
 }
 
 fn find_registered_entry(
@@ -304,110 +288,6 @@ fn capture_execution_log(
         bounded_logs::capture(&mut prepared.command, &log_path)?;
     }
     Ok(log_path)
-}
-
-#[cfg(target_os = "linux")]
-#[derive(Clone)]
-struct Process {
-    pid: i32,
-    parent: i32,
-    group: i32,
-    birth: u64,
-    prefix: bool,
-    executable: bool,
-    application: bool,
-}
-
-#[cfg(target_os = "linux")]
-fn processes(prefix: &Path, executable: &Path) -> Vec<Process> {
-    let prefix_env = format!("WINEPREFIX={}", prefix.display());
-    let name = if executable
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("msi"))
-    {
-        std::borrow::Cow::Borrowed("msiexec.exe")
-    } else {
-        executable.file_name().unwrap_or_default().to_string_lossy()
-    };
-    let mut result = Vec::new();
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return result;
-    };
-    for entry in entries.flatten() {
-        let Some(pid) = entry
-            .file_name()
-            .to_str()
-            .and_then(|s| s.parse::<i32>().ok())
-        else {
-            continue;
-        };
-        let directory = entry.path();
-        let Ok(stat) = fs::read_to_string(directory.join("stat")) else {
-            continue;
-        };
-        let Some((_, fields)) = stat.rsplit_once(") ") else {
-            continue;
-        };
-        let fields: Vec<_> = fields.split_whitespace().collect();
-        if fields.len() < 20 || fields[0] == "Z" {
-            continue;
-        }
-        let (Ok(parent), Ok(group), Ok(birth)) =
-            (fields[1].parse(), fields[2].parse(), fields[19].parse())
-        else {
-            continue;
-        };
-        let env = fs::read(directory.join("environ")).unwrap_or_default();
-        let owns_prefix = env.split(|b| *b == 0).any(|s| s == prefix_env.as_bytes());
-        let cmdline = fs::read(directory.join("cmdline")).unwrap_or_default();
-        let first = String::from_utf8_lossy(cmdline.split(|b| *b == 0).next().unwrap_or_default());
-        let comm = fs::read_to_string(directory.join("comm")).unwrap_or_default();
-        let is_executable = first
-            .rsplit(['/', '\\'])
-            .next()
-            .is_some_and(|s| s.eq_ignore_ascii_case(&name))
-            || comm.trim().eq_ignore_ascii_case(&name);
-        let app_name = first
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        let application = app_name.ends_with(".exe")
-            && ![
-                "explorer.exe",
-                "services.exe",
-                "winedevice.exe",
-                "rpcss.exe",
-                "wineboot.exe",
-                "conhost.exe",
-                "plugplay.exe",
-            ]
-            .contains(&app_name.as_str());
-        result.push(Process {
-            pid,
-            parent,
-            group,
-            birth,
-            prefix: owns_prefix,
-            executable: is_executable,
-            application,
-        });
-    }
-    result
-}
-
-pub fn prefix_in_use(prefix: &Path) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        processes(prefix, Path::new(""))
-            .iter()
-            .any(|process| process.prefix)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = prefix;
-        false
-    }
 }
 
 pub fn steam_launch_uri(app_id: &str) -> Result<String, String> {
@@ -829,26 +709,9 @@ fn start_prepared_registered(
 ) -> Result<Arc<Session>, String> {
     use std::os::unix::process::CommandExt;
     let lease = lock_prefix(&prepared.prefix)?;
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        let current = processes(&prepared.prefix, &prepared.executable);
-        let mut owners = current.iter().filter(|process| process.prefix);
-        let Some(first) = owners.next() else {
-            break;
-        };
-        // A game already using the prefix is a real conflict. Wine services
-        // left briefly after a shutdown can finish before a new launch.
-        if first.application || first.executable
-            || owners.any(|process| process.application || process.executable)
-            || Instant::now() >= deadline
-        {
-            return Err(
-                "Já existe um processo usando este prefixo. Feche-o antes de iniciar pelo launcher."
-                    .into(),
-            );
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    // A game already using the prefix is a real conflict. Wine services
+    // left briefly after a shutdown can finish before a new launch.
+    wait_until_free(&prepared.prefix, &prepared.executable, Duration::from_secs(2))?;
     let log = capture_execution_log(&paths, &path, &mut prepared)?;
     prepared.command.process_group(0);
     let mut child = prepared.command.spawn().map_err(|e| {
@@ -882,7 +745,7 @@ fn start_prepared_registered(
     std::thread::spawn(move || {
         let _lease = lease;
         let mut published = worker.status.lock().ok().map(|s| s.clone());
-        let mut tracked = BTreeSet::<(i32, u64)>::new();
+        let mut tracker = Tracker::new(root, &prepared.prefix, &prepared.executable);
         let mut responded = None;
         let mut playing: Option<(SystemTime, Instant)> = None;
         let mut stopping = None;
@@ -900,49 +763,11 @@ fn start_prepared_registered(
                     published = Some(status.clone());
                 }
             }
-            let all = processes(&prepared.prefix, &prepared.executable);
-            loop {
-                let before = tracked.len();
-                for p in &all {
-                    if (p.group == root && (exit.is_none() || tracked.contains(&(p.pid, p.birth))))
-                        || p.prefix
-                        || all.iter().any(|parent| {
-                            parent.pid == p.parent && tracked.contains(&(parent.pid, parent.birth))
-                        })
-                    {
-                        tracked.insert((p.pid, p.birth));
-                    }
-                }
-                if tracked.len() == before {
-                    break;
-                }
-            }
-            let owned: Vec<_> = all
-                .iter()
-                .filter(|p| tracked.contains(&(p.pid, p.birth)))
-                .collect();
+            let owned = tracker.owned(exit.is_none());
             if worker.cancel.load(Ordering::Acquire) {
                 stopping.get_or_insert_with(Instant::now);
-                if owned.iter().any(|p| p.group == root) {
-                    unsafe {
-                        libc::kill(-root, libc::SIGKILL);
-                    }
-                }
-                for p in &owned {
-                    if processes(&prepared.prefix, &prepared.executable)
-                        .iter()
-                        .any(|now| now.pid == p.pid && now.birth == p.birth)
-                    {
-                        if unsafe { libc::kill(p.pid, libc::SIGKILL) } != 0 {
-                            let error = std::io::Error::last_os_error();
-                            if error.raw_os_error() != Some(libc::ESRCH) {
-                                failure = Some(format!(
-                                    "Falha ao encerrar processo {}: {error}",
-                                    p.pid
-                                ));
-                            }
-                        }
-                    }
+                if let Err(error) = tracker.kill(&owned) {
+                    failure = Some(error);
                 }
             } else if owned
                 .iter()

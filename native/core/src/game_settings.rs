@@ -1,4 +1,4 @@
-//! Per-game settings updates, executable choice resolution, launcher shortcuts, and desktop shortcuts.
+//! Per-game settings updates, executable choice resolution, and launcher shortcuts.
 
 use crate::{
     advanced_settings::AdvancedSettings,
@@ -15,11 +15,7 @@ use crate::{
     uninstall,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
-};
+use std::path::Path;
 
 pub type SettingsInstalledEntry = InstalledEntry<AdvancedSettings, GameProfile>;
 pub type SettingsRecord = InstallationRecord<AdvancedSettings, GameProfile, ProfileKind>;
@@ -630,66 +626,6 @@ pub fn remove_shortcut_from_library_at(
     })
 }
 
-fn desktop_value(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t")
-}
-
-fn exec_arg(value: &str) -> Result<String, String> {
-    if value.contains(['\0', '\n', '\r']) {
-        return Err("Caminho inválido para o atalho.".into());
-    }
-    let mut quoted = String::from("\"");
-    for ch in value.chars() {
-        match ch {
-            '\\' => quoted.push_str("\\\\\\\\"),
-            '"' | '`' | '$' => {
-                quoted.push_str("\\\\");
-                quoted.push(ch);
-            }
-            '%' => quoted.push_str("%%"),
-            _ => quoted.push(ch),
-        }
-    }
-    quoted.push('"');
-    Ok(quoted)
-}
-
-/// Writes an XDG `.desktop` game launch shortcut file inside `directory`.
-pub fn write_desktop_shortcut_at(
-    directory: &Path,
-    name: &str,
-    entry: &str,
-    launcher: &Path,
-    icon: &str,
-) -> Result<PathBuf, String> {
-    let text = format!(
-        "[Desktop Entry]\nVersion=1.0\nType=Application\nName={}\nComment=Executar com PeliGames\nExec={} --launch-game {}\nTerminal=false\nIcon={}\nCategories=Game;\n",
-        desktop_value(name),
-        exec_arg(&launcher.to_string_lossy())?,
-        exec_arg(entry)?,
-        desktop_value(icon),
-    );
-    fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-    let path = directory.join(format!("peligames-{}.desktop", uuid::Uuid::new_v4()));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| e.to_string())?;
-    file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o755))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(path)
-}
-
 /// Validates that `proton` supports Winetricks when required by `action`.
 pub fn validate_winetricks_runner(proton: &Path, action: &str) -> Result<(), String> {
     if crate::installation_validation::native_wine(proton).is_some() {
@@ -774,6 +710,7 @@ pub fn prepare_wine_tool_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::installation_validation::InstallationRequest;
 
     fn mz_exe(path: &Path) {
@@ -864,7 +801,7 @@ mod tests {
         assert_eq!(chosen.path, added.path);
 
         let shortcut_dir = root.join("desktop");
-        let desktop_file = write_desktop_shortcut_at(
+        let desktop_file = crate::desktop_shortcuts::write_at(
             &shortcut_dir,
             "Renamed Game",
             &added.path,

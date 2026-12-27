@@ -1,0 +1,12 @@
+{
+  "title": "Prefixo já existente",
+  "cancel": "Cancelar",
+  "reuse": "Reaproveitar prefixo",
+  "recreate": "Apagar e recriar",
+  "recreating": "Recriando…",
+  "removed": "{name} foi removido da biblioteca, mas seus arquivos e o prefixo continuam neste local. Continuar reaproveitará o prefixo existente; não criará uma cópia independente.",
+  "prefix": "Prefixo existente",
+  "explanation": "Para começar do zero, use Apagar e recriar. Todos os arquivos da pasta abaixo serão removidos, incluindo jogos, saves e configurações locais. Depois, você continuará esta operação com uma pasta nova no mesmo local.",
+  "acknowledge": "Entendo que os arquivos desta pasta serão apagados definitivamente.",
+  "executable_inside": "O executável selecionado está nesta pasta e seria apagado. Para recriar, escolha primeiro um executável ou instalador fora dela."
+}

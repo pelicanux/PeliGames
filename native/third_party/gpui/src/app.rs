@@ -1120,6 +1120,15 @@ impl App {
         self.platform.prompt_for_paths(options)
     }
 
+    /// Like [`App::prompt_for_paths`], with the picker starting in `folder` where supported.
+    pub fn prompt_for_paths_in(
+        &self,
+        options: PathPromptOptions,
+        folder: PathBuf,
+    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        self.platform.prompt_for_paths_in(options, Some(folder))
+    }
+
     /// Displays a platform modal for selecting a new path where a file can be saved.
     ///
     /// The provided directory will be used to set the initial location.

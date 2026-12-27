@@ -44,6 +44,7 @@ pub mod mangohud_runtime;
 pub mod pelinstall;
 
 pub mod advanced_settings;
+pub mod desktop_shortcuts;
 pub mod executable_icon;
 pub mod execution;
 pub mod execution_registry;
@@ -86,6 +87,10 @@ mod pe_imports;
 mod game_executable;
 pub mod game_mod_paths;
 
+mod prefix_preparation;
+pub mod prefix_processes;
+pub mod prefix_repair;
+pub mod removed_destination;
 pub mod wine_tools;
 
 pub mod neon_wave;

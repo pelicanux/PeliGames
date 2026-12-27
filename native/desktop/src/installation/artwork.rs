@@ -13,7 +13,7 @@ impl DraftArtwork {
             .map(|directory| Self { directory })
             .map_err(|e| e.to_string())
     }
-    fn root(&self) -> &Path {
+    pub(crate) fn root(&self) -> &Path {
         self.directory.path()
     }
     fn promote(
@@ -67,6 +67,25 @@ impl DesktopServices {
         crate::proton::runtime()
             .ok()?
             .block_on(crate::banners::resolve(draft.root(), &game))
+    }
+    /// Keeps the draft cover for one entry only. Returns where it was saved.
+    pub(crate) fn save_program_cover(
+        &self,
+        id: &str,
+        name: &str,
+        draft: &DraftArtwork,
+        cover: &str,
+    ) -> Result<String, String> {
+        let destination = paths::layout::join(self.root(), "covers");
+        let cover = draft
+            .promote(destination, Some(cover), name)?
+            .ok_or("Capa inválida.")?;
+        records::set_cover_at::<Settings, GameProfile, ProfileKind>(
+            &index(self.root()),
+            id,
+            &cover,
+        )?;
+        Ok(cover)
     }
     pub fn finish_installation_artwork(
         &self,

@@ -432,9 +432,9 @@ fn proton_cards_resize_and_steam_scan_requires_confirmation(cx: &mut TestAppCont
     )
     .unwrap();
     view.update(cx,|s,cx|{
-        s.preferences.reduce_motion=true;s.route=Route::Settings;s.settings_page=SettingsPage::Protons;s.protons.loaded=true;
+        s.preferences.reduce_motion=true;s.route=Route::Settings;s.settings_page=SettingsPage::Protons;
         let release:RunnerRelease=serde_json::from_value(serde_json::json!({"family":"ge-proton","latest":"next-version","current":"new-version","installed_path":base.join("new-version"),"needs_update":true,"release_url":"https://example.invalid","asset":{"name":"fixture.tar.gz","browser_download_url":"https://example.invalid","size":1024,"digest":null},"checksum":null})).unwrap();
-        s.protons.cards[0].release=Some(release);cx.notify();
+        s.protons.update(cx,|manager,cx|{manager.loaded=true;manager.cards[0].release=Some(release);cx.notify();});cx.notify();
     });
     for width in [1600., 960.] {
         cx.simulate_resize(size(px(width), px(1400.)));
@@ -455,13 +455,20 @@ fn proton_cards_resize_and_steam_scan_requires_confirmation(cx: &mut TestAppCont
             );
         }
     }
-    view.update(cx, |s, cx| s.toggle_steam_runners(cx));
+    let toggle = |cx: &mut gpui::VisualTestContext| {
+        view.update(cx, |s, cx| {
+            let scan = s.preferences.scan_steam_protons;
+            s.protons
+                .update(cx, |manager, cx| manager.toggle_steam_runners(scan, cx));
+        });
+    };
+    toggle(cx);
     cx.run_until_parked();
     assert!(!services.preferences().unwrap().scan_steam_protons);
     let frame = cx.debug_bounds("proton-confirmation").unwrap();
     let header = cx.debug_bounds("proton-confirmation-header").unwrap();
     let body = cx.debug_bounds("proton-confirmation-body").unwrap();
-    let material = cx.update(|_, cx| view.read(cx).protons.material.painted_bounds());
+    let material = cx.update(|_, cx| view.read(cx).protons.read(cx).material.painted_bounds());
     assert!(
         (f32::from(material.left() - frame.left())).abs() <= 1.,
         "material shifted horizontally: {material:?} vs {frame:?}"
@@ -481,33 +488,35 @@ fn proton_cards_resize_and_steam_scan_requires_confirmation(cx: &mut TestAppCont
     assert!(body.bottom() <= frame.bottom());
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    cx.update(|_, cx| assert!(view.read(cx).protons.confirmation.is_none()));
-    view.update(cx, |s, cx| s.toggle_steam_runners(cx));
+    cx.update(|_, cx| assert!(view.read(cx).protons.read(cx).confirmation.is_none()));
+    toggle(cx);
     cx.run_until_parked();
-    let accept = cx.debug_bounds("proton-confirm-accept").unwrap();
+    let accept = cx.debug_bounds("proton-confirmation-accept").unwrap();
     cx.simulate_click(accept.center(), Modifiers::default());
     cx.run_until_parked();
     assert!(services.preferences().unwrap().scan_steam_protons);
-    view.update(cx, |s, cx| s.toggle_steam_runners(cx));
+    toggle(cx);
     assert!(!services.preferences().unwrap().scan_steam_protons);
     view.update(cx, |s, cx| {
-        s.protons.confirmation = Some(crate::screens::protons::Confirmation::Remove {
-            family: Family::GeProton,
-            version: "new-version".into(),
+        s.protons.update(cx, |manager, cx| {
+            manager.confirmation = Some(crate::screens::protons::Confirmation::Remove {
+                family: Family::GeProton,
+                version: "new-version".into(),
+            });
+            cx.notify();
         });
-        cx.notify();
     });
     cx.run_until_parked();
-    let accept = cx.debug_bounds("proton-confirm-accept").unwrap();
+    let accept = cx.debug_bounds("proton-confirmation-accept").unwrap();
     cx.simulate_click(accept.center(), Modifiers::default());
     cx.run_until_parked();
     assert!(!base.join("new-version").exists());
     assert!(base.join("old-version/proton").is_file());
     cx.update(|_, cx| {
-        let s = view.read(cx);
-        assert!(s.protons.confirmation.is_none());
+        let protons = view.read(cx).protons.read(cx);
+        assert!(protons.confirmation.is_none());
         assert!(
-            s.protons.cards[0]
+            protons.cards[0]
                 .release
                 .as_ref()
                 .unwrap()
@@ -2093,7 +2102,7 @@ fn install_mode_runs_real_mock_installer_and_registers_library_entry(cx: &mut Te
     std::fs::create_dir_all(runner.join("bin")).unwrap();
     std::fs::write(
         runner.join("bin/wine"),
-        "#!/bin/sh\nmkdir -p \"$WINEPREFIX/drive_c/Game\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/Game/Hollow.exe\"\n",
+        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\nmkdir -p \"$WINEPREFIX/drive_c/Game\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/Game/Hollow.exe\"\n",
     )
     .unwrap();
     std::fs::write(runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n").unwrap();
@@ -2162,7 +2171,7 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
     std::fs::create_dir_all(runner.join("bin")).unwrap();
     std::fs::write(
         runner.join("bin/wine"),
-        "#!/bin/sh\nmkdir -p \"$WINEPREFIX/drive_c/EA\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/EA/EADesktop.exe\"\n",
+        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\nmkdir -p \"$WINEPREFIX/drive_c/EA\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/EA/EADesktop.exe\"\n",
     )
     .unwrap();
     std::fs::write(runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n").unwrap();

@@ -850,6 +850,7 @@ impl Shell {
         cx.notify();
         let host = self.services.clone();
         let sources = self.library_sources.clone();
+        let home = self.isolated_home.clone();
         let proton_for_caps = proton.clone();
         let key = crate::screens::library::model::identity(&game);
         let token = self.details_runtime.request.clone();
@@ -857,6 +858,7 @@ impl Shell {
             let result = cx
                 .background_executor()
                 .spawn(async move {
+                    let renamed = game.external_id.is_none() && game.info.name != name;
                     let updated = host.configure_details(
                         &sources,
                         &game,
@@ -870,6 +872,9 @@ impl Shell {
                         },
                         directory.as_deref(),
                     )?;
+                    if renamed {
+                        host.rename_program_shortcuts(&home, updated.id());
+                    }
                     let meta = host.game_metadata(&sources, &updated)?;
                     let adv = host
                         .game_advanced_settings(&sources, &updated)

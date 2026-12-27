@@ -1,6 +1,6 @@
 //! Real uninstallation and entry removal for PeliGames and Steam entries.
 use crate::{
-    game_logs,
+    desktop_shortcuts, game_logs,
     game_profiles::{self, GameProfile, ProfileKind},
     installation_layout,
     installation_records::{self, EntryOverride, InstallationRecord, Metadata, write_json},
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
     fs,
-    io::{ErrorKind, Read},
+    io::ErrorKind,
     path::{Component, Path, PathBuf},
     process::Command,
 };
@@ -36,7 +36,7 @@ impl Default for UninstallOptions {
     }
 }
 
-fn same_location(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_location(a: &Path, b: &Path) -> bool {
     a == b
         || a.canonicalize()
             .ok()
@@ -135,179 +135,6 @@ pub fn resolve_prefix(value: &str, allow_new: bool) -> Result<PathBuf, String> {
         return Ok(canonical);
     }
     Err("A pasta escolhida não parece um prefixo Wine/Proton válido.".into())
-}
-
-pub fn shortcut_directories(home: Option<&Path>) -> Vec<PathBuf> {
-    let mut directories = Vec::new();
-    if let Some(home) = home {
-        directories.push(home.join("Desktop"));
-        directories.push(home.join(".local/share/applications"));
-        directories.push(home.join("Applications"));
-    }
-    directories.sort();
-    directories.dedup();
-    directories
-}
-
-fn desktop_exec_args(command: &str) -> Option<Vec<String>> {
-    let mut args = Vec::new();
-    let mut token = String::new();
-    let mut quoted = false;
-    let mut escaped = false;
-    let mut started = false;
-    for ch in command.chars() {
-        if escaped {
-            token.push(ch);
-            escaped = false;
-            started = true;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            quoted = !quoted;
-            started = true;
-        } else if ch.is_whitespace() && !quoted {
-            if started {
-                args.push(token.replace("%%", "%"));
-                token.clear();
-                started = false;
-            }
-        } else {
-            token.push(ch);
-            started = true;
-        }
-    }
-    if escaped || quoted {
-        return None;
-    }
-    if started {
-        args.push(token.replace("%%", "%"));
-    }
-    Some(args)
-}
-
-fn shortcut_matches_text(text: &str, entry: &str) -> bool {
-    let mut section = false;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            section = line == "[Desktop Entry]";
-            continue;
-        }
-        if section {
-            if let Some(command) = line.strip_prefix("Exec=") {
-                if let Some(args) = desktop_exec_args(command) {
-                    let launcher = args
-                        .first()
-                        .and_then(|arg| Path::new(arg).file_name())
-                        .and_then(|name| name.to_str());
-                    if launcher.is_some_and(|name| {
-                        matches!(
-                            name,
-                            "peligames" | "pelinstall" | "PeliGames" | "Pelinstall"
-                        ) || (name.to_ascii_lowercase().starts_with("peligames")
-                            && name.ends_with(".AppImage"))
-                    }) && args.len() == 3
-                        && args[1] == "--launch-game"
-                        && args[2] == entry
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
-}
-
-fn read_shortcut(file: &Path) -> Result<Option<String>, String> {
-    if file.extension().and_then(|ext| ext.to_str()) != Some("desktop") {
-        return Ok(None);
-    }
-    let metadata = match fs::symlink_metadata(file) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.to_string()),
-    };
-    if !metadata.is_file() || metadata.len() > 65536 {
-        return Ok(None);
-    }
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let opened = options.open(file).map_err(|e| e.to_string())?;
-    let mut text = String::new();
-    if let Err(error) = opened.take(65537).read_to_string(&mut text) {
-        if error.kind() == ErrorKind::InvalidData {
-            return Ok(None);
-        }
-        return Err(error.to_string());
-    }
-    Ok((text.len() <= 65536).then_some(text))
-}
-
-fn shortcut_icon(text: &str) -> Option<PathBuf> {
-    let mut desktop_entry = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            desktop_entry = line == "[Desktop Entry]";
-        } else if desktop_entry && let Some(value) = line.strip_prefix("Icon=") {
-            // These are file paths, not icon theme identifiers.
-            let value = value.replace(r"\\", r"\");
-            let path = PathBuf::from(value);
-            return path.is_absolute().then_some(path);
-        }
-    }
-    None
-}
-
-fn shortcut_files(directories: &[PathBuf]) -> Result<BTreeSet<PathBuf>, String> {
-    let mut files = BTreeSet::new();
-    for directory in directories {
-        let resolved = match directory.canonicalize() {
-            Ok(path) => path,
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(error.to_string()),
-        };
-        for file in fs::read_dir(resolved).map_err(|e| e.to_string())? {
-            let path = file.map_err(|e| e.to_string())?.path();
-            if path.extension().is_some_and(|ext| ext == "desktop") {
-                files.insert(path);
-            }
-        }
-    }
-    Ok(files)
-}
-
-fn remove_shortcuts_at(
-    directories: &[PathBuf],
-    entries: &BTreeSet<String>,
-) -> Result<BTreeSet<PathBuf>, String> {
-    let mut icons = BTreeSet::new();
-    for path in shortcut_files(directories)? {
-        if let Some(text) = read_shortcut(&path)?
-            && entries
-                .iter()
-                .any(|entry| shortcut_matches_text(&text, entry))
-        {
-            fs::remove_file(&path).map_err(|error| error.to_string())?;
-            icons.extend(shortcut_icon(&text));
-        }
-    }
-    Ok(icons)
-}
-
-pub fn referenced_shortcut_icons(directories: &[PathBuf]) -> Result<BTreeSet<PathBuf>, String> {
-    let mut icons = BTreeSet::new();
-    for path in shortcut_files(directories)? {
-        if let Some(text) = read_shortcut(&path)? {
-            icons.extend(shortcut_icon(&text));
-        }
-    }
-    Ok(icons)
 }
 
 #[derive(Debug)]
@@ -517,7 +344,7 @@ pub fn uninstall_at<A: Metadata + Default, K: Metadata + Default>(
                         game_logs::remove_at(logs_base, id, &prefix_in_use)?;
                     }
                 }
-                let shortcut_icons = remove_shortcuts_at(shortcut_dirs, &removed)?;
+                let shortcut_icons = desktop_shortcuts::remove_at(shortcut_dirs, &removed)?.icons;
                 remove_shortcut_from_library_at::<A, K>(index, path, shortcut_id)?;
                 return Ok(RemovedInstallation {
                     entries: removed,
@@ -670,10 +497,11 @@ pub fn uninstall_at<A: Metadata + Default, K: Metadata + Default>(
                 }
             }
 
-            let shortcut_icons = remove_shortcuts_at(shortcut_dirs, &shortcut_entries)
+            let shortcut_icons = desktop_shortcuts::remove_at(shortcut_dirs, &shortcut_entries)
                 .map_err(|error| format!(
                     "Não foi possível remover todos os atalhos. Tente desinstalar novamente: {error}"
-                ))?;
+                ))?
+                .icons;
 
             for (destination, remaining) in affected {
                 let destination_path = Path::new(&destination);

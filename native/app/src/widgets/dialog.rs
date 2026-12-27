@@ -1,5 +1,6 @@
 //! Material and title paint from App.css + theme/glassSurfaces.css.
 //! No web surface: cached BGRA material and GPUI's native text renderer.
+pub(crate) mod confirm;
 pub(crate) mod form;
 
 use gpui::{prelude::*, *};

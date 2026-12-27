@@ -20,6 +20,8 @@ pub enum Invocation {
     Launcher(OpenRequest),
     Shortcut(String),
     Monitor,
+    /// The installation assistant, alone, for the given Windows file or without one.
+    Installer(Option<String>),
 }
 
 /// Requests beyond the plain entry used by earlier launchers.
@@ -109,6 +111,12 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
             Invocation::Launcher(OpenRequest::ShowGame((*id).into()))
         }
         ["--addon-link", addon_id, link] => Invocation::Launcher(addon_link(addon_id, link)),
+        ["--install"] => Invocation::Installer(None),
+        ["--install", file] if !file.is_empty() => Invocation::Installer(Some((*file).into())),
+        // "Open with" passes only the file. Links and options never reach the assistant.
+        [file] if !file.is_empty() && !file.starts_with('-') && !file.contains("://") => {
+            Invocation::Installer(Some((*file).into()))
+        }
         [first, ..] => Invocation::Launcher(unsupported(first)),
     })
 }
@@ -154,6 +162,21 @@ mod tests {
                 addon_id: "example".into(),
                 link: "scheme://host/1?key=a".into(),
             })
+        );
+    }
+
+    #[test]
+    fn a_windows_file_opens_only_the_installer() {
+        assert_eq!(invocation(&["--install"]).unwrap(), Invocation::Installer(None));
+        for args in [&["--install", "/games/a b.exe"][..], &["/games/a b.exe"]] {
+            assert_eq!(
+                invocation(args).unwrap(),
+                Invocation::Installer(Some("/games/a b.exe".into()))
+            );
+        }
+        assert_eq!(
+            invocation(&["--install", "/games/a.exe", "extra"]).unwrap(),
+            Invocation::Launcher(OpenRequest::Unsupported("--install".into()))
         );
     }
 

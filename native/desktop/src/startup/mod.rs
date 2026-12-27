@@ -23,7 +23,17 @@ pub enum Opening {
     /// The open launcher took the request, or a game session ended.
     Done,
     Launcher(Box<Launcher>),
+    /// The installation assistant, which never takes the profile from an open launcher.
+    Installer(Box<Installer>),
     Blocked(Blocked),
+}
+
+/// Everything the installation assistant needs.
+pub struct Installer {
+    pub home: PathBuf,
+    pub services: DesktopServices,
+    /// The file it was opened for, or why it cannot be used.
+    pub file: Result<Option<PathBuf>, String>,
 }
 
 /// Everything the launcher window needs.
@@ -70,6 +80,7 @@ pub fn open(args: &[String]) -> Opening {
     match invocation {
         Ok((Invocation::Launcher(request), carried)) => open_launcher(request, carried),
         Ok((Invocation::Shortcut(id), _)) => open_shortcut(&id),
+        Ok((Invocation::Installer(file), _)) => open_installer(file),
         Ok((Invocation::Monitor, _)) => {
             match open_services(false) {
                 Ok((profile, services)) => launch_request::run_monitor(&services, &profile.home),
@@ -88,6 +99,21 @@ fn open_services(owns_launcher: bool) -> Result<(DesktopProfile, DesktopServices
         DesktopServices::open(profile.config.clone()).map_err(OpenError::Unavailable)?;
     services.log_startup();
     Ok((profile, services))
+}
+
+fn open_installer(file: Option<String>) -> Opening {
+    match open_services(false) {
+        Ok((profile, services)) => Opening::Installer(Box::new(Installer {
+            home: profile.home,
+            services,
+            file: file.as_deref().map(crate::pelinstall::validate_file).transpose(),
+        })),
+        Err(OpenError::Storage(error)) => match paths::launcher_root() {
+            Ok(root) => blocked(Reason::Storage { root, error }, None),
+            Err(error) => blocked(Reason::Unavailable(error), None),
+        },
+        Err(OpenError::Unavailable(error)) => blocked(Reason::Unavailable(error), None),
+    }
 }
 
 fn open_shortcut(id: &str) -> Opening {
@@ -250,13 +276,27 @@ pub fn open_new_profile(
 
 /// Opens the launcher on one game. An open launcher receives the request from the new process.
 pub fn show_in_launcher(entry: &str) -> Result<(), String> {
+    start_launcher(&["--show-game", entry], "Não foi possível abrir o PeliGames")
+}
+
+/// Opens the launcher, or brings the open one forward.
+pub fn show_launcher() -> Result<(), String> {
+    start_launcher(&["--launcher"], "Não foi possível abrir o PeliGames")
+}
+
+/// Starts a library entry as its desktop shortcut does, in a process that outlives this one.
+pub fn launch_entry(entry: &str) -> Result<(), String> {
+    start_launcher(&["--launch-game", entry], "Não foi possível iniciar")
+}
+
+fn start_launcher(args: &[&str], failure: &str) -> Result<(), String> {
     instance::launcher_command()?
-        .args(["--show-game", entry])
+        .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map(drop)
-        .map_err(|e| format!("Não foi possível abrir o PeliGames: {e}"))
+        .map_err(|e| format!("{failure}: {e}"))
 }
 
 fn install_panic_logger(config_dir: &Path) {

@@ -69,6 +69,16 @@ impl Translations {
                 include_str!("../../../src/i18n/locales/en/native-library-recovery.json"),
             ),
             (
+                "removed-prefix-notice",
+                include_str!("../locales/pt-BR/removed-prefix-notice.json"),
+                include_str!("../locales/en/removed-prefix-notice.json"),
+            ),
+            (
+                "ui-installer-settings-menu",
+                include_str!("../../../src/i18n/locales/pt-BR/ui-installer-settings-menu.json"),
+                include_str!("../../../src/i18n/locales/en/ui-installer-settings-menu.json"),
+            ),
+            (
                 "pelinstall",
                 include_str!("../../../src/i18n/locales/pt-BR/pelinstall.json"),
                 include_str!("../../../src/i18n/locales/en/pelinstall.json"),

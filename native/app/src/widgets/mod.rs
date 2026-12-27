@@ -4,6 +4,8 @@ pub mod brand;
 pub mod background;
 pub mod category_rail;
 pub mod dialog;
+pub mod facets;
+pub mod file_filter;
 pub mod hint;
 pub mod icons;
 pub mod input;
