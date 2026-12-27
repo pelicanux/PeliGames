@@ -7,7 +7,7 @@ use peligames_core::{
 };
 pub use peligames_core::{
     game_installation::{
-        DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
+        DownloadedInstaller, DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
         LauncherInstallRequest, LauncherRecipe, LocalInstaller,
     },
     installer_verifier::Verifier,
@@ -159,6 +159,7 @@ impl DesktopServices {
         request: InstallationRequest,
         cancel: Arc<AtomicBool>,
     ) -> Result<(InstallationOutcome, Vec<LibraryGame>), String> {
+        self.refuse_while_playing(home, "Encerre o jogo ou programa antes de instalar.")?;
         let outcome = self.run_installer(home, request, &cancel)?;
         if let Some(error) = outcome.library_error {
             return Err(error);
@@ -199,6 +200,7 @@ impl DesktopServices {
         request: LauncherInstallRequest,
         cancel: Arc<AtomicBool>,
     ) -> Result<(InstallationOutcome, Vec<LibraryGame>), String> {
+        self.refuse_while_playing(home, "Encerre o jogo ou programa antes de instalar.")?;
         let paths = self.execution_paths(home);
         let runtime = crate::proton::runtime()?;
         let outcome =
@@ -355,6 +357,60 @@ REG
     }
 
     #[test]
+    fn nothing_is_installed_while_a_game_runs() {
+        use peligames_core::execution_registry;
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let service = DesktopServices::open(root.path().join("config/PeliGames")).unwrap();
+        let sessions = service.execution_paths(&home).registry;
+        let id = "00000000-0000-4000-8000-000000000001";
+        execution_registry::publish(
+            &sessions,
+            &peligames_core::execution::ExecutionStatus {
+                id: id.into(),
+                path: "peligames:/games/Playing.exe".into(),
+                state: "running".into(),
+                log: String::new(),
+                error: None,
+            },
+        )
+        .unwrap();
+        let directory = root.path().join("Games/New");
+        let install = || {
+            let directory = directory.to_string_lossy().into_owned();
+            let game = service.install_game(
+                &home,
+                InstallationRequest {
+                    name: "New".into(),
+                    directory: directory.clone(),
+                    executable: "/missing/setup.exe".into(),
+                    proton: "/missing".into(),
+                    cover_url: None,
+                },
+                Arc::default(),
+            );
+            let launcher = service.install_launcher(
+                &home,
+                LauncherInstallRequest {
+                    recipe_id: "ea-app".into(),
+                    directory,
+                    proton: "/missing".into(),
+                    dependencies: Vec::new(),
+                    installer_override: None,
+                },
+                Arc::default(),
+            );
+            [game.err().unwrap(), launcher.err().unwrap()]
+        };
+        let refusal = "Encerre o jogo ou programa antes de instalar.";
+        assert_eq!(install(), [refusal, refusal]);
+        assert!(!directory.exists());
+        // After the game ends, only the missing files stop these requests.
+        execution_registry::finish(&sessions, id);
+        assert!(install().iter().all(|error| error != refusal));
+    }
+
+    #[test]
     fn desktop_installer_and_launcher_tag_library_categories() {
         let root = std::env::temp_dir().join(format!(
             "peligames-desktop-installer-{}",
@@ -369,8 +425,12 @@ REG
             runner.join("bin/wine"),
             r#"#!/bin/sh
 [ "$1" = wineboot ] && exit 0
-mkdir -p "$WINEPREFIX/drive_c/App"
-printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
+case "$1" in
+  *EAappInstaller.exe) program="Program Files/Electronic Arts/EA Desktop/EA Desktop/EALauncher.exe" ;;
+  *) program=App/PlayTarget.exe ;;
+esac
+mkdir -p "$(dirname "$WINEPREFIX/drive_c/$program")"
+printf 'MZ' > "$WINEPREFIX/drive_c/$program"
 "#,
         )
         .unwrap();
@@ -398,6 +458,8 @@ printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
         assert_eq!(lib1.len(), 1);
         assert_eq!(lib1[0].category, None);
 
+        let installer = root.join("EAappInstaller.exe");
+        std::fs::write(&installer, b"MZinstaller").unwrap();
         let (_, lib2) = service
             .install_launcher(
                 &home,
@@ -407,7 +469,7 @@ printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
                     proton: runner.to_string_lossy().into_owned(),
                     dependencies: Vec::new(),
                     installer_override: Some(LocalInstaller {
-                        path: installer,
+                        download: DownloadedInstaller { path: installer, ..Default::default() },
                         verifier: Arc::new(
                             Verifier::load(
                                 &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
