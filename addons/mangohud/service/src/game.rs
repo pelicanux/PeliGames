@@ -260,6 +260,7 @@ fn limit_row(pt: bool, background: bool, frames_generated: bool, value: Option<u
                 value: value.filter(|&fps| !background || fps != 0),
                 min: u32::from(background),
                 max: 1000,
+                step: 1,
                 placeholder: copy(pt, placeholder),
             },
         ],

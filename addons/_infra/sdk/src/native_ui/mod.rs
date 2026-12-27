@@ -411,6 +411,22 @@ mod tests {
     }
 
     #[test]
+    fn optional_numbers_step_by_one_unless_the_service_says_otherwise() {
+        let field = |extra: &str| {
+            let json = format!(r#"{{"kind":"optional-number-field","id":"rate","value":5000,"min":1000,"max":9000{extra},"placeholder":""}}"#);
+            let mut view = sample();
+            view.categories[0].sections[0].controls = vec![serde_json::from_str(&json).unwrap()];
+            (validate(&view).is_ok(), serde_json::to_string(&view).unwrap())
+        };
+        let (valid, json) = field("");
+        assert!(valid && !json.contains("\"step\""));
+        let (valid, json) = field(r#","step":1000"#);
+        assert!(valid && json.contains("\"step\":1000"));
+        assert!(!field(r#","step":0"#).0);
+        assert!(!field(r#","step":8001"#).0);
+    }
+
+    #[test]
     fn embedded_images_accept_only_png_and_jpeg_within_the_limit() {
         let check = |url: &str| {
             let mut view = sample();

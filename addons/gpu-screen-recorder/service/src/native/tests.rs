@@ -90,6 +90,19 @@ impl Fixture {
         self.profile.call(&self.service, "native.action", request)
     }
 
+    /// Number field of the open page, whatever its current id is.
+    pub(super) fn field(&self, name: &str) -> Value {
+        let view = serde_json::to_value(self.view()).unwrap();
+        let field = search(&view, &|id| id.starts_with(name));
+        field
+            .unwrap_or_else(|| panic!("{name} is not on screen"))
+            .clone()
+    }
+
+    pub(super) fn enter(&self, name: &str, value: &str) -> Result<Value, RpcError> {
+        self.act(self.field(name)["id"].as_str().unwrap(), Some(value))
+    }
+
     /// Error of an action that runs as a job, as the launcher receives it.
     pub(super) fn job_error(&self, id: &str) -> String {
         let job = json!({"id": self.act(id, None).unwrap()["job"]});
@@ -109,7 +122,8 @@ impl Fixture {
     /// Clicks a switch: the launcher answers with the value that the view itself declares.
     pub(super) fn toggle(&self, id: &str) {
         let view = serde_json::to_value(self.view()).unwrap();
-        let switch = search(&view, id).unwrap_or_else(|| panic!("{id} is not on screen"));
+        let switch =
+            search(&view, &|found| found == id).unwrap_or_else(|| panic!("{id} is not on screen"));
         let next = if switch["checked"] == true {
             "off"
         } else {
@@ -117,7 +131,10 @@ impl Fixture {
         };
         self.act(id, switch[next].as_str()).unwrap();
         let view = serde_json::to_value(self.view()).unwrap();
-        assert_ne!(search(&view, id).unwrap()["checked"], switch["checked"]);
+        assert_ne!(
+            search(&view, &|found| found == id).unwrap()["checked"],
+            switch["checked"]
+        );
     }
 
     /// The capture tab as drawn for a state that needs a real recorder.
@@ -147,12 +164,14 @@ impl Drop for Fixture {
     }
 }
 
-/// Control with this id, at any depth.
-fn search<'a>(value: &'a Value, id: &str) -> Option<&'a Value> {
+/// Control whose id matches, at any depth.
+fn search<'a>(value: &'a Value, matches: &dyn Fn(&str) -> bool) -> Option<&'a Value> {
     match value {
-        Value::Object(fields) if fields.get("id").is_some_and(|found| found == id) => Some(value),
-        Value::Object(fields) => fields.values().find_map(|value| search(value, id)),
-        Value::Array(items) => items.iter().find_map(|value| search(value, id)),
+        Value::Object(fields) => match fields.get("id").and_then(Value::as_str) {
+            Some(id) if matches(id) => Some(value),
+            _ => fields.values().find_map(|value| search(value, matches)),
+        },
+        Value::Array(items) => items.iter().find_map(|value| search(value, matches)),
         _ => None,
     }
 }

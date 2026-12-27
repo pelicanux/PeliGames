@@ -182,5 +182,6 @@
   "rename_failed": "The video could not be renamed.",
   "technical_detail": "Technical detail of the last notice",
   "settings_failed": "This setting could not be saved.",
-  "capture_over": "The recording had already ended."
+  "capture_over": "The recording had already ended.",
+  "number_refused": "Use a whole number from {min} to {max}."
 }

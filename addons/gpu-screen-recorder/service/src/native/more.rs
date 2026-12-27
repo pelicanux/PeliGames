@@ -7,8 +7,10 @@ use peligames_gpu_screen_recorder::capture::{
 };
 use std::ops::RangeInclusive;
 
-pub(super) const REPLAY_SECONDS: RangeInclusive<f64> = 1.0..=900.0;
-pub(super) const BITRATE_KBPS: RangeInclusive<f64> = 1000.0..=200_000.0;
+pub(super) const REPLAY_FIELD: &str = "more.replay-seconds";
+pub(super) const BITRATE_FIELD: &str = "more.bitrate";
+pub(super) const REPLAY_SECONDS: RangeInclusive<u32> = 1..=900;
+pub(super) const BITRATE_KBPS: RangeInclusive<u32> = 1000..=200_000;
 const FRAME_RATES: [u16; 8] = [24, 30, 60, 90, 120, 144, 165, 240];
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -43,6 +45,7 @@ pub(super) fn button_row(t: &Text) -> Control {
 }
 
 pub(super) fn page(screen: &Screen, game: &Game, level: Level) -> Subpage {
+    let refused = screen.service.native.place(game).refused;
     let t = screen.t;
     let options = game.options();
     let mut sections = vec![section(
@@ -56,8 +59,8 @@ pub(super) fn page(screen: &Screen, game: &Game, level: Level) -> Subpage {
         }],
     )];
     match level {
-        Level::Common => sections.extend(common(screen, &options)),
-        Level::Advanced => sections.push(advanced(screen, &options.selection)),
+        Level::Common => sections.extend(common(screen, &options, refused)),
+        Level::Advanced => sections.push(advanced(screen, &options.selection, refused)),
     }
     Subpage {
         title: t.get("more"),
@@ -79,7 +82,7 @@ fn section(title: String, controls: Vec<Control>) -> Section {
     }
 }
 
-fn common(screen: &Screen, options: &CaptureOptions) -> Vec<Section> {
+fn common(screen: &Screen, options: &CaptureOptions, refused: u32) -> Vec<Section> {
     let t = screen.t;
     let selection = &options.selection;
     let mut image = vec![
@@ -134,9 +137,11 @@ fn common(screen: &Screen, options: &CaptureOptions) -> Vec<Section> {
                 t.get("replay_seconds"),
                 t.get("replay_seconds_hint"),
                 vec![number(
-                    "more.replay-seconds",
+                    REPLAY_FIELD,
+                    refused,
                     options.replay_seconds.into(),
                     REPLAY_SECONDS,
+                    1,
                 )],
             )],
         ),
@@ -216,7 +221,7 @@ fn source_select(
     select(id, saved, choices)
 }
 
-fn advanced(screen: &Screen, selection: &Selection) -> Section {
+fn advanced(screen: &Screen, selection: &Selection, refused: u32) -> Section {
     let t = screen.t;
     let encoders = screen.service.native.encoders();
     let mut rows = vec![
@@ -257,9 +262,11 @@ fn advanced(screen: &Screen, selection: &Selection) -> Section {
             t.get("bitrate"),
             String::new(),
             vec![number(
-                "more.bitrate",
-                selection.bitrate_kbps.into(),
+                BITRATE_FIELD,
+                refused,
+                selection.bitrate_kbps,
                 BITRATE_KBPS,
+                1000,
             )],
         ));
     }
@@ -325,12 +332,15 @@ fn named_select(t: &Text, id: &str, prefix: &str, value: &str, values: &[&str]) 
     select(id, value, choices)
 }
 
-fn number(id: &str, value: f64, range: RangeInclusive<f64>) -> Control {
-    Control::NumberField {
-        id: id.into(),
-        value,
+/// Saved when the person leaves the field or presses Enter, not at each digit. After a refusal
+/// the field gets a new id, so the launcher drops the refused text and shows the saved number.
+fn number(id: &str, refused: u32, value: u32, range: RangeInclusive<u32>, step: u32) -> Control {
+    Control::OptionalNumberField {
+        id: format!("{id}.{refused}"),
+        value: Some(value),
         min: *range.start(),
         max: *range.end(),
-        step: 1.,
+        step,
+        placeholder: String::new(),
     }
 }

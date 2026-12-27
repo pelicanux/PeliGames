@@ -486,10 +486,10 @@ fn validate_controls(
                     return Err("Invalid numeric range".into());
                 }
             }
-            Control::OptionalNumberField { id, value, min, max, placeholder } => {
+            Control::OptionalNumberField { id, value, min, max, step, placeholder } => {
                 check_id(id, ids)?;
                 text(placeholder)?;
-                if min >= max || value.is_some_and(|value| value < *min || value > *max) {
+                if min >= max || *step == 0 || *step > max - min || value.is_some_and(|value| value < *min || value > *max) {
                     return Err("Invalid optional numeric range".into());
                 }
             }

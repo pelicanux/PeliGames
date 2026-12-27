@@ -98,13 +98,13 @@ impl Panel {
                     super::range::decimal(value), String::new(), true, false, Some(65.), false, cx);
                 self.render_number(id, Some(value), min, max, step, field, false, cx)
             }
-            Control::OptionalNumberField { id, value, min, max, placeholder } => {
+            Control::OptionalNumberField { id, value, min, max, step, placeholder } => {
                 let field = self.render_input(
                     id.clone(), String::new(), placeholder,
                     value.map(|value| value.to_string()).unwrap_or_default(),
                     String::new(), true, false, Some(76.), true, cx,
                 );
-                self.render_number(id, value.map(f64::from), f64::from(min), f64::from(max), 1., field, true, cx)
+                self.render_number(id, value.map(f64::from), f64::from(min), f64::from(max), f64::from(step), field, true, cx)
             }
             Control::PlainField { id, value, placeholder } => {
                 self.render_input(id, String::new(), placeholder, value, String::new(), true, false, None, false, cx)

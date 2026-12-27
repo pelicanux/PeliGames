@@ -1,7 +1,7 @@
 //! Changes made in the page "More settings".
 use super::{
     game::Game,
-    more::{web_codec, Level, BITRATE_KBPS, REPLAY_SECONDS},
+    more::{web_codec, Level, BITRATE_FIELD, BITRATE_KBPS, REPLAY_FIELD, REPLAY_SECONDS},
     Text,
 };
 use crate::service::{error, Service};
@@ -33,29 +33,24 @@ pub(super) fn action(
         service.native.go(game, |place| place.more = level);
         return Ok(Value::Null);
     }
-    // A number arrives while it is typed: "5" and "50" on the way to "500". Until it fits,
-    // the saved one stays.
-    let typed = |range: RangeInclusive<f64>| {
-        value
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|number| number.fract() == 0. && range.contains(number))
+    let number = |range: RangeInclusive<u32>| {
+        let number = value.trim().parse().ok().filter(|n| range.contains(n));
+        number.ok_or_else(|| {
+            service.native.go(game, |place| place.refused += 1);
+            let (min, max) = (range.start().to_string(), range.end().to_string());
+            error(t.with("number_refused", &[("min", &min), ("max", &max)]))
+        })
     };
-    match id {
-        "more.replay-seconds" => {
-            if let Some(seconds) = typed(REPLAY_SECONDS) {
-                game.change(service, t, |options| {
-                    options.replay_seconds = seconds as u16
-                })?;
-            }
+    match id.rsplit_once('.').map_or(id, |(field, _)| field) {
+        REPLAY_FIELD => {
+            let seconds = number(REPLAY_SECONDS)? as u16;
+            game.change(service, t, |options| options.replay_seconds = seconds)?;
         }
-        "more.bitrate" => {
-            if let Some(bitrate) = typed(BITRATE_KBPS) {
-                game.change(service, t, |options| {
-                    options.selection.bitrate_kbps = bitrate as u32
-                })?;
-            }
+        BITRATE_FIELD => {
+            let bitrate = number(BITRATE_KBPS)?;
+            game.change(service, t, |options| {
+                options.selection.bitrate_kbps = bitrate
+            })?;
         }
         _ => {
             let fps = value.parse().unwrap_or_default();

@@ -36,25 +36,30 @@ fn more_settings_open_by_level_and_close_when_a_capture_starts() {
 fn detailed_settings_save_only_complete_and_possible_values() {
     let fixture = Fixture::new();
     let saved = || fixture.game().options();
-    for (typed, seconds) in [
-        ("120", 120),
-        ("", 120),
-        ("0", 120),
-        ("901", 120),
-        ("4.5", 120),
-        ("9", 9),
-        ("900", 900),
-    ] {
-        fixture.act("more.replay-seconds", Some(typed)).unwrap();
-        assert_eq!(saved().replay_seconds, seconds, "{typed}");
+    fixture.view();
+    fixture.act("more.open", None).unwrap();
+    for (typed, seconds) in [("120", 120), ("9", 9), ("900", 900)] {
+        fixture.enter("more.replay-seconds", typed).unwrap();
+        assert_eq!(saved().replay_seconds, seconds);
     }
+    for typed in ["", "0", "901", "4.5", "1000"] {
+        let before = fixture.field("more.replay-seconds");
+        let refused = fixture.enter("more.replay-seconds", typed).unwrap_err();
+        assert_eq!(refused.message, "Use um número inteiro de 1 a 900.");
+        let after = fixture.field("more.replay-seconds");
+        // A new field, so the launcher shows the saved number instead of the refused one.
+        assert_ne!(before["id"], after["id"]);
+        assert_eq!(after["value"], 900);
+    }
+    fixture.act("more.level", Some("advanced")).unwrap();
     fixture.act("more.rate-control", Some("cbr")).unwrap();
-    fixture.act("more.bitrate", Some("50")).unwrap();
+    assert_eq!(fixture.field("more.bitrate")["step"], 1000);
+    assert!(fixture.enter("more.bitrate", "250000").is_err());
     assert_eq!(
         saved().selection.bitrate_kbps,
         Selection::default().bitrate_kbps
     );
-    fixture.act("more.bitrate", Some("50000")).unwrap();
+    fixture.enter("more.bitrate", "50000").unwrap();
     assert_eq!(saved().selection.bitrate_kbps, 50_000);
     fixture.act("more.codec", Some("hevc")).unwrap();
     fixture.act("more.format", Some("webm")).unwrap();

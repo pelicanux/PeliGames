@@ -182,5 +182,6 @@
   "rename_failed": "Não consegui renomear o vídeo.",
   "technical_detail": "Detalhe técnico do último aviso",
   "settings_failed": "Não consegui salvar esse ajuste.",
-  "capture_over": "A gravação já tinha terminado."
+  "capture_over": "A gravação já tinha terminado.",
+  "number_refused": "Use um número inteiro de {min} a {max}."
 }
