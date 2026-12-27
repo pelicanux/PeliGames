@@ -24,6 +24,12 @@ struct Attempt {
     replay: bool,
     /// Recorder message already dismissed; the recorder keeps it until the next start.
     dismissed: Option<String>,
+    /// A capture was announced while this start was pending.
+    announced: bool,
+}
+
+fn busy(failure: &Failure) -> bool {
+    failure.kind == FailureKind::Busy
 }
 
 /// Something went wrong and the person has not reacted yet.
@@ -51,12 +57,15 @@ impl Start {
     }
 
     /// Follows every capture, also those started by a shortcut inside the game: an older
-    /// failure no longer matters once another capture begins.
+    /// failure no longer matters once another capture begins, and "busy" no longer matters
+    /// once the capture that kept the recorder busy ends.
     pub(crate) fn observe(&self, status: &CaptureStatus) {
+        let mut attempt = self.attempt();
+        attempt.announced |= attempt.pending.is_some();
         if status.phase == "idle" {
+            attempt.failure.take_if(|(_, failure)| busy(failure));
             return;
         }
-        let mut attempt = self.attempt();
         attempt.failure = None;
         attempt.dismissed = None;
         attempt.replay = status.replay;
@@ -82,8 +91,13 @@ impl Start {
     pub(super) fn finish(&self, failure: Option<Failure>) {
         let mut attempt = self.attempt();
         let pending = attempt.pending.take();
+        // A start refused as busy announces nothing, so what was announced is another
+        // capture, already on screen.
+        let overtaken = attempt.announced;
         attempt.failure = pending
-            .zip(failure.filter(|failure| failure.kind != FailureKind::Canceled))
+            .zip(failure.filter(|failure| {
+                failure.kind != FailureKind::Canceled && !(overtaken && busy(failure))
+            }))
             .map(|(pending, failure)| (pending.key, failure));
     }
 

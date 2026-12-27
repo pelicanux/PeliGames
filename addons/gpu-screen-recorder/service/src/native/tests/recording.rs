@@ -200,3 +200,34 @@ fn notices_use_the_catalogs_and_keep_the_technical_sentence_behind_an_icon() {
     fixture.act("capture.quality", Some("high")).unwrap();
     assert!(!capture().contains("capture.detail"));
 }
+
+#[test]
+fn losing_the_race_to_the_in_game_shortcut_is_not_a_failure() {
+    let fixture = Fixture::new();
+    let options = fixture.game().options();
+    let start = &fixture.service.native.start;
+    let notify = fixture.service.notify();
+    let status = |phase: &str| {
+        notify(CaptureStatus {
+            phase: phase.into(),
+            game_key: Some(options.game_key.clone()),
+            ..Default::default()
+        })
+    };
+    let busy = || Some(Failure::new(FailureKind::Busy, "another capture"));
+    let capture = || json(find(&fixture.view(), "capture"));
+    // The shortcut wins while the start of the panel waits for its turn.
+    start.fixture(&options, None);
+    status("active");
+    start.finish(busy());
+    status("idle");
+    assert!(capture().contains("Pronto para gravar"));
+    // The shortcut had already announced its capture when the panel began to wait.
+    status("active");
+    start.fixture(&options, busy());
+    status("idle");
+    assert!(capture().contains("Pronto para gravar"));
+    // Without another capture, the recorder really is busy.
+    start.fixture(&options, busy());
+    assert!(capture().contains("ainda está terminando"));
+}
