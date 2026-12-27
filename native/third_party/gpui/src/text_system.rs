@@ -3,12 +3,14 @@ mod font_features;
 mod line;
 mod line_layout;
 mod line_wrapper;
+mod typeface;
 
 pub use font_fallbacks::*;
 pub use font_features::*;
 pub use line::*;
 pub use line_layout::*;
 pub use line_wrapper::*;
+pub use typeface::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -59,6 +61,7 @@ pub struct TextSystem {
     wrapper_pool: Mutex<FxHashMap<FontIdWithSize, Vec<LineWrapper>>>,
     font_runs_pool: Mutex<Vec<Vec<FontRun>>>,
     fallback_font_stack: SmallVec<[Font; 2]>,
+    typeface_override: RwLock<Option<TypefaceOverride>>,
 }
 
 impl TextSystem {
@@ -70,6 +73,7 @@ impl TextSystem {
             font_ids_by_font: RwLock::default(),
             wrapper_pool: Mutex::default(),
             font_runs_pool: Mutex::default(),
+            typeface_override: RwLock::default(),
             fallback_font_stack: smallvec![
                 // TODO: Remove this when Linux have implemented setting fallbacks.
                 font(".ZedMono"),
@@ -103,6 +107,12 @@ impl TextSystem {
     /// Add a font's data to the text system.
     pub fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         self.platform_text_system.add_fonts(fonts)
+    }
+
+    /// Change the fonts of all text, or `None` to follow each element again.
+    /// Refresh the open windows afterwards: text already laid out is not updated.
+    pub fn set_typeface_override(&self, typeface: Option<TypefaceOverride>) {
+        *self.typeface_override.write() = typeface;
     }
 
     /// Get the FontId for the configure font family and style.
@@ -148,6 +158,19 @@ impl TextSystem {
     ///
     /// Panics if the font and none of the fallbacks can be resolved.
     pub fn resolve_font(&self, font: &Font) -> FontId {
+        // Callers that only want metrics do not say the size of the text.
+        self.resolve_exact(&self.overridden(font, crate::px(16.)).0)
+    }
+
+    fn overridden(&self, font: &Font, font_size: Pixels) -> (Font, Pixels) {
+        match self.typeface_override.read().as_ref() {
+            Some(typeface) => typeface.apply(font, font_size),
+            None => (font.clone(), font_size),
+        }
+    }
+
+    /// Resolves a font that already went through the typeface override.
+    fn resolve_exact(&self, font: &Font) -> FontId {
         if let Ok(font_id) = self.font_id(font) {
             return font_id;
         }
@@ -290,8 +313,9 @@ impl TextSystem {
 
     /// Returns a handle to a line wrapper, for the given font and font size.
     pub fn line_wrapper(self: &Arc<Self>, font: Font, font_size: Pixels) -> LineWrapperHandle {
+        let (font, font_size) = self.overridden(&font, font_size);
         let lock = &mut self.wrapper_pool.lock();
-        let font_id = self.resolve_font(&font);
+        let font_id = self.resolve_exact(&font);
         let wrappers = lock
             .entry(FontIdWithSize { font_id, font_size })
             .or_default();
@@ -414,6 +438,8 @@ impl WindowTextSystem {
         wrap_width: Option<Pixels>,
         line_clamp: Option<usize>,
     ) -> Result<SmallVec<[WrappedLine; 1]>> {
+        let (runs, font_size) = self.overridden_line(runs, font_size);
+        let runs = runs.as_ref();
         let mut runs = runs.iter().filter(|run| run.len > 0).cloned().peekable();
         let mut font_runs = self.font_runs_pool.lock().pop().unwrap_or_default();
 
@@ -454,7 +480,7 @@ impl WindowTextSystem {
                     true
                 };
 
-                let font_id = self.resolve_font(&run.font);
+                let font_id = self.resolve_exact(&run.font);
                 if let Some(font_run) = font_runs.last_mut()
                     && font_id == font_run.font_id
                     && !decoration_changed
@@ -524,6 +550,20 @@ impl WindowTextSystem {
         Ok(lines)
     }
 
+    fn overridden_line<'a>(
+        &self,
+        runs: &'a [TextRun],
+        font_size: Pixels,
+    ) -> (std::borrow::Cow<'a, [TextRun]>, Pixels) {
+        match self.typeface_override.read().as_ref() {
+            Some(typeface) => {
+                let (runs, font_size) = typeface.apply_to_line(runs, font_size);
+                (runs.into(), font_size)
+            }
+            None => (runs.into(), font_size),
+        }
+    }
+
     pub(crate) fn finish_frame(&self) {
         self.line_layout_cache.finish_frame()
     }
@@ -539,6 +579,8 @@ impl WindowTextSystem {
         runs: &[TextRun],
         force_width: Option<Pixels>,
     ) -> Arc<LineLayout> {
+        let (runs, font_size) = self.overridden_line(runs, font_size);
+        let runs = runs.as_ref();
         let mut last_run = None::<&TextRun>;
         let mut last_font: Option<FontId> = None;
         let mut font_runs = self.font_runs_pool.lock().pop().unwrap_or_default();
@@ -564,7 +606,7 @@ impl WindowTextSystem {
             {
                 font_run.len += run.len;
             } else {
-                let font_id = self.resolve_font(&run.font);
+                let font_id = self.resolve_exact(&run.font);
                 last_font = Some(font_id);
                 font_runs.push(FontRun {
                     len: run.len,
