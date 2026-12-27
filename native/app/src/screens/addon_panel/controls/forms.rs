@@ -132,7 +132,17 @@ impl Panel {
             Control::ToolButton { id, icon, label, active, enabled } => {
                 self.render_tool_button(id, icon, label, active, enabled, cx)
             }
-            Control::Host { id, label, enabled } => button_frame(cx, SharedString::from(format!("native-host-{id}")))
+            Control::Host { id, label, enabled } => {
+                let (label, enabled) = match self.host_slots.get(&id) {
+                    Some(HostSlot::Content(view)) => {
+                        return div().w_full().min_w_0().child(view.clone()).into_any_element();
+                    }
+                    Some(HostSlot::Pending(label)) => (label.clone(), false),
+                    None => (label, enabled),
+                };
+                let selector = format!("native-host-{id}");
+                button_frame(cx, SharedString::from(selector.clone()))
+                .debug_selector(move || selector.clone())
                 .when(!enabled || self.busy, |d| d.opacity(0.4))
                 .child(label)
                 .on_click(cx.listener(move |s, _, _, cx| {
@@ -156,7 +166,8 @@ impl Panel {
                         }
                     }
                 }))
-                .into_any_element(),
+                .into_any_element()
+            }
             Control::Input { id, label, placeholder, value, submit_label, enabled } => {
                 self.render_input(id, label, placeholder, value, submit_label, enabled, true, None, false, cx)
             }

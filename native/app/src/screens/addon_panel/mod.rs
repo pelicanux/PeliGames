@@ -2,10 +2,12 @@
 mod backend;
 mod controls;
 mod dialog;
+mod host_slot;
 mod inventory;
 mod media_cache;
 mod shortcut;
 mod sidebar;
+pub(crate) use host_slot::HostSlot;
 use crate::widgets::{icons::icon, *};
 use gpui::{prelude::*, *};
 use peligames_addon_kit::native_ui::{self as ui, Action, Control, Section, Session, Subpage, View};
@@ -71,6 +73,7 @@ pub struct Panel {
     metric_drop: Option<controls::metric_rails::Active>,
     row_drop: Option<controls::reorder::RowDrop>,
     control_focus: BTreeMap<String, FocusHandle>,
+    host_slots: BTreeMap<String, HostSlot>,
     compact_fields: bool,
     in_expandable_item: bool,
     expanded_items: BTreeMap<String, controls::expandable::Motion>,
@@ -155,6 +158,7 @@ impl Panel {
             metric_drop: None,
             row_drop: None,
             control_focus: Default::default(),
+            host_slots: Default::default(),
             compact_fields: false,
             in_expandable_item: false,
             expanded_items: Default::default(),

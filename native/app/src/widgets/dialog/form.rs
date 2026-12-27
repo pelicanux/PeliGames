@@ -1,4 +1,4 @@
-//! Standard modal frame with a fixed header and footer around the scrollable body.
+//! Standard modal frame with a fixed header and optional footer around the scrollable body.
 use crate::widgets::{button_frame, icons::icon, palette};
 use gpui::{prelude::*, *};
 
@@ -64,7 +64,7 @@ pub(crate) fn modal<S: 'static>(
     cx: &mut Context<S>,
     frame: Frame<'_>,
     body: Div,
-    actions: Div,
+    actions: impl Into<Option<Div>>,
     close: fn(&mut S, &mut Window, &mut Context<S>),
 ) -> AnyElement {
     modal_with_width(cx, frame, body, actions, close, px(740.))
@@ -74,7 +74,7 @@ pub(crate) fn modal_with_width<S: 'static>(
     cx: &mut Context<S>,
     frame: Frame<'_>,
     body: Div,
-    actions: Div,
+    actions: impl Into<Option<Div>>,
     close: fn(&mut S, &mut Window, &mut Context<S>),
     width: Pixels,
 ) -> AnyElement {
@@ -174,7 +174,7 @@ pub(crate) fn modal_with_width<S: 'static>(
                         })
                         .child(body),
                 )
-                .child(
+                .children(actions.into().map(|actions| {
                     div()
                         .relative()
                         .flex_shrink_0()
@@ -182,8 +182,8 @@ pub(crate) fn modal_with_width<S: 'static>(
                         .py(px(12.))
                         .border_t_1()
                         .border_color(p.line)
-                        .child(actions),
-                ),
+                        .child(actions)
+                })),
         )
         .into_any_element()
 }
