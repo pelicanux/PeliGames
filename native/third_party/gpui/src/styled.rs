@@ -32,6 +32,13 @@ pub trait Styled: Sized {
         self.style().backdrop_saturation = Some(value);
         self
     }
+    /// Cut what the children of a `div` paint to its rounded shape, inside the border.
+    /// `overflow_hidden` alone only clips to the rectangle, which leaves square children
+    /// showing outside rounded corners. Nested shapes do not intersect: the innermost applies.
+    fn clip_corners(mut self) -> Self {
+        self.style().clip_corners = Some(true);
+        self
+    }
     gpui_macros::style_helpers!();
     gpui_macros::visibility_style_methods!();
     gpui_macros::margin_style_methods!();

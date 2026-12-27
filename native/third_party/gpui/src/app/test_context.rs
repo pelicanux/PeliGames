@@ -805,6 +805,15 @@ impl VisualTestContext {
         self.simulate_window_resize(self.window, size)
     }
 
+    /// Names what the current frame paints at a point, after every clip. Shapes stand for their
+    /// contents: text and images count over their whole box.
+    pub fn painted_at(&mut self, position: Point<Pixels>) -> Vec<&'static str> {
+        self.update(|window, _| {
+            let position = position.scale(window.scale_factor());
+            window.rendered_frame.scene.painted_at(position)
+        })
+    }
+
     /// debug_bounds returns the bounds of the element with the given selector.
     pub fn debug_bounds(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())

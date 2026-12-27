@@ -5,8 +5,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Hsla, Pixels,
-    Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
+    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, CornerClip, Corners, Edges, Hsla,
+    Pixels, Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point,
 };
 use std::{
     fmt::Debug,
@@ -497,6 +497,7 @@ pub(crate) struct Quad {
     pub border_color: Hsla,
     pub corner_radii: Corners<ScaledPixels>,
     pub border_widths: Edges<ScaledPixels>,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 
 impl From<Quad> for Primitive {
@@ -515,6 +516,7 @@ pub(crate) struct Underline {
     pub color: Hsla,
     pub thickness: ScaledPixels,
     pub wavy: u32,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 
 impl From<Underline> for Primitive {
@@ -532,6 +534,7 @@ pub(crate) struct Shadow {
     pub corner_radii: Corners<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub color: Hsla,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 
 impl From<Shadow> for Primitive {
@@ -664,6 +667,7 @@ pub(crate) struct MonochromeSprite {
     pub color: Hsla,
     pub tile: AtlasTile,
     pub transformation: TransformationMatrix,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 
 impl From<MonochromeSprite> for Primitive {
@@ -685,6 +689,7 @@ pub(crate) struct PolychromeSprite {
     /// Rounded viewport can differ from the image plane (CSS object-fit: cover).
     pub rounded_clip_bounds: Bounds<ScaledPixels>,
     pub tile: AtlasTile,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 
 impl From<PolychromeSprite> for Primitive {
@@ -718,6 +723,7 @@ pub struct Path<P: Clone + Debug + Default + PartialEq> {
     pub(crate) order: DrawOrder,
     pub(crate) bounds: Bounds<P>,
     pub(crate) content_mask: ContentMask<P>,
+    pub(crate) corner_clip: CornerClip<P>,
     pub(crate) vertices: Vec<PathVertex<P>>,
     pub(crate) color: Background,
     start: Point<P>,
@@ -739,6 +745,7 @@ impl Path<Pixels> {
                 size: Default::default(),
             },
             content_mask: Default::default(),
+            corner_clip: Default::default(),
             color: Default::default(),
             contour_count: 0,
         }
@@ -751,6 +758,7 @@ impl Path<Pixels> {
             order: self.order,
             bounds: self.bounds.scale(factor),
             content_mask: self.content_mask.scale(factor),
+            corner_clip: self.corner_clip.scale(factor),
             vertices: self
                 .vertices
                 .iter()
@@ -882,12 +890,16 @@ pub(crate) struct BackdropBlur {
     pub radius: ScaledPixels,
     pub opacity: f32,
     pub saturation: f32,
+    pub corner_clip: CornerClip<ScaledPixels>,
 }
 impl From<BackdropBlur> for Primitive {
     fn from(blur: BackdropBlur) -> Self {
         Self::Backdrop(blur)
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+mod painted_at;
 
 #[cfg(test)]
 mod backdrop_order_tests {
@@ -907,6 +919,7 @@ mod backdrop_order_tests {
             radius: ScaledPixels(12.),
             opacity: 1.,
             saturation: 1.,
+            corner_clip: Default::default(),
         });
         // The material image and the labels of a later popover overlap.
         // Their relative order must survive a preceding toolbar blur.
@@ -943,6 +956,7 @@ mod backdrop_order_tests {
             radius: ScaledPixels(12.),
             opacity: 1.,
             saturation: 1.,
+            corner_clip: Default::default(),
         });
         scene.insert_primitive(Quad {
             bounds,

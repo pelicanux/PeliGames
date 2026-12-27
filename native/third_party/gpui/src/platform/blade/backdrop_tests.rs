@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ContentMask, Corners, point, size};
+use crate::{ContentMask, CornerClip, Corners, point, size};
 fn effect(bounds: [f32; 4]) -> BackdropBlur {
     BackdropBlur {
         order: 0,
@@ -14,6 +14,7 @@ fn effect(bounds: [f32; 4]) -> BackdropBlur {
             ),
         },
         corner_radii: Corners::all(ScaledPixels(12.)),
+        corner_clip: Default::default(),
         radius: ScaledPixels(20.),
         opacity: 1.,
         saturation: 1.,
@@ -21,6 +22,24 @@ fn effect(bounds: [f32; 4]) -> BackdropBlur {
 }
 #[test]
 fn backdrop_gpu_filters_only_the_region_and_preserves_rounded_corners() {
+    check_backdrop(effect([24., 16., 80., 64.]));
+}
+
+#[test]
+fn square_backdrop_is_cut_at_the_corners_of_its_ancestor_on_gpu() {
+    let mut effect = effect([0., 0., 128., 96.]);
+    effect.corner_clip = CornerClip {
+        bounds: Bounds::new(
+            point(ScaledPixels(24.), ScaledPixels(16.)),
+            size(ScaledPixels(80.), ScaledPixels(64.)),
+        ),
+        corner_radii: std::mem::take(&mut effect.corner_radii),
+    };
+    effect.content_mask.bounds = effect.corner_clip.bounds;
+    check_backdrop(effect);
+}
+
+fn check_backdrop(effect: BackdropBlur) {
     let gpu = unsafe {
         gpu::Context::init(gpu::ContextDesc {
             presentation: false,
@@ -34,7 +53,6 @@ fn backdrop_gpu_filters_only_the_region_and_preserves_rounded_corners() {
         alpha: gpu::AlphaMode::PostMultiplied,
     };
     let mut blur = Backdrop::new(&gpu, info);
-    let effect = effect([24., 16., 80., 64.]);
     blur.prepare(&gpu, [128, 96], &[effect.clone()]);
     let output = Target::new(&gpu, info.format, [128, 96]);
     let mut encoder = gpu.create_command_encoder(gpu::CommandEncoderDesc {

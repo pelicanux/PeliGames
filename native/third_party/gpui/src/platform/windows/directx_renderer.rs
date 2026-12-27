@@ -424,6 +424,7 @@ impl DirectXRenderer {
                 st_position: v.st_position,
                 color: path.color,
                 bounds: path.clipped_bounds(),
+                corner_clip: path.corner_clip.clone(),
             }));
         }
 
@@ -987,6 +988,7 @@ struct PathRasterizationSprite {
     st_position: Point<f32>,
     color: Background,
     bounds: Bounds<ScaledPixels>,
+    corner_clip: CornerClip<ScaledPixels>,
 }
 
 #[derive(Clone, Copy)]

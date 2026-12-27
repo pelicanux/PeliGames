@@ -5,11 +5,11 @@ use std::{
 };
 
 use crate::{
-    AbsoluteLength, App, Background, BackgroundTag, BorderStyle, Bounds, ContentMask, Corners,
-    CornersRefinement, CursorStyle, DefiniteLength, DevicePixels, Edges, EdgesRefinement, Font,
-    FontFallbacks, FontFeatures, FontStyle, FontWeight, GridLocation, Hsla, Length, Pixels, Point,
-    PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
-    point, quad, rems, size,
+    AbsoluteLength, App, Background, BackgroundTag, BorderStyle, Bounds, ContentMask, CornerClip,
+    Corners, CornersRefinement, CursorStyle, DefiniteLength, DevicePixels, Edges, EdgesRefinement,
+    Font, FontFallbacks, FontFeatures, FontStyle, FontWeight, GridLocation, Hsla, Length, Pixels,
+    Point, PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window,
+    black, phi, point, quad, rems, size,
 };
 use collections::HashSet;
 use refineable::Refineable;
@@ -247,6 +247,9 @@ pub struct Style {
     /// The radius of the corners of this element
     #[refineable]
     pub corner_radii: Corners<AbsoluteLength>,
+
+    /// Whether children are cut to the rounded shape inside the border, see [`Styled::clip_corners`]
+    pub clip_corners: bool,
 
     /// Box shadow of the element
     pub box_shadow: Vec<BoxShadow>,
@@ -604,6 +607,49 @@ impl Style {
         }
     }
 
+    /// Runs `f` with what it paints clipped by the overflow and, when asked, the corners.
+    pub(crate) fn clip_children<R>(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        f: impl FnOnce(&mut Window) -> R,
+    ) -> R {
+        let rem_size = window.rem_size();
+        window.with_corner_clip(self.corner_clip(bounds, rem_size), |window| {
+            window.with_content_mask(self.overflow_mask(bounds, rem_size), f)
+        })
+    }
+
+    /// The rounded shape that cuts the children of an element with this style: the area inside
+    /// its border, whose radii shrink by the border so both curves stay concentric.
+    fn corner_clip(&self, bounds: Bounds<Pixels>, rem_size: Pixels) -> Option<CornerClip<Pixels>> {
+        if !self.clip_corners {
+            return None;
+        }
+        let border = if self.is_border_visible() {
+            self.border_widths.to_pixels(rem_size)
+        } else {
+            Edges::default()
+        };
+        let outer = self
+            .corner_radii
+            .to_pixels(rem_size)
+            .clamp_radii_for_quad_size(bounds.size);
+        let inner = |radius: Pixels, a: Pixels, b: Pixels| (radius - a.max(b)).max(Pixels::ZERO);
+        Some(CornerClip {
+            bounds: Bounds::from_corners(
+                bounds.origin + point(border.left, border.top),
+                bounds.bottom_right() - point(border.right, border.bottom),
+            ),
+            corner_radii: Corners {
+                top_left: inner(outer.top_left, border.top, border.left),
+                top_right: inner(outer.top_right, border.top, border.right),
+                bottom_right: inner(outer.bottom_right, border.bottom, border.right),
+                bottom_left: inner(outer.bottom_left, border.bottom, border.left),
+            },
+        })
+    }
+
     /// Paints the background of an element styled with this style.
     pub fn paint(
         &self,
@@ -775,6 +821,7 @@ impl Default for Style {
             border_color: None,
             border_style: BorderStyle::default(),
             corner_radii: Corners::default(),
+            clip_corners: false,
             box_shadow: Default::default(),
             backdrop_blur: Pixels::default(),
             backdrop_saturation: 1.,
