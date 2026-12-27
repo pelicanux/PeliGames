@@ -92,7 +92,8 @@ pub async fn download_installer(
     }
     let launcher = id.to_owned();
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
+        // A whole installer over a slow connection: the limit of the original launcher.
+        .timeout(Duration::from_secs(900))
         .redirect(reqwest::redirect::Policy::custom(move |attempt| {
             if attempt.previous().len() >= 8 {
                 return attempt.error("Muitos redirecionamentos no download do instalador.");
