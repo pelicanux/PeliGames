@@ -103,7 +103,7 @@
   "error_busy": "The recorder is still finishing",
   "error_busy_hint": "Wait a few seconds and try again.",
   "error_start": "The recording did not start",
-  "error_start_hint": "The recorder stopped before starting. The reason is in the icon below.",
+  "error_start_hint": "If you canceled the screen selection window, just try again. Otherwise, the reason is in the icon below.",
   "error_interrupted": "The recording stopped",
   "error_interrupted_hint": "The recorder closed by itself. The reason is in the icon below.",
   "tab_general": "Shortcuts and folder",

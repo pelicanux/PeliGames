@@ -103,7 +103,7 @@
   "error_busy": "O gravador ainda está terminando",
   "error_busy_hint": "Espere alguns segundos e tente de novo.",
   "error_start": "A gravação não começou",
-  "error_start_hint": "O gravador parou antes de começar. O motivo está no ícone abaixo.",
+  "error_start_hint": "Se você cancelou a janela de escolha de tela, é só tentar de novo. Se não foi isso, o motivo está no ícone abaixo.",
   "error_interrupted": "A gravação parou",
   "error_interrupted_hint": "O gravador fechou sozinho. O motivo está no ícone abaixo.",
   "tab_general": "Atalhos e pasta",
