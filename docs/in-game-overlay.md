@@ -7,9 +7,9 @@ O overlay reúne ferramentas dentro do jogo em uma única camada. É experimenta
 ## Ativar e usar
 
 1. Nos detalhes do jogo, abra **Opções → Overlay PeliGames** e ligue **Ativar no jogo**. Se o jogo não for compatível, a chave fica desligada e o motivo aparece abaixo dela.
-2. Para limitar o FPS quando o jogo perde o foco, ligue **Limitar FPS sem foco**. Essa função usa o MangoHUD, que precisa estar instalado.
-3. Se o jogo pertence a outro launcher, siga as instruções do PeliRun exibidas na configuração.
-4. Inicie ou reabra o jogo. Use **F8** para abrir e fechar o painel; arraste pelo cabeçalho para reposicioná-lo e pelo canto inferior direito para ajustar largura e altura. Se reduzir o painel e o conteúdo não couber, use a roda do mouse para percorrê-lo, sem uma barra de rolagem visível. Esc permanece reservado ao jogo.
+2. Para limitar o FPS quando o jogo perde o foco, ligue **Limitar FPS sem foco**. Essa função usa o MangoHUD, que precisa estar instalado, e ainda não está disponível em jogos Flatpak.
+3. Se o jogo pertence a outro launcher, siga as instruções do PeliRun exibidas na configuração. Para jogar pelo PeliGames um jogo do Heroic, do Lutris, do Bottles ou do Faugus, feche esse launcher antes: se ele já estiver aberto, não recebe o overlay nem os outros ajustes do jogo.
+4. Inicie ou reabra o jogo. Use **F8** para abrir e fechar o painel; arraste pelo cabeçalho para reposicioná-lo e pelo canto inferior direito para ajustar largura e altura. Se reduzir o painel e o conteúdo não couber, use a roda do mouse para percorrê-lo, sem uma barra de rolagem visível. Esc permanece reservado ao jogo, e o MangoHUD não aceita a tecla do overlay nos próprios atalhos.
 
 A camada precisa ser carregada no início do processo. Ativá-la com o jogo aberto só terá efeito na próxima execução. O mesmo painel e atalho atendem às funções habilitadas. Os controles do MAKO aparecem quando ele está ativo; o limite sem foco trabalha mesmo com o painel fechado. Desligar a chave geral desativa o overlay e seu limite sem foco, mas não desliga a geração de quadros do MAKO. Trocar bibliotecas ou runtime exige reabrir o jogo.
 
