@@ -1,9 +1,11 @@
 //! Versioned native view contract. Integrations own their categories, controls and operations.
 //! The GPUI host renders these data models; packages contain no web frontend for this entrypoint.
 mod controls;
+mod launch;
 mod validate;
 
 pub use controls::{ActionTile, CalloutItem, ChoiceFile, Comparison, ComparisonMetric, Control, DisclosureCard, MediaCard, PaletteChoice, PreviewFrame, PreviewLine, PreviewStyle, RadioChoice, RangePreview, RangeUnit, ReorderItem, StatusTone};
+pub use launch::{Executable, GraphicsDevice, Launch, Selection};
 pub use validate::{validate, LOG_TEXT_BYTES};
 
 use serde::{Deserialize, Serialize};
@@ -44,6 +46,9 @@ pub struct Context {
     pub proton: Option<std::path::PathBuf>,
     #[serde(default)]
     pub executable: Option<std::path::PathBuf>,
+    /// Present only for integrations that declare `native-launch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

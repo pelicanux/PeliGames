@@ -169,6 +169,22 @@ fn disabled_and_removed_packages_bypass_stale_launch_commands() {
 }
 
 #[test]
+fn a_version_that_vanished_from_disk_opens_the_game_without_the_integration() {
+    let f = Fixture::new();
+    let service = f.install("0.1.0", true);
+    let version = service.parent().unwrap().parent().unwrap();
+    assert!(version.ends_with("fixture-native/0.1.0"));
+    fs::remove_dir_all(version).unwrap();
+    let output = f
+        .command()
+        .args(["/bin/sh", "-c", "printf '%s' \"$1\"; exit 19", "fixture", "literal ; command"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(19), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(output.stdout, b"literal ; command");
+}
+
+#[test]
 fn tampered_payload_or_missing_capability_never_starts_a_game() {
     for native in [true, false] {
         let f = Fixture::new();

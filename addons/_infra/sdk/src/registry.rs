@@ -178,6 +178,11 @@ impl Store {
         }
         Ok(())
     }
+    /// Whether the files of a registered version are still in place. Does not verify them.
+    pub fn has_version(&self, id: &str, version: &str) -> Result<bool> {
+        Ok(package::version_directory(&self.packages, id, version)?.is_dir())
+    }
+
     pub fn read(&self) -> Result<State> {
         match fs::symlink_metadata(&self.state_file) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(State::default()),

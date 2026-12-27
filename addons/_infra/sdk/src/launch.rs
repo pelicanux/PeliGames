@@ -38,7 +38,7 @@ pub struct Dispatch {
     pub executable: PathBuf,
     pub component_directory: Option<String>,
 }
-/// Missing or disabled packages are bypassed, so removal never strands a game.
+/// Disabled packages and versions no longer on disk are bypassed, so removal never strands a game.
 pub fn dispatch(store: &Store, id: &str, host: &str, platform: &str) -> Result<Option<Dispatch>> {
     crate::manifest::identifier(id)?;
     let state = store.read()?;
@@ -46,6 +46,11 @@ pub fn dispatch(store: &Store, id: &str, host: &str, platform: &str) -> Result<O
         return Ok(None);
     }
     let selection = registry::resolve_selection(&state, id, host, platform)?;
+    for (package, manifest) in &selection {
+        if !store.has_version(package, &manifest.version)? {
+            return Ok(None);
+        }
+    }
     let manifest = selection.get(id).ok_or("Missing launch integration")?;
     if !manifest.capabilities.contains(&Capability::NativeLaunch) {
         return Err("This integration cannot prepare game launches".into());
