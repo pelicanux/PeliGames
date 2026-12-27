@@ -28,7 +28,8 @@ impl Family {
             .strip_prefix("proton")
             .and_then(|rest| rest.chars().next())
             .is_some_and(|next| next.is_whitespace() || next.is_ascii_digit());
-        if text.contains("ge-proton") {
+        // GE builds are named `GE-ProtonN` by their author and `Proton-GE Latest` by installers.
+        if text.contains("ge-proton") || text.contains("proton-ge") {
             Self::Ge
         } else if text.contains("cachyos") {
             Self::CachyOs
@@ -68,16 +69,27 @@ pub(super) fn newest_first(a: &InstalledProton, b: &InstalledProton) -> Ordering
         .then_with(|| collator("en").compare(&b.name, &a.name))
 }
 
-/// The preferred family of the settings, else GE, else the first one. `sorted` is newest first.
+/// The preferred family of the settings, else GE, else Steam's Proton Experimental, else the
+/// first one. `sorted` is newest first.
 pub(super) fn recommended<'a>(
     sorted: &'a [InstalledProton],
     preferred: Option<Family>,
 ) -> Option<&'a InstalledProton> {
     let newest = |family: Family| sorted.iter().find(|proton| Family::of(proton) == family);
+    let experimental = |proton: &&InstalledProton| {
+        Family::of(proton) == Family::Steam && proton.name.to_lowercase().contains("experimental")
+    };
     preferred
         .and_then(newest)
         .or_else(|| newest(Family::Ge))
+        .or_else(|| sorted.iter().find(experimental))
         .or_else(|| sorted.first())
+}
+
+/// No GE build is installed and the settings ask for no other family that is.
+pub(super) fn ge_missing(installed: &[InstalledProton], preferred: Option<Family>) -> bool {
+    let has = |family: Family| installed.iter().any(|proton| Family::of(proton) == family);
+    !has(Family::Ge) && !preferred.is_some_and(has)
 }
 
 #[cfg(test)]
@@ -96,6 +108,7 @@ mod tests {
     fn families_follow_the_name_and_the_folder() {
         let family = |name, path| Family::of(&proton(name, path));
         assert_eq!(family("GE-Proton10-4", "/c/GE-Proton10-4"), Family::Ge);
+        assert_eq!(family("Proton-GE Latest", "/c/Proton-GE Latest"), Family::Ge);
         assert_eq!(family("proton-cachyos-10", "/c/x"), Family::CachyOs);
         assert_eq!(family("Wine 10.1", "/usr"), Family::Wine);
         assert_eq!(family("Proton 9.0", "/x"), Family::Steam);
@@ -126,5 +139,39 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["/ge10", "/ge9"]
         );
+    }
+
+    #[core::prelude::v1::test]
+    fn a_ge_build_named_by_an_installer_is_suggested_before_older_ones() {
+        let mut installed = vec![
+            proton("GE-Proton11-7-Rework", "/c/GE-Proton11-7-Rework"),
+            proton("Proton-GE Latest", "/c/Proton-GE Latest"),
+            proton("Proton - Experimental", "/s/steamapps/common/Proton - Experimental"),
+        ];
+        installed.sort_by(newest_first);
+        assert_eq!(recommended(&installed, None).unwrap().name, "Proton-GE Latest");
+        assert!(!ge_missing(&installed, None));
+    }
+
+    #[core::prelude::v1::test]
+    fn without_ge_the_suggestion_is_proton_experimental_of_steam() {
+        let mut installed = vec![
+            proton("proton-cachyos-10", "/c/proton-cachyos-10"),
+            proton("Proton 9.0", "/s/steamapps/common/Proton 9.0"),
+            proton("Proton - Experimental", "/s/steamapps/common/Proton - Experimental"),
+        ];
+        installed.sort_by(newest_first);
+        let name = |preferred| recommended(&installed, preferred).unwrap().name.as_str();
+        assert_eq!(name(None), "Proton - Experimental");
+        assert!(ge_missing(&installed, None));
+        // A family chosen in the settings and installed needs no GE.
+        assert_eq!(name(Some(Family::CachyOs)), "proton-cachyos-10");
+        assert!(!ge_missing(&installed, Some(Family::CachyOs)));
+        // Chosen GE in the settings changes nothing while no GE is installed.
+        assert_eq!(name(Some(Family::Ge)), "Proton - Experimental");
+        assert!(ge_missing(&installed, Some(Family::Ge)));
+        // Neither GE nor Experimental: the first one, still without GE.
+        assert_eq!(recommended(&installed[..1], None).unwrap().path, installed[0].path);
+        assert!(ge_missing(&[], None));
     }
 }

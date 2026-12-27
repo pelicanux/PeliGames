@@ -6,7 +6,7 @@ use super::{
     look::{Choice, Look},
 };
 use crate::widgets::{icons, input::TextInput};
-use family::{FAMILIES, Family, newest_first, recommended};
+use family::{FAMILIES, Family, ge_missing, newest_first, recommended};
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::InstalledProton;
 
@@ -130,6 +130,19 @@ impl Assistant {
             .into_any_element()
     }
 
+    /// Where Proton-GE comes from: the manager downloads it and turns the search of Steam on.
+    fn ge_missing_hint(&self, look: Look) -> AnyElement {
+        let text = self.text(if self.preferences.scan_steam_protons {
+            "proton_ge_is_not_installed_download_it"
+        } else {
+            "proton_ge_is_not_installed_download_it_or_search_steam"
+        });
+        look.hint(text)
+            .mt_0()
+            .debug_selector(|| "installer-proton-ge-missing".into())
+            .into_any_element()
+    }
+
     pub(super) fn proton_step(
         &self,
         look: Look,
@@ -154,6 +167,9 @@ impl Assistant {
                 Status::Ready => "no_proton_version_installed",
             };
             content.push(look.hint(self.text(status)).into_any_element());
+            if picker.status == Status::Ready {
+                content.push(self.ge_missing_hint(look));
+            }
             content.push(self.manage_link(look, cx));
             return content;
         };
@@ -201,11 +217,19 @@ impl Assistant {
                 .children(main)
                 .into_any_element(),
         );
+        // Without GE the way to get it comes right under the substitute suggested.
+        let missing = ge_missing(&picker.installed, picker.preferred);
+        if missing {
+            content.push(self.ge_missing_hint(look));
+            content.push(self.manage_link(look, cx));
+        }
         if !others.is_empty() {
             let open = picker.open || chosen.is_some();
             content.push(self.other_versions(&others, open, detail, look, window, cx));
         }
-        content.push(self.manage_link(look, cx));
+        if !missing {
+            content.push(self.manage_link(look, cx));
+        }
         content
     }
 

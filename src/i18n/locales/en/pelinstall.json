@@ -137,5 +137,7 @@
   "close_older_peligames_versions_and_the_games_it_opened": "Close older PeliGames versions and the games it opened, then try again.",
   "try_again": "Try again",
   "please_wait": "Please wait…",
-  "review_before_continuing": "Review before continuing"
+  "review_before_continuing": "Review before continuing",
+  "proton_ge_is_not_installed_download_it": "Proton-GE is not installed. Download it with PeliGames through the link below.",
+  "proton_ge_is_not_installed_download_it_or_search_steam": "Proton-GE is not installed. Through the link below you can download it with PeliGames or turn on the search for the versions Steam already has."
 }
