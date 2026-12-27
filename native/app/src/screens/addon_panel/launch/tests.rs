@@ -5,7 +5,7 @@ use peligames_addon_kit::{
     manifest::{Capability, Category, Contribution, Target},
     package,
 };
-use peligames_desktop::{GameInfo, addons::Operation};
+use peligames_desktop::{GameInfo, addons::Operation, details_settings::ResetSection};
 use serde_json::json;
 use std::{fs, path::PathBuf, sync::Arc};
 
@@ -174,6 +174,13 @@ fn a_package_without_game_files_opens_saves_its_choice_and_hears_about_the_game(
     }
     assert_eq!(f.contexts().len(), asked + 1);
     assert!(f.contexts().pop().unwrap().running);
+
+    // Resetting the game happens outside this page, which must stop showing it on.
+    let (sources, game) = f.binding();
+    f.host.reset_details(&sources, &game, ResetSection::All).unwrap();
+    panel.update(cx, |panel, cx| panel.launch_changed(cx));
+    cx.run_until_parked();
+    assert!(!f.contexts().pop().unwrap().launch.unwrap().selection.unwrap().enabled);
 
     // Changed during a request: the answer in flight is old, so it asks again.
     panel.update(cx, |panel, cx| {

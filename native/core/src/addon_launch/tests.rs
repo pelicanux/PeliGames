@@ -1,4 +1,5 @@
 use super::*;
+use crate::game_reset::Section;
 use serde_json::json;
 use std::{ffi::OsStr, fs, path::PathBuf, process::Command};
 
@@ -314,6 +315,46 @@ fn the_format_of_older_versions_is_read_and_replaced_on_the_first_save() {
     assert!(settings.legacy_extensions.is_empty());
     assert!(settings.addon_launch["frames"].enabled);
     assert!(selection(&settings, "unknown").is_none());
+}
+
+#[test]
+fn resetting_everything_opens_the_game_without_integrations_and_keeps_their_data() {
+    let f = Fixture::new();
+    f.install("frames", FRAMES, true);
+    f.install("tool", None, true);
+    let script = fixture::old_script(f.root(), "frames");
+    let mut chosen = AdvancedSettings::default();
+    for id in ["frames", "tool"] {
+        select(&mut chosen, f.root(), id, on(json!({"multiplier": 4}))).unwrap();
+    }
+    let old_format = serde_json::from_value(
+        json!({"schema_version": 2, "frames": {"enabled": true, "multiplier": 4}}),
+    )
+    .unwrap();
+    let old_script = AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+    for (case, before) in [("choice", chosen), ("format", old_format), ("script", old_script)] {
+        // What opening the game does with the saved settings.
+        let open = |settings: &AdvancedSettings| {
+            let mut settings = settings.clone();
+            migrate(&mut settings, f.root());
+            (f.wrap(&settings).unwrap(), settings)
+        };
+        assert!(open(&before).0.contains(&"--addon".into()), "{case}");
+        for section in [Section::Overlay, Section::Options, Section::Advanced] {
+            let kept = game_reset::settings(before.clone(), section);
+            assert!(open(&kept).0.contains(&"--addon".into()), "{case} {section:?}");
+        }
+        let after = game_reset::settings(before, Section::All);
+        after.validate().unwrap();
+        let (command, opened) = open(&after);
+        assert_eq!(command, plain(), "{case}");
+        // The overlay that came with a script does not return either.
+        assert_eq!(opened.overlay_enabled, None, "{case}");
+        let own = selection(&opened, "frames").unwrap();
+        assert!(!own.enabled && own.data["enabled"] == false, "{case}");
+        let saved = if case == "script" { "legacy_profile" } else { "multiplier" };
+        assert!(!own.data[saved].is_null(), "{case}");
+    }
 }
 
 #[test]

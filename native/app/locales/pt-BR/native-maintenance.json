@@ -7,7 +7,7 @@
   "reset_overlay": "Overlay PeliGames",
   "reset_overlay_hint": "Restaura as opções do overlay e do limite de FPS sem foco para este jogo.",
   "reset_launcher_all": "Todos os ajustes do PeliGames",
-  "reset_launcher_all_hint": "Redefine Opções, Overlay PeliGames e Avançado para este jogo.",
+  "reset_launcher_all_hint": "Redefine Opções, Overlay PeliGames e Avançado e desliga os add-ons de inicialização deste jogo.",
   "game_reset_preserved": "As configurações dos add-ons, os saves, os backups, o Proton e os componentes Wine são preservados.",
   "game_reset_done": "Ajustes selecionados do PeliGames redefinidos.",
   "addon_reset_title": "Redefinição dos add-ons",

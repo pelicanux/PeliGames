@@ -151,6 +151,7 @@ impl DesktopServices {
         game: &LibraryGame,
         section: ResetSection,
     ) -> Result<LibraryGame, String> {
+        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
         if game.external_id.is_none() {
             return self.reset_game_details(game.id(), section);
         }

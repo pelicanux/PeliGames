@@ -1,5 +1,5 @@
 use super::*;
-use crate::{details_settings::EntrySettings, installation::InstallationRequest};
+use crate::{details_settings::{EntrySettings, ResetSection}, installation::InstallationRequest};
 use peligames_addon_kit::{
     fixture,
     manifest::{Capability, Category},
@@ -237,6 +237,43 @@ fn a_screen_with_old_settings_does_not_undo_the_choice_nor_an_addon_with_an_old_
         assert!(!f.context("frames", &game).selection.unwrap().enabled);
     }
     assert_eq!(f.host.library().unwrap()[0].info.name, "New Name");
+}
+
+#[test]
+fn resetting_everything_turns_the_addon_off_for_the_panel_and_the_exported_profile() {
+    let f = Fixture::new();
+    f.install("frames", true);
+    let games = [f.game(), f.external()];
+    for game in &games {
+        let own = || f.context("frames", game).selection.unwrap();
+        let reset = |section| f.host.reset_details(&f.sources, game, section).unwrap();
+        f.select("frames", game, true).unwrap();
+        reset(ResetSection::Advanced);
+        assert!(own().enabled);
+        reset(ResetSection::All);
+        assert!(!own().enabled);
+        assert_eq!(own().data["multiplier"], 2);
+
+        f.select("frames", game, true).unwrap();
+        assert!(own().enabled);
+        let script = f.old_script("frames", game);
+        assert!(own().enabled);
+        reset(ResetSection::All);
+        assert!(!own().enabled);
+        assert_eq!(own().data["legacy_profile"], script.to_str().unwrap());
+    }
+
+    let game = &games[0];
+    f.select("frames", game, true).unwrap();
+    let id = f.host.export_pelirun_profile(&f.sources, game).unwrap().id;
+    let profile = f.host.pelirun_root().unwrap().join(format!("profiles/{id}.json"));
+    let exported = || {
+        let saved: Value = serde_json::from_slice(&fs::read(&profile).unwrap()).unwrap();
+        saved["source"]["advanced"]["addon_launch"]["frames"]["enabled"].clone()
+    };
+    assert_eq!(exported(), true);
+    f.host.reset_details(&f.sources, game, ResetSection::All).unwrap();
+    assert_eq!(exported(), false);
 }
 
 #[test]

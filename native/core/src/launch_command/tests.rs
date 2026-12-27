@@ -3,6 +3,7 @@ use super::*;
 use crate::{
     addon_launch::fixture::{self, SharedLauncher},
     external_launchers::{LaunchTarget, build_launch_command},
+    game_reset,
     launch_profiles::{
         export_launch_profile_at,
         profile::{MARKER, Profile},
@@ -95,6 +96,22 @@ fn a_profile_follows_the_selection_and_the_package() {
     fs::remove_dir_all(installed).unwrap();
     assert_eq!(f.refresh().command, [MARKER]);
     assert_eq!(f.export(&selected(false)).command, [MARKER]);
+}
+
+#[test]
+fn a_profile_loses_the_call_when_everything_is_reset() {
+    let f = Fixture::new();
+    f.install();
+    let script = fixture::old_script(&f.launcher.root, "frames");
+    let old = settings(json!({
+        "wrappers": [{"program": script, "arguments": "", "enabled": true}],
+    }));
+    let old_format = settings(json!({"frames": {"enabled": true}}));
+    for before in [selected(true), old_format, old] {
+        assert_eq!(f.export(&before).command[1..3], ["--addon", "frames"]);
+        f.export(&game_reset::settings(before, game_reset::Section::All));
+        assert_eq!(f.refresh().command, [MARKER]);
+    }
 }
 
 #[test]

@@ -83,6 +83,23 @@ fn turn_off(data: &mut Value) {
     }
 }
 
+/// Turns off every integration of the game, in all the formats a choice may have, and keeps what
+/// each one saved.
+pub fn turn_off_all(settings: &mut AdvancedSettings) {
+    for own in settings.addon_launch.values_mut() {
+        own.enabled = false;
+        turn_off(&mut own.data);
+    }
+    settings.legacy_extensions.values_mut().for_each(turn_off);
+    turn_off_frame_wrappers(settings);
+}
+
+fn turn_off_frame_wrappers(settings: &mut AdvancedSettings) {
+    for wrapper in &mut settings.wrappers {
+        wrapper.enabled &= !game_reset::frame_wrapper(&wrapper.program);
+    }
+}
+
 /// Records what the integration chose for this game. Turning on a frame generator turns off the
 /// others and keeps their settings. `root` is the launcher folder.
 pub fn select(
@@ -113,9 +130,7 @@ pub fn select(
             .map(|script| LaunchWrapper { enabled: false, ..script }),
     );
     if choice.enabled && exclusive(group.as_ref()) {
-        for wrapper in &mut next.wrappers {
-            wrapper.enabled &= !game_reset::frame_wrapper(&wrapper.program);
-        }
+        turn_off_frame_wrappers(&mut next);
         for other in next.addon_launch.values_mut() {
             if other.group == group {
                 other.enabled = false;

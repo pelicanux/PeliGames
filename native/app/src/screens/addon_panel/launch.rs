@@ -50,9 +50,14 @@ impl Panel {
     pub fn set_running(&mut self, running: bool, cx: &mut Context<Self>) {
         if self.context.running != running {
             self.context.running = running;
-            self.stale = true;
-            self.refresh_stale(cx);
+            self.launch_changed(cx);
         }
+    }
+
+    /// The launch settings of the game changed outside this page.
+    pub fn launch_changed(&mut self, cx: &mut Context<Self>) {
+        self.stale = true;
+        self.refresh_stale(cx);
     }
 
     /// Asks for the view again when the context changed after the last request started.
