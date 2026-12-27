@@ -23,7 +23,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
         .or_else(|| context.settings["legacy_profile"].as_str())
         .map(PathBuf::from)
         .ok_or(Failure::Profile)?;
-    let mut settings = mako::profiles::read(&root, &profile)?;
+    let settings = mako::profiles::read(&root, &profile)?;
     if !settings.enabled {
         let mut c = Command::new(&original[0]);
         c.args(&original[1..]);
@@ -47,7 +47,6 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     if mako::settings::requires_dll(&settings) && !mako::lossless_dll(Path::new(&settings.dll)) {
         return Err(Failure::Dll.into());
     }
-    settings.overlay_enabled = false;
     let version = if settings.runtime_version.is_empty() {
         mako::release("mako")?.0
     } else {

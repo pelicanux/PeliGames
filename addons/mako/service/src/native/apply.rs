@@ -123,8 +123,6 @@ impl Launch {
         let enabled = settings.enabled;
         let mut data = serde_json::to_value(settings).map_err(|e| e.to_string())?;
         data["profile"] = json!(profile);
-        data["game_key"] = json!(self.key);
-        data["game_name"] = json!(self.name);
         if let Some(directory) = self.directory {
             data["directory"] = json!(directory);
         }
