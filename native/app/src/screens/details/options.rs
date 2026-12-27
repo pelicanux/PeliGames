@@ -981,6 +981,50 @@ impl Shell {
                     ))
                     .into_any_element();
 
+                // The shortcut is named after the game, so it sits beside the name field.
+                let shortcut_line = div()
+                    .w_full()
+                    .h(px(38.))
+                    .pl(px(12.))
+                    .pr(px(3.))
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(colors.line)
+                    .bg(colors.card2)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13. * scale))
+                            .text_color(rgb(colors.muted))
+                            .child(
+                                self.i18n
+                                    .section("ui-modern-game-options", "desktop_shortcut_uses_name"),
+                            ),
+                    )
+                    .child(self.desktop_shortcut_button(blocked, cx))
+                    .into_any_element();
+                let choose_detected = details_mini_btn(
+                    cx,
+                    "opts-choose-exe",
+                    self.i18n.section("gameInfo", "changeExecutable"),
+                    false,
+                    installation_blocked,
+                )
+                .h(px(38.))
+                .debug_selector(|| "opts-choose-exe".into())
+                .when(!blocked, |b| {
+                    b.on_click(cx.listener(|shell, _, window, cx| {
+                        if let Some(g) = shell.details_runtime.selected.clone() {
+                            shell.open_executable_choice_modal(&g, window, cx);
+                        }
+                    }))
+                });
+
                 div()
                     .w_full()
                     .py(px(10.))
@@ -995,12 +1039,24 @@ impl Shell {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(self.i18n.section("installedSettings", "title")),
                     )
-                    .child(field_block(
-                        self.i18n.section("gameModes", "gameName"),
-                        details_input_bar(cx, "opts-name-input-bar", name_input, false, external, None)
-                            .into_any_element(),
-                        None,
-                    ))
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_start()
+                            .gap(px(14.))
+                            .child(div().flex_1().min_w_0().child(field_block(
+                                self.i18n.section("gameModes", "gameName"),
+                                details_input_bar(cx, "opts-name-input-bar", name_input, false, external, None)
+                                    .into_any_element(),
+                                None,
+                            )))
+                            .child(div().flex_1().min_w_0().child(field_block(
+                                self.i18n.section("ui-modern-game-options", "desktop_shortcut"),
+                                shortcut_line,
+                                None,
+                            ))),
+                    )
                     .child(field_block(
                         self.i18n.section("gameInfo", "prefixDirectory"),
                         prefix_bar,
@@ -1011,37 +1067,20 @@ impl Shell {
                     ))
                     .child(field_block(
                         self.i18n.section("gameModes", "executable"),
-                        executable_bar,
+                        div()
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(div().flex_1().min_w_0().child(executable_bar))
+                            .child(choose_detected)
+                            .into_any_element(),
                         None,
                     ))
             }))
-            .children((!external).then(|| {
-                details_row(cx, true)
-                    .child(
-                        div()
-                            .text_size(px(14. * scale))
-                            .child(self.i18n.section("gameInfo", "changeExecutable")),
-                    )
-                    .child(
-                        details_mini_btn(
-                            cx,
-                            "opts-choose-exe",
-                            self.i18n.section("ui-modern-game-options", "choose"),
-                            false,
-                            installation_blocked,
-                        )
-                        .debug_selector(|| "opts-choose-exe".into())
-                        .when(!blocked, |b| {
-                            b.on_click(cx.listener(|shell, _, window, cx| {
-                                if let Some(g) = shell.details_runtime.selected.clone() {
-                                    shell.open_executable_choice_modal(&g, window, cx);
-                                }
-                            }))
-                        }),
-                    )
-            }))
             .children(external.then(|| self.external_game_fields(game, cx)))
-            .child(
+            // External games have no name field here, so their shortcut keeps its own row.
+            .children(external.then(|| {
                 details_row(cx, true)
                     .child(
                         div().text_size(px(14. * scale)).child(
@@ -1049,22 +1088,8 @@ impl Shell {
                                 .section("ui-modern-game-options", "desktop_shortcut"),
                         ),
                     )
-                    .child(
-                        details_mini_btn(
-                            cx,
-                            "opts-desktop-shortcut",
-                            self.i18n.section("ui-modern-game-options", "create"),
-                            false,
-                            blocked,
-                        )
-                        .debug_selector(|| "opts-desktop-shortcut".into())
-                        .when(!blocked, |b| {
-                            b.on_click(cx.listener(|shell, _, _, cx| {
-                                shell.create_details_desktop_shortcut(cx);
-                            }))
-                        }),
-                    ),
-            )
+                    .child(self.desktop_shortcut_button(blocked, cx))
+            }))
             .child(
                 details_row(cx, true)
                     .child(
@@ -1093,6 +1118,22 @@ impl Shell {
             )
             .child(self.render_prefix_programs_section(game, cx))
             .child(details_action_feedback(s, scale))
+    }
+
+    fn desktop_shortcut_button(&self, blocked: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        details_mini_btn(
+            cx,
+            "opts-desktop-shortcut",
+            self.i18n.section("ui-modern-game-options", "create"),
+            false,
+            blocked,
+        )
+        .debug_selector(|| "opts-desktop-shortcut".into())
+        .when(!blocked, |b| {
+            b.on_click(cx.listener(|shell, _, _, cx| {
+                shell.create_details_desktop_shortcut(cx);
+            }))
+        })
     }
 
     fn render_prefix_programs_section(&self, game: &LibraryGame, cx: &mut Context<Self>) -> Stateful<Div> {

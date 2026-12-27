@@ -30,6 +30,7 @@
   "select_a_proton_version_to_use_these_tools": "Select a Proton version to use these tools.",
   "choose": "Choose",
   "desktop_shortcut": "Desktop shortcut",
+  "desktop_shortcut_uses_name": "Uses the name beside it",
   "desktop_shortcut_created": "Desktop shortcut created.",
   "create": "Create",
   "uninstall_game": "Uninstall game",
