@@ -7,14 +7,22 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies and build output
 node_modules
 dist
 dist-ssr
 *.local
+**/target/
+/Release/
+/release/
+*.AppImage
+*.AppImage.sig
+__pycache__/
+# Dependency notices generated while packaging (scripts/license-notices.sh)
+/licenses/generated/
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
+# Editors
+/.vscode/
 .idea
 .DS_Store
 *.suo
@@ -23,29 +31,28 @@ dist-ssr
 *.sln
 *.sw?
 
-# Native builds and release artifacts
-/src-tauri/icons/generated/
-**/target/
-/release/
-*.AppImage
-*.AppImage.sig
-
-# Local credentials, updater signing keys and personal tooling
+# Credentials, signing keys and personal tooling
 .env
 .env.*
-!.env.example
 *.key
 *.pem
 *.p12
+*.secrets.json
+.dev.vars
+.dev.vars.*
+.wrangler/
 /.aws/
 /.codex/
 /.agents/
 
-# Internal project documentation (keep locally only)
+# Private working instructions, research and session notes (never force-add)
+/AGENTS.md
+/.local-notes/
+/.local-backups/
+/.local-test-sources/
+/installers/RESEARCH.md
+/licenses/AUDIT.md
 /V3_DOCUMENTATION.md
-
-# Local builds and private project notes
-/Release/
 /PELIGAMES.md
 /PL Games.md
 /documentação_peligames.md
@@ -54,127 +61,57 @@ dist-ssr
 /Pelicano.md
 /PELICANO.md
 /icon_peligames_test.png
-
-# Local preview, tests and development captures
-/tools/*
-/docs/*
-# Exceções públicas: ferramentas e guias de uso revisados.
-!/tools/vortex-import/
-!/tools/game-overlay/
-!/docs/in-game-overlay.md
-!/docs/steam-launch-runtime.md
-!/docs/supported-games.md
-!/docs/matrix-community.md
-!/docs/interface-navigation.md
-/preview.html
-/src/preview.ts
-/mangohud-preview.html
-/src/mangohudPreview.ts
-/scripts/preview-*.ts
-/scripts/*.test.*
-/scripts/test-*
-/src/**/*.test.*
-!/src/services/matrixRtc.integration.test.ts
-/vite.preview.config.ts
-/.local-test-sources/
-/scripts/publish-release.sh
-# Release build and packaging scripts stay local; the README explains a manual build.
-/scripts/build-release.sh
-/scripts/tauri.sh
-/scripts/deb-package-name.sh
-/scripts/rpm-opt-layout.sh
-/scripts/release-checksums.sh
-/scripts/build-binaries.sh
-/scripts/build-container.sh
-/scripts/register-pelinstall.sh
-/scripts/nexus-text-check.html
-/public/tauri.svg
-/public/vite.svg
-/.env.example
-
+/imagem_vetorizada_.svg
 # Local mod archives used for manual validation
 /teste_mods_nexus/
 
-# Local interface restore snapshots
-/.local-backups/
-
-# Private authentication/automation services and their local configuration
-/tools/discord-auth/
-/tools/report-relay/
-/tools/proton-service/
-.dev.vars
-.dev.vars.*
-.wrangler/
-*.secrets.json
-
-# Local editor settings and unused artwork drafts
-/.vscode/
-/imagem_vetorizada_.svg
-/public/imagem_vetorizada.svg
-
-# Python helpers compiled during validation
-__pycache__/
-
-# Private working instructions and internal research
-/AGENTS.md
-/.local-notes/
-
-# Private working instructions, research and session notes (never force-add)
-/AGENTS.md
-/.local-notes/
-/installers/RESEARCH.md
-/licenses/AUDIT.md
-# Public docs are opt-in guides; internal reports are always excluded.
-/docs/**/*audit*.md
-/docs/**/*research*.md
-/docs/**/*RESEARCH*.md
-/docs/**/*plan*.md
+# Public guides are opt-in: list each one here.
+/docs/*
+!/docs/compilation.md
+!/docs/discord-rich-presence.md
+!/docs/game-copies.md
+!/docs/gameplay-capture.md
+!/docs/in-game-overlay.md
+!/docs/interface-navigation.md
+!/docs/matrix-community.md
+!/docs/nexus-bethesda.md
 !/docs/overlay.md
+!/docs/steam-launch-runtime.md
+!/docs/supported-games.md
+!/docs/translations.md
 !/docs/releases/
 /docs/releases/*
-!/docs/releases/0.4.6.md
-!/docs/nexus-bethesda.md
+!/docs/releases/[0-9]*.md
 
-# Reusable build entry points and public usage guide
-!/scripts/build-container.sh
-!/scripts/build-binaries.sh
-!/docs/compilation.md
-
-!/docs/game-copies.md
-
-!/docs/releases/0.4.7.md
-!/docs/releases/0.4.8.md
-!/docs/releases/0.4.9.md
-
-!/docs/gameplay-capture.md
-
-!/docs/discord-rich-presence.md
-
-!/docs/releases/0.5.0.md
-
-!/docs/releases/0.5.1.md
-
-!/tools/storage_layout.rs
-!/tools/storage_names.rs
-
-/src/previewNeural.ts
-/src/previewUpscaler.ts
-
-!/docs/releases/0.5.2.md
-
-# Internal research snapshots stay local; public route fixtures are separate.
-/addons/nexus/resources/nexus-games/*-audit.json
-
-# Dependency notices generated while packaging (scripts/license-notices.sh)
-/licenses/generated/
-
-# Experimental HIP bridge sources; generated binaries remain local.
+# Public tools are opt-in; private services stay local.
+/tools/*
 !/tools/daniel-bridge/
 /tools/daniel-bridge/build/
+!/tools/game-overlay/
+!/tools/storage_layout.rs
+!/tools/storage_names.rs
+!/tools/vortex-import/
+# Internal research snapshots; the public route fixtures are separate files.
+/addons/nexus/resources/nexus-games/*-audit.json
 
-!/docs/releases/0.5.3.md
-!/docs/releases/0.5.4.md
-!/docs/releases/0.5.5.md
+# Local previews and checks
+/scripts/preview-*.ts
+/scripts/*.test.*
+/scripts/test-*
+/scripts/register-pelinstall.sh
+/scripts/nexus-text-check.html
 
-# Contributor guide for translation catalogues.
-!/docs/translations.md
+# Local files of the former web interface, still present in older checkouts
+/preview.html
+/mangohud-preview.html
+/vite.preview.config.ts
+/public/imagem_vetorizada.svg
+/public/tauri.svg
+/public/vite.svg
+/src/**/*.test.*
+/src/mangohudPreview.ts
+/src/preview.ts
+/src/previewNeural.ts
+/src/previewUpscaler.ts
+/src-tauri/gen/
+/src-tauri/icons/generated/
