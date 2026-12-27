@@ -586,3 +586,6 @@ impl Render for Tip {
             .child(self.0.clone())
     }
 }
+
+#[cfg(all(test, feature = "ui-tests"))]
+mod tests;
