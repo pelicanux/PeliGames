@@ -1,5 +1,5 @@
-use super::*;
-use peligames_desktop::interface::{Accent, Appearance};
+use super::{slider::Slider, *};
+use peligames_desktop::interface::{Accent, Appearance, InterfaceTheme};
 impl Shell {
     pub(super) fn interface_appearance(
         &self,
@@ -7,6 +7,11 @@ impl Shell {
         scale: f32,
         cx: &mut Context<Self>,
     ) -> Div {
+        let theme = self.active_theme();
+        let exclusive = theme != InterfaceTheme::Standard;
+        let locked = exclusive || self.theme_transitioning(cx);
+        let synced =
+            self.preferences.interface.openrgb.enabled && theme != InterfaceTheme::Hackerman;
         let single = width <= 560.;
         let available = width - 16.;
         let left = if single { width } else { available * 0.45 };
@@ -54,7 +59,8 @@ impl Shell {
                                     palette(cx).card.into()
                                 },
                             )
-                            .cursor_pointer()
+                            .when(locked, |s| s.opacity(0.5))
+                            .when(!locked, |s| s.cursor_pointer())
                             .child(icon(cx, &format!("interface-{id}")).size(px(22.)))
                             .child(
                                 div()
@@ -93,7 +99,7 @@ impl Shell {
                             }))
                     })),
             );
-        let palette = card(cx)
+        let personalization = card(cx)
             .w(px(right))
             .child(self.section_heading(
                 cx,
@@ -110,23 +116,21 @@ impl Shell {
                     .children(Accent::ALL.into_iter().map(|accent| {
                         let id = accent.id();
                         let color = accent.color();
+                        let selected = !synced && accent == self.preferences.interface.accent;
                         div()
                             .id(SharedString::from(format!("interface-accent-{id}")))
                             .debug_selector(move || format!("interface-accent-{id}"))
                             .size(px(28.))
-                            .rounded(px(if accent == self.preferences.interface.accent {
-                                7.
-                            } else {
-                                14.
-                            }))
+                            .rounded(px(if selected { 7. } else { 14. }))
                             .bg(rgb(color))
                             .border_1()
                             .border_color(rgba(0xffffff22))
                             .flex()
                             .items_center()
                             .justify_center()
-                            .cursor_pointer()
-                            .when(accent == self.preferences.interface.accent, |s| {
+                            .when(locked || synced, |s| s.opacity(0.5))
+                            .when(!locked && !synced, |s| s.cursor_pointer())
+                            .when(selected, |s| {
                                 s.child(icon(cx, "interface-check").size(px(19.)))
                             })
                             .on_click(cx.listener(move |s, _, _, cx| {
@@ -134,6 +138,15 @@ impl Shell {
                             }))
                     })),
             )
+            .when(synced, |s| {
+                s.child(div().mt(px(20.)).child(copy(
+                    cx,
+                    self.interface_text(
+                        "color_controlled_by_openrgb_disable_sync_below_to_choose_a_color_manually",
+                    ),
+                    12. * scale,
+                )))
+            })
             .child(
                 div()
                     .mt(px(20.))
@@ -146,7 +159,11 @@ impl Shell {
                             .justify_between()
                             .text_size(px(13. * scale))
                             .child(self.pref_text("windowsEffect"))
-                            .child(format!("{}%", self.preferences.interface.windows)),
+                            .child(if self.preferences.interface.windows == 100 {
+                                self.pref_text("opaque")
+                            } else {
+                                format!("{}%", self.preferences.interface.windows)
+                            }),
                     )
                     .child(copy(cx, self.pref_text("glassHint"), 12. * scale))
                     .child(copy(
@@ -154,74 +171,7 @@ impl Shell {
                         self.interface_text("native_blur_pending"),
                         12. * scale,
                     ))
-                    .child(
-                        div()
-                            .id("interface-blur")
-                            .debug_selector(|| "interface-blur".into())
-                            .h(px(28.))
-                            .flex()
-                            .items_center()
-                            .child(
-                                div()
-                                    .relative()
-                                    .h(px(14.))
-                                    .w_full()
-                                    .rounded_full()
-                                    .bg(rgba(0xffffff20))
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .left_0()
-                                            .top_0()
-                                            .h_full()
-                                            .w(relative(
-                                                self.preferences.interface.windows as f32 / 100.,
-                                            ))
-                                            .rounded_l(px(7.))
-                                            .bg(rgb(palette(cx).accent)),
-                                    )
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .left(relative(
-                                                self.preferences.interface.windows as f32 / 100.,
-                                            ))
-                                            .ml(px(-13.))
-                                            .top(px(-6.))
-                                            .size(px(26.))
-                                            .rounded_full()
-                                            .border_3()
-                                            .border_color(rgb(palette(cx).accent))
-                                            .bg(rgb(0xffffff)),
-                                    ),
-                            )
-                            .child(crate::widgets::hint::anchor(
-                                self.interface_runtime.glass_bounds.clone(),
-                            ))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|s, e: &MouseDownEvent, _, cx| {
-                                    s.interface_runtime.glass_dragging = true;
-                                    s.preview_glass(e.position, cx);
-                                }),
-                            )
-                            .track_focus(&self.interface_runtime.glass_focus)
-                            .focusable()
-                            .on_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
-                                let value = s.preferences.interface.windows;
-                                let next = match e.keystroke.key.as_str() {
-                                    "left" | "down" => Some(value.saturating_sub(1)),
-                                    "right" | "up" => Some(value.saturating_add(1).min(100)),
-                                    "home" => Some(0),
-                                    "end" => Some(100),
-                                    _ => None,
-                                };
-                                if let Some(value) = next {
-                                    s.choose_glass(value, cx);
-                                    cx.stop_propagation();
-                                }
-                            })),
-                    )
+                    .child(self.slider(Slider::Glass, self.preferences.interface.windows, cx))
                     .child(
                         div()
                             .flex()
@@ -232,13 +182,45 @@ impl Shell {
             );
         div()
             .debug_selector(|| "interface-appearance".into())
+            .when(exclusive, |s| {
+                s.child(
+                    div()
+                        .debug_selector(|| "interface-palette-note".into())
+                        .flex()
+                        .gap(px(9.))
+                        .px(px(14.))
+                        .py(px(12.))
+                        .mb(px(16.))
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(palette(cx).line)
+                        .child(
+                            icon_colored("info-title", rgb(palette(cx).muted))
+                                .size(px(18.))
+                                .flex_shrink_0()
+                                .mt(px(2.)),
+                        )
+                        .child(
+                            copy(
+                                cx,
+                                self.interface_text(
+                                    "uses_its_own_palette_select_standard_to_choose_colors_or_light_mode",
+                                )
+                                .replace("{{currenttheme}}", &self.theme_name(theme)),
+                                13. * scale,
+                            )
+                            .flex_1()
+                            .min_w_0(),
+                        ),
+                )
+            })
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(16.))
                     .child(mode)
-                    .child(palette),
+                    .child(personalization),
             )
             .child(self.openrgb_preferences(scale, cx))
     }

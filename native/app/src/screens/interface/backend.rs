@@ -1,9 +1,6 @@
 //! Typed preference writes and read-only OpenRGB polling, outside the UI thread.
 use super::*;
-use crate::widgets::{
-    input::TextInput,
-    theme::{Palette, Theme},
-};
+use crate::{theme_effects::Reaction, widgets::input::TextInput};
 use peligames_desktop::{
     interface::{
         Accent, Appearance, InterfaceTheme, LaunchEffect, Preferences as InterfacePreferences,
@@ -16,9 +13,7 @@ pub enum RGBMenu {
     Zone,
 }
 pub struct Runtime {
-    pub glass_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
-    pub glass_focus: FocusHandle,
-    pub glass_dragging: bool,
+    pub sliders: super::slider::Sliders,
     pub connection: Connection,
     pub devices: Vec<Device>,
     pub color: Option<[u8; 3]>,
@@ -32,9 +27,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(cx: &mut App) -> Self {
         Self {
-            glass_bounds: Default::default(),
-            glass_focus: cx.focus_handle(),
-            glass_dragging: false,
+            sliders: super::slider::Sliders::new(cx),
             connection: Connection::default(),
             devices: vec![],
             color: None,
@@ -73,20 +66,20 @@ impl Shell {
         }
         cx.notify();
     }
+    /// The saved exclusive theme needs a verified benefit. Until the saved benefit is read at
+    /// startup, the choice is kept, so members never see the standard theme flash.
+    pub(crate) fn active_theme(&self) -> InterfaceTheme {
+        let allowed = self.discord_entitled() || !self.connections.benefits_checked;
+        self.preferences.interface.effective_theme(allowed)
+    }
     pub fn apply_interface_palette(&mut self, cx: &mut Context<Self>) {
-        let mut effective = self.preferences.interface.clone();
-        effective.theme = effective.effective_theme(self.discord_entitled());
-        if self.preferences.reduce_motion {
-            effective.windows = 100;
-        }
-        let mut colors = Palette::from_preferences(&effective, self.interface_runtime.color);
-        colors.text_scale = self.preferences.scale;
-        colors.performance = self.preferences.reduce_motion;
-        if self.preferences.reduce_motion {
-            colors.panel_blur = 0.;
-        }
         let previous = palette(cx);
-        cx.set_global(Theme(colors));
+        let colors = crate::widgets::theme::apply(
+            &self.preferences,
+            self.active_theme(),
+            self.interface_runtime.color,
+            cx,
+        );
         if previous.accent != colors.accent
             || previous.light != colors.light
             || previous.theme != colors.theme
@@ -99,17 +92,45 @@ impl Shell {
         }
         cx.notify();
     }
+    /// Only the standard theme lets the user choose colors and the light mode.
+    fn palette_locked(&self, cx: &App) -> bool {
+        self.active_theme() != InterfaceTheme::Standard || self.theme_transitioning(cx)
+    }
     pub(super) fn choose_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
+        if self.palette_locked(cx) {
+            return;
+        }
         self.update_interface(|p| p.appearance = appearance, cx);
     }
     pub(super) fn choose_accent(&mut self, accent: Accent, cx: &mut Context<Self>) {
-        self.update_interface(|p| p.accent = accent, cx);
-    }
-    pub(super) fn choose_theme(&mut self, theme: InterfaceTheme, cx: &mut Context<Self>) {
-        if theme != InterfaceTheme::Standard && !self.discord_entitled() {
+        if self.palette_locked(cx) || self.preferences.interface.openrgb.enabled {
             return;
         }
+        self.update_interface(|p| p.accent = accent, cx);
+    }
+    pub(super) fn choose_theme(
+        &mut self,
+        theme: InterfaceTheme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let allowed = theme == InterfaceTheme::Standard || self.discord_entitled();
+        if !allowed || theme == self.active_theme() || self.theme_transitioning(cx) {
+            return;
+        }
+        let previous = if self.preferences.reduce_motion {
+            None
+        } else {
+            window.capture()
+        };
         self.update_interface(|p| p.theme = theme, cx);
+        if let Some(previous) = previous.filter(|_| self.active_theme() == theme) {
+            self.theme_effects
+                .update(cx, |effects, cx| effects.begin_reveal(previous, cx));
+        }
+    }
+    pub(super) fn theme_transitioning(&self, cx: &App) -> bool {
+        self.theme_effects.read(cx).transitioning()
     }
     pub(super) fn choose_launch_effect(&mut self, effect: LaunchEffect, cx: &mut Context<Self>) {
         if !effect.free() && !self.discord_entitled() {
@@ -117,25 +138,15 @@ impl Shell {
         }
         self.update_interface(|p| p.launch_effect = effect, cx);
     }
-    pub fn preview_glass(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
-        let bounds = self.interface_runtime.glass_bounds.get();
-        let width = f32::from(bounds.size.width);
-        if width > 0. {
-            self.preferences.interface.windows =
-                ((f32::from(position.x - bounds.origin.x) / width).clamp(0., 1.) * 100.).round()
-                    as u8;
-            self.apply_interface_palette(cx);
+    pub(crate) fn neon_wave_reaction(&self) -> Reaction {
+        let interface = &self.preferences.interface;
+        Reaction {
+            preferences: interface.neon_wave.clone(),
+            lights: self
+                .interface_runtime
+                .color
+                .filter(|_| interface.openrgb.enabled),
         }
-    }
-    pub fn finish_glass(&mut self, cx: &mut Context<Self>) {
-        if self.interface_runtime.glass_dragging {
-            self.interface_runtime.glass_dragging = false;
-            let value = self.preferences.interface.windows;
-            self.choose_glass(value, cx);
-        }
-    }
-    pub(super) fn choose_glass(&mut self, value: u8, cx: &mut Context<Self>) {
-        self.update_interface(|p| p.windows = value.min(100), cx);
     }
     pub(crate) fn save_rgb_port(&mut self, cx: &mut Context<Self>) {
         let value = self.interface_runtime.port.read(cx).content.parse::<u16>();

@@ -287,6 +287,11 @@ impl Translations {
                 include_str!("../../../src/i18n/locales/en/theme.json"),
             ),
             (
+                "ui-neon-wave-preferences",
+                include_str!("../../../src/i18n/locales/pt-BR/ui-neon-wave-preferences.json"),
+                include_str!("../../../src/i18n/locales/en/ui-neon-wave-preferences.json"),
+            ),
+            (
                 "ui-openrgb-preferences",
                 include_str!("../../../src/i18n/locales/pt-BR/ui-openrgb-preferences.json"),
                 include_str!("../../../src/i18n/locales/en/ui-openrgb-preferences.json"),

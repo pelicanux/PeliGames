@@ -92,3 +92,5 @@ pub mod prefix_processes;
 pub mod prefix_repair;
 pub mod removed_destination;
 pub mod wine_tools;
+
+pub mod neon_wave;

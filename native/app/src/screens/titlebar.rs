@@ -5,6 +5,7 @@ use crate::{
     widgets::*,
 };
 use gpui::{prelude::*, *};
+use peligames_desktop::interface::InterfaceTheme;
 pub(crate) const HEIGHT: f32 = 44.;
 // Modern theme: modern.css 32–35, 235–239; dimensions from titlebarControls.css.
 fn chrome(
@@ -97,6 +98,13 @@ fn chrome(
     } else {
         rgb(colors.muted)
     };
+    let finish = control
+        .then(|| {
+            let hover = if disabled { 0. } else { amount };
+            window_control::Finish::new(colors.theme, id, hover, colors.performance)
+        })
+        .flatten();
+    let ink = finish.as_ref().map_or(ink.into(), |finish| finish.ink);
     div()
         .id(id)
         .debug_selector(move || id.into())
@@ -184,6 +192,10 @@ fn chrome(
             }
         }))
         .bg(background)
+        .map(|button| match finish {
+            Some(finish) => finish.apply(button),
+            None => button,
+        })
         .text_color(ink)
         .child(
             crate::widgets::icons::icon_colored(drawing, ink).size(px(if control {
@@ -195,9 +207,8 @@ fn chrome(
         .into_any_element()
 }
 const BRAND: &str = "titlebar-brand";
-const BRAND_FONT: &str = "Jersey 10";
 
-fn brand_glow(colors: theme::Palette, amount: f32) -> impl IntoElement {
+fn brand_glow(colors: theme::Palette, text_size: f32, amount: f32) -> impl IntoElement {
     canvas(
         move |_, window, _| {
             let accent = Hsla::from(rgb(colors.accent));
@@ -215,7 +226,7 @@ fn brand_glow(colors: theme::Palette, amount: f32) -> impl IntoElement {
                 };
                 let line = window.text_system().shape_line(
                     "PeliGames".into(),
-                    px(30.),
+                    px(text_size),
                     &[
                         run(4, neutral.opacity(peli * amount / 8.)),
                         run(5, accent.opacity(games * amount / 8.)),
@@ -253,6 +264,7 @@ impl Shell {
             self.preferences.reduce_motion,
             0.22,
         );
+        let brand_size = if colors.theme == InterfaceTheme::Hackerman { 26. } else { 30. };
         let bar = div()
             .debug_selector(|| "window-titlebar".into())
             .h(px(HEIGHT))
@@ -263,7 +275,11 @@ impl Shell {
             .items_center()
             .justify_between()
             .border_b_1()
-            .border_color(rgba(0xffffff0d))
+            .border_color(if colors.theme == InterfaceTheme::NeonWave {
+                rgba(0xa96eff2e)
+            } else {
+                rgba(0xffffff0d)
+            })
             .bg(if colors.light {
                 rgba(0xfafaff99)
             } else {
@@ -276,11 +292,11 @@ impl Shell {
                     .debug_selector(|| BRAND.into())
                     .relative()
                     .flex()
-                    .font_family(BRAND_FONT)
-                    .text_size(px(30.))
+                    .font_family(typography::RETRO)
+                    .text_size(px(brand_size))
                     .line_height(px(32.))
                     .when(brightness > 0.001, |d| {
-                        d.child(brand_glow(colors, brightness))
+                        d.child(brand_glow(colors, brand_size, brightness))
                     })
                     .child("Peli")
                     .child(div().text_color(rgb(colors.accent)).child("Games"))

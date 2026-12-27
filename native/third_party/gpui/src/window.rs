@@ -3320,6 +3320,32 @@ impl Window {
         });
     }
 
+    /// Shows new pixels in an image that is already on screen and presents them without laying out
+    /// or painting the window again. The bytes use the layout of [`RenderImage::as_bytes`] and must
+    /// match the size of the frame. Returns false, changing nothing, when the image was not painted
+    /// yet or the platform cannot do it. The data held by `image` is not updated.
+    pub fn update_image(&mut self, image: &RenderImage, frame_index: usize, bytes: &[u8]) -> bool {
+        let params = RenderImageParams {
+            image_id: image.id,
+            frame_index,
+        };
+        let updated = self
+            .sprite_atlas
+            .replace(&params.into(), image.size(frame_index), bytes);
+        if updated {
+            self.needs_present.set(true);
+        }
+        updated
+    }
+
+    /// Renders the current contents of the window into an image. Returns `None` when the platform
+    /// cannot do it.
+    pub fn capture(&self) -> Option<Arc<RenderImage>> {
+        self.platform_window
+            .capture(&self.rendered_frame.scene)
+            .map(Arc::new)
+    }
+
     /// Removes an image from the sprite atlas.
     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
         for frame_index in 0..data.frame_count() {

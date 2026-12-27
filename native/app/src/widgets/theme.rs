@@ -1,4 +1,5 @@
 //! GPUI-wide palette derived from the same appearance and accent settings as ThemeProvider.
+use super::accent_tones::AccentTones;
 use gpui::*;
 use peligames_desktop::interface::{
     Accent, Appearance, InterfaceTheme, Preferences, readable_rgb,
@@ -21,6 +22,11 @@ pub struct Palette {
     pub card2: Rgba,
     pub line: Rgba,
     pub overlay: Rgba,
+    /// Covers the animated background of an exclusive theme.
+    pub veil: Option<Rgba>,
+    pub tones: AccentTones,
+    /// Color of the text cursor, when it is not the color of the text.
+    pub caret: Option<Rgba>,
     pub light: bool,
     pub opaque: bool,
 }
@@ -43,10 +49,9 @@ impl Palette {
         if light {
             accent = channels(accent, |v| (v as f32 * 0.72).round() as u8);
         }
-        if p.openrgb.enabled && p.theme != InterfaceTheme::Hackerman {
-            if let Some(led) = led {
-                accent = readable_rgb(led, appearance);
-            }
+        let led = led.filter(|_| p.openrgb.enabled && p.theme != InterfaceTheme::Hackerman);
+        if let Some(led) = led {
+            accent = readable_rgb(led, appearance);
         }
         let mut brand_hue = match p.theme {
             InterfaceTheme::Hackerman => 120.,
@@ -61,24 +66,22 @@ impl Palette {
                 Accent::Violet => 275.,
             },
         };
-        if p.openrgb.enabled && p.theme != InterfaceTheme::Hackerman {
-            if let Some([r, g, b]) = led {
-                let [r, g, b] = [r, g, b].map(|v| v as f32 / 255.);
-                let max = r.max(g).max(b);
-                let delta = max - r.min(g).min(b);
-                brand_hue = if delta == 0. {
-                    275.
+        if let Some([r, g, b]) = led {
+            let [r, g, b] = [r, g, b].map(|v| v as f32 / 255.);
+            let max = r.max(g).max(b);
+            let delta = max - r.min(g).min(b);
+            brand_hue = if delta == 0. {
+                275.
+            } else {
+                let hue = if max == r {
+                    (g - b) / delta
+                } else if max == g {
+                    (b - r) / delta + 2.
                 } else {
-                    let hue = if max == r {
-                        (g - b) / delta
-                    } else if max == g {
-                        (b - r) / delta + 2.
-                    } else {
-                        (r - g) / delta + 4.
-                    };
-                    (hue * 60.).rem_euclid(360.)
+                    (r - g) / delta + 4.
                 };
-            }
+                (hue * 60.).rem_euclid(360.)
+            };
         }
         let opaque = p.windows == 100;
         let (text, muted, surface, border, background, card, card2, line, overlay) = match p.theme {
@@ -166,6 +169,13 @@ impl Palette {
             card2,
             line,
             overlay,
+            veil: match p.theme {
+                InterfaceTheme::Hackerman => Some(rgba(0x030c07a3)),
+                InterfaceTheme::NeonWave => Some(rgba(0x08091838)),
+                InterfaceTheme::Standard => None,
+            },
+            tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
+            caret: (p.theme == InterfaceTheme::Hackerman).then(|| rgb(0x77bd8d)),
         }
     }
 
@@ -195,17 +205,29 @@ fn channels(color: u32, f: impl Fn(u8) -> u8) -> u32 {
 }
 /// Applies the saved appearance to every window of the application.
 pub fn install(preferences: &peligames_desktop::preferences::Preferences, cx: &mut App) {
+    apply(preferences, preferences.interface.theme, None, cx);
+}
+/// Applies `theme`, which may not be the saved one, with the color of the user's lights if synced.
+pub fn apply(
+    preferences: &peligames_desktop::preferences::Preferences,
+    theme: InterfaceTheme,
+    led: Option<[u8; 3]>,
+    cx: &mut App,
+) -> Palette {
     let mut effective = preferences.interface.clone();
+    effective.theme = theme;
     if preferences.reduce_motion {
         effective.windows = 100;
     }
-    let mut colors = Palette::from_preferences(&effective, None);
+    let mut colors = Palette::from_preferences(&effective, led);
     colors.text_scale = preferences.scale;
     colors.performance = preferences.reduce_motion;
     if preferences.reduce_motion {
         colors.panel_blur = 0.;
     }
+    super::typography::follow(&colors, cx);
     cx.set_global(Theme(colors));
+    colors
 }
 pub fn palette(cx: &App) -> Palette {
     cx.try_global::<Theme>().map(|t| t.0).unwrap_or_else(|| {

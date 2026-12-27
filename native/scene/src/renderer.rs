@@ -29,9 +29,20 @@ impl CoverPlatform {
     }
 }
 
+/// How the border, the glow and the controls of the cover are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum CoverFinish {
+    #[default]
+    Standard,
+    NeonWave,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CoverAppearance {
-    pub corner_fraction: f32,
+    /// Radii relative to the card width: top left, top right, bottom right and bottom left.
+    pub corner_fractions: [f32; 4],
+    pub finish: CoverFinish,
     pub card_width: f32,
     pub accent: [f32; 3],
     pub ui_scale: f32,
@@ -71,6 +82,11 @@ impl CoverOverlay {
             | (u32::from(stopping) << 12))
     }
 
+    /// Leaves the launcher label to the interface, for finishes the atlas does not have.
+    pub fn without_launcher(self) -> Self {
+        Self(self.0 & !255)
+    }
+
     pub fn has_launcher(self) -> bool {
         self.0 & 255 != 0
     }
@@ -78,7 +94,8 @@ impl CoverOverlay {
 impl Default for CoverAppearance {
     fn default() -> Self {
         Self {
-            corner_fraction: 16. / 150.,
+            corner_fractions: [16. / 150.; 4],
+            finish: CoverFinish::Standard,
             card_width: 150.,
             accent: [0.086, 0.608, 1.0],
             ui_scale: 1.,
@@ -92,16 +109,17 @@ impl Default for CoverAppearance {
 struct Params {
     viewport: [f32; 2],
     tilt: [f32; 2],
-    corner_radius: f32,
+    corner_radii: [f32; 4],
     scale: f32,
     hover: f32,
     perspective_z: f32,
-    accent: [f32; 3],
     border_texels: f32,
+    accent: [f32; 3],
     card_width: f32,
     ui_scale: f32,
     platform_id: u32,
     overlay: u32,
+    finish: u32,
 }
 pub struct Frame {
     pub width: u32,
@@ -300,7 +318,7 @@ impl CoverRenderer {
             contents: bytemuck::bytes_of(&Params {
                 viewport: [width as f32, height as f32],
                 tilt: [0., 0.],
-                corner_radius: 0.,
+                corner_radii: [0.; 4],
                 scale: 1.,
                 hover: 0.,
                 perspective_z: 900.,
@@ -310,6 +328,7 @@ impl CoverRenderer {
                 ui_scale: 1.,
                 platform_id: 0,
                 overlay: 0,
+                finish: 0,
             }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
@@ -440,7 +459,9 @@ impl CoverRenderer {
             bytemuck::bytes_of(&Params {
                 viewport: [self.width as f32, self.height as f32],
                 tilt: [pose.horizontal, pose.vertical],
-                corner_radius: super::corner_radius_pixels(appearance.corner_fraction, base_width),
+                corner_radii: appearance
+                    .corner_fractions
+                    .map(|fraction| super::corner_radius_pixels(fraction, base_width)),
                 scale: if pose.scale.is_finite() && pose.scale > 0.1 {
                     pose.scale
                 } else {
@@ -458,6 +479,7 @@ impl CoverRenderer {
                 ui_scale,
                 platform_id: appearance.platform as u32,
                 overlay: appearance.overlay.0,
+                finish: appearance.finish as u32,
             }),
         );
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {

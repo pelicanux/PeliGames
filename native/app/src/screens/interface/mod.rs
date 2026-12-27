@@ -2,12 +2,17 @@
 mod appearance;
 pub(crate) mod backend;
 mod effects;
+mod neon_wave;
 mod openrgb;
+mod slider;
 mod themes;
 use crate::{
     navigation::{Route, SettingsPage},
     state::Shell,
-    widgets::{icons::icon, *},
+    widgets::{
+        icons::{icon, icon_colored},
+        *,
+    },
 };
 use gpui::{prelude::*, *};
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -64,7 +69,9 @@ fn radio(cx: &App, selected: bool) -> Div {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(cx, "interface-check").size(px(13.)))
+                .child(
+                    icon_colored("interface-check", rgb(palette(cx).tones.foreground)).size(px(13.)),
+                )
         })
 }
 impl Shell {
@@ -121,9 +128,7 @@ impl Shell {
             .gap(px(4.))
             .mb(px(16.))
             .text_size(px(13. * self.preferences.scale))
-            .text_color(
-                Hsla::from(rgb(palette(cx).accent)).blend(Hsla::from(rgb(0xffffff)).opacity(0.42)),
-            )
+            .text_color(rgb(palette(cx).tones.soft))
             .child(self.pref_text(if themes {
                 "exclusiveThemesBeforeLink"
             } else {

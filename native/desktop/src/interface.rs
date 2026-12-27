@@ -109,6 +109,27 @@ impl Default for OpenRGB {
         }
     }
 }
+/// How the background of the Neon Wave theme moves and reacts to the sound of the computer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NeonWave {
+    pub audio: bool,
+    pub intensity: u8,
+    pub reaction: u8,
+}
+impl NeonWave {
+    pub const INTENSITY: std::ops::RangeInclusive<u8> = 10..=100;
+    pub const REACTION: std::ops::RangeInclusive<u8> = 0..=100;
+}
+impl Default for NeonWave {
+    fn default() -> Self {
+        Self {
+            audio: true,
+            intensity: 55,
+            reaction: 40,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -119,6 +140,7 @@ pub struct Preferences {
     pub backdrop: u8,
     pub launch_effect: LaunchEffect,
     pub openrgb: OpenRGB,
+    pub neon_wave: NeonWave,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -130,6 +152,7 @@ impl Default for Preferences {
             backdrop: 50,
             launch_effect: LaunchEffect::Smooth,
             openrgb: OpenRGB::default(),
+            neon_wave: NeonWave::default(),
         }
     }
 }
@@ -140,6 +163,11 @@ impl Preferences {
         }
         if self.openrgb.port == 0 || self.openrgb.zone < -1 {
             return Err("Configuração OpenRGB inválida.".into());
+        }
+        if !NeonWave::INTENSITY.contains(&self.neon_wave.intensity)
+            || !NeonWave::REACTION.contains(&self.neon_wave.reaction)
+        {
+            return Err("Configuração do Neon Wave inválida.".into());
         }
         Ok(())
     }
@@ -159,23 +187,29 @@ impl Preferences {
         }
     }
 }
+/// Brightness of the lights does not matter on screen: lift dim colors, keep the hue.
+pub fn display_rgb(color: [u8; 3]) -> [u8; 3] {
+    let peak = color.into_iter().max().unwrap_or(0);
+    if peak == 0 || peak >= 184 {
+        return color;
+    }
+    color.map(|v| (v as f64 * 184. / peak as f64).round() as u8)
+}
+/// Relative luminance of an sRGB color, from 0 to 1.
+pub fn luminance(color: [u8; 3]) -> f64 {
+    let c = color.map(|v| {
+        let s = v as f64 / 255.;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
+}
 /// openrgbColor.ts: lift dim LED colors, then adjust contrast for the selected appearance.
-pub fn readable_rgb(mut color: [u8; 3], appearance: Appearance) -> u32 {
-    let peak = *color.iter().max().unwrap();
-    if peak > 0 && peak < 184 {
-        color = color.map(|v| (v as f64 * 184. / peak as f64).round() as u8);
-    }
-    fn luminance(c: [u8; 3]) -> f64 {
-        let c = c.map(|v| {
-            let s = v as f64 / 255.;
-            if s <= 0.04045 {
-                s / 12.92
-            } else {
-                ((s + 0.055) / 1.055).powf(2.4)
-            }
-        });
-        c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722
-    }
+pub fn readable_rgb(color: [u8; 3], appearance: Appearance) -> u32 {
+    let mut color = display_rgb(color);
     for _ in 0..20 {
         let l = luminance(color);
         let dark = appearance == Appearance::Dark;
@@ -213,6 +247,23 @@ mod tests {
         p.windows = 50;
         p.openrgb.port = 0;
         assert!(p.validate().is_err());
+    }
+    #[test]
+    fn neon_wave_starts_with_the_original_values_and_keeps_changes() {
+        let mut p: Preferences = serde_json::from_str(r#"{"theme":"neon-wave"}"#).unwrap();
+        assert_eq!((p.neon_wave.audio, p.neon_wave.intensity, p.neon_wave.reaction), (true, 55, 40));
+        p.neon_wave = NeonWave { audio: false, intensity: 80, reaction: 0 };
+        let saved = serde_json::to_string(&p).unwrap();
+        assert_eq!(serde_json::from_str::<Preferences>(&saved).unwrap(), p);
+        assert!(p.validate().is_ok());
+        p.neon_wave.intensity = 9;
+        assert!(p.validate().is_err());
+    }
+    #[test]
+    fn dim_lights_are_lifted_without_changing_the_hue() {
+        assert_eq!(display_rgb([92, 46, 0]), [184, 92, 0]);
+        assert_eq!(display_rgb([200, 10, 10]), [200, 10, 10]);
+        assert_eq!(display_rgb([0, 0, 0]), [0, 0, 0]);
     }
     #[test]
     fn led_colors_follow_the_original_readability_rules() {

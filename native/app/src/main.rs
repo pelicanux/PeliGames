@@ -7,6 +7,7 @@ mod scene_bridge;
 mod screens;
 mod startup;
 mod state;
+mod theme_effects;
 mod widgets;
 
 fn main() {

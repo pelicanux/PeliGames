@@ -506,6 +506,10 @@ pub(crate) trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn draw(&self, scene: &Scene);
     fn completed_frame(&self) {}
+    /// Renders the scene to memory instead of the screen, when the platform can.
+    fn capture(&self, _scene: &Scene) -> Option<RenderImage> {
+        None
+    }
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
 
     // macOS specific methods
@@ -773,6 +777,11 @@ pub(crate) trait PlatformAtlas: Send + Sync {
         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
+    /// Overwrites the pixels of an existing tile. Returns false, changing nothing, when there is
+    /// no tile of this size or the platform cannot do it.
+    fn replace(&self, _key: &AtlasKey, _size: Size<DevicePixels>, _bytes: &[u8]) -> bool {
+        false
+    }
 }
 
 struct AtlasTextureList<T> {

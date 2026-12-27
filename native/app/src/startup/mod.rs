@@ -163,6 +163,15 @@ fn load_fonts(cx: &App) {
         std::borrow::Cow::Borrowed(include_bytes!(
             "../../../../public/fonts/inter/InterWeb-Bold.ttf"
         )),
+        std::borrow::Cow::Borrowed(include_bytes!(
+            "../../../../public/fonts/oxanium/Oxanium-SemiBold.ttf"
+        )),
+        std::borrow::Cow::Borrowed(include_bytes!(
+            "../../../../public/fonts/oxanium/Oxanium-Title.ttf"
+        )),
+        std::borrow::Cow::Borrowed(include_bytes!(
+            "../../../../public/fonts/oxanium/Oxanium-Bold.ttf"
+        )),
     ]) {
         eprintln!("Fontes embutidas: {error}");
     }

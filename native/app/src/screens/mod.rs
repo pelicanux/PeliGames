@@ -30,6 +30,9 @@ impl Render for Shell {
         self.advance_cover_flight(window);
         self.advance_launch_effects(window);
         self.sync_chrome_feedback(cx);
+        let reaction = self.neon_wave_reaction();
+        self.theme_effects
+            .update(cx, |effects, cx| effects.sync(reaction, window, cx));
         self.refresh_discord_benefits_on_focus(window.is_window_active(), cx);
         for image in self.retired_images.drain(..) {
             let _ = window.drop_image(image);
@@ -100,6 +103,14 @@ impl Render for Shell {
             self.discord_panel_focus.focus(window);
         }
         let handles = window_frame::resize_handles(window);
+        let effects = self.theme_effects.read(cx);
+        let backdrop = match effects.background(cx) {
+            Some(animated) => animated.into_any_element(),
+            None => background::layer(self.workspace_background.clone()).into_any_element(),
+        };
+        // The community terminal has scanlines of its own; two patterns would interfere.
+        let screen = effects.screen(self.route != Route::Community);
+        let reveal = effects.reveal_layer(window, cx);
         let meter = self.frame_meter(window, cx);
         let background = match self.route {
             Route::Game(_) => self
@@ -239,9 +250,7 @@ impl Render for Shell {
                     s.disks.editor_scrollbar.drag_to(f32::from(e.position.y));
                     cx.notify();
                 }
-                if s.interface_runtime.glass_dragging {
-                    s.preview_glass(e.position, cx);
-                }
+                s.drag_interface_slider(e.position, cx);
                 s.maybe_cancel_hold_on_move(e.position, cx);
             }))
             .capture_any_mouse_down(cx.listener(|s, e: &MouseDownEvent, _, _| {
@@ -281,7 +290,7 @@ impl Render for Shell {
                         let _ = s.services.save_preferences(&s.preferences);
                         cx.notify();
                     }
-                    s.finish_glass(cx)
+                    s.finish_interface_slider(cx)
                 }),
             )
             .on_scroll_wheel(cx.listener(|s, _, _, cx| {
@@ -316,7 +325,7 @@ impl Render for Shell {
             .clip_corners()
             .border_1()
             .border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
-            .child(background::layer(self.workspace_background.clone()))
+            .child(backdrop)
             .text_color(rgb(palette(cx).text))
             .font_family(crate::widgets::typography::BODY)
             .font_weight(FontWeight::NORMAL)
@@ -397,5 +406,7 @@ impl Render for Shell {
             .children(self.matrix_stream_dock_layer(window, cx))
             .children(self.launch_teleport_layer(window, cx))
             .child(self.chrome_layer(window, cx))
+            .children(screen)
+            .children(reveal)
     }
 }

@@ -1,6 +1,6 @@
 //! Quick-play and execution status shared by portrait covers and recent banners.
 use super::*;
-use crate::widgets::icons::icon_colored;
+use crate::widgets::{icons::icon_colored, neon};
 pub(super) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Div {
     let accent = Hsla::from(rgb(match key {
         "preparing" | "starting" => 0xee6675,
@@ -75,6 +75,15 @@ pub(super) fn quick_play(
         .items_center()
         .justify_center()
         .when(scene_offset.is_none() && opacity > 0.01, |target| {
+            if !active && neon::active(cx) {
+                return target.child(
+                    neon::play_key(circle * scale, opacity)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icon_colored(drawing, rgb(neon::PLAY_INK)).size(px(18. * scale))),
+                );
+            }
             target.child(
                 div()
                     .size(px(circle * scale))

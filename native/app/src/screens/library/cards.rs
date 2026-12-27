@@ -1,6 +1,6 @@
 use super::artwork::{artwork, artwork_styled, generic_cover};
 use super::*;
-use crate::widgets::icons::icon_colored;
+use crate::widgets::{icons::icon_colored, neon, typography};
 use std::path::Path;
 
 pub(crate) fn launcher(_cx: &App, name: &str, size: f32) -> Option<AnyElement> {
@@ -43,8 +43,10 @@ pub(crate) fn platform(
     offset: f32,
     scale: f32,
     list: bool,
+    cx: &App,
 ) -> Option<AnyElement> {
     platform_badge(game, scale, list).map(|badge| {
+        let badge = if neon::active(cx) { neon::badge(badge) } else { badge };
         badge.right(px(offset)).bottom(px(offset)).into_any_element()
     })
 }
@@ -95,6 +97,7 @@ impl Shell {
         let pointer_over = self.library_runtime.hovered == Some(index);
         let keyboard_focus = self.keyboard_navigation && focus.contains_focused(window, cx);
         let hovered = pointer_over || keyboard_focus;
+        let wave = neon::active(cx);
         let status = self.library_execution.display_status(game.id());
         let caption = if let Some(key) = status {
             self.i18n.section("gameExecution", key)
@@ -129,14 +132,20 @@ impl Shell {
         let portrait_bounds = self.library_runtime.portrait_bounds.clone();
         // modern.css: 1rem outer radius, inset by the one-pixel border.
         let inner_radius = (16. * scale - 1.).max(0.);
+        let art_corners = if wave {
+            neon::corners(1.)
+        } else {
+            Corners::from(inner_radius)
+        };
         let art = artwork_styled(
             game.info.cover_url.as_deref(),
-            inner_radius,
+            art_corners,
             if list { 48. * scale } else { width - 2. },
             if list { 72. * scale } else { width * 1.5 - 2. },
             false,
             is_away,
         );
+        let held_corners = art_corners.map(|radius| *radius * hold_scale);
         let has_art = art.is_some();
         let bounds = self.scene.bounds.clone();
         let latest = if is_away {
@@ -178,12 +187,12 @@ impl Shell {
             .h(px(portrait_h * hold_scale))
             .flex_shrink_0()
             .when(!has_3d, |d| {
-                d.rounded(px(inner_radius * hold_scale)).overflow_hidden()
+                neon::rounded(d, held_corners).overflow_hidden()
             })
             .when(is_away, |d| d.opacity(0.45))
             .when(!is_away && hold_dim < 0.999, |d| d.opacity(hold_dim))
             .when(latest.is_none() && !has_art, |d| {
-                d.child(generic_cover(inner_radius * hold_scale))
+                d.child(generic_cover(held_corners))
             })
             .when(latest.is_none(), |d| d.children(art))
             .child(
@@ -225,7 +234,7 @@ impl Shell {
                 )
             })
             .when(!has_3d && ((!hovered && !active) || !launchable), |d| {
-                d.children(platform(&game, 8. * scale, scale, list))
+                d.children(platform(&game, 8. * scale, scale, list, cx))
             });
         let outer_radius = 16. * scale;
         let portrait = div()
@@ -281,8 +290,12 @@ impl Shell {
             )
             .cursor_pointer()
             .when(list, |d| d.overflow_hidden())
-            .when(!has_3d && !is_away, |d| {
+            .when(!has_3d && !is_away && !wave, |d| {
                 d.hover(|d| d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.7)))
+            })
+            .when(wave && !has_3d, |d| {
+                let lit = if hovered && !is_away { 1. } else { 0. };
+                neon::card(d, lit, cx)
             })
             .child(portrait)
             .when(!list, |d| {
@@ -376,6 +389,9 @@ impl Shell {
                     .child(badge),
             );
         }
+        if wave && !has_3d {
+            cover = cover.child(neon::frame(if hovered && !is_away { 1. } else { 0. }));
+        }
         if list {
             cover = cover.flex().items_center().min_h(px(76. * scale)).child(
                 div()
@@ -415,6 +431,7 @@ impl Shell {
                         .h(px(20. * scale))
                         .rounded_full()
                         .bg(rgba(0x00000094))
+                        .when(wave, neon::badge)
                         .text_color(rgb(0xffffff))
                         .text_size(px(11. * scale))
                         .font_weight(FontWeight::BOLD)
@@ -441,6 +458,7 @@ impl Shell {
                                     .size(px(32. * scale))
                                     .rounded_full()
                                     .bg(rgba(0x00000080))
+                                    .when(wave, neon::favorite)
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -451,7 +469,13 @@ impl Shell {
                                             } else {
                                                 "library-heart"
                                             },
-                                            rgb(if game.favorite { 0xff5c8a } else { 0xffffff }),
+                                            rgb(if wave {
+                                                neon::FAVORITE_INK
+                                            } else if game.favorite {
+                                                0xff5c8a
+                                            } else {
+                                                0xffffff
+                                            }),
                                         )
                                         .size(px(18.5 * scale)),
                                     ),
@@ -488,6 +512,8 @@ impl Shell {
                         .child(
                             div()
                                 .text_ellipsis()
+                                .font_family(typography::display(cx))
+                                .when(wave, |d| d.text_color(rgb(neon::CAPTION)))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(px(13.5 * scale))
                                 .line_height(px(20.25 * scale))
@@ -499,7 +525,11 @@ impl Shell {
                                 .text_ellipsis()
                                 .text_size(px(12. * scale))
                                 .line_height(px(18. * scale))
-                                .text_color(rgb(palette(cx).muted))
+                                .text_color(rgb(if wave {
+                                    neon::CAPTION_NOTE
+                                } else {
+                                    palette(cx).muted
+                                }))
                                 .child(caption),
                         ),
                 )
@@ -533,6 +563,12 @@ impl Shell {
             let t = progress.clamp(0., 1.);
             t * t * (3. - 2. * t)
         };
+        let wave = neon::active(cx);
+        let art_corners = if wave {
+            neon::corners(1.)
+        } else {
+            Corners::from((18. * scale - 1.).max(0.))
+        };
         let border_base = palette(cx).line;
         let mut border_accent = rgb(palette(cx).accent);
         border_accent.a *= 0.55;
@@ -552,7 +588,7 @@ impl Shell {
                     None
                 }
             }),
-            (18. * scale - 1.).max(0.),
+            art_corners,
             width - 2.,
             148. * scale - 2.,
             true,
@@ -570,15 +606,15 @@ impl Shell {
             .border_color(border_color)
             .bg(palette(cx).card2)
             .overflow_hidden()
+            .when(wave, |d| neon::card(d, ease, cx))
             .cursor_pointer()
             .children(art)
             // Draw the veil directly: a stretched one-pixel atlas texture
             // can sample neighbouring artwork and introduce horizontal streaks.
             .child(
-                div()
+                neon::rounded(div(), art_corners)
                     .absolute()
                     .inset_0()
-                    .rounded(px((18. * scale - 1.).max(0.)))
                     .bg(linear_gradient(
                         180.,
                         linear_color_stop(rgba(0x00000014), 0.28),
@@ -597,7 +633,7 @@ impl Shell {
             }))
             .when(
                 (!hovered && ease < 0.05 && !active) || !game.is_launchable(),
-                |d| d.children(platform(&game, 12. * scale, scale, false)),
+                |d| d.children(platform(&game, 12. * scale, scale, false, cx)),
             )
             .child(
                 div()
@@ -629,6 +665,7 @@ impl Shell {
                             .child(status_label.unwrap_or_else(|| self.library_played(&game))),
                     ),
             )
+            .when(wave, |d| d.child(neon::frame(ease)))
             .on_hover(cx.listener(move |s, over, _, cx| {
                 s.library_runtime.recent_hovered = if *over && s.route == Route::Library {
                     Some(index)

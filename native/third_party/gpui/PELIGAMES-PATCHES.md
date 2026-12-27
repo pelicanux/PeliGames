@@ -88,3 +88,32 @@ shader code, but the Linux build does not compile them.
 The Vulkan pixel regression is in `src/platform/blade/corner_clip_tests.rs`. With
 `test-support`, `VisualTestContext::painted_at` names the primitives that cover a
 point after every clip, without a GPU.
+
+## Typeface override
+
+`TextSystem::set_typeface_override` receives a rule that can replace the font and
+the size of any text, given the ones an element asks for. A theme can change the
+lettering of the whole application without every element knowing about it. A line
+with several runs uses the largest size they get. Refresh the windows after
+changing the rule.
+
+## Glyph masks
+
+`WindowTextSystem::glyph_mask` rasterizes one character, with font fallback, and
+returns its coverage and its offset from the pen position. Effects that compose
+their own images can use the fonts of the application without another rasterizer.
+
+## Image updates without a new frame layout
+
+`Window::update_image` replaces the pixels of an image that is already in the atlas
+and presents the current scene again. Nothing is laid out or painted, so an
+animated background costs one upload and one draw. It returns `false` when the
+image is not in the atlas or has another size; paint a new `RenderImage` then.
+Blade implements it. Other renderers return `false`.
+
+## Window capture
+
+`Window::capture` draws the last scene offscreen and reads it back as a
+`RenderImage`, for transitions between two states of the interface. It waits for
+the GPU, so use it once per transition and not in animations. It returns `None`
+when the platform does not support it, as in tests.

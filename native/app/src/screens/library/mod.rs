@@ -439,7 +439,11 @@ impl Shell {
             .gap(px(10.))
             .mt(px(if first { 2. } else { 14. * scale }))
             .mb(px(12. * scale))
-            .child(library_section_heading(title, scale, colors))
+            .child(if neon::active(cx) {
+                neon::section_title(&title, 18. * scale, 27. * scale, cx).into_any_element()
+            } else {
+                library_section_heading(title, scale, colors).into_any_element()
+            })
             .child(
                 div()
                     .text_size(px((16. / 1.2) * scale))

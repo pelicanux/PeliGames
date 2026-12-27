@@ -41,6 +41,7 @@ pub struct LogWindow {
     pub scroll: ScrollHandle,
     pub _poll_task: Option<Task<()>>,
     pub _copy_task: Option<Task<()>>,
+    retro_screen: crate::theme_effects::RetroScreen,
 }
 
 impl LogWindow {
@@ -83,6 +84,7 @@ impl LogWindow {
             scroll: ScrollHandle::new(),
             _poll_task: Some(task),
             _copy_task: None,
+            retro_screen: Default::default(),
         }
     }
 
@@ -478,6 +480,7 @@ impl LogWindow {
 
 impl Render for LogWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.retro_screen.prepare(window, cx);
         let colors = palette(cx);
         let scale = self.scale;
         let (background, surface, terminal, raised, error, warning, success) = if colors.light {
@@ -961,5 +964,6 @@ impl Render for LogWindow {
                         ),
                 )
             })
+            .children(self.retro_screen.layer(true))
     }
 }
