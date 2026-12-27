@@ -8,6 +8,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
+    addons::LinkFailure,
     launch_request, maintenance,
     startup::{LaunchReport, Notes, OpenRequest, OpenRequests},
 };
@@ -125,10 +126,15 @@ impl Shell {
                 .background_executor()
                 .spawn(async move { services.open_addon_link(&addon_id, &link) })
                 .await;
-            if result.is_err() {
+            if let Err(failure) = result {
+                let text = match failure {
+                    LinkFailure::NotReceived => "link_not_delivered",
+                    LinkFailure::Refused => "link_refused",
+                    LinkFailure::Unanswered => "link_unanswered",
+                };
                 let _ = this.update(cx, |shell, cx| {
                     let message = shell
-                        .startup_text("link_not_delivered")
+                        .startup_text(text)
                         .replace("{addon}", &addon);
                     shell.push_notice("error", Some(&addon), message, None, cx);
                 });

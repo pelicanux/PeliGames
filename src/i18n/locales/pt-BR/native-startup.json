@@ -5,5 +5,7 @@
   "game_not_found": "O jogo deste pedido não foi encontrado na biblioteca. Atualize o atalho pelo PeliGames.",
   "game_waiting": "O jogo pedido será mostrado assim que a operação ou a tela atual terminar.",
   "previous_files_kept": "A configuração nova está em uso. A anterior continua guardada em {path}; apague essa pasta quando não precisar mais dela.",
-  "link_not_delivered": "O add-on {addon} não recebeu o link. Confira no Add-on Hub se ele está instalado e ativado."
+  "link_not_delivered": "O add-on {addon} não recebeu o link. Confira no Add-on Hub se ele está instalado e ativado.",
+  "link_refused": "O add-on {addon} não aceitou este link. Ele pode estar incompleto ou ter vencido; gere outro e tente de novo.",
+  "link_unanswered": "O add-on {addon} não respondeu a tempo. Confira nele se o link chegou antes de tentar de novo."
 }

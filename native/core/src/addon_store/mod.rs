@@ -89,7 +89,11 @@ impl Manager {
         self
     }
     /// Hands an external link to the add-on that registered it.
-    pub async fn open_link(&self, id: &str, link: &str) -> Result<(), String> {
+    pub async fn open_link(
+        &self,
+        id: &str,
+        link: &str,
+    ) -> Result<(), peligames_addon_kit::runtime::Error> {
         peligames_addon_kit::runtime::open_link(
             self.store(),
             id,
@@ -99,7 +103,6 @@ impl Manager {
             std::time::Duration::from_secs(20),
         )
         .await
-        .map_err(|e| e.to_string())
     }
     fn store(&self) -> Store {
         Store {

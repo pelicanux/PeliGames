@@ -2,6 +2,29 @@
 pub use peligames_core::addon_store::{
     Operation, Overview, Progress, category, local::Plan as LocalPlan,
 };
+use peligames_addon_kit::runtime::ErrorKind;
+
+/// Why an external link did not reach its add-on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkFailure {
+    /// The add-on is missing, disabled or did not start.
+    NotReceived,
+    /// The add-on read the link and did not accept it.
+    Refused,
+    /// The add-on may still have taken the link.
+    Unanswered,
+}
+
+impl From<ErrorKind> for LinkFailure {
+    fn from(kind: ErrorKind) -> Self {
+        match kind {
+            ErrorKind::Remote => Self::Refused,
+            ErrorKind::Timeout => Self::Unanswered,
+            _ => Self::NotReceived,
+        }
+    }
+}
+
 impl crate::DesktopServices {
     pub fn addon_overview(&self) -> Result<Overview, String> {
         crate::proton::runtime()?.block_on(self.addon_manager.snapshot())
@@ -73,10 +96,20 @@ impl crate::DesktopServices {
     }
 
     /// Hands an external link to the add-on that registered it. The link is never logged.
-    pub fn open_addon_link(&self, id: &str, link: &str) -> Result<(), String> {
-        let result = crate::proton::runtime()?.block_on(self.addon_manager.open_link(id, link));
-        self.log_result(&format!("Link externo para o add-on {id}"), &result);
-        result
+    pub fn open_addon_link(&self, id: &str, link: &str) -> Result<(), LinkFailure> {
+        let result = crate::proton::runtime()
+            .map_err(|error| (LinkFailure::NotReceived, error))
+            .and_then(|runtime| {
+                runtime
+                    .block_on(self.addon_manager.open_link(id, link))
+                    .map_err(|error| (error.kind.into(), error.to_string()))
+            });
+        let (failure, logged) = match result {
+            Ok(()) => (Ok(()), Ok(())),
+            Err((failure, error)) => (Err(failure), Err(error)),
+        };
+        self.log_result(&format!("Link externo para o add-on {id}"), &logged);
+        failure
     }
 
     pub fn native_addon_session(
@@ -94,5 +127,19 @@ impl crate::DesktopServices {
         request: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
         crate::proton::runtime()?.block_on(self.addon_manager.native_call(session, method, request))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_addon_is_reported_as_missing() {
+        assert_eq!(LinkFailure::from(ErrorKind::Remote), LinkFailure::Refused);
+        assert_eq!(LinkFailure::from(ErrorKind::Timeout), LinkFailure::Unanswered);
+        for kind in [ErrorKind::Verification, ErrorKind::Startup, ErrorKind::Unavailable] {
+            assert_eq!(LinkFailure::from(kind), LinkFailure::NotReceived);
+        }
     }
 }
