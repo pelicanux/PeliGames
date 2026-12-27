@@ -154,3 +154,48 @@ fn mistakes_in_the_manifest_are_told_before_anything_starts() {
         );
     }
 }
+
+#[test]
+fn files_prepared_by_another_build_are_packaged_and_checked() {
+    let root = std::env::temp_dir().join(format!("peligames-pack-{}", std::process::id()));
+    fs::create_dir_all(root.join("payload/bin")).unwrap();
+    fs::create_dir_all(root.join("payload/ui")).unwrap();
+    let program = service(&format!("\"result\":{VIEW}"));
+    for (name, content) in [
+        ("manifest.json", serde_json::to_string(&manifest()).unwrap()),
+        ("payload/LICENSE", "GPL-3.0-only fixture".into()),
+        ("payload/bin/example-service", program),
+        (
+            "payload/ui/index.native.json",
+            r#"{"schema_version":1}"#.into(),
+        ),
+    ] {
+        fs::write(root.join(name), content).unwrap();
+    }
+    let run = |args: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_peligames-addon"));
+        let output = command.args(args).current_dir(&root).output().unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        (output.status.success(), String::from_utf8(text).unwrap())
+    };
+    let ready = "broken 0.1.0: ready to import (1 screen checked)\n";
+    let results = [
+        run(&["validate-manifest", "manifest.json"]),
+        run(&["check", "manifest.json", "payload"]),
+        run(&["pack", "manifest.json", "payload", "output.pg"]),
+        run(&["check", "output.pg"]),
+        run(&["pack", "manifest.json", "payload", "output.pg"]),
+    ];
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(results[0], (true, "broken 0.1.0: valid\n".into()));
+    assert_eq!(results[1], (true, ready.into()));
+    assert!(
+        results[2].0 && results[2].1.contains("\"sha256\":"),
+        "{results:?}"
+    );
+    assert_eq!(results[3], (true, ready.into()));
+    assert!(
+        !results[4].0 && results[4].1.starts_with("output.pg: "),
+        "{results:?}"
+    );
+}
