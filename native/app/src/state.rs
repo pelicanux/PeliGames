@@ -83,6 +83,7 @@ pub struct Shell {
     pub workspace_background: std::sync::Arc<RenderImage>,
     pub scene: crate::scene_bridge::CoverSceneState,
     pub addon_nav_guard: Option<crate::addon_nav::NavSocketGuard>,
+    pub(crate) open_requests: crate::open_requests::State,
     pub _subscriptions: Vec<Subscription>,
 }
 impl Shell {
@@ -97,19 +98,7 @@ impl Shell {
             errors.push(e);
             Preferences::default()
         });
-        cx.set_global(crate::widgets::theme::Theme(
-            {
-                let mut effective = preferences.interface.clone();
-                if preferences.reduce_motion {
-                    effective.windows = 100;
-                }
-                let mut colors = crate::widgets::theme::Palette::from_preferences(&effective, None);
-                colors.text_scale = preferences.scale;
-                colors.performance = preferences.reduce_motion;
-                if preferences.reduce_motion { colors.panel_blur = 0.; }
-                colors
-            },
-        ));
+        crate::widgets::theme::install(&preferences, cx);
         crate::screens::library::artwork::set_cache_dir(
             services.artwork_thumbnail_cache_dir(),
         );
@@ -307,6 +296,7 @@ impl Shell {
             dock: crate::screens::dock::Runtime::new(),
             animation_epoch: std::time::Instant::now(),
             addon_nav_guard: None,
+            open_requests: Default::default(),
             _subscriptions: subscriptions,
         };
         if let Some((rx, guard)) = crate::addon_nav::start_listener() {

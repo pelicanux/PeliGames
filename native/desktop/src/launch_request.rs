@@ -1,13 +1,14 @@
 //! Desktop shortcuts enter the same execution service as the library's Play button.
 use crate::{DesktopServices, execution::ExecutionStatus, library::LibraryGame};
+use peligames_core::pelinstall::{self, LaunchReport};
 use std::{
     io::{BufRead, BufReader, Write},
     path::Path,
     process::{Child, ChildStdout, Command, Stdio},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
-const MONITOR_ARG: &str = "--monitor-game";
+pub(crate) const MONITOR_ARG: &str = "--monitor-game";
 const REPORT_PREFIX: &str = "peligames-session:";
 
 pub struct ExecutionMonitor {
@@ -40,8 +41,12 @@ fn read_report(reader: &mut impl BufRead) -> Result<Option<ExecutionStatus>, Str
     Err("O monitor de execução encerrou sem resposta.".into())
 }
 
-/// Desktop entries must use the AppImage path, which survives unmounting its AppDir.
+/// Desktop entries must use the installed command or the AppImage path, which survives
+/// unmounting its AppDir.
 pub(crate) fn shortcut_launcher() -> Result<std::path::PathBuf, String> {
+    if let Some(command) = pelinstall::installed_command() {
+        return Ok(command);
+    }
     if let Some(image) = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute() && path.is_file())
     {
@@ -115,80 +120,107 @@ fn wait_for_session(
     Ok(status)
 }
 
-fn requested(args: &[String]) -> Result<Option<&str>, String> {
-    let Some(index) = args.iter().position(|arg| arg == "--launch-game") else {
-        return Ok(None);
-    };
-    if args.len() != index + 2 || index != 1 {
-        return Err("Use --launch-game seguido da identificação do jogo.".into());
+/// Owns one game session for the launcher that started this process.
+pub(crate) fn run_monitor(services: &DesktopServices, home: &Path) {
+    let initial = serde_json::from_reader::<_, LibraryGame>(std::io::stdin().lock())
+        .map_err(|e| e.to_string())
+        .and_then(|game| services.start_game(home, &game));
+    write_report(initial.clone());
+    if let Ok(Some(status)) = initial {
+        write_report(wait_for_session(services, home, status).map(Some));
     }
-    args.get(index + 1)
-        .filter(|arg| !arg.is_empty())
-        .map(|arg| Some(arg.as_str()))
-        .ok_or("Identificação do jogo ausente.".into())
 }
-pub fn run(services: &DesktopServices, home: &Path, args: &[String]) -> Result<bool, String> {
-    if args.len() == 2 && args[1] == MONITOR_ARG {
-        let initial = serde_json::from_reader::<_, LibraryGame>(std::io::stdin().lock())
-            .map_err(|e| e.to_string())
-            .and_then(|game| services.start_game(home, &game));
-        write_report(initial.clone());
-        if let Ok(Some(status)) = initial {
-            write_report(wait_for_session(services, home, status).map(Some));
+
+pub(crate) fn refuse_monitor(error: String) {
+    write_report(Err(error));
+}
+
+/// Position of the only game a shortcut identification refers to.
+pub fn requested_game(games: &[LibraryGame], id: &str) -> Option<usize> {
+    let mut matches = games.iter().enumerate().filter(|(_, game)| {
+        if let Some(external) = id.strip_prefix("external:") {
+            game.external_id.as_deref() == Some(external)
+        } else {
+            game.id() == id
         }
-        return Ok(true);
-    }
-    let Some(id) = requested(args)? else {
-        return Ok(false);
+    });
+    let (index, _) = matches.next()?;
+    matches.next().is_none().then_some(index)
+}
+
+/// Runs a desktop shortcut to the end of its session, without opening the launcher.
+pub(crate) fn run_shortcut(
+    services: &DesktopServices,
+    home: &Path,
+    id: &str,
+) -> Result<(), LaunchReport> {
+    let failed = |error: String, log: Option<String>| LaunchReport {
+        entry: id.into(),
+        error,
+        log,
     };
-    let games = services.library()?;
-    let selected: Vec<&LibraryGame> = games
-        .iter()
-        .filter(|game| {
-            if let Some(external) = id.strip_prefix("external:") {
-                game.external_id.as_deref() == Some(external)
-            } else {
-                game.id() == id
-            }
-        })
-        .collect();
-    if selected.len() != 1 {
-        return Err(
+    let started_at = SystemTime::now();
+    let games = services.library().map_err(|error| failed(error, None))?;
+    let index = requested_game(&games, id).ok_or_else(|| {
+        failed(
             "Jogo não encontrado de forma única na biblioteca. Atualize o atalho pelo PeliGames."
                 .into(),
-        );
-    }
-    let Some(status) = services.start_game(home, selected[0])? else {
-        return Ok(true);
+            None,
+        )
+    })?;
+    let Some(status) = services
+        .start_game(home, &games[index])
+        .map_err(|error| failed(error, None))?
+    else {
+        return Ok(());
     };
-    let finished = wait_for_session(services, home, status)?;
-    match finished.error {
-        Some(error) => Err(error),
-        None => Ok(true),
+    let log = Some(status.log.clone()).filter(|log| !log.is_empty());
+    let finished =
+        wait_for_session(services, home, status).map_err(|error| failed(error, log.clone()))?;
+    if finished.state == "cancelled" {
+        return Ok(());
     }
+    let Some(error) = finished.error else {
+        return Ok(());
+    };
+    let hint = pelinstall::fatal_session_logs(&finished.log, started_at);
+    let error = hint.map_or(error.clone(), |hint| format!("{error} {hint}"));
+    Err(failed(error, log))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn game(path: &str, external_id: Option<&str>) -> LibraryGame {
+        serde_json::from_value(serde_json::json!({
+            "info": {"name": path, "path": path, "app_id": null, "cover_url": null, "launcher": "PeliGames"},
+            "external_id": external_id,
+        }))
+        .unwrap()
+    }
+
     #[test]
-    fn shortcut_arguments_are_not_interpreted_as_shell_commands() {
-        let args = vec![
-            "peligames".into(),
-            "--launch-game".into(),
-            "external:Steam:native:42".into(),
+    fn shortcuts_resolve_only_one_game() {
+        let games = [
+            game("/games/a.exe", None),
+            game("/games/b", Some("Steam:native:42")),
+            game("/games/twice", None),
+            game("/games/twice", None),
         ];
-        assert_eq!(requested(&args).unwrap(), Some("external:Steam:native:42"));
-        assert!(requested(&args[..2]).is_err());
-        assert!(
-            requested(&[
-                "peligames".into(),
-                "--launch-game".into(),
-                "game".into(),
-                "extra".into()
-            ])
-            .is_err()
-        );
-        assert_eq!(requested(&["peligames".into()]).unwrap(), None);
+        assert_eq!(requested_game(&games, "/games/a.exe"), Some(0));
+        assert_eq!(requested_game(&games, "external:Steam:native:42"), Some(1));
+        assert_eq!(requested_game(&games, "external:Steam:native:4"), None);
+        assert_eq!(requested_game(&games, "/games/twice"), None);
+    }
+
+    #[test]
+    fn a_shortcut_to_a_missing_game_reports_its_entry() {
+        let root = tempfile::tempdir().unwrap();
+        let services = DesktopServices::open(root.path().join("config")).unwrap();
+        let report = run_shortcut(&services, root.path(), "/games/missing.exe").unwrap_err();
+        assert_eq!(report.entry, "/games/missing.exe");
+        assert!(report.error.contains("Jogo não encontrado"));
+        assert_eq!(report.log, None);
     }
 }

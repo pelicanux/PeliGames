@@ -23,6 +23,7 @@ pub mod profile;
 pub mod proton;
 pub mod sidebar;
 pub mod sidebar_motion;
+pub mod startup;
 pub mod tooltip;
 
 pub use peligames_core::{config, game_logs, library::GameInfo, paths};
@@ -45,10 +46,10 @@ impl DesktopServices {
     pub fn open(root: PathBuf) -> Result<Self, String> {
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         Ok(Self {
-            addon_manager: Arc::new(peligames_core::addon_store::Manager::new(
-                root.clone(),
-                ADDON_HOST_VERSION.into(),
-            )),
+            addon_manager: Arc::new(
+                peligames_core::addon_store::Manager::new(root.clone(), ADDON_HOST_VERSION.into())
+                    .with_launcher(launch_request::shortcut_launcher().ok()),
+            ),
             root: Arc::new(root),
             executions: Arc::new(peligames_core::execution::ExecutionManager::new()),
             direct_log_capture: Arc::new(AtomicBool::new(false)),
