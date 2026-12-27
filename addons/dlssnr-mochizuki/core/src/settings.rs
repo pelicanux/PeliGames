@@ -1,4 +1,4 @@
-use crate::quality::OptimizedNetwork;
+use crate::{quality::OptimizedNetwork, tuning};
 use peligames_mod_config::{write_atomic as write_settings, DirectoryLock};
 use std::{
     fs,
@@ -377,14 +377,43 @@ pub fn set_optimized_layers(
     network: OptimizedNetwork,
     level: u8,
 ) -> Result<(), String> {
+    edit(game_dir, |_, text| {
+        crate::quality::write(text, network, level)
+    })
+}
+/// Change one NR Control setting of the installed game.
+pub fn set_tuning(game_dir: &Path, id: &str, value: &str) -> Result<(), String> {
+    edit(game_dir, |root, text| {
+        tuning::write(text, &menu_texts(root), id, value)
+    })
+}
+/// The NR Control settings the installed version has.
+pub fn tuning(game_dir: &Path) -> Vec<tuning::Setting> {
+    crate::detection::installed_directory(game_dir)
+        .and_then(|root| {
+            let text = read_file(&root.join("dlssnr-amd.ini")).ok()?;
+            let plugin = root.join("OptiScaler/plugins/dlssnr-amd.asi").is_file();
+            crate::neural_config::supported(&text)
+                .then(|| tuning::read(&text, &menu_texts(&root), plugin))
+        })
+        .unwrap_or_default()
+}
+/// The menu catalogue installed with the mod; empty before versions with one.
+fn menu_texts(root: &Path) -> String {
+    read_file(&root.join("dlssnr-amd/lang/English.txt")).unwrap_or_default()
+}
+/// Rewrite the game's dlssnr-amd.ini under the settings locks.
+fn edit(
+    game_dir: &Path,
+    change: impl FnOnce(&Path, &str) -> Result<String, String>,
+) -> Result<(), String> {
     let _write = SETTINGS_WRITE.lock().map_err(|error| error.to_string())?;
     let root = crate::detection::installed_directory(game_dir)
         .ok_or("Neural Rendering is not installed in this game")?;
     let _directory = DirectoryLock::acquire(&root.canonicalize().map_err(|e| e.to_string())?)?;
     let path = root.join("dlssnr-amd.ini");
     let original = read_file(&path)?;
-    let updated = crate::quality::write(&original, network, level)?;
-    write_settings(&path, &updated)
+    write_settings(&path, &change(&root, &original)?)
 }
 
 #[cfg(test)]

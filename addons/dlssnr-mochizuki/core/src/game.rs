@@ -9,7 +9,7 @@ use crate::{
     quality::{self, OptimizedNetwork, Quality},
     runtime,
     script_runner::{self, InstallExtras},
-    settings, support_logs,
+    settings, support_logs, tuning,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
@@ -44,6 +44,8 @@ pub struct State {
     pub route: Option<String>,
     pub shortcut: String,
     pub lumenite_selected: bool,
+    /// NR Control settings of the installed game.
+    pub tuning: Vec<tuning::Setting>,
 }
 pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, String> {
     validate_directory(directory)?;
@@ -128,6 +130,7 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
         route,
         shortcut,
         lumenite_selected: settings::lumenite_selected(directory)?,
+        tuning: settings::tuning(directory),
     })
 }
 fn validate_directory(directory: &Path) -> Result<(), String> {
@@ -166,6 +169,10 @@ pub enum Action {
         level: u8,
         #[serde(default)]
         network: OptimizedNetwork,
+    },
+    Tuning {
+        setting: String,
+        value: String,
     },
     Shortcut {
         key: String,
@@ -278,6 +285,11 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
         Action::Optimized { level, network } => {
             drop(_lock);
             settings::set_optimized_layers(directory, network, level)?;
+            Ok(String::new())
+        }
+        Action::Tuning { setting, value } => {
+            drop(_lock);
+            settings::set_tuning(directory, &setting, &value)?;
             Ok(String::new())
         }
         Action::Shortcut { key, route } => {

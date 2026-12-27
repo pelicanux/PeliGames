@@ -1,4 +1,5 @@
 use super::*;
+use peligames_addon_kit::native_ui as ui;
 use std::fs;
 
 const V009: &str = "--model) CC_SMALL_FP8|CC_SMALL_FP8_EXPERIMENTAL|CC_SILVER_AARDWOLD|CC_SILVER_AARDWOLD_OPTIMIZED) ;;";
@@ -234,4 +235,71 @@ fn packed_logs_stay_in_the_managed_folder_and_the_screen_shows_where() {
             Control::FolderButton { path, .. } if *path == folder
         ))
     )));
+}
+
+#[test]
+fn nr_control_settings_change_in_the_installed_game() {
+    let fixture = Fixture::new("tuning", V012, INI_012);
+    let ini = "[Inspect]\nCompare=0\n[Network]\nResidency=auto\nOSD=switch\nMemory Guard=0\nHistory Precision=16\n[HudFix]\nMode=off\n[Layer1]\nProcessing=renodx\n";
+    assert!(fixture.select("game.tuning.anti-latency", "true").is_err());
+    fixture.install(ini);
+    let texts = fixture.root.join("game/dlssnr-amd/lang/English.txt");
+    fs::create_dir_all(texts.parent().unwrap()).unwrap();
+    fs::write(
+        texts,
+        [
+            "[AntiLatency] Enabled",
+            "NRFrameReuse",
+            "NRFrameReuseMode",
+            "NRFrameReuseFrames",
+            "NRFrameReusePacing",
+        ]
+        .map(|name| format!("msgid \"{name}. Text\"\n"))
+        .concat(),
+    )
+    .unwrap();
+    let change = |id: &str, value: &str| {
+        let started = fixture.select(&format!("game.tuning.{id}"), value).unwrap();
+        let status = fixture.finish(started);
+        assert!(status["error"].is_null(), "{status}");
+    };
+    let shown = |id: &str| {
+        serde_json::to_string(&fixture.controls())
+            .unwrap()
+            .contains(&format!("\"game.tuning.{id}\""))
+    };
+
+    assert!(shown("frame-reuse") && !shown("frame-reuse-mode"));
+    change("frame-reuse", "true");
+    assert!(shown("frame-reuse-mode") && !shown("frame-reuse-frames"));
+    change("frame-reuse-mode", "2");
+    assert!(shown("frame-reuse-frames") && shown("frame-reuse-pacing"));
+    change("anti-latency", "true");
+    change("residency", "minimal");
+    let saved = fs::read_to_string(fixture.root.join("game/dlssnr-amd.ini")).unwrap();
+    let compact = saved.replace(' ', "");
+    for line in [
+        "NRFrameReuse=1",
+        "NRFrameReuseMode=2",
+        "Residency=minimal",
+        "[AntiLatency]\nEnabled=1",
+    ] {
+        assert!(compact.contains(line), "{line}: {saved}");
+    }
+    assert!(fixture.select("game.tuning.unknown", "1").is_err());
+    // Every title, hint and choice has a text in both languages.
+    for language in ["en", "pt-BR"] {
+        let context = Context {
+            language: language.into(),
+            ..fixture.context.clone()
+        };
+        let root = fixture.root.join("backend");
+        let tabs = categories(&fixture.service, &root, &Text::new(language), &context).unwrap();
+        assert!(!serde_json::to_string(&tabs).unwrap().contains("\"tuning_"));
+        ui::validate(&ui::View {
+            categories: tabs,
+            ..Default::default()
+        })
+        .unwrap();
+    }
 }

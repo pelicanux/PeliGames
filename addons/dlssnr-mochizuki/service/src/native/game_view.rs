@@ -3,6 +3,7 @@ mod install_options;
 mod logs;
 #[cfg(test)]
 mod tests;
+mod tuning;
 
 use super::TITLE;
 use super::{
@@ -525,6 +526,9 @@ pub(super) fn categories(
             )],
         ),
     ];
+    categories[1]
+        .sections
+        .extend(tuning::sections(t, &game, enabled));
     if let Some(prompt) = game
         .draft
         .removal
@@ -683,6 +687,7 @@ pub(super) fn action(
     let mut mutation = None;
     let mut response = Value::Null;
     match id {
+        _ if tuning::owns(id) => mutation = Some(tuning::action(&current, id, &value)?),
         "game.bits" if current.available_bits.contains(&value) => {
             draft.bits = Some(value);
             draft.model = None;
