@@ -159,6 +159,15 @@ pub fn select(
     Ok(())
 }
 
+/// The frame generators a game has turned on, with the names shown to the person.
+pub fn frame_generators(settings: &AdvancedSettings, state: &State) -> Vec<(String, String)> {
+    active(state)
+        .filter(|manifest| exclusive(manifest.category.as_ref()))
+        .filter(|manifest| selection(settings, &manifest.id).is_some_and(|own| own.enabled))
+        .map(|manifest| (manifest.id.clone(), manifest.name.clone()))
+        .collect()
+}
+
 /// Names of what turning on `id` would turn off.
 pub fn competing(settings: &AdvancedSettings, state: &State, id: &str) -> Vec<String> {
     let category = active(state)
