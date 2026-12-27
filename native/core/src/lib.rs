@@ -1,4 +1,4 @@
-//! Domain and persistence shared by desktop hosts. No GUI runtime is linked here.
+//! Domain and persistence of the launcher. No GUI runtime is linked here.
 pub mod config;
 mod document_portal;
 pub mod external_launchers;
@@ -25,7 +25,7 @@ pub mod connections;
 pub mod matrix;
 
 pub mod discord_presence;
-#[path = "../../../src-tauri/launch-runtime/src/discord_socket.rs"]
+#[path = "../../launch-runtime/src/discord_socket.rs"]
 pub mod discord_socket;
 
 pub mod notification_sound;
@@ -82,10 +82,8 @@ pub mod addon_store;
 pub mod reports;
 pub mod storage;
 
-#[path="../../../src-tauri/src/core/pe_imports.rs"]
-mod pe_imports;
-#[path="../../../src-tauri/src/core/game_executable.rs"]
 mod game_executable;
+mod pe_imports;
 pub mod game_mod_paths;
 
 mod prefix_preparation;

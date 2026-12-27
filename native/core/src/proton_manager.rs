@@ -1,4 +1,4 @@
-//! Official release catalog and transactional Latest runner installation, independent of Tauri.
+//! Official release catalog and transactional Latest runner installation.
 use flate2::read::GzDecoder;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};

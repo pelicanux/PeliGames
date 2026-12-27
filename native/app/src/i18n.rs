@@ -1,4 +1,4 @@
-//! Reads the same JSON translation catalogs as the existing frontend.
+//! Interface texts from the JSON catalogs in `native/app/locales`.
 use std::collections::BTreeMap;
 pub struct Translations {
     modern: BTreeMap<String, String>,
@@ -7,66 +7,66 @@ pub struct Translations {
 impl Translations {
     pub fn new(language: &str) -> Self {
         let modern = catalog(
-            include_str!("../../../src/i18n/locales/en/modern.json"),
-            include_str!("../../../src/i18n/locales/pt-BR/modern.json"),
+            include_str!("../locales/en/modern.json"),
+            include_str!("../locales/pt-BR/modern.json"),
             language,
         );
         let mut sections = BTreeMap::new();
         for (name, pt, en) in [
-            ("ui-report-modal", include_str!("../../../src/i18n/locales/pt-BR/ui-report-modal.json"), include_str!("../../../src/i18n/locales/en/ui-report-modal.json")),
-            ("installedSettings", include_str!("../../../src/i18n/locales/pt-BR/installedSettings.json"), include_str!("../../../src/i18n/locales/en/installedSettings.json")),
+            ("ui-report-modal", include_str!("../locales/pt-BR/ui-report-modal.json"), include_str!("../locales/en/ui-report-modal.json")),
+            ("installedSettings", include_str!("../locales/pt-BR/installedSettings.json"), include_str!("../locales/en/installedSettings.json")),
             (
                 "ui-installed-game-panels",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-installed-game-panels.json"),
-                include_str!("../../../src/i18n/locales/en/ui-installed-game-panels.json"),
+                include_str!("../locales/pt-BR/ui-installed-game-panels.json"),
+                include_str!("../locales/en/ui-installed-game-panels.json"),
             ),
-            ("ui-installed-launch-options", include_str!("../../../src/i18n/locales/pt-BR/ui-installed-launch-options.json"), include_str!("../../../src/i18n/locales/en/ui-installed-launch-options.json")),
-            ("ui-retractable-input", include_str!("../../../src/i18n/locales/pt-BR/ui-retractable-input.json"), include_str!("../../../src/i18n/locales/en/ui-retractable-input.json")),
-            ("welcome", include_str!("../../../src/i18n/locales/pt-BR/welcome.json"), include_str!("../../../src/i18n/locales/en/welcome.json")),
+            ("ui-installed-launch-options", include_str!("../locales/pt-BR/ui-installed-launch-options.json"), include_str!("../locales/en/ui-installed-launch-options.json")),
+            ("ui-retractable-input", include_str!("../locales/pt-BR/ui-retractable-input.json"), include_str!("../locales/en/ui-retractable-input.json")),
+            ("welcome", include_str!("../locales/pt-BR/welcome.json"), include_str!("../locales/en/welcome.json")),
             (
                 "settings",
-                include_str!("../../../src/i18n/locales/pt-BR/settings.json"),
-                include_str!("../../../src/i18n/locales/en/settings.json"),
+                include_str!("../locales/pt-BR/settings.json"),
+                include_str!("../locales/en/settings.json"),
             ),
             (
                 "launcherUpdate",
-                include_str!("../../../src/i18n/locales/pt-BR/launcherUpdate.json"),
-                include_str!("../../../src/i18n/locales/en/launcherUpdate.json"),
+                include_str!("../locales/pt-BR/launcherUpdate.json"),
+                include_str!("../locales/en/launcherUpdate.json"),
             ),
             (
                 "ui-notification-center",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-notification-center.json"),
-                include_str!("../../../src/i18n/locales/en/ui-notification-center.json"),
+                include_str!("../locales/pt-BR/ui-notification-center.json"),
+                include_str!("../locales/en/ui-notification-center.json"),
             ),
             (
                 "localization",
-                include_str!("../../../src/i18n/locales/pt-BR/localization.json"),
-                include_str!("../../../src/i18n/locales/en/localization.json"),
+                include_str!("../locales/pt-BR/localization.json"),
+                include_str!("../locales/en/localization.json"),
             ),
             (
                 "native-chrome",
-                include_str!("../../../src/i18n/locales/pt-BR/native-chrome.json"),
-                include_str!("../../../src/i18n/locales/en/native-chrome.json"),
+                include_str!("../locales/pt-BR/native-chrome.json"),
+                include_str!("../locales/en/native-chrome.json"),
             ),
             (
                 "steamgrid",
-                include_str!("../../../src/i18n/locales/pt-BR/steamgrid.json"),
-                include_str!("../../../src/i18n/locales/en/steamgrid.json"),
+                include_str!("../locales/pt-BR/steamgrid.json"),
+                include_str!("../locales/en/steamgrid.json"),
             ),
             (
                 "gameExecution",
-                include_str!("../../../src/i18n/locales/pt-BR/gameExecution.json"),
-                include_str!("../../../src/i18n/locales/en/gameExecution.json"),
+                include_str!("../locales/pt-BR/gameExecution.json"),
+                include_str!("../locales/en/gameExecution.json"),
             ),
             (
                 "ui-game-cover-menu",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-cover-menu.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-cover-menu.json"),
+                include_str!("../locales/pt-BR/ui-game-cover-menu.json"),
+                include_str!("../locales/en/ui-game-cover-menu.json"),
             ),
             (
                 "native-library-recovery",
-                include_str!("../../../src/i18n/locales/pt-BR/native-library-recovery.json"),
-                include_str!("../../../src/i18n/locales/en/native-library-recovery.json"),
+                include_str!("../locales/pt-BR/native-library-recovery.json"),
+                include_str!("../locales/en/native-library-recovery.json"),
             ),
             (
                 "removed-prefix-notice",
@@ -75,83 +75,83 @@ impl Translations {
             ),
             (
                 "ui-installer-settings-menu",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-installer-settings-menu.json"),
-                include_str!("../../../src/i18n/locales/en/ui-installer-settings-menu.json"),
+                include_str!("../locales/pt-BR/ui-installer-settings-menu.json"),
+                include_str!("../locales/en/ui-installer-settings-menu.json"),
             ),
             (
                 "pelinstall",
-                include_str!("../../../src/i18n/locales/pt-BR/pelinstall.json"),
-                include_str!("../../../src/i18n/locales/en/pelinstall.json"),
+                include_str!("../locales/pt-BR/pelinstall.json"),
+                include_str!("../locales/en/pelinstall.json"),
             ),
             (
                 "native-startup",
-                include_str!("../../../src/i18n/locales/pt-BR/native-startup.json"),
-                include_str!("../../../src/i18n/locales/en/native-startup.json"),
+                include_str!("../locales/pt-BR/native-startup.json"),
+                include_str!("../locales/en/native-startup.json"),
             ),
             (
                 "ui-reset-startup-gate",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-reset-startup-gate.json"),
-                include_str!("../../../src/i18n/locales/en/ui-reset-startup-gate.json"),
+                include_str!("../locales/pt-BR/ui-reset-startup-gate.json"),
+                include_str!("../locales/en/ui-reset-startup-gate.json"),
             ),
             (
                 "ui-window-controls",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-window-controls.json"),
-                include_str!("../../../src/i18n/locales/en/ui-window-controls.json"),
+                include_str!("../locales/pt-BR/ui-window-controls.json"),
+                include_str!("../locales/en/ui-window-controls.json"),
             ),
             (
                 "native-cover-menu",
-                include_str!("../../../src/i18n/locales/pt-BR/native-cover-menu.json"),
-                include_str!("../../../src/i18n/locales/en/native-cover-menu.json"),
+                include_str!("../locales/pt-BR/native-cover-menu.json"),
+                include_str!("../locales/en/native-cover-menu.json"),
             ),
             (
                 "ui-prefix-uninstall-modal",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-prefix-uninstall-modal.json"),
-                include_str!("../../../src/i18n/locales/en/ui-prefix-uninstall-modal.json"),
+                include_str!("../locales/pt-BR/ui-prefix-uninstall-modal.json"),
+                include_str!("../locales/en/ui-prefix-uninstall-modal.json"),
             ),
             (
                 "ui-monitoring-preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-monitoring-preferences.json"),
-                include_str!("../../../src/i18n/locales/en/ui-monitoring-preferences.json"),
+                include_str!("../locales/pt-BR/ui-monitoring-preferences.json"),
+                include_str!("../locales/en/ui-monitoring-preferences.json"),
             ),
             (
                 "ui-maintenance-preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-maintenance-preferences.json"),
-                include_str!("../../../src/i18n/locales/en/ui-maintenance-preferences.json"),
+                include_str!("../locales/pt-BR/ui-maintenance-preferences.json"),
+                include_str!("../locales/en/ui-maintenance-preferences.json"),
             ),
             (
                 "native-maintenance",
-                include_str!("../../../src/i18n/locales/pt-BR/native-maintenance.json"),
-                include_str!("../../../src/i18n/locales/en/native-maintenance.json"),
+                include_str!("../locales/pt-BR/native-maintenance.json"),
+                include_str!("../locales/en/native-maintenance.json"),
             ),
             (
                 "ui-connections-preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-connections-preferences.json"),
-                include_str!("../../../src/i18n/locales/en/ui-connections-preferences.json"),
+                include_str!("../locales/pt-BR/ui-connections-preferences.json"),
+                include_str!("../locales/en/ui-connections-preferences.json"),
             ),
             (
                 "ui-connection-storage-choice",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-connection-storage-choice.json"),
-                include_str!("../../../src/i18n/locales/en/ui-connection-storage-choice.json"),
+                include_str!("../locales/pt-BR/ui-connection-storage-choice.json"),
+                include_str!("../locales/en/ui-connection-storage-choice.json"),
             ),
             (
                 "ui-discord-connection",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-discord-connection.json"),
-                include_str!("../../../src/i18n/locales/en/ui-discord-connection.json"),
+                include_str!("../locales/pt-BR/ui-discord-connection.json"),
+                include_str!("../locales/en/ui-discord-connection.json"),
             ),
             (
                 "ui-discord-presence-preferences",
                 include_str!(
-                    "../../../src/i18n/locales/pt-BR/ui-discord-presence-preferences.json"
+                    "../locales/pt-BR/ui-discord-presence-preferences.json"
                 ),
-                include_str!("../../../src/i18n/locales/en/ui-discord-presence-preferences.json"),
+                include_str!("../locales/en/ui-discord-presence-preferences.json"),
             ),
             (
                 "ui-matrix-notification-sound-preferences",
                 include_str!(
-                    "../../../src/i18n/locales/pt-BR/ui-matrix-notification-sound-preferences.json"
+                    "../locales/pt-BR/ui-matrix-notification-sound-preferences.json"
                 ),
                 include_str!(
-                    "../../../src/i18n/locales/en/ui-matrix-notification-sound-preferences.json"
+                    "../locales/en/ui-matrix-notification-sound-preferences.json"
                 ),
             ),
             (
@@ -161,250 +161,250 @@ impl Translations {
             ),
             (
                 "ui-settings-modal",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-settings-modal.json"),
-                include_str!("../../../src/i18n/locales/en/ui-settings-modal.json"),
+                include_str!("../locales/pt-BR/ui-settings-modal.json"),
+                include_str!("../locales/en/ui-settings-modal.json"),
             ),
             (
                 "ui-disk-automount-preferences",
                 include_str!(
-                    "../../../src/i18n/locales/pt-BR/ui-disk-automount-preferences.json"
+                    "../locales/pt-BR/ui-disk-automount-preferences.json"
                 ),
-                include_str!("../../../src/i18n/locales/en/ui-disk-automount-preferences.json"),
+                include_str!("../locales/en/ui-disk-automount-preferences.json"),
             ),
             (
                 "ui-ntfs-migration-wizard",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-ntfs-migration-wizard.json"),
-                include_str!("../../../src/i18n/locales/en/ui-ntfs-migration-wizard.json"),
+                include_str!("../locales/pt-BR/ui-ntfs-migration-wizard.json"),
+                include_str!("../locales/en/ui-ntfs-migration-wizard.json"),
             ),
             (
                 "ui-proton-distribution-cards",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-proton-distribution-cards.json"),
-                include_str!("../../../src/i18n/locales/en/ui-proton-distribution-cards.json"),
+                include_str!("../locales/pt-BR/ui-proton-distribution-cards.json"),
+                include_str!("../locales/en/ui-proton-distribution-cards.json"),
             ),
             (
                 "runners",
-                include_str!("../../../src/i18n/locales/pt-BR/runners.json"),
-                include_str!("../../../src/i18n/locales/en/runners.json"),
+                include_str!("../locales/pt-BR/runners.json"),
+                include_str!("../locales/en/runners.json"),
             ),
             (
                 "confirm",
-                include_str!("../../../src/i18n/locales/pt-BR/confirm.json"),
-                include_str!("../../../src/i18n/locales/en/confirm.json"),
+                include_str!("../locales/pt-BR/confirm.json"),
+                include_str!("../locales/en/confirm.json"),
             ),
             (
                 "updater",
-                include_str!("../../../src/i18n/locales/pt-BR/updater.json"),
-                include_str!("../../../src/i18n/locales/en/updater.json"),
+                include_str!("../locales/pt-BR/updater.json"),
+                include_str!("../locales/en/updater.json"),
             ),
             (
                 "ui-preference-pages",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-preference-pages.json"),
-                include_str!("../../../src/i18n/locales/en/ui-preference-pages.json"),
+                include_str!("../locales/pt-BR/ui-preference-pages.json"),
+                include_str!("../locales/en/ui-preference-pages.json"),
             ),
             (
                 "ui-cover-launch-teleport",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-cover-launch-teleport.json"),
-                include_str!("../../../src/i18n/locales/en/ui-cover-launch-teleport.json"),
+                include_str!("../locales/pt-BR/ui-cover-launch-teleport.json"),
+                include_str!("../locales/en/ui-cover-launch-teleport.json"),
             ),
             (
                 "ui-discord-panel",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-discord-panel.json"),
-                include_str!("../../../src/i18n/locales/en/ui-discord-panel.json"),
+                include_str!("../locales/pt-BR/ui-discord-panel.json"),
+                include_str!("../locales/en/ui-discord-panel.json"),
             ),
             (
                 "ui-matrix-supporter-badge",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-supporter-badge.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-supporter-badge.json"),
+                include_str!("../locales/pt-BR/ui-matrix-supporter-badge.json"),
+                include_str!("../locales/en/ui-matrix-supporter-badge.json"),
             ),
             (
                 "ui-matrix-call-indicator",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-call-indicator.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-call-indicator.json"),
+                include_str!("../locales/pt-BR/ui-matrix-call-indicator.json"),
+                include_str!("../locales/en/ui-matrix-call-indicator.json"),
             ),
             (
                 "ui-matrix-call-stage",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-call-stage.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-call-stage.json"),
+                include_str!("../locales/pt-BR/ui-matrix-call-stage.json"),
+                include_str!("../locales/en/ui-matrix-call-stage.json"),
             ),
             (
                 "ui-matrix-channel-list",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-channel-list.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-channel-list.json"),
+                include_str!("../locales/pt-BR/ui-matrix-channel-list.json"),
+                include_str!("../locales/en/ui-matrix-channel-list.json"),
             ),
             (
                 "ui-matrix-channel-settings",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-channel-settings.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-channel-settings.json"),
+                include_str!("../locales/pt-BR/ui-matrix-channel-settings.json"),
+                include_str!("../locales/en/ui-matrix-channel-settings.json"),
             ),
             (
                 "ui-matrix-chat-panel",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-chat-panel.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-chat-panel.json"),
+                include_str!("../locales/pt-BR/ui-matrix-chat-panel.json"),
+                include_str!("../locales/en/ui-matrix-chat-panel.json"),
             ),
             (
                 "ui-matrix-game-activity",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-game-activity.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-game-activity.json"),
+                include_str!("../locales/pt-BR/ui-matrix-game-activity.json"),
+                include_str!("../locales/en/ui-matrix-game-activity.json"),
             ),
             (
                 "ui-matrix-presence-badge",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-presence-badge.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-presence-badge.json"),
+                include_str!("../locales/pt-BR/ui-matrix-presence-badge.json"),
+                include_str!("../locales/en/ui-matrix-presence-badge.json"),
             ),
             (
                 "ui-matrix-settings",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-settings.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-settings.json"),
+                include_str!("../locales/pt-BR/ui-matrix-settings.json"),
+                include_str!("../locales/en/ui-matrix-settings.json"),
             ),
             (
                 "ui-matrix-share-button",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-share-button.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-share-button.json"),
+                include_str!("../locales/pt-BR/ui-matrix-share-button.json"),
+                include_str!("../locales/en/ui-matrix-share-button.json"),
             ),
             (
                 "ui-matrix-shortcut-settings",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-shortcut-settings.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-shortcut-settings.json"),
+                include_str!("../locales/pt-BR/ui-matrix-shortcut-settings.json"),
+                include_str!("../locales/en/ui-matrix-shortcut-settings.json"),
             ),
             (
                 "ui-matrix-stream-dock",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-stream-dock.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-stream-dock.json"),
+                include_str!("../locales/pt-BR/ui-matrix-stream-dock.json"),
+                include_str!("../locales/en/ui-matrix-stream-dock.json"),
             ),
             (
                 "ui-matrix-user-menu",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-user-menu.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-user-menu.json"),
+                include_str!("../locales/pt-BR/ui-matrix-user-menu.json"),
+                include_str!("../locales/en/ui-matrix-user-menu.json"),
             ),
             (
                 "ui-matrix-user-panel",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-matrix-user-panel.json"),
-                include_str!("../../../src/i18n/locales/en/ui-matrix-user-panel.json"),
+                include_str!("../locales/pt-BR/ui-matrix-user-panel.json"),
+                include_str!("../locales/en/ui-matrix-user-panel.json"),
             ),
             (
                 "theme",
-                include_str!("../../../src/i18n/locales/pt-BR/theme.json"),
-                include_str!("../../../src/i18n/locales/en/theme.json"),
+                include_str!("../locales/pt-BR/theme.json"),
+                include_str!("../locales/en/theme.json"),
             ),
             (
                 "ui-neon-wave-preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-neon-wave-preferences.json"),
-                include_str!("../../../src/i18n/locales/en/ui-neon-wave-preferences.json"),
+                include_str!("../locales/pt-BR/ui-neon-wave-preferences.json"),
+                include_str!("../locales/en/ui-neon-wave-preferences.json"),
             ),
             (
                 "ui-openrgb-preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-openrgb-preferences.json"),
-                include_str!("../../../src/i18n/locales/en/ui-openrgb-preferences.json"),
+                include_str!("../locales/pt-BR/ui-openrgb-preferences.json"),
+                include_str!("../locales/en/ui-openrgb-preferences.json"),
             ),
             (
                 "installAction",
-                include_str!("../../../src/i18n/locales/pt-BR/installAction.json"),
-                include_str!("../../../src/i18n/locales/en/installAction.json"),
+                include_str!("../locales/pt-BR/installAction.json"),
+                include_str!("../locales/en/installAction.json"),
             ),
             (
                 "ui-app",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-app.json"),
-                include_str!("../../../src/i18n/locales/en/ui-app.json"),
+                include_str!("../locales/pt-BR/ui-app.json"),
+                include_str!("../locales/en/ui-app.json"),
             ),
             (
                 "ui-game-details-tabs",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-details-tabs.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-details-tabs.json"),
+                include_str!("../locales/pt-BR/ui-game-details-tabs.json"),
+                include_str!("../locales/en/ui-game-details-tabs.json"),
             ),
             (
                 "ui-game-performance-panel",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-performance-panel.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-performance-panel.json"),
+                include_str!("../locales/pt-BR/ui-game-performance-panel.json"),
+                include_str!("../locales/en/ui-game-performance-panel.json"),
             ),
             (
                 "ui-winetricks-modal",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-winetricks-modal.json"),
-                include_str!("../../../src/i18n/locales/en/ui-winetricks-modal.json"),
+                include_str!("../locales/pt-BR/ui-winetricks-modal.json"),
+                include_str!("../locales/en/ui-winetricks-modal.json"),
             ),
             (
                 "ui-modern-game-options",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-modern-game-options.json"),
-                include_str!("../../../src/i18n/locales/en/ui-modern-game-options.json"),
+                include_str!("../locales/pt-BR/ui-modern-game-options.json"),
+                include_str!("../locales/en/ui-modern-game-options.json"),
             ),
             (
                 "ui-game-benchmark-view",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-benchmark-view.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-benchmark-view.json"),
+                include_str!("../locales/pt-BR/ui-game-benchmark-view.json"),
+                include_str!("../locales/en/ui-game-benchmark-view.json"),
             ),
             (
                 "ui-steam-pending-actions",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-steam-pending-actions.json"),
-                include_str!("../../../src/i18n/locales/en/ui-steam-pending-actions.json"),
+                include_str!("../locales/pt-BR/ui-steam-pending-actions.json"),
+                include_str!("../locales/en/ui-steam-pending-actions.json"),
             ),
             (
                 "ui-peli-run-profile",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-peli-run-profile.json"),
-                include_str!("../../../src/i18n/locales/en/ui-peli-run-profile.json"),
+                include_str!("../locales/pt-BR/ui-peli-run-profile.json"),
+                include_str!("../locales/en/ui-peli-run-profile.json"),
             ),
             (
                 "ui-wine-dll-priorities",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-wine-dll-priorities.json"),
-                include_str!("../../../src/i18n/locales/en/ui-wine-dll-priorities.json"),
+                include_str!("../locales/pt-BR/ui-wine-dll-priorities.json"),
+                include_str!("../locales/en/ui-wine-dll-priorities.json"),
             ),
             (
                 "gameConfigurationBadges",
-                include_str!("../../../src/i18n/locales/pt-BR/gameConfigurationBadges.json"),
-                include_str!("../../../src/i18n/locales/en/gameConfigurationBadges.json"),
+                include_str!("../locales/pt-BR/gameConfigurationBadges.json"),
+                include_str!("../locales/en/gameConfigurationBadges.json"),
             ),
             (
                 "ui-game-configuration-chips",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-configuration-chips.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-configuration-chips.json"),
+                include_str!("../locales/pt-BR/ui-game-configuration-chips.json"),
+                include_str!("../locales/en/ui-game-configuration-chips.json"),
             ),
             (
                 "ui-game-reset-panel",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-reset-panel.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-reset-panel.json"),
+                include_str!("../locales/pt-BR/ui-game-reset-panel.json"),
+                include_str!("../locales/en/ui-game-reset-panel.json"),
             ),
             (
                 "gameInfo",
-                include_str!("../../../src/i18n/locales/pt-BR/gameInfo.json"),
-                include_str!("../../../src/i18n/locales/en/gameInfo.json"),
+                include_str!("../locales/pt-BR/gameInfo.json"),
+                include_str!("../locales/en/gameInfo.json"),
             ),
             (
                 "gameModes",
-                include_str!("../../../src/i18n/locales/pt-BR/gameModes.json"),
-                include_str!("../../../src/i18n/locales/en/gameModes.json"),
+                include_str!("../locales/pt-BR/gameModes.json"),
+                include_str!("../locales/en/gameModes.json"),
             ),
             (
                 "ui-game-entry-modal",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-game-entry-modal.json"),
-                include_str!("../../../src/i18n/locales/en/ui-game-entry-modal.json"),
+                include_str!("../locales/pt-BR/ui-game-entry-modal.json"),
+                include_str!("../locales/en/ui-game-entry-modal.json"),
             ),
             (
                 "ui-launcher-install-wizard",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-launcher-install-wizard.json"),
-                include_str!("../../../src/i18n/locales/en/ui-launcher-install-wizard.json"),
+                include_str!("../locales/pt-BR/ui-launcher-install-wizard.json"),
+                include_str!("../locales/en/ui-launcher-install-wizard.json"),
             ),
             (
                 "gameGrid",
-                include_str!("../../../src/i18n/locales/pt-BR/gameGrid.json"),
-                include_str!("../../../src/i18n/locales/en/gameGrid.json"),
+                include_str!("../locales/pt-BR/gameGrid.json"),
+                include_str!("../locales/en/gameGrid.json"),
             ),
             (
                 "ui-modern-library-filters",
-                include_str!("../../../src/i18n/locales/pt-BR/ui-modern-library-filters.json"),
-                include_str!("../../../src/i18n/locales/en/ui-modern-library-filters.json"),
+                include_str!("../locales/pt-BR/ui-modern-library-filters.json"),
+                include_str!("../locales/en/ui-modern-library-filters.json"),
             ),
             (
                 "addons",
-                include_str!("../../../src/i18n/locales/pt-BR/addons.json"),
-                include_str!("../../../src/i18n/locales/en/addons.json"),
+                include_str!("../locales/pt-BR/addons.json"),
+                include_str!("../locales/en/addons.json"),
             ),
             (
                 "credits",
-                include_str!("../../../src/i18n/locales/pt-BR/credits.json"),
-                include_str!("../../../src/i18n/locales/en/credits.json"),
+                include_str!("../locales/pt-BR/credits.json"),
+                include_str!("../locales/en/credits.json"),
             ),
             (
                 "preferences",
-                include_str!("../../../src/i18n/locales/pt-BR/preferences.json"),
-                include_str!("../../../src/i18n/locales/en/preferences.json"),
+                include_str!("../locales/pt-BR/preferences.json"),
+                include_str!("../locales/en/preferences.json"),
             ),
         ] {
             sections.insert(name.into(), catalog(en, pt, language));
@@ -427,8 +427,8 @@ impl Translations {
     }
 }
 
-// The existing i18next engine uses English as the base fallback. Overlay the
-// selected catalog so a missing translation does not leak an internal key.
+// English is the base: a message missing from the selected catalog falls back to it
+// instead of leaking an internal key.
 fn catalog(en: &str, pt: &str, language: &str) -> BTreeMap<String, String> {
     let mut values: BTreeMap<String, String> =
         serde_json::from_str(en).expect("bundled English catalog");

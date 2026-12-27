@@ -152,28 +152,28 @@ fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<AnyWindowHandle
 fn load_fonts(cx: &App) {
     if let Err(error) = cx.text_system().add_fonts(vec![
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/jersey-10/Jersey10-Regular.ttf"
+            "../../assets/fonts/jersey-10/Jersey10-Regular.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/inter/InterWeb-Regular.ttf"
+            "../../assets/fonts/inter/InterWeb-Regular.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/inter/InterWeb-Medium.ttf"
+            "../../assets/fonts/inter/InterWeb-Medium.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/inter/InterWeb-SemiBold.ttf"
+            "../../assets/fonts/inter/InterWeb-SemiBold.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/inter/InterWeb-Bold.ttf"
+            "../../assets/fonts/inter/InterWeb-Bold.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/oxanium/Oxanium-SemiBold.ttf"
+            "../../assets/fonts/oxanium/Oxanium-SemiBold.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/oxanium/Oxanium-Title.ttf"
+            "../../assets/fonts/oxanium/Oxanium-Title.ttf"
         )),
         std::borrow::Cow::Borrowed(include_bytes!(
-            "../../../../public/fonts/oxanium/Oxanium-Bold.ttf"
+            "../../assets/fonts/oxanium/Oxanium-Bold.ttf"
         )),
     ]) {
         eprintln!("Fontes embutidas: {error}");

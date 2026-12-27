@@ -154,7 +154,7 @@ pub async fn joined_members(room: &str) -> Result<HashMap<String, String>, Strin
 }
 
 /// Converts a `/hierarchy` response and `/joined_rooms` set into the community's
-/// ordered channel list, matching the original Tauri `matrix_chat_rooms` + `loadRooms`.
+/// ordered channel list.
 pub fn community_rooms_from_hierarchy(
     hierarchy: &Value,
     joined_set: &HashSet<String>,

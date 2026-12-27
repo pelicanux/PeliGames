@@ -82,9 +82,6 @@ pub(crate) fn view(entry: Entry) -> LibraryGame {
         directory: (!entry.directory.trim().is_empty()).then_some(entry.directory),
     }
 }
-pub(crate) fn entries(root: &Path) -> Result<Vec<LibraryGame>, String> {
-    entries_and_hidden(root).map(|(entries, _)| entries)
-}
 
 pub(crate) fn entries_and_hidden(root: &Path) -> Result<(Vec<LibraryGame>, BTreeSet<String>), String> {
     let index = index(root);

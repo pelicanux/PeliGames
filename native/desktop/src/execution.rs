@@ -2,7 +2,7 @@
 use crate::{DesktopServices, library::LibraryGame};
 pub use peligames_core::execution::{BUSY, ExecutionPaths, ExecutionStatus};
 use peligames_core::external_launchers::{LaunchTarget, build_launch_command};
-use std::{path::Path, process::Stdio, sync::atomic::Ordering, time::Duration};
+use std::{path::Path, sync::atomic::Ordering, time::Duration};
 
 impl DesktopServices {
     pub fn set_direct_log_capture(&self, direct: bool) {

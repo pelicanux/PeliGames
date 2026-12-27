@@ -28,6 +28,7 @@ name = "peligames-example-service"
 version = "0.1.0"
 dependencies = [
  "peligames-addon-kit",
+ "serde",
  "serde_json",
 ]
 

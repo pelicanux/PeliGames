@@ -23,7 +23,7 @@ struct OptionSpec {
     values: Option<Vec<String>>,
 }
 fn catalog() -> Vec<OptionSpec> {
-    serde_json::from_str(include_str!("../../../src/config/mangohudOptions.json"))
+    serde_json::from_str(include_str!("../config/mangohudOptions.json"))
         .expect("MangoHUD option catalog")
 }
 pub fn defaults() -> Settings {
@@ -36,7 +36,7 @@ struct LayoutBlock {
     hardware_order: i32,
 }
 fn layout_blocks() -> Vec<LayoutBlock> {
-    serde_json::from_str(include_str!("../../../src/config/mangohudLayout.json"))
+    serde_json::from_str(include_str!("../config/mangohudLayout.json"))
         .expect("MangoHUD layout catalog")
 }
 fn valid_hud_order(value: &str) -> bool {

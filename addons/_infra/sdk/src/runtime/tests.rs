@@ -65,7 +65,7 @@ impl Fixture {
         if let Some(ui) = &manifest.entrypoints.ui {
             let path = payload.join(ui);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, "export function createAddon() {}").unwrap();
+            fs::write(path, r#"{"schema_version":1}"#).unwrap();
         }
         let bytes = package::pack(manifest.clone(), &payload).unwrap();
         let entry = Entry { presentation:None, manifest, artifacts: BTreeMap::from([(PLATFORM.into(), Artifact {

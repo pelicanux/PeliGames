@@ -1,5 +1,7 @@
 # Captura de gameplay
 
+> **PeliGames 0.6:** esta função ainda não está disponível na interface nativa. O guia descreve o PeliGames 0.5.5.
+
 Abra **Configurações → Complementos → GPU Screen Recorder** e clique em **Instalar componente de captura**. O PeliGames baixa um pacote portátil com o motor GPU Screen Recorder e suas bibliotecas, verifica o SHA-256, testa os controles IPC e instala somente os executáveis de gravação e seu auxiliar. Não é necessário abrir a interface de outro gravador nem instalar um pacote pelo terminal.
 
 O componente gerenciado tem preferência sobre o gravador nativo do sistema. Se não houver componente gerenciado, uma instalação nativa compatível pode ser utilizada. A versão Flatpak do gravador ainda não é iniciada por esta integração.

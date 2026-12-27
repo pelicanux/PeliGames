@@ -297,7 +297,7 @@ impl Shell {
 /// CSS Filter Effects hue-rotate matrix, applied once to the same canonical artwork.
 fn logos() -> Vec<std::sync::Arc<RenderImage>> {
     let Ok(source) = image::load_from_memory(include_bytes!(
-        "../../../../../public/branding/peligames-glass.webp"
+        "../../../assets/branding/peligames-glass.webp"
     )) else {
         return Vec::new();
     };

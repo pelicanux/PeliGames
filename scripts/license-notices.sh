@@ -16,4 +16,4 @@ for manifest in "$root/native/Cargo.toml" "$pelirun"; do
 done
 # Notices of components that are no longer shipped must not stay behind.
 rm -rf "$root/licenses/generated"
-bun "$root/scripts/generate-license-notices.ts" --rust-only "${files[@]}"
+bun "$root/scripts/generate-license-notices.ts" "${files[@]}"

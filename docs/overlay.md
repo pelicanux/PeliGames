@@ -1,5 +1,7 @@
 # MAKO e overlay PeliGames — experimental
 
+> **PeliGames 0.6:** esta função ainda não está disponível na interface nativa. O guia descreve o PeliGames 0.5.5.
+
 Disponíveis para testes, com ativação individual por jogo. A camada do overlay é nova e ainda pode apresentar falhas de entrada, foco, cursor, atalhos ou renderização, conforme o jogo, Proton e compositor. O funcionamento em KDE não certifica GNOME, XFCE, Cinnamon ou window managers; as rotas Wayland e Wine/Proton XWayland precisam de validação real em cada ambiente.
 
 ## Preparar um jogo

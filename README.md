@@ -3,7 +3,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.5.5 experimental:** idioma automático pelo sistema e catálogos de tradução, personalização do tamanho das capas, verificação embutida dos instaladores de launchers e correção do erro de modelo ausente do DLSSNR-AMD. Veja as [notas da 0.5.5](docs/releases/0.5.5.md). Captura, geração de quadros e overlay são experimentais e dependem do jogo, GPU, Proton e ambiente gráfico. Consulte o [guia de uso e limitações](docs/overlay.md).
+> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF), overlay, captura de gameplay e a instalação do AppImage no usuário ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
 
 <p align="center"><strong>Português</strong> · <a href="README.en.md">English</a></p>
 
@@ -21,7 +21,7 @@ Para compartilhar um tópico, clique no link e copie o endereço da página, ou 
 
 - [Como funciona](#como-funciona)
 - [Instalação](#instala%C3%A7%C3%A3o)
-  - [Instalar o AppImage](#instalar-o-appimage)
+  - [Remover o AppImage instalado pela 0.5](#remover-o-appimage-instalado-pela-05)
 - [Mods locais do Nexus](#mods-locais-do-nexus)
 - [Biblioteca unificada e geração de quadros](#biblioteca-unificada-e-gera%C3%A7%C3%A3o-de-quadros)
 - [DLSS 5 Neural Rendering em placas AMD (DLSSNR)](#dlss-5-neural-rendering-em-placas-amd-dlssnr)
@@ -48,29 +48,20 @@ Para compartilhar um tópico, clique no link e copie o endereço da página, ou 
 2. **Instalar jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`), o nome, a pasta e a versão do Proton. O PeliGames prepara o prefixo, roda o instalador e encontra sozinho o executável do jogo. Se houver dúvida entre executáveis, ele pergunta.
 3. **Launchers (EA app, Battle.net, Ubisoft Connect, Epic):** os jogos que você instala por dentro do launcher aparecem em **Programas**, para abrir direto. Ao adicionar um deles à biblioteca, ele ganha um perfil próprio, com prefixo, Proton e mods separados, sem duplicar os arquivos do launcher.
 4. **Mods do Nexus Mods:** abra o jogo na **Biblioteca → Mods**, escolha os mods no catálogo (ou importe um arquivo) e clique em **Instalar**. O PeliGames confere os requisitos, aplica o instalador FOMOD quando existe e implanta os arquivos de acordo com as regras do jogo, as mesmas usadas pelo Vortex. Os arquivos originais substituídos com autorização são preservados para restauração pelo gerenciador. Veja os [jogos suportados](docs/supported-games.md).
-5. **Problemas:** **Reportar erro**, nas abas DLSSNR-AMD, geração de quadros, desempenho, capturas, opções e avançado, reúne os ajustes técnicos e logs daquela área. O relatório de mods Nexus continua disponível. Confira o texto filtrado em **Revisar envio** e confirme para publicar no fórum de suporte do Discord; vídeos, áudio e capturas de tela não são anexados. Os erros do launcher também aparecem no sininho de notificações.
+5. **Problemas:** **Reportar erro**, nos detalhes do jogo, reúne os ajustes técnicos e logs daquela área. O relatório de mods Nexus continua disponível. Confira o texto filtrado em **Revisar envio** e confirme para publicar no fórum de suporte do Discord; vídeos, áudio e capturas de tela não são anexados. Os erros do launcher também aparecem no sininho de notificações.
 
 ## Instalação
 
 Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases).
 
 - RPM e DEB instalam os binários `peligames` e `pelinstall` em `/opt/PeliGames`, com comandos em `/usr/bin` e atalhos nos diretórios de aplicativos do sistema. Pelo terminal, use `peligames` ou `pelinstall /caminho/programa.exe`.
-- AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Ele funciona direto, mas também pode ser instalado no seu usuário, como fazem o Gear Lever e o AppManager.
+- AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Para tê-lo no menu de aplicativos, use um gerenciador como o Gear Lever ou o AppManager.
 - O AppImage precisa de glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite. Os pacotes DEB e RPM têm o mesmo requisito.
-- Para abrir um executável Windows no instalador: `./PeliGames.AppImage --install /caminho/programa.exe` (depois de instalado, `peligames --install /caminho/programa.exe`).
+- Para abrir um executável Windows no instalador: `./PeliGames.AppImage --install /caminho/programa.exe` (com DEB ou RPM, `peligames --install /caminho/programa.exe`).
 
-### Instalar o AppImage
+### Remover o AppImage instalado pela 0.5
 
-Na primeira abertura, a tela de boas-vindas oferece **Instalar e abrir**. O mesmo botão fica em **Configurações → Ferramentas** para quem pulou essa etapa. A instalação não pede root nem FUSE:
-
-- o conteúdo do AppImage é extraído em `~/.local/share/PeliGames/app` e roda direto de lá, o que abre mais rápido que o arquivo compactado;
-- `~/.local/share/PeliGames/peligames` é o comando usado pelos atalhos, e `~/.local/bin/peligames` aponta para ele no terminal (um arquivo `peligames` seu nesse lugar nunca é substituído);
-- o PeliGames e o Pelinstall aparecem no menu de aplicativos, na categoria Jogos; os atalhos de jogos e os links do Nexus passam a abrir a cópia instalada;
-- o arquivo `.AppImage` baixado é removido depois da extração.
-
-As atualizações baixam o AppImage novo, extraem ao lado e trocam a pasta `app`. A versão anterior fica em `app.previous` até a nova abrir e volta sozinha se a nova não iniciar.
-
-Para desinstalar, apague `~/.local/share/PeliGames`, o link `~/.local/bin/peligames` e os atalhos `peligames-*.desktop` e `pelinstall-appimage.desktop` em `~/.local/share/applications`. Os dados do launcher ficam à parte, em `~/.config/PeliGames`.
+As versões 0.5 podiam extrair o AppImage no seu usuário. Para remover essa cópia, apague `~/.local/share/PeliGames`, o link `~/.local/bin/peligames` e os atalhos `peligames-*.desktop` e `pelinstall-appimage.desktop` em `~/.local/share/applications`. Os dados do launcher ficam à parte, em `~/.config/PeliGames`.
 
 Proton, UMU e Winetricks são baixados conforme necessário. Configurações, ferramentas, mods e dados da interface ficam em `~/.config/PeliGames`; para começar do zero, use **Configurações → Ferramentas → Redefinir PeliGames**, revisando as opções de preservar contas, jogos do Pelinstall e mods. O backend e os arquivos do mod ficam em `~/.config/PeliGames/components/Mods/DLSSNR`. O setup do mod, as teclas por jogo e os diretórios personalizados ficam em `~/.config/PeliGames/components/Mods/DLSSNR/config.json`; as preferências de inicialização do Neural Rendering ficam em `neural-startup.json` nessa mesma pasta. As preferências de capas e Proton permanecem em `~/.config/PeliGames/settings/config.json`. A pasta é organizada em `settings` (preferências), `profiles` (perfis), `library` (registros), `components`, `cache`, `logs`, `runtime` e `webview`. Atualizações migram o layout antigo automaticamente; os textos alterados ficam preservados em `migration-backup`. Prefixos e jogos permanecem nos diretórios escolhidos pelo usuário. Capas do SteamGridDB exigem uma chave pessoal opcional, configurada em Preferências.
 
@@ -89,6 +80,8 @@ O suporte depende do jogo e do formato do pacote. A chave fica no chaveiro do si
 Em **Configurações → Ferramentas**, crie um backup ZIP dos jogos com mods Nexus instalados ou restaure um ZIP salvo em outro disco. A opção de recuperação por jogo mantém uma pasta oculta `.peligames` no disco dos jogos, permitindo recuperar os registros ao escanear novamente após trocar de distribuição. Use **Encontrar mods no SSD** para procurar cópias de recuperação em uma biblioteca inteira. Registros, pacotes, perfis e originais preservados ficam junto de cada jogo em `.peligames/mods/<nome-do-jogo>/`, e os pacotes levam o nome e a versão do mod; pastas e pacotes de versões anteriores recebem esses nomes automaticamente. O índice de localização é preservado fora das pastas redefinidas, inclusive para discos desconectados.
 
 ## Biblioteca unificada e geração de quadros
+
+> A geração de quadros e o overlay descritos nesta seção estão disponíveis no PeliGames 0.5.5 e ainda não na interface nativa da 0.6.
 
 Nexus Mods, DLSSNR e geração de quadros ficam nas abas dos **detalhes de cada jogo**, acessíveis pela biblioteca principal. A Visão geral distingue a raiz da instalação, o prefixo e o destino específico do DLSSNR. Escolher o destino do mod não altera a pasta usada para identificar o jogo. Pastas manuais continuam permitindo adicionar uma coleção com várias subpastas de jogos.
 
@@ -197,7 +190,7 @@ Com o jogo em foco, estes são os atalhos padrão do Mochizuki 0.0.8 para RX 900
 
 **F6 não desliga o upscaler nem a geração de quadros.** A troca de rede é salva para a próxima abertura; os estados alternados por **F6** e **Ctrl+F10** valem somente naquela execução. Para começar sempre ligado/desligado, use **Começar ligado** no PeliGames ou salve a ativação no menu NR.
 
-Os atalhos de captura do PeliGames são configurados separadamente na aba **Capturas**. Referência: [NR Control e opções do backend](https://gitlab.com/mochizuki0323/DLSSNR-AMD#nr-control-optiscaler-route).
+Referência: [NR Control e opções do backend](https://gitlab.com/mochizuki0323/DLSSNR-AMD#nr-control-optiscaler-route).
 
 ### Inicialização pela Steam e outros launchers
 
@@ -249,6 +242,8 @@ scripts/build-release.sh deb,rpm,appimage    # também os pacotes
 ```
 
 O resultado fica em `Release/`: `peligames` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador. O [guia de compilação](docs/compilation.md) explica os requisitos, a compilação em contêiner e cada pacote.
+
+A organização do código está em [native/README.md](native/README.md); para criar um add-on, veja o [kit de add-ons](addons/_infra/README.md).
 
 Para contribuir com novos idiomas, consulte o [guia de tradução da interface](docs/translations.md).
 

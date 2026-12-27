@@ -5,9 +5,9 @@ mod retained;
 pub use mod_options::merge as merge_mod_options;
 pub(crate) use registry::current_line;
 pub use registry::{refresh_all_at, remove_installation_at, update_helper_at};
-#[path = "../../../src-tauri/launch-runtime/src/profile.rs"]
+#[path = "../../launch-runtime/src/profile.rs"]
 pub mod profile;
-#[path = "../../../src-tauri/launch-runtime/src/profile_io.rs"]
+#[path = "../../launch-runtime/src/profile_io.rs"]
 pub mod profile_io;
 
 use crate::{

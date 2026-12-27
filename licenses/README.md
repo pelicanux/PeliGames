@@ -10,7 +10,7 @@ O código do PeliGames usa a [GNU GPL 3.0](../LICENSE) (`GPL-3.0-only`). Os comp
 | WebRTC e LiveKit, usados na transmissão de tela | [Avisos](LiveKit-WebRTC-Third-Party.md) |
 | musl libc, no auxiliar estático do PeliRun | [Copyright](Musl-COPYRIGHT.txt) |
 | Bibliotecas nativas do AppImage | [Avisos dos pacotes](AppImage-Native-Notices.txt) |
-| Fonte Jersey 10 | [SIL OFL 1.1](../public/fonts/jersey-10/OFL.txt) |
+| Fontes Jersey 10, Inter e Oxanium | SIL OFL 1.1: [Jersey 10](../native/app/assets/fonts/jersey-10/OFL.txt), [Inter](../native/app/assets/fonts/inter/OFL.txt) e [Oxanium](../native/app/assets/fonts/oxanium/OFL.txt) |
 | Ícone do Nexus Mods, do Vortex | [GPL-3.0](upstream/Vortex-Nexus-Icon/LICENSE.md) |
 | Ícones do Lutris e do Faugus Launcher | [Lutris](upstream/Lutris/LICENSE) e [Faugus](upstream/Faugus-Assets/LICENSE) |
 

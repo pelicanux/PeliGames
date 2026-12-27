@@ -4,7 +4,7 @@ use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 use std::sync::Arc;
 
-const NOISE: &[u8] = include_bytes!("../../../../public/textures/matrix-crt-noise.svg");
+const NOISE: &[u8] = include_bytes!("../../assets/textures/matrix-crt-noise.svg");
 const NOISE_SIDE: f32 = 180.;
 const NOISE_OPACITY: f32 = 0.035;
 const LINE_PERIOD: f32 = 4.;
