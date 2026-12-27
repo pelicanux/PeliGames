@@ -78,13 +78,8 @@ dist-ssr
 /vite.preview.config.ts
 /.local-test-sources/
 /scripts/publish-release.sh
-# Release build and packaging scripts stay local; the README explains a manual build.
-/scripts/build-release.sh
-/scripts/tauri.sh
-/scripts/deb-package-name.sh
-/scripts/rpm-opt-layout.sh
+# Publishing scripts stay local.
 /scripts/release-checksums.sh
-/scripts/build-binaries.sh
 /scripts/build-container.sh
 /scripts/register-pelinstall.sh
 /scripts/nexus-text-check.html
@@ -137,7 +132,6 @@ __pycache__/
 
 # Reusable build entry points and public usage guide
 !/scripts/build-container.sh
-!/scripts/build-binaries.sh
 !/docs/compilation.md
 
 !/docs/game-copies.md

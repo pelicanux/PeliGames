@@ -12,7 +12,7 @@ Uso: bash compilar.sh [--bin | --all] [--jobs N] [--container NOME]
 Sem opções: compila PeliGames, PeliInstall e AppImage.
   --bin        Compila apenas os dois executáveis.
   --all        Compila também DEB e RPM, com hashes de publicação.
-  --jobs N     Limita as tarefas de compilação (padrão: 12).
+  --jobs N     Limita as tarefas de compilação (padrão: 8).
   --container  Usa outro container já preparado (padrão: ubuntu-24-dev).
   --help       Mostra esta ajuda, sem compilar.
 
@@ -37,10 +37,9 @@ done
 for command in podman flock sha256sum; do
   command -v "$command" >/dev/null || { echo "Comando necessário não encontrado: $command" >&2; exit 1; }
 done
-if [[ $mode == all ]]; then
-  for command in bun bsdtar; do
-    command -v "$command" >/dev/null || { echo "Para --all, instale $command no host." >&2; exit 1; }
-  done
+if [[ $mode == all ]] && ! command -v bsdtar >/dev/null; then
+  echo 'Para --all, instale bsdtar no host.' >&2
+  exit 1
 fi
 mkdir -p "$root/Release"
 exec 9>"$root/Release/.compilacao.lock"
@@ -67,16 +66,17 @@ if [[ -z "$host_timezone" ]]; then
 fi
 if [[ -z "$host_timezone" && -r /etc/timezone ]]; then host_timezone=$(cat /etc/timezone); fi
 host_timezone=${host_timezone:-UTC}
-script=scripts/build-release.sh
-bundles=appimage
-if [[ $mode == bin ]]; then script=scripts/build-binaries.sh; fi
-if [[ $mode == all ]]; then bundles=deb,rpm,appimage; fi
+case "$mode" in
+  bin) formats=none ;;
+  appimage) formats=appimage ;;
+  all) formats=deb,rpm,appimage ;;
+esac
 printf 'Compilando no container %s (%s tarefas). Log: %s\n' "$container" "$jobs" "$log"
 podman exec --user "$(id -u):$(id -g)" --workdir "$root" \
   --env "TZ=$host_timezone" --env "CARGO_BUILD_JOBS=$jobs" \
-  --env CARGO_INCREMENTAL=0 "$container" bash -c \
-  'unset PELIGAMES_OVERLAY_BUNDLE PELIGAMES_LAUNCH_HELPER; exec bash "$@"' \
-  peligames-build "$script" "$bundles" >>"$log" 2>&1
+  --env "PELIGAMES_APPIMAGE_RUNTIME=${PELIGAMES_APPIMAGE_RUNTIME:-}" "$container" bash -c \
+  'unset PELIGAMES_LAUNCH_HELPER; exec bash scripts/build-release.sh "$1"' \
+  peligames-build "$formats" >>"$log" 2>&1
 if [[ $mode == all ]]; then bash "$root/scripts/release-checksums.sh" >>"$log" 2>&1; fi
 artifacts=(peligames pelinstall)
 if [[ $mode != bin ]]; then artifacts+=(PeliGames-x86_64.AppImage); fi

@@ -1,0 +1,13 @@
+[package]
+name = "peligames-packaging-tests"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[[test]]
+name = "packages"
+path = "packages.rs"
+
+# Separate from the launcher workspace: these checks compile in seconds.
+[workspace]
