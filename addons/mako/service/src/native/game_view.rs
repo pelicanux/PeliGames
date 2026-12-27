@@ -1,6 +1,5 @@
 //! "Neste jogo": the switch, the two choices most people make and what is in the way.
 mod blockers;
-pub(super) mod flatpak;
 
 use super::{
     apply, button, category, fields, game::single_model, game::Game, row, section, switch, text,
@@ -25,13 +24,12 @@ pub(super) fn tab(t: Text, game: &Game) -> Category {
     let mut tab = frame(t);
     let controls = if !game.launch.supported {
         vec![text(t.get("game.unsupported"))]
-    } else if game.running {
+    } else if game.running && !game.launch.flatpak {
         open_game(t, game)
     } else {
         closed_game(t, game)
     };
     tab.sections = vec![section("", controls)];
-    tab.sections[0].controls.extend(flatpak::dialog(t, game));
     tab
 }
 
@@ -44,17 +42,24 @@ fn closed_game(t: Text, game: &Game) -> Vec<Control> {
         .collect();
     controls.push(row(
         t.get("game.enable"),
-        t.get(if game.enabled { "game.on" } else { "game.off" }),
+        t.get(match game.enabled {
+            true if game.active() => "game.on",
+            true => "game.on.unused",
+            false => "game.off",
+        }),
         switch(
             fields::ENABLED,
             game.enabled,
-            game.enabled || blocker.is_none(),
+            !game.running && (game.enabled || blocker.is_none()),
         ),
     ));
     if !game.enabled {
         if !game.launch.competing.is_empty() {
             controls.push(note(t.get("game.exclusive")));
         }
+        return controls;
+    }
+    if !game.active() {
         return controls;
     }
     let settings = game.settings();
@@ -177,7 +182,6 @@ fn status(tone: StatusTone, title: impl Into<String>, subtitle: &str, action: Co
 pub(super) fn action(
     service: &Service,
     root: &Path,
-    t: Text,
     game: &Game,
     id: &str,
     value: &str,
@@ -190,9 +194,8 @@ pub(super) fn action(
         RECHECK => Ok(Value::Null),
         USE_DOWNLOADED => {
             let version = game.downloaded().unwrap_or_default();
-            apply::change(service, root, t, game, fields::VERSION, version)
+            apply::change(service, root, game, fields::VERSION, version)
         }
-        flatpak::CHECK | flatpak::CHECK_AGAIN => flatpak::check(service, root, t, game),
-        _ => apply::change(service, root, t, game, id, value),
+        _ => apply::change(service, root, game, id, value),
     }
 }

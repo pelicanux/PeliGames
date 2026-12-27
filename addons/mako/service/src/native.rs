@@ -76,8 +76,10 @@ fn game_tabs(t: Text, game: &Game) -> Vec<Category> {
     }
     vec![
         game_view::tab(t, game),
-        if game.enabled {
+        if game.active() {
             advanced::tab(t, game)
+        } else if game.launch.flatpak {
+            locked(advanced::frame(t), t.get("blocker.flatpak_launcher"))
         } else {
             locked(advanced::frame(t), t.get("locked.enable"))
         },
@@ -111,7 +113,7 @@ fn route(
 ) -> Outcome {
     let game = Game::inspect(&service.drafts, root, context)?;
     if let Some(game) = &game {
-        if game_view::flatpak::dismiss(service, game, id) || reset::dismiss(service, game, id) {
+        if reset::dismiss(service, game, id) {
             return Ok(Value::Null);
         }
     }
@@ -121,9 +123,9 @@ fn route(
     }
     let game = game.ok_or("Missing game")?;
     match id.split('.').next() {
-        Some("reset") => reset::action(service, root, t, &game, id),
-        Some("game" | "flatpak") => game_view::action(service, root, t, &game, id, value),
-        _ => apply::change(service, root, t, &game, id, value),
+        Some("reset") => reset::action(service, root, &game, id),
+        Some("game") => game_view::action(service, root, &game, id, value),
+        _ => apply::change(service, root, &game, id, value),
     }
 }
 

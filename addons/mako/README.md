@@ -23,7 +23,8 @@ MAKO FG and MAKO Scaler work without Lossless Scaling. The optional Lossless Sca
 and LS1 models require your `Lossless.dll` from the public Steam release; this DLL is
 not included. It is found in your Steam libraries or chosen in **Advanced**, and the
 choice is saved only when the file is valid. Only one frame generator can be on per
-game. HDR, low-latency and OBS capture launch options must be off.
+game: turning another one on turns MAKO off and keeps its settings. HDR, low-latency and
+OBS capture launch options must be off.
 
 The component and existing managed profiles retain their established paths.
 Legacy PeliRun profiles route through the selected add-on. Removing or disabling
@@ -31,9 +32,9 @@ the add-on bypasses its launch integration. Runtime removal preserves game files
 profiles and the DLL; referenced or mapped runtimes cannot be deleted.
 
 Reloadable settings can change while a game is running. Startup settings require
-the game to close. Requires Vulkan and compatible graphics hardware. Flatpak
-launchers require a matching MAKO extension and access to the profiles and DLL;
-the support check shows the required user commands without changing permissions.
+the game to close. Requires Vulkan and compatible graphics hardware. Launchers
+installed as Flatpak open their games without add-ons, so MAKO is refused there; use
+a launcher installed outside Flatpak.
 
 Turning MAKO off for a game releases the runtime versions its earlier profiles
 used, so they can be removed in **Manage**.

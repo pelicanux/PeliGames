@@ -208,6 +208,55 @@ fn one_reason_at_a_time_blocks_turning_on() {
 }
 
 #[test]
+fn a_flatpak_launcher_is_refused_and_can_only_be_turned_off() {
+    let mut host = Host::downloaded();
+    host.context["launch"]["flatpak"] = true.into();
+    let refusal = "não funciona em launcher Flatpak";
+    let view = host.view();
+    assert_eq!(enabled_tabs(&view), ["game", "usage", "management"]);
+    shows(
+        &view,
+        "game",
+        &[refusal, "\"enabled\":false,\"checked\":false"],
+    );
+    let error = host.act("game.enabled", "true").unwrap_err();
+    assert!(error.contains(refusal), "{error}");
+    assert!(host.selection().is_null());
+
+    // Turned on by a version that still accepted these launchers.
+    host.context["launch"]["flatpak"] = false.into();
+    host.act("game.enabled", "true").unwrap();
+    host.context["launch"]["flatpak"] = true.into();
+    let view = host.view();
+    shows(
+        &view,
+        "game",
+        &[
+            refusal,
+            "\"enabled\":true,\"checked\":true",
+            "abre sem o MAKO",
+        ],
+    );
+    hides(&view, "game", &["game.multiplier"]);
+    assert_eq!(
+        enabled_tabs(&view),
+        ["game", "usage", "reset", "management"]
+    );
+    host.context["running"] = true.into();
+    let view = host.view();
+    shows(
+        &view,
+        "game",
+        &[refusal, "\"enabled\":false,\"checked\":true"],
+    );
+    hides(&view, "game", &["Jogo aberto"]);
+    host.context["running"] = false.into();
+    host.act("game.enabled", "false").unwrap();
+    assert_eq!(host.selection()["enabled"], false);
+    shows(&host.view(), "management", &["\"runtime.remove\""]);
+}
+
+#[test]
 fn a_game_that_is_on_survives_the_removal_of_its_runtime() {
     let mut host = Host::enabled();
     fs::remove_dir_all(host.files.0.join("mako/versions/5.0.0")).unwrap();

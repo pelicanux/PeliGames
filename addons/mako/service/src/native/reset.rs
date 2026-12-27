@@ -1,7 +1,5 @@
 //! "Redefinir": back to the defaults in this game, after confirming.
-use super::{
-    apply, button, category, draft::Dialog, game::Game, row, section, text, Outcome, Text,
-};
+use super::{apply, button, category, game::Game, row, section, text, Outcome, Text};
 use crate::Service;
 use peligames_addon_kit::native_ui::{Category, Control};
 use peligames_mako::{Failure, Settings};
@@ -31,7 +29,7 @@ pub(super) fn tab(t: Text, game: &Game) -> Category {
         hint,
         danger(OPEN, t.get("reset"), !game.running),
     )];
-    if game.draft.dialog == Some(Dialog::Reset) {
+    if game.draft.resetting {
         controls.push(Control::Dialog {
             title: t.get("reset.question").into(),
             icon: "repair".into(),
@@ -59,26 +57,28 @@ fn danger(id: &str, label: &str, enabled: bool) -> Control {
     }
 }
 
+fn ask(service: &Service, game: &Game, asking: bool) {
+    service
+        .drafts
+        .update(&game.key, |draft| draft.resetting = asking);
+}
+
 /// Closing the dialog, which is possible at any moment.
 pub(super) fn dismiss(service: &Service, game: &Game, id: &str) -> bool {
     let closing = [CANCEL, DISMISS].contains(&id);
     if closing {
-        service
-            .drafts
-            .update(&game.key, |draft| draft.dialog = None);
+        ask(service, game, false);
     }
     closing
 }
 
-pub(super) fn action(service: &Service, root: &Path, t: Text, game: &Game, id: &str) -> Outcome {
+pub(super) fn action(service: &Service, root: &Path, game: &Game, id: &str) -> Outcome {
     if game.running {
         return Err(Failure::Running.into());
     }
     match id {
         OPEN => {
-            service
-                .drafts
-                .update(&game.key, |draft| draft.dialog = Some(Dialog::Reset));
+            ask(service, game, true);
             Ok(Value::Null)
         }
         CONFIRM => {
@@ -86,10 +86,8 @@ pub(super) fn action(service: &Service, root: &Path, t: Text, game: &Game, id: &
                 flatpak: game.launch.flatpak,
                 ..Default::default()
             };
-            let outcome = apply::save(service, root, t, game, defaults, None)?;
-            service
-                .drafts
-                .update(&game.key, |draft| draft.dialog = None);
+            let outcome = apply::save(service, root, game, defaults, None)?;
+            ask(service, game, false);
             Ok(outcome)
         }
         _ => Err(format!("Unknown MAKO control: {id}")),

@@ -1,6 +1,6 @@
 //! What stops MAKO from working in this game. The person sees one reason at a time, with what
 //! to do about it.
-use super::{flatpak, Game, MANAGE, RECHECK, USE_DOWNLOADED};
+use super::{Game, MANAGE, RECHECK, USE_DOWNLOADED};
 use crate::native::{button, dll_picker, fields, Text};
 use peligames_addon_kit::native_ui::{Control, StatusTone};
 use peligames_mako::{
@@ -12,6 +12,8 @@ use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Blocker {
+    /// The host opens these games without the add-on.
+    FlatpakLauncher,
     Directory,
     /// Nothing is downloaded.
     Runtime,
@@ -20,8 +22,6 @@ pub(super) enum Blocker {
         missing: String,
         downloaded: String,
     },
-    FlatpakLauncher,
-    Flatpak,
     Options(Vec<&'static str>),
     OptiScaler,
     Dll,
@@ -29,17 +29,13 @@ pub(super) enum Blocker {
 
 /// The first reason, from what everything depends on to what only some choices need.
 pub(super) fn find(game: &Game) -> Option<Blocker> {
+    if game.launch.flatpak {
+        return Some(Blocker::FlatpakLauncher);
+    }
     let Some(directory) = &game.launch.directory else {
         return Some(Blocker::Directory);
     };
-    if game.launch.flatpak {
-        if peligames_mako::flatpak::app_id(&game.key).is_err() {
-            return Some(Blocker::FlatpakLauncher);
-        }
-        if flatpak::pending(game) {
-            return Some(Blocker::Flatpak);
-        }
-    } else if !game.installed {
+    if !game.installed {
         return Some(match game.downloaded() {
             Some(downloaded) => Blocker::Version {
                 missing: game.saved.runtime_version.clone(),
@@ -103,13 +99,6 @@ pub(super) fn card(t: Text, blocker: &Blocker) -> Control {
             title("blocker.flatpak_launcher"),
             t.get("blocker.flatpak_launcher.hint"),
             None,
-        ),
-        Blocker::Flatpak => (
-            Accent,
-            "hub-package",
-            title("blocker.flatpak"),
-            t.get("blocker.flatpak.hint"),
-            Some(button(flatpak::CHECK, t.get("check_flatpak"))),
         ),
         Blocker::Options(options) => (
             Danger,

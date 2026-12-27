@@ -89,7 +89,13 @@ impl Game {
         self.draft.pending.as_ref().unwrap_or(&self.saved)
     }
 
-    /// Flatpak launchers use an extension of their own instead of the downloaded component.
+    /// The game opens with MAKO. Flatpak launchers open theirs without the add-on, even when it
+    /// was turned on by an older version.
+    pub fn active(&self) -> bool {
+        self.enabled && !self.launch.flatpak
+    }
+
+    /// Downloading would not help a game of a Flatpak launcher.
     pub fn needs_download(&self) -> bool {
         self.launch.supported && !self.enabled && !self.installed && !self.launch.flatpak
     }

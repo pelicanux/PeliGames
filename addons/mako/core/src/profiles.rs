@@ -262,13 +262,14 @@ pub fn prepare(
     }
     let runtime = versions::location(storage, "mako", &settings.runtime_version)?;
     if settings.enabled {
+        if settings.flatpak {
+            return Err(Failure::FlatpakLauncher.into());
+        }
         if !directory.is_absolute() || !directory.is_dir() {
             return Err(Failure::Directory.into());
         }
         crate::support::check_local_fg(directory)?;
-        if !settings.flatpak {
-            validate_runtime_at(&runtime, "mako")?;
-        }
+        validate_runtime_at(&runtime, "mako")?;
         if crate::settings::requires_dll(&settings) {
             let dll = Path::new(&settings.dll);
             if !lossless_dll(dll) {
@@ -279,13 +280,6 @@ pub fn prepare(
                 .map_err(|e| e.to_string())?
                 .to_string_lossy()
                 .into();
-        }
-        if settings.flatpak {
-            let status =
-                crate::flatpak::inspect(storage, key, if crate::settings::requires_dll(&settings) { &settings.dll } else { "" }, &settings.runtime_version)?;
-            if let Some(missing) = status.missing {
-                return Err(missing.into());
-            }
         }
     }
     let reused = previous

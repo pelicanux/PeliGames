@@ -1,32 +1,17 @@
 //! What the interface remembers for each game between two requests, never written to disk.
-use peligames_mako::{flatpak, Settings};
+use peligames_mako::Settings;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Dialog {
-    Reset,
-    Flatpak,
-}
-
 #[derive(Clone, Default)]
 pub(super) struct Draft {
-    /// Settings that wait for the Lossless.dll, or for the launcher to reach it, to be saved.
+    /// Settings that wait for the Lossless.dll to be saved.
     pub pending: Option<Settings>,
-    /// Last answer about the game's Flatpak launcher.
-    pub flatpak: Option<flatpak::Status>,
-    pub dialog: Option<Dialog>,
+    /// The question before going back to the defaults is on screen.
+    pub resetting: bool,
     jump: Option<&'static str>,
-}
-
-impl Draft {
-    /// The last check found something missing in the Flatpak launcher.
-    pub fn unprepared(&self) -> bool {
-        let status = self.flatpak.as_ref();
-        status.is_some_and(|status| status.missing.is_some())
-    }
 }
 
 #[derive(Clone, Default)]

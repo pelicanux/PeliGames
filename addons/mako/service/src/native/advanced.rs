@@ -1,8 +1,8 @@
 //! "Avançado": fine tuning, out of the way of who only wants to turn MAKO on.
 use super::{
-    button, category, dll_picker, fields,
+    category, dll_picker, fields,
     game::{single_model, Game},
-    game_view::{flatpak, note, option, options},
+    game_view::{note, option, options},
     row, section, switch, Text,
 };
 use peligames_addon_kit::native_ui::{Category, Choice, Control, RangeUnit, Section, StatusTone};
@@ -137,7 +137,7 @@ fn image(t: Text, game: &Game, settings: &Settings) -> Section {
     let needs_dll = requires_dll(settings);
     let mut controls = Vec::new();
     if game.draft.pending.is_some() {
-        controls.push(waiting(t, game, settings));
+        controls.push(waiting(t));
     }
     controls.push(row(
         t.get("scaling"),
@@ -178,31 +178,14 @@ fn image(t: Text, game: &Game, settings: &Settings) -> Section {
 }
 
 /// Why the choice on screen is not saved yet.
-fn waiting(t: Text, game: &Game, settings: &Settings) -> Control {
-    let launcher = game.draft.unprepared() && game.find_dll(settings).is_some();
-    let (icon, title, hint, actions) = if launcher {
-        let check = button(flatpak::CHECK, t.get("check_flatpak"));
-        (
-            "hub-package",
-            "flatpak.waiting",
-            "flatpak.waiting.hint",
-            vec![check],
-        )
-    } else {
-        (
-            "menu-document",
-            "dll.waiting",
-            "dll.waiting.hint",
-            Vec::new(),
-        )
-    };
+fn waiting(t: Text) -> Control {
     Control::StatusCard {
-        icon: icon.into(),
+        icon: "menu-document".into(),
         tone: StatusTone::Accent,
-        title: t.get(title).into(),
-        subtitle: t.get(hint).into(),
+        title: t.get("dll.waiting").into(),
+        subtitle: t.get("dll.waiting.hint").into(),
         body: Vec::new(),
-        actions,
+        actions: Vec::new(),
     }
 }
 

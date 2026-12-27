@@ -42,11 +42,6 @@ failures! {
     OptiScaler => "failure.optiscaler",
     Options => "failure.options",
     FlatpakLauncher => "failure.flatpak_launcher",
-    FlatpakMissing => "failure.flatpak_missing",
-    FlatpakCheck => "failure.flatpak_check",
-    FlatpakTimeout => "failure.flatpak_timeout",
-    FlatpakRuntime => "failure.flatpak_runtime",
-    FlatpakSetup => "failure.flatpak_setup",
 }
 
 impl Failure {
