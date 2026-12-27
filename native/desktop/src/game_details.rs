@@ -196,13 +196,47 @@ impl DesktopServices {
         if !Path::new(path).is_absolute() || !Path::new(path).is_dir() {
             return Err("Pasta indisponível.".into());
         }
-        std::process::Command::new("xdg-open")
-            .arg(path)
-            .env_remove("LD_LIBRARY_PATH")
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("Failed to open folder: {e}"))
+        open_with_desktop(Path::new(path)).map_err(|e| format!("Failed to open folder: {e}"))
     }
+
+    /// Opens a media or text file with the program the desktop associates with it.
+    pub fn open_local_file(&self, path: &str) -> Result<(), String> {
+        open_with_desktop(&viewable_file(path)?).map_err(|e| format!("Failed to open file: {e}"))
+    }
+}
+
+fn open_with_desktop(path: &Path) -> std::io::Result<()> {
+    std::process::Command::new("xdg-open")
+        .arg(path)
+        .env_remove("LD_LIBRARY_PATH")
+        .spawn()
+        .map(|_| ())
+}
+
+/// File types that a viewer opens. Programs, scripts and desktop entries stay out, because
+/// the associated program would run them.
+const VIEWABLE: &[&str] = &[
+    "mp4", "mkv", "webm", "mov", "avi", "png", "jpg", "jpeg", "webp", "avif", "gif", "bmp", "mp3",
+    "ogg", "opus", "flac", "wav", "m4a", "txt", "log", "md", "ini", "json", "pdf",
+];
+
+/// Resolves links first, so the checked file is the one that opens.
+fn viewable_file(path: &str) -> Result<PathBuf, String> {
+    if !Path::new(path).is_absolute() {
+        return Err("Arquivo indisponível.".into());
+    }
+    let file = std::fs::canonicalize(path).map_err(|_| "Arquivo indisponível.")?;
+    if !file.is_file() {
+        return Err("Arquivo indisponível.".into());
+    }
+    let viewable = file
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| VIEWABLE.contains(&value.to_ascii_lowercase().as_str()));
+    if !viewable {
+        return Err("Este tipo de arquivo não pode ser aberto por aqui.".into());
+    }
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -243,6 +277,35 @@ mod tests {
             .unwrap()
             .remove(0);
         (root, source, host, game)
+    }
+    #[test]
+    fn only_existing_media_and_text_files_reach_the_desktop() {
+        let root = std::env::temp_dir().join(format!("peligames-viewable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("folder.mkv")).unwrap();
+        for name in ["Chefe final.MKV", "game.exe", "entry.desktop", "run.sh", "noext"] {
+            std::fs::write(root.join(name), b"fixture").unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("run.sh"), root.join("disguised.mp4")).unwrap();
+        std::os::unix::fs::symlink(root.join("Chefe final.MKV"), root.join("linked.mkv")).unwrap();
+        let check = |name: &str| viewable_file(root.join(name).to_str().unwrap());
+        let video = std::fs::canonicalize(root.join("Chefe final.MKV")).unwrap();
+        assert_eq!(check("Chefe final.MKV").unwrap(), video);
+        assert_eq!(check("linked.mkv").unwrap(), video);
+        for name in [
+            "game.exe",
+            "entry.desktop",
+            "run.sh",
+            "noext",
+            "disguised.mp4",
+            "folder.mkv",
+            "missing.mkv",
+        ] {
+            assert!(check(name).is_err(), "{name}");
+        }
+        assert!(viewable_file("Chefe final.MKV").is_err());
+        assert!(viewable_file("https://example.com/video.mp4").is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
     #[test]
     fn metadata_uses_real_registration_and_never_repairs_source_manifests() {

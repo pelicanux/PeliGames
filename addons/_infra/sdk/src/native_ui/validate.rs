@@ -46,10 +46,17 @@ fn safe_media_url(url: &str) -> crate::Result<()> {
         }
         return Ok(());
     }
-    if url.starts_with("data:image/png;base64,") && url.len() <= 512 * 1024 {
+    if embedded_image(url).is_some() && url.len() <= 512 * 1024 {
         return Ok(());
     }
     Err("Invalid media image source".into())
+}
+
+/// Base64 payload of an image the service embedded in its view.
+pub fn embedded_image(url: &str) -> Option<&str> {
+    ["data:image/png;base64,", "data:image/jpeg;base64,"]
+        .iter()
+        .find_map(|prefix| url.strip_prefix(prefix))
 }
 
 fn check_id(id: &str, ids: &mut BTreeSet<String>) -> crate::Result<()> {

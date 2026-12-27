@@ -4,7 +4,7 @@ mod controls;
 mod validate;
 
 pub use controls::{ActionTile, CalloutItem, ChoiceFile, Comparison, ComparisonMetric, Control, DisclosureCard, MediaCard, PaletteChoice, PreviewFrame, PreviewLine, PreviewStyle, RadioChoice, RangePreview, RangeUnit, ReorderItem, StatusTone};
-pub use validate::{validate, LOG_TEXT_BYTES};
+pub use validate::{embedded_image, validate, LOG_TEXT_BYTES};
 
 use serde::{Deserialize, Serialize};
 
@@ -408,5 +408,36 @@ mod tests {
         assert!(validate(&selected).is_err());
         v.refresh_ms = Some(50);
         assert!(validate(&v).is_err());
+    }
+
+    #[test]
+    fn embedded_images_accept_only_png_and_jpeg_within_the_limit() {
+        let check = |url: &str| {
+            let mut view = sample();
+            view.categories[0].sections[0].controls = vec![Control::MediaHero {
+                title: "Clip".into(),
+                subtitle: String::new(),
+                hint: String::new(),
+                image_url: Some(url.into()),
+                actions: Vec::new(),
+            }];
+            validate(&view)
+        };
+        for accepted in [
+            "https://example.com/a.jpg",
+            "data:image/png;base64,AAAA",
+            "data:image/jpeg;base64,AAAA",
+        ] {
+            check(accepted).unwrap();
+        }
+        for refused in [
+            "data:image/svg+xml;base64,AAAA",
+            "data:text/html;base64,AAAA",
+            "file:///tmp/a.jpg",
+        ] {
+            assert!(check(refused).is_err(), "{refused}");
+        }
+        let oversized = format!("data:image/jpeg;base64,{}", "A".repeat(512 * 1024));
+        assert!(check(&oversized).is_err());
     }
 }

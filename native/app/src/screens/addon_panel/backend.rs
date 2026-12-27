@@ -240,6 +240,12 @@ impl Panel {
                     {
                         let _ = this.update(cx, |_, cx| cx.open_url(&url));
                     }
+                    if let Some(path) = result.get("open_file").and_then(serde_json::Value::as_str) {
+                        let (host, path) = (host.clone(), path.to_owned());
+                        cx.background_executor()
+                            .spawn(async move { host.open_local_file(&path) })
+                            .await?;
+                    }
                     if let Some(job) = result.get("job").and_then(serde_json::Value::as_u64) {
                         let _ = this.update(cx, |s, cx| s.mark_job(cx));
                         let poll_ms = if id == "nexus" { 120 } else { 250 };
@@ -743,7 +749,11 @@ pub(super) fn should_resolve_executable_directory(
     native_game: bool,
 ) -> bool {
     use peligames_addon_kit::manifest::Target;
-    !native_game && !matches!(target, Target::GameMods | Target::GameMonitoring)
+    !native_game
+        && !matches!(
+            target,
+            Target::GameMods | Target::GameMonitoring | Target::GameCaptures
+        )
 }
 
 #[cfg(test)]
@@ -752,7 +762,7 @@ mod tests {
     use peligames_addon_kit::manifest::Target;
 
     #[test]
-    fn resolves_executable_directory_only_for_non_native_non_game_mods_targets() {
+    fn resolves_executable_directory_only_for_targets_that_patch_the_executable() {
         assert!(!should_resolve_executable_directory(&Target::GameMods, false));
         assert!(!should_resolve_executable_directory(&Target::GameMods, true));
         assert!(should_resolve_executable_directory(
@@ -763,7 +773,7 @@ mod tests {
             &Target::GameFrameGeneration,
             true
         ));
-        assert!(should_resolve_executable_directory(
+        assert!(!should_resolve_executable_directory(
             &Target::GameCaptures,
             false
         ));
