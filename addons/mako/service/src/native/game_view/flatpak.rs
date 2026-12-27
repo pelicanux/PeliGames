@@ -1,7 +1,7 @@
 //! Launchers in Flatpak: a check in the background and the steps only the person can take.
 use super::Game;
 use crate::{
-    native::{button, draft::Dialog, job, text, Outcome, Text},
+    native::{apply, button, draft::Dialog, job, text, Outcome, Text},
     Service,
 };
 use peligames_addon_kit::native_ui::Control;
@@ -9,38 +9,54 @@ use peligames_mako::{flatpak, settings::requires_dll, Failure};
 use serde_json::Value;
 use std::path::Path;
 
-pub(super) const CHECK: &str = "flatpak.check.primary";
+pub(in crate::native) const CHECK: &str = "flatpak.check.primary";
 pub(super) const CHECK_AGAIN: &str = "flatpak.again";
 const CLOSE: &str = "flatpak.close";
 const DISMISS: &str = "flatpak.dismiss";
 
 /// A game that is already on was checked when it was turned on.
 pub(super) fn pending(game: &Game) -> bool {
-    match &game.draft.flatpak {
-        Some(status) => status.missing.is_some(),
-        None => !game.enabled,
-    }
+    game.draft.unprepared() || (game.draft.flatpak.is_none() && !game.enabled)
 }
 
+/// Checks the settings on screen, so that the steps include the folder of a Lossless.dll that
+/// is still waiting. What was waiting is saved when nothing is missing.
 pub(super) fn check(service: &Service, root: &Path, t: Text, game: &Game) -> Outcome {
-    let settings = &game.saved;
-    let dll = game
-        .find_dll(settings)
-        .filter(|_| requires_dll(settings))
-        .unwrap_or_default();
-    let version = settings.runtime_version.clone();
+    if game.running {
+        return Err(Failure::Running.into());
+    }
+    let mut settings = game.settings().clone();
+    let needs_dll = requires_dll(&settings);
+    let dll = game.find_dll(&settings).filter(|_| needs_dll);
+    if let Some(dll) = &dll {
+        settings.dll = dll.clone();
+    }
+    let complete = game.draft.pending.is_some() && (dll.is_some() || !needs_dll);
+    let launch = apply::Launch::new(root, game);
     let (root, drafts, key) = (root.to_owned(), service.drafts.clone(), game.key.clone());
     job(service, t, move |_| async move {
-        let game = key.clone();
-        let status =
-            tokio::task::spawn_blocking(move || flatpak::inspect(&root, &key, &dll, &version))
-                .await
-                .map_err(|e| e.to_string())??;
-        drafts.update(&game, |draft| {
-            draft.dialog = status.missing.map(|_| Dialog::Flatpak);
-            draft.flatpak = Some(status);
-        });
-        Ok(Value::Null)
+        let work = move || {
+            let dll = dll.unwrap_or_default();
+            let status = flatpak::inspect(&root, &key, &dll, &settings.runtime_version)?;
+            let ready = status.missing.is_none();
+            drafts.update(&key, |draft| {
+                draft.dialog = (!ready).then_some(Dialog::Flatpak);
+                draft.flatpak = Some(status);
+            });
+            if !ready {
+                // Where the dialog is, when the check started in another tab.
+                drafts.jump(&key, super::TAB);
+            }
+            if !(ready && complete) {
+                return Ok(Value::Null);
+            }
+            let outcome = launch.write(settings)?;
+            drafts.update(&key, |draft| draft.pending = None);
+            Ok(outcome)
+        };
+        tokio::task::spawn_blocking(work)
+            .await
+            .map_err(|e| e.to_string())?
     })
 }
 

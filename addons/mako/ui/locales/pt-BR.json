@@ -78,6 +78,8 @@
   "dll.hint": "Fica na pasta do Lossless Scaling, na Steam.",
   "dll.waiting": "Falta a Lossless.dll para usar esta escolha",
   "dll.waiting.hint": "Escolha o arquivo abaixo. Até lá, o jogo continua como estava.",
+  "flatpak.waiting": "Falta preparar o launcher para usar esta escolha",
+  "flatpak.waiting.hint": "Verifique para ver o que falta. Até lá, o jogo continua como estava.",
   "flatpak.title": "Preparar o launcher em Flatpak",
   "flatpak.steps": "Baixe a extensão do MAKO, feche o launcher e os jogos e rode estes comandos no terminal, na pasta do download.",
   "flatpak.extension": "Baixar a extensão",

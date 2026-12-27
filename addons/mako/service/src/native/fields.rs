@@ -49,9 +49,9 @@ pub(super) fn live(id: &str) -> bool {
     .contains(&id)
 }
 
-/// Choices that can make the Lossless.dll necessary.
+/// Choices about the Lossless.dll: what can make it necessary, and the file itself.
 pub(super) fn chooses_model(id: &str) -> bool {
-    [SCALING, METHOD, MODEL, VERSION].contains(&id)
+    [SCALING, METHOD, MODEL, VERSION, GAME_DLL, DLL].contains(&id)
 }
 
 pub(super) fn set(settings: &mut Settings, id: &str, value: &str) -> Result<(), String> {

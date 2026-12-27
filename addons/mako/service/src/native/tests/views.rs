@@ -4,8 +4,6 @@ use peligames_mako::Failure;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs};
 
-const FLATPAK: &str = "Steam:flatpak::10";
-
 #[test]
 fn catalogs_have_the_same_keys_and_explain_every_failure() {
     let load = |source| serde_json::from_str::<BTreeMap<String, String>>(source).unwrap();
@@ -219,40 +217,6 @@ fn a_game_that_is_on_survives_the_removal_of_its_runtime() {
     assert_eq!(host.view().select_category.as_deref(), Some("management"));
     host.act("game.enabled", "false").unwrap();
     assert_eq!(enabled_tabs(&host.view()), ["management"]);
-}
-
-#[test]
-fn a_flatpak_launcher_is_prepared_before_turning_on() {
-    let mut host = Host::new();
-    host.context["app_id"] = FLATPAK.into();
-    host.context["launch"]["flatpak"] = true.into();
-    let view = host.view();
-    assert_eq!(enabled_tabs(&view), ["game", "usage", "management"]);
-    shows(
-        &view,
-        "game",
-        &["flatpak.check.primary", "Precisa de um preparo único."],
-    );
-    let game = |status| {
-        host.service.drafts.update(FLATPAK, |draft| {
-            draft.dialog = Some(crate::native::draft::Dialog::Flatpak);
-            draft.flatpak = Some(status);
-        })
-    };
-    game(peligames_mako::flatpak::Status {
-        missing: Some(Failure::FlatpakSetup),
-        commands: vec!["flatpak install --user ./fixture.flatpak".into()],
-        release_url: "https://github.com/eugeniosegala/MAKO/releases/tag/render-v5.0.0".into(),
-    });
-    shows(
-        &host.view(),
-        "game",
-        &["./fixture.flatpak", "flatpak.again", "Baixar a extensão"],
-    );
-    host.act("flatpak.close", "").unwrap();
-    hides(&host.view(), "game", &["flatpak.again"]);
-    host.context["app_id"] = "Other:flatpak::10".into();
-    shows(&host.view(), "game", &["não funciona com o MAKO"]);
 }
 
 #[test]

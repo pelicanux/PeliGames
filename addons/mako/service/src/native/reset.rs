@@ -86,11 +86,10 @@ pub(super) fn action(service: &Service, root: &Path, t: Text, game: &Game, id: &
                 flatpak: game.launch.flatpak,
                 ..Default::default()
             };
-            let outcome = apply::save(service, root, t, game, defaults)?;
-            service.drafts.update(&game.key, |draft| {
-                draft.dialog = None;
-                draft.pending = None;
-            });
+            let outcome = apply::save(service, root, t, game, defaults, None)?;
+            service
+                .drafts
+                .update(&game.key, |draft| draft.dialog = None);
             Ok(outcome)
         }
         _ => Err(format!("Unknown MAKO control: {id}")),

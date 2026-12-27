@@ -2,6 +2,7 @@
 mod choices;
 #[path = "../../../tests/fixtures.rs"]
 mod fixtures;
+mod flatpak;
 mod views;
 
 use crate::Service;

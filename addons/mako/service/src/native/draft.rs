@@ -13,12 +13,20 @@ pub(super) enum Dialog {
 
 #[derive(Clone, Default)]
 pub(super) struct Draft {
-    /// Settings that wait for the Lossless.dll before they can be saved.
+    /// Settings that wait for the Lossless.dll, or for the launcher to reach it, to be saved.
     pub pending: Option<Settings>,
     /// Last answer about the game's Flatpak launcher.
     pub flatpak: Option<flatpak::Status>,
     pub dialog: Option<Dialog>,
     jump: Option<&'static str>,
+}
+
+impl Draft {
+    /// The last check found something missing in the Flatpak launcher.
+    pub fn unprepared(&self) -> bool {
+        let status = self.flatpak.as_ref();
+        status.is_some_and(|status| status.missing.is_some())
+    }
 }
 
 #[derive(Clone, Default)]

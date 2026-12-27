@@ -5,7 +5,8 @@ use peligames_mako::{self as mako, settings::requires_dll, Failure, Settings};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// Applies one control. A model that lacks the Lossless.dll waits in the draft.
+/// Applies one control. A model that lacks the Lossless.dll, or access to it, waits in the draft
+/// without holding the controls that have nothing to do with it.
 pub(super) fn change(
     service: &Service,
     root: &Path,
@@ -17,85 +18,91 @@ pub(super) fn change(
     if game.running && !fields::live(id) {
         return Err(Failure::Running.into());
     }
-    let turning_off = id == fields::ENABLED && value == "false";
-    let current = if turning_off {
-        &game.saved
-    } else {
-        game.settings()
+    let apply = |settings: &Settings| {
+        let mut settings = settings.clone();
+        fields::set(&mut settings, id, value).map(|()| settings)
     };
-    let mut wanted = current.clone();
-    fields::set(&mut wanted, id, value)?;
-    let mut waiting = None;
-    if wanted.enabled && !game.running && requires_dll(&wanted) {
+    let saved = apply(&game.saved)?;
+    let turning_off = id == fields::ENABLED && value == "false";
+    let pending = game.draft.pending.as_ref().filter(|_| !turning_off);
+    let pending = pending.map(apply).transpose()?;
+    if game.running {
+        let profile = game.profile.as_ref().ok_or(Failure::NotEnabled)?;
+        mako::profiles::update_live(root, profile.to_string_lossy().into(), saved)?;
+        wait(service, game, pending);
+        return Ok(Value::Null);
+    }
+    let related = fields::chooses_model(id);
+    if pending.is_some() && game.draft.unprepared() && !related {
+        return save(service, root, t, game, saved, pending);
+    }
+    let mut wanted = pending.unwrap_or_else(|| saved.clone());
+    if wanted.enabled && requires_dll(&wanted) {
         match game.find_dll(&wanted) {
             Some(dll) => wanted.dll = dll,
-            None if fields::chooses_model(id) => {
-                service
-                    .drafts
-                    .update(&game.key, |draft| draft.pending = Some(wanted));
+            None if related => {
+                wait(service, game, Some(wanted));
                 return Ok(Value::Null);
             }
-            // The choice keeps waiting, but this control does not have to.
-            None => {
-                let mut saved = game.saved.clone();
-                fields::set(&mut saved, id, value)?;
-                waiting = Some(std::mem::replace(&mut wanted, saved));
-            }
+            None => return save(service, root, t, game, saved, Some(wanted)),
         }
     }
-    let outcome = save(service, root, t, game, wanted)?;
-    service
-        .drafts
-        .update(&game.key, |draft| draft.pending = waiting);
-    Ok(outcome)
+    save(service, root, t, game, wanted, None)
 }
 
+fn wait(service: &Service, game: &Game, settings: Option<Settings>) {
+    service
+        .drafts
+        .update(&game.key, |draft| draft.pending = settings);
+}
+
+/// Saves the settings of a closed game and leaves `waiting` in the draft.
 pub(super) fn save(
     service: &Service,
     root: &Path,
     t: Text,
     game: &Game,
     settings: Settings,
+    waiting: Option<Settings>,
 ) -> Outcome {
-    if game.running {
-        let profile = game.profile.as_ref().ok_or(Failure::NotEnabled)?;
-        mako::profiles::update_live(root, profile.to_string_lossy().into(), settings)?;
-        return Ok(Value::Null);
-    }
-    let launch = Launch {
-        root: root.into(),
-        key: game.key.clone(),
-        name: game.name.clone(),
-        directory: game.launch.directory.clone(),
-        previous: game.profile.clone(),
-        options: game.launch.options.clone(),
-    };
+    let launch = Launch::new(root, game);
     if !(settings.enabled && settings.flatpak) {
-        return launch.write(settings);
+        let outcome = launch.write(settings)?;
+        wait(service, game, waiting);
+        return Ok(outcome);
     }
     // Checking the launcher runs several commands, longer than an answer may take.
     let (drafts, key) = (service.drafts.clone(), game.key.clone());
     job(service, t, move |_| async move {
+        let refused = waiting.clone().unwrap_or_else(|| settings.clone());
         let outcome = tokio::task::spawn_blocking(move || launch.write(settings))
             .await
             .map_err(|e| e.to_string())?;
-        if let Some(refused) = outcome.as_ref().err().and_then(|e| Failure::parse(e)) {
-            if [Failure::FlatpakSetup, Failure::FlatpakRuntime].contains(&refused) {
-                drafts.update(&key, |draft| {
-                    draft.flatpak = Some(mako::flatpak::Status {
-                        missing: Some(refused),
-                        commands: Vec::new(),
-                        release_url: String::new(),
-                    })
-                });
+        let failure = outcome.as_ref().err().map(|e| Failure::parse(e));
+        drafts.update(&key, |draft| match failure {
+            None => {
+                if waiting.is_none() {
+                    draft.flatpak = None;
+                }
+                draft.pending = waiting;
             }
-        }
+            Some(Some(missing @ (Failure::FlatpakSetup | Failure::FlatpakRuntime))) => {
+                draft.flatpak = Some(mako::flatpak::Status {
+                    missing: Some(missing),
+                    commands: Vec::new(),
+                    release_url: String::new(),
+                });
+                // The check needs these settings to tell which folders are missing.
+                draft.pending = Some(refused);
+            }
+            Some(_) => {}
+        });
         outcome
     })
 }
 
 /// What a new launch profile needs to know about the game.
-struct Launch {
+pub(super) struct Launch {
     root: PathBuf,
     key: String,
     name: String,
@@ -105,9 +112,20 @@ struct Launch {
 }
 
 impl Launch {
+    pub fn new(root: &Path, game: &Game) -> Self {
+        Self {
+            root: root.into(),
+            key: game.key.clone(),
+            name: game.name.clone(),
+            directory: game.launch.directory.clone(),
+            previous: game.profile.clone(),
+            options: game.launch.options.clone(),
+        }
+    }
+
     /// Writes the profile and answers the selection the host saves. The launch entrypoint
     /// receives it back in `LaunchContext.settings`.
-    fn write(self, settings: Settings) -> Outcome {
+    pub fn write(self, settings: Settings) -> Outcome {
         if settings.enabled {
             mako::support::constraints(&self.options)?;
         }

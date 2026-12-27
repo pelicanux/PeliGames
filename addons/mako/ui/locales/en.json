@@ -78,6 +78,8 @@
   "dll.hint": "Found in the Lossless Scaling folder in Steam.",
   "dll.waiting": "This choice needs Lossless.dll",
   "dll.waiting.hint": "Choose the file below. Until then, the game stays as it was.",
+  "flatpak.waiting": "The launcher needs to be prepared for this choice",
+  "flatpak.waiting.hint": "Check to see what is missing. Until then, the game stays as it was.",
   "flatpak.title": "Prepare the Flatpak launcher",
   "flatpak.steps": "Download the MAKO extension, close the launcher and the games, and run these commands in a terminal, in the download folder.",
   "flatpak.extension": "Download the extension",
