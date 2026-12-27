@@ -313,6 +313,7 @@ impl Render for Shell {
             .flex_col()
             .bg(rgb(palette(cx).background))
             .rounded(px(16.))
+            .clip_corners()
             .border_1()
             .border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
             .child(background::layer(self.workspace_background.clone()))

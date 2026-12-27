@@ -160,6 +160,7 @@ pub(crate) fn layer<S: 'static>(
                 .flex()
                 .flex_col()
                 .rounded(px(22.))
+                .clip_corners()
                 .font_family(typography::BODY)
                 .text_color(rgb(colors.text))
                 .child(confirm.material.layer(colors))

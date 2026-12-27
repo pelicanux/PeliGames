@@ -179,6 +179,7 @@ impl Shell {
                         .max_h(px(max_h))
                         .when(is_wizard, |d| d.h(px(wizard_h)))
                         .rounded(px(22.))
+                        .clip_corners()
                         .overflow_hidden()
                         .border_1()
                         .border_color(Hsla::from(rgb(colors.accent)).opacity(0.45))

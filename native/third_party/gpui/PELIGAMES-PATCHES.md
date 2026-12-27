@@ -67,3 +67,24 @@ changing the binary layout; Blade, DirectX and Metal use the same gradient stops
 `App::prompt_for_paths_in` opens the same picker as `prompt_for_paths` starting in
 the given folder. Only the Linux portal uses it; other platforms ignore the
 folder. `prompt_for_paths` and its options are unchanged.
+
+## Rounded clipping of children
+
+`overflow_hidden` clips children to a rectangle, so a square child that reaches a
+rounded corner paints outside the arc. `Styled::clip_corners()` also cuts the
+children of a `div` at its corner radii, inside its border, as `overflow: hidden`
+with `border-radius` does in CSS. The `div`'s own background, border and shadow are
+unaffected, and nothing changes for elements that do not call it.
+
+Quads, shadows, underlines, glyphs, images, paths and backdrops all follow the
+clip, with antialiased edges. When clipping elements are nested, the innermost one
+wins; keep the inner element inside the outer arc. Elements drawn with `deferred`
+are not clipped by the ancestors they are declared in. Use it on window roots and
+on dialogs whose header or footer touches the edge.
+
+Blade implements and tests the clip. Metal and DirectX carry the same fields and
+shader code, but the Linux build does not compile them.
+
+The Vulkan pixel regression is in `src/platform/blade/corner_clip_tests.rs`. With
+`test-support`, `VisualTestContext::painted_at` names the primitives that cover a
+point after every clip, without a GPU.

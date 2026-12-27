@@ -282,6 +282,7 @@ pub fn layer<S: 'static>(
         .w(layout_width)
         .max_h(layout_height)
         .rounded(px(22.))
+        .clip_corners()
         .overflow_hidden()
         .font_family(crate::widgets::typography::BODY)
         .text_color(rgb(colors.text))

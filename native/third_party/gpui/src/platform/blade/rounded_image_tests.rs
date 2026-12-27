@@ -113,6 +113,7 @@ fn check_rounded_image(expanded: bool, backdrop_shade: u32) {
                 size(DevicePixels(2), DevicePixels(2)),
             ),
         },
+        corner_clip: Default::default(),
     };
     unsafe {
         // The tested 2x2 white tile is surrounded by a magenta neighbour.

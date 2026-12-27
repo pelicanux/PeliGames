@@ -732,11 +732,12 @@ pub fn refresh_activity(home: &Path, root: &Path, games: &mut [LibraryGame]) {
                     if game.flatpak { "flatpak" } else { "native" }
                 )
             }),
-            "Epic Games" => game
-                .info
-                .app_id
-                .as_ref()
-                .map(|id| format!("Epic Games:native:{id}")),
+            "Epic Games" => game.info.app_id.as_ref().map(|id| {
+                format!(
+                    "Epic Games:{}:{id}",
+                    if game.flatpak { "flatpak" } else { "native" }
+                )
+            }),
             _ => None,
         };
         if let Some(record) = key.and_then(|key| records.get(&key)) {
@@ -1675,5 +1676,61 @@ mod artwork_tests {
         assert_eq!(services.game_release_date(fnv).unwrap(), None);
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn epic_flatpak_games_keep_their_own_entry_and_playtime() {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("home");
+        let config = root.path().join("config");
+        for (data, folder, end) in [
+            (".local/share/com.epicgames.eglv2", "Native", "10:20:00"),
+            (
+                ".var/app/com.epicgames.launcher/data/com.epicgames.eglv2",
+                "Flatpak",
+                "10:45:00",
+            ),
+        ] {
+            let data = home.join(data);
+            let game = home.join("Games").join(folder);
+            fs::create_dir_all(&game).unwrap();
+            fs::write(game.join("Game.exe"), b"MZ").unwrap();
+            fs::create_dir_all(data.join("playtime")).unwrap();
+            fs::write(
+                data.join("installations.jsonl"),
+                serde_json::json!({
+                    "installationId": "one",
+                    "complete": true,
+                    "namespace": "space",
+                    "itemId": "item",
+                    "artifactId": "artifact",
+                    "platform": "Windows",
+                    "dir": game,
+                    "launchExecutable": "Game.exe"
+                })
+                .to_string(),
+            )
+            .unwrap();
+            fs::write(
+                data.join("playtime/journal.json"),
+                format!(
+                    r#"{{"acc":{{"artifact":[{{"start":"2026-10-16T10:00:00Z","end":"2026-10-16T{end}Z"}}]}}}}"#
+                ),
+            )
+            .unwrap();
+        }
+        // The second scan reads the saved index back.
+        for _ in 0..2 {
+            let mut found: Vec<_> = scan(&home, &config)
+                .unwrap()
+                .into_iter()
+                .map(|game| (game.info.name.clone(), game.flatpak, game.minutes, game.is_launchable()))
+                .collect();
+            found.sort();
+            assert_eq!(
+                found,
+                [("Flatpak".into(), true, 45, true), ("Native".into(), false, 20, true)]
+            );
+        }
     }
 }

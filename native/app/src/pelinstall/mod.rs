@@ -402,8 +402,8 @@ impl Render for Assistant {
             )
             .flex()
             .flex_col()
-
             .rounded(px(16.))
+            .clip_corners()
             .border_1()
             .border_color(look.line)
             .bg(look.window)

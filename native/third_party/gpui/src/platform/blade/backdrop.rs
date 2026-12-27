@@ -1,6 +1,6 @@
 //! Region-limited GPU backdrop blur for the Blade renderer. No CPU screenshots.
 //! Separable Gaussian at half resolution; texture allocations persist across frames.
-use crate::{BackdropBlur, Bounds, ScaledPixels};
+use crate::{BackdropBlur, Bounds, Corners, ScaledPixels};
 use blade_graphics as gpu;
 use bytemuck::{Pod, Zeroable};
 #[repr(C)]
@@ -12,6 +12,8 @@ struct Params {
     destination: [f32; 4],
     clip: [f32; 4],
     corners: [f32; 4],
+    outer: [f32; 4],
+    outer_corners: [f32; 4],
     effect: [f32; 4],
 }
 #[derive(blade_macros::ShaderData)]
@@ -80,6 +82,15 @@ fn rect(bounds: Bounds<ScaledPixels>) -> [f32; 4] {
         bounds.origin.y.0,
         bounds.size.width.0,
         bounds.size.height.0,
+    ]
+}
+/// Same order as `rounded_coverage` in the shader.
+fn corners(radii: &Corners<ScaledPixels>) -> [f32; 4] {
+    [
+        radii.top_left.0,
+        radii.top_right.0,
+        radii.bottom_right.0,
+        radii.bottom_left.0,
     ]
 }
 /// Filtering needs neighboring pixels outside the panel, but never outside the drawable.
@@ -265,6 +276,8 @@ impl Backdrop {
             destination: [0., 0., down[0] as f32, down[1] as f32],
             clip: [0.; 4],
             corners: [0.; 4],
+            outer: [0.; 4],
+            outer_corners: [0.; 4],
             effect: [blur.radius.0 * 0.25, 0., 1., 1.],
         };
         let original = self.original.as_ref().unwrap();
@@ -309,12 +322,9 @@ impl Backdrop {
         params.viewport = [main.size[0] as f32, main.size[1] as f32, viewport[2], 0.];
         params.destination = b;
         params.clip = rect(blur.content_mask.bounds);
-        params.corners = [
-            blur.corner_radii.top_left.0,
-            blur.corner_radii.top_right.0,
-            blur.corner_radii.bottom_right.0,
-            blur.corner_radii.bottom_left.0,
-        ];
+        params.corners = corners(&blur.corner_radii);
+        params.outer = rect(blur.corner_clip.bounds);
+        params.outer_corners = corners(&blur.corner_clip.corner_radii);
         params.effect = [0., 2., blur.opacity, blur.saturation];
         self.pass(
             encoder,
@@ -335,6 +345,8 @@ impl Backdrop {
             destination: rect,
             clip: rect,
             corners: [0.; 4],
+            outer: [0.; 4],
+            outer_corners: [0.; 4],
             effect: [0., 3., 1., 1.],
         };
         self.pass(

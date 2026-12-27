@@ -91,6 +91,11 @@ struct Edges {
     left: f32,
 }
 
+struct CornerClip {
+    bounds: Bounds,
+    corner_radii: Corners,
+}
+
 struct Hsla {
     h: f32,
     s: f32,
@@ -341,6 +346,26 @@ fn quad_sdf(point: vec2<f32>, bounds: Bounds, corner_radii: Corners) -> f32 {
     return quad_sdf_impl(corner_center_to_point, corner_radius);
 }
 
+// Coverage of the pixel by the rounded shape of the nearest ancestor that clips
+// its corners. Without radii there is nothing to cut: `content_mask` already
+// covers the straight edges.
+fn corner_clip_coverage(point: vec2<f32>, clip: CornerClip) -> f32 {
+    if (clip.corner_radii.top_left == 0.0 &&
+            clip.corner_radii.top_right == 0.0 &&
+            clip.corner_radii.bottom_right == 0.0 &&
+            clip.corner_radii.bottom_left == 0.0) {
+        return 1.0;
+    }
+    return saturate(0.5 - quad_sdf(point, clip.bounds, clip.corner_radii));
+}
+
+// Apply the coverage to a color already returned by `blend_color`.
+fn clip_corners(color: vec4<f32>, point: vec2<f32>, clip: CornerClip) -> vec4<f32> {
+    let coverage = corner_clip_coverage(point, clip);
+    let multiplier = select(1.0, coverage, globals.premultiplied_alpha != 0u);
+    return vec4<f32>(color.rgb * multiplier, color.a * coverage);
+}
+
 fn quad_sdf_impl(corner_center_to_point: vec2<f32>, corner_radius: f32) -> f32 {
     if (corner_radius == 0.0) {
         // Fast path for unrounded corners.
@@ -484,6 +509,7 @@ struct Quad {
     border_color: Hsla,
     corner_radii: Corners,
     border_widths: Edges,
+    corner_clip: CornerClip,
 }
 var<storage, read> b_quads: array<Quad>;
 
@@ -523,6 +549,10 @@ fn vs_quad(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) insta
 
 @fragment
 fn fs_quad(input: QuadVarying) -> @location(0) vec4<f32> {
+    return clip_corners(quad_color(input), input.position.xy, b_quads[input.quad_id].corner_clip);
+}
+
+fn quad_color(input: QuadVarying) -> vec4<f32> {
     // Alpha clip first, since we don't have `clip_distance`.
     if (any(input.clip_distances < vec4<f32>(0.0))) {
         return vec4<f32>(0.0);
@@ -914,6 +944,7 @@ struct Shadow {
     corner_radii: Corners,
     content_mask: Bounds,
     color: Hsla,
+    corner_clip: CornerClip,
 }
 var<storage, read> b_shadows: array<Shadow>;
 
@@ -946,6 +977,10 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
 
 @fragment
 fn fs_shadow(input: ShadowVarying) -> @location(0) vec4<f32> {
+    return clip_corners(shadow_color(input), input.position.xy, b_shadows[input.shadow_id].corner_clip);
+}
+
+fn shadow_color(input: ShadowVarying) -> vec4<f32> {
     // Alpha clip first, since we don't have `clip_distance`.
     if (any(input.clip_distances < vec4<f32>(0.0))) {
         return vec4<f32>(0.0);
@@ -985,6 +1020,7 @@ struct PathRasterizationVertex {
     st_position: vec2<f32>,
     color: Background,
     bounds: Bounds,
+    corner_clip: CornerClip,
 }
 
 var<storage, read> b_path_vertices: array<PathRasterizationVertex>;
@@ -1031,6 +1067,7 @@ fn fs_path_rasterization(input: PathRasterizationVarying) -> @location(0) vec4<f
         let distance = f / length(gradient);
         alpha = saturate(0.5 - distance);
     }
+    alpha *= corner_clip_coverage(input.position.xy, v.corner_clip);
     let gradient_color = prepare_gradient_color(
         background.tag,
         background.color_space,
@@ -1087,6 +1124,7 @@ struct Underline {
     color: Hsla,
     thickness: f32,
     wavy: u32,
+    corner_clip: CornerClip,
 }
 var<storage, read> b_underlines: array<Underline>;
 
@@ -1113,6 +1151,10 @@ fn vs_underline(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) 
 
 @fragment
 fn fs_underline(input: UnderlineVarying) -> @location(0) vec4<f32> {
+    return clip_corners(underline_color(input), input.position.xy, b_underlines[input.underline_id].corner_clip);
+}
+
+fn underline_color(input: UnderlineVarying) -> vec4<f32> {
     const WAVE_FREQUENCY: f32 = 2.0;
     const WAVE_HEIGHT_RATIO: f32 = 0.8;
 
@@ -1153,6 +1195,7 @@ struct MonochromeSprite {
     color: Hsla,
     tile: AtlasTile,
     transformation: TransformationMatrix,
+    corner_clip: CornerClip,
 }
 var<storage, read> b_mono_sprites: array<MonochromeSprite>;
 
@@ -1160,6 +1203,7 @@ struct MonoSpriteVarying {
     @builtin(position) position: vec4<f32>,
     @location(0) tile_position: vec2<f32>,
     @location(1) @interpolate(flat) color: vec4<f32>,
+    @location(2) @interpolate(flat) sprite_id: u32,
     @location(3) clip_distances: vec4<f32>,
 }
 
@@ -1173,12 +1217,17 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.color = hsla_to_rgba(sprite.color);
+    out.sprite_id = instance_id;
     out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
     return out;
 }
 
 @fragment
 fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
+    return clip_corners(mono_sprite_color(input), input.position.xy, b_mono_sprites[input.sprite_id].corner_clip);
+}
+
+fn mono_sprite_color(input: MonoSpriteVarying) -> vec4<f32> {
     let sample = textureSample(t_sprite, s_sprite, input.tile_position).r;
     let alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
 
@@ -1203,6 +1252,7 @@ struct PolychromeSprite {
     corner_radii: Corners,
     rounded_clip_bounds: Bounds,
     tile: AtlasTile,
+    corner_clip: CornerClip,
 }
 var<storage, read> b_poly_sprites: array<PolychromeSprite>;
 
@@ -1228,6 +1278,10 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
 @fragment
 fn fs_poly_sprite(input: PolySpriteVarying) -> @location(0) vec4<f32> {
+    return clip_corners(poly_sprite_color(input), input.position.xy, b_poly_sprites[input.sprite_id].corner_clip);
+}
+
+fn poly_sprite_color(input: PolySpriteVarying) -> vec4<f32> {
     let sprite = b_poly_sprites[input.sprite_id];
     // Clamp inside the tile, not the atlas: bilinear edge samples must never
     // pick up the neighbouring image or weaken a full-bleed shade mask.
