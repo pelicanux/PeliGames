@@ -107,10 +107,26 @@ fn per_game_downloads_claim_waiting_and_hide_history() {
         mod_entry_id: None,
         collection: None,
     };
-    let all = vec![dl_a, dl_b, dl_c, dl_d];
-    let filtered = downloads_tab::filter_game_downloads(&all, Some(&real_valheim));
+    let mut dropped = dl_a.clone();
+    dropped.id = "dl-dropped".into();
+    dropped.status = "cancelled".into();
+    let mut failed = dl_a.clone();
+    failed.status = "error".into();
+    failed.error = Some("Sem conexão.".into());
+    let all = vec![dl_a, dl_b, dl_c, dl_d, dropped];
+    let filtered = downloads_tab::filter_game_downloads(&all, &real_valheim);
     let filtered_ids: Vec<&str> = filtered.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(filtered_ids, vec!["dl-d", "dl-a"]);
+    let page = |downloads: &[crate::commands::nexus_downloads::Download]| {
+        serde_json::to_value(downloads_tab::category(&UiText::from_lang("pt-BR"), &real_valheim, downloads)).unwrap()
+    };
+    let running = page(&all);
+    assert_eq!(running["label"], "Downloads (2)");
+    assert_eq!(running["sections"][0]["controls"][0]["kind"], "status-card", "the queue comes first");
+    assert!(running.to_string().contains("Cancelar") && !running.to_string().contains("Tirar da lista"));
+    let failed = page(&[failed]).to_string();
+    assert!(failed.contains("Tirar da lista") && !failed.contains("Cancelar"));
+    assert_eq!(failed.contains("system.register_nxm"), !api::nxm_handler_registered());
     let mut claimed = api::list_downloads()
         .unwrap()
         .into_iter()

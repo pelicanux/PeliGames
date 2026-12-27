@@ -1,37 +1,33 @@
-//! Per-game download queue:
-//! browser/NXM capture, MD5 folder watch, progress tracking, requirements inspection,
-//! and one-click install and inspect actions.
+//! Download queue of a game: progress, what each file still needs and how files get here.
 mod actions;
 use super::{
     catalog::{browse::effective_domain, detail::requirements_section},
-    format_bytes, safe_id, UiText,
+    controls::{self, button, row, section, switch, text},
+    format_bytes, safe_id, site_links, UiText,
 };
 use crate::commands::{
     api::{self, GameView},
     nexus_downloads::Download,
 };
 pub(super) use actions::handle_action;
-use peligames_addon_kit::native_ui::{
-    Category, Choice, Control, Section, StatusTone, Subpage as UiSubpage, SwitchStyle,
-};
+use peligames_addon_kit::native_ui::{Category, Choice, Control, Section, StatusTone, Subpage as UiSubpage};
 use serde_json::Value;
 
-pub(super) fn filter_game_downloads<'a>(
-    downloads: &'a [Download],
-    game: Option<&GameView>,
-) -> Vec<&'a Download> {
-    let domain = game.map(effective_domain).unwrap_or_default();
-    let mut filtered: Vec<&'a Download> = downloads
+/// Cards drawn at once: a collection can queue many more files.
+const SHOWN: usize = 24;
+
+/// The downloads of this game, newest first, without the ones taken off the list.
+pub(super) fn filter_game_downloads<'a>(downloads: &'a [Download], game: &GameView) -> Vec<&'a Download> {
+    let domain = effective_domain(game);
+    downloads
         .iter()
-        .filter(|d| match (&d.game_id, game) {
-            (Some(gid), Some(g)) => gid == &g.id,
-            (Some(_), None) => false,
-            (None, Some(_)) => !domain.is_empty() && d.domain.eq_ignore_ascii_case(&domain),
-            (None, None) => true,
+        .rev()
+        .filter(|download| download.status != "cancelled")
+        .filter(|download| match &download.game_id {
+            Some(id) => id == &game.id,
+            None => !domain.is_empty() && download.domain.eq_ignore_ascii_case(&domain),
         })
-        .collect();
-    filtered.reverse();
-    filtered
+        .collect()
 }
 
 pub(super) fn is_active_status(status: &str) -> bool {
@@ -58,10 +54,9 @@ fn status_label(t: &UiText, status: &str) -> &'static str {
         "verifying" => t.pick("Verificando arquivo", "Verifying archive"),
         "importing" => t.pick("Importando", "Importing"),
         "installing" => t.pick("Instalando", "Installing"),
-        "imported" => t.pick("Importado", "Imported"),
+        "imported" => t.pick("Baixado, falta instalar", "Downloaded, not installed"),
         "installed" => t.pick("Instalado", "Installed"),
         "error" => t.pick("Erro", "Error"),
-        "cancelled" => t.pick("Cancelado", "Cancelled"),
         _ => t.pick("Em andamento", "Processing"),
     }
 }
@@ -88,290 +83,161 @@ fn bounded_action_id(prefix: &str, sid: &str, msid: Option<&str>) -> String {
     format!("{prefix}.{short_sid}")
 }
 
-pub(super) fn category(
-    t: &UiText,
-    game: Option<&GameView>,
-    downloads: &[Download],
-) -> Category {
-    let game_downloads = filter_game_downloads(downloads, game);
-    let active_count = game_downloads
-        .iter()
-        .filter(|d| is_active_status(&d.status))
-        .count();
-
-    let registered = api::nxm_handler_registered();
-    let capture_controls = vec![
-        Control::Toolbar {
-            text: t.pick("Downloads Nexus", "Nexus Downloads").into(),
-            controls: vec![Control::ToolButton {
-                id: "dl.register_nxm".into(),
-                icon: "connection-chainLinked".into(),
-                label: t
-                    .pick(
-                        "Usar PeliGames nos links Nexus",
-                        "Use PeliGames for Nexus links",
-                    )
-                    .into(),
-                active: registered,
-                enabled: true,
-            }],
-        },
-        Control::StatusCard {
-            icon: "nexus-mods".into(),
-            tone: StatusTone::Accent,
-            title: t
-                .pick("Nexus Mods no navegador", "Nexus Mods in your browser")
-                .into(),
+pub(super) fn category(t: &UiText, game: &GameView, downloads: &[Download]) -> Category {
+    let downloads = filter_game_downloads(downloads, game);
+    let active = downloads.iter().filter(|download| is_active_status(&download.status)).count();
+    let mut queue: Vec<Control> = downloads.iter().take(SHOWN).map(|download| card(t, game, download)).collect();
+    if queue.is_empty() {
+        queue.push(Control::Callout {
+            icon: "download".into(),
+            title: t.pick("Nenhum download para este jogo", "No downloads for this game").into(),
             subtitle: t
                 .pick(
-                    "Use Mod Manager Download no Nexus para enviar o arquivo a este jogo.",
-                    "Use Mod Manager Download on Nexus to send the file to this game.",
+                    "O que você baixar pelo catálogo ou pelo site do Nexus aparece aqui.",
+                    "What you download from the catalog or the Nexus site shows up here.",
                 )
                 .into(),
-            body: vec![Control::Switch {
-                appearance: SwitchStyle::Rail,
-                id: "dl.watch".into(),
-                label: t
-                    .pick("Monitorar pasta Downloads", "Watch Downloads folder")
-                    .into(),
-                hint: String::new(),
-                enabled: true,
-                checked: api::watch_enabled(),
-                on: "true".into(),
-                off: "false".into(),
-            }],
-            actions: vec![Control::Link {
-                label: t.pick("Abrir Nexus Mods", "Open Nexus Mods").into(),
-                url: "https://www.nexusmods.com/".into(),
-            }],
-        },
-    ];
-
-    let mut queue_controls = Vec::new();
-    if game_downloads.is_empty() {
-        queue_controls.push(Control::Callout {
-            icon: "download".into(),
-            title: t
-                .pick(
-                    "Nenhum download para este jogo",
-                    "No downloads for this game",
-                )
-                .into(),
-            subtitle: String::new(),
             items: Vec::new(),
             actions: Vec::new(),
         });
-    } else {
-        for d in game_downloads.iter().take(24) {
-            let sid = safe_id(&d.id);
-            let mut body = Vec::new();
-            if is_active_status(&d.status) {
-                // Queued jobs may already know the archive size, but haven't started transferring.
-                let (current, total, detail) = if d.status == "downloading" {
-                    let total = d.total.unwrap_or_default();
-                    let received = format_bytes(d.received);
-                    let detail = if total > 0 {
-                        format!("{received} / {}", format_bytes(total))
-                    } else {
-                        received
-                    };
-                    (d.received, total, detail)
-                } else {
-                    (0, 0, String::new())
-                };
-                body.push(Control::Progress {
-                    label: String::new(),
-                    detail,
-                    current,
-                    total,
-                });
-            }
-            if let Some(error) = &d.error {
-                body.push(Control::Text {
-                    label: String::new(),
-                    text: truncate_chars(error, 280),
-                });
-            } else if d.status == "imported" {
-                body.push(Control::Text {
-                    label: String::new(),
-                    text: t
-                        .pick(
-                            "Confira os requisitos na aba Mods antes de instalar.",
-                            "Check the requirements in Mods before installing.",
-                        )
-                        .into(),
-                });
-            }
-
-            let mut row_actions = Vec::new();
-            if d.status == "waiting" && d.game_id.is_none() {
-                if let Some(g) = game {
-                    row_actions.push(Control::Button {
-                        id: bounded_action_id("dl.start", &sid, Some(&safe_id(&g.id))),
-                        label: t.pick("Iniciar neste jogo", "Start for this game").into(),
-                        enabled: true,
-                        danger: false,
-                        confirmation: None,
-                    });
-                }
-            }
-            let can_reopen = d.status == "authorizing"
-                || (d.status == "error"
-                    && d.file_id > 0
-                    && d.received == 0
-                    && d.mod_entry_id.is_none());
-            if can_reopen {
-                row_actions.push(Control::Button {
-                    id: bounded_action_id("dl.open_browser", &sid, None),
-                    label: t.pick("Abrir no navegador", "Open in browser").into(),
-                    enabled: true,
-                    danger: false,
-                    confirmation: None,
-                });
-            }
-            if d.status == "authorizing" {
-                row_actions.push(Control::FilePicker {
-                    id: bounded_action_id("dl.import_manual", &sid, None),
-                    label: t.pick("Importar arquivo", "Import archive").into(),
-                    hint: String::new(),
-                    extensions: api::archive_formats(),
-                    directory: false,
-                    enabled: true,
-                });
-            }
-            if let Some(ref reqs) = d.requirements {
-                if !reqs.items.is_empty() || reqs.error.is_some() {
-                    let req_label = if reqs.items.is_empty() {
-                        t.pick("Requisitos", "Requirements").into()
-                    } else {
-                        format!(
-                            "{} ({})",
-                            t.pick("Requisitos", "Requirements"),
-                            reqs.items.len()
-                        )
-                    };
-                    row_actions.push(Control::Button {
-                        id: bounded_action_id("dl.reqs", &sid, None),
-                        label: req_label,
-                        enabled: true,
-                        danger: false,
-                        confirmation: None,
-                    });
-                }
-            }
-            let mut installed_flag = false;
-            if let (Some(mid), Some(g)) = (&d.mod_entry_id, game) {
-                if let Some(m) = g.mods.iter().find(|m| &m.id == mid) {
-                    installed_flag = m.installed;
-                    let msid = safe_id(mid);
-                    if !m.installed {
-                        row_actions.push(Control::Button {
-                            id: bounded_action_id("dl.install", &sid, Some(&msid)),
-                            label: t.pick("Instalar mod", "Install mod").into(),
-                            enabled: !g.running,
-                            danger: false,
-                            confirmation: None,
-                        });
-                    }
-                    row_actions.push(Control::Button {
-                        id: bounded_action_id("dl.view_mod", &sid, Some(&msid)),
-                        label: t.pick("Visualizar mod", "View mod").into(),
-                        enabled: true,
-                        danger: false,
-                        confirmation: None,
-                    });
-                }
-            }
-            if matches!(
-                d.status.as_str(),
-                "queued" | "authorizing" | "waiting" | "downloading" | "error"
-            ) {
-                row_actions.push(Control::Button {
-                    id: bounded_action_id("dl.cancel", &sid, None),
-                    label: t.pick("Cancelar", "Cancel").into(),
-                    enabled: true,
-                    danger: true,
-                    confirmation: None,
-                });
-            }
-
-            let row_label = match d.collection.as_deref().filter(|s| !s.trim().is_empty()) {
-                Some(col) => format!(
-                    "{} · {}",
-                    truncate_chars(&d.name, 160),
-                    truncate_chars(col, 60)
-                ),
-                None => truncate_chars(&d.name, 200),
-            };
-            queue_controls.push(download_card(
-                t,
-                game,
-                row_label,
-                &d.status,
-                installed_flag,
-                body,
-                row_actions,
-            ));
-        }
+    } else if let Some(hidden) = downloads.len().checked_sub(SHOWN).filter(|hidden| *hidden > 0) {
+        queue.push(text(&format!("{} {hidden}", t.pick("Outros downloads na lista:", "Other downloads in the list:"))));
     }
-
-    let sections = vec![
-        Section {
-            title: String::new(),
-            columns: false,
-            controls: capture_controls,
-        },
-        Section {
-            title: String::new(),
-            columns: false,
-            controls: queue_controls,
-        },
-    ];
-    let label = if active_count > 0 {
-        format!("Downloads ({active_count})")
-    } else {
-        "Downloads".into()
-    };
-
+    let label = if active > 0 { format!("Downloads ({active})") } else { "Downloads".into() };
     Category {
-        id: "downloads".into(),
-        label,
-        icon: "download".into(),
-        hint: String::new(),
-        enabled: true,
         hide_header: true,
-        sections,
+        ..controls::category(
+            "downloads",
+            &label,
+            "download",
+            "",
+            vec![section("", queue), section(t.pick("Baixar pelo site", "Download from the site"), sources(t))],
+        )
     }
 }
 
-fn download_card(
-    t: &UiText,
-    game: Option<&GameView>,
-    title: String,
-    status: &str,
-    installed: bool,
-    body: Vec<Control>,
-    actions: Vec<Control>,
-) -> Control {
+/// How files downloaded on the site reach the queue.
+fn sources(t: &UiText) -> Vec<Control> {
+    let mut rows = Vec::new();
+    if !api::nxm_handler_registered() {
+        rows.push(site_links::row(t));
+    }
+    rows.push(row(
+        t.pick("Pegar sozinho os arquivos da pasta Downloads", "Pick up files from the Downloads folder"),
+        t.pick(
+            "Quando o navegador terminar de baixar um arquivo desta fila, ele entra aqui sem você fazer nada.",
+            "When the browser finishes a file of this queue, it comes in here on its own.",
+        ),
+        vec![switch("dl.watch", api::watch_enabled(), true)],
+    ));
+    rows.push(row(
+        t.pick("Site do Nexus Mods", "Nexus Mods site"),
+        t.pick(
+            "Na página do mod, use \"Mod Manager Download\" para mandar o arquivo a este jogo.",
+            "On the mod's page, use \"Mod Manager Download\" to send the file to this game.",
+        ),
+        vec![Control::Link {
+            label: t.pick("Abrir o Nexus Mods", "Open Nexus Mods").into(),
+            url: "https://www.nexusmods.com/".into(),
+        }],
+    ));
+    rows
+}
+
+fn card(t: &UiText, game: &GameView, download: &Download) -> Control {
+    let entry = download.mod_entry_id.as_ref().and_then(|id| game.mods.iter().find(|item| &item.id == id));
+    let status = if entry.is_some_and(|item| item.installed) { "installed" } else { download.status.as_str() };
     let (icon, tone) = match status {
         "installed" | "imported" => ("connection-check", StatusTone::Success),
         "error" => ("hub-info", StatusTone::Danger),
-        "cancelled" => ("library-stop", StatusTone::Muted),
         _ => ("download", StatusTone::Accent),
     };
-    let status = status_label(t, if installed { "installed" } else { status });
-    let subtitle = match game {
-        Some(g) => format!("{} · {status}", g.name),
-        None => status.into(),
-    };
+    let name = truncate_chars(&download.name, 160);
+    let mut body = Vec::new();
+    if is_active_status(&download.status) {
+        body.push(progress(download));
+    }
+    if let Some(error) = &download.error {
+        body.push(text(&truncate_chars(error, 280)));
+    }
     Control::StatusCard {
         icon: icon.into(),
         tone,
-        title,
-        subtitle,
+        title: match download.collection.as_deref().filter(|name| !name.trim().is_empty()) {
+            Some(collection) => format!("{name} · {}", truncate_chars(collection, 60)),
+            None => name,
+        },
+        subtitle: status_label(t, status).into(),
         body,
-        actions,
+        actions: card_actions(t, game, download),
     }
+}
+
+/// A queued file may already know its size, but nothing has arrived yet.
+fn progress(download: &Download) -> Control {
+    let (current, total) = if download.status == "downloading" {
+        (download.received, download.total.unwrap_or_default())
+    } else {
+        (0, 0)
+    };
+    let detail = match (download.status.as_str(), total) {
+        ("downloading", 0) => format_bytes(current),
+        ("downloading", _) => format!("{} / {}", format_bytes(current), format_bytes(total)),
+        _ => String::new(),
+    };
+    Control::Progress { label: String::new(), detail, current, total }
+}
+
+fn card_actions(t: &UiText, game: &GameView, download: &Download) -> Vec<Control> {
+    let sid = safe_id(&download.id);
+    let status = download.status.as_str();
+    let id = |action: &str, target: Option<&str>| bounded_action_id(&format!("dl.{action}"), &sid, target);
+    let mut actions = Vec::new();
+    if status == "waiting" && download.game_id.is_none() {
+        let start = id("start", Some(&safe_id(&game.id)));
+        actions.push(button(&start, t.pick("Baixar para este jogo", "Download for this game"), true));
+    }
+    let never_started =
+        status == "error" && download.file_id > 0 && download.received == 0 && download.mod_entry_id.is_none();
+    if status == "authorizing" || never_started {
+        actions.push(button(&id("open_browser", None), t.pick("Abrir no navegador", "Open in browser"), true));
+    }
+    if status == "authorizing" {
+        actions.push(Control::FilePicker {
+            id: id("import_manual", None),
+            label: t.pick("Já baixei: escolher arquivo", "Already downloaded: choose file").into(),
+            hint: String::new(),
+            extensions: api::archive_formats(),
+            directory: false,
+            enabled: true,
+        });
+    }
+    if let Some(requirements) = download.requirements.as_ref().filter(|list| !list.items.is_empty() || list.error.is_some()) {
+        let label = t.pick("Requisitos", "Requirements");
+        let label = match requirements.items.len() {
+            0 => label.into(),
+            count => format!("{label} ({count})"),
+        };
+        actions.push(button(&id("reqs", None), &label, true));
+    }
+    if let Some(item) = download.mod_entry_id.as_ref().and_then(|id| game.mods.iter().find(|item| &item.id == id)) {
+        let target = safe_id(&item.id);
+        if !item.installed {
+            actions.push(button(&id("install", Some(&target)), t.pick("Instalar", "Install"), !game.running));
+        }
+        actions.push(button(&id("view_mod", Some(&target)), t.pick("Ver mod", "View mod"), true));
+    }
+    if matches!(status, "queued" | "authorizing" | "waiting" | "downloading" | "error") {
+        let failed = status == "error";
+        actions.push(Control::Button {
+            id: id("cancel", None),
+            label: if failed { t.pick("Tirar da lista", "Remove from list") } else { t.pick("Cancelar", "Cancel") }.into(),
+            enabled: true,
+            danger: !failed,
+            confirmation: None,
+        });
+    }
+    actions
 }
 
 pub(super) fn requirements_subpage(

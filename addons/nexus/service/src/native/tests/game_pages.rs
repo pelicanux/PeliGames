@@ -65,7 +65,7 @@ fn only_another_game_discards_the_choices_of_the_page() {
 }
 
 #[test]
-fn unsupported_game_shows_notice_disables_mod_tabs_and_skips_library_write() {
+fn unsupported_game_only_says_so_and_writes_nothing() {
     crate::commands::nexus_downloads::clear_for_test();
     paths::reset_for_test();
     let root = fixture_root("unsupported");
@@ -85,34 +85,10 @@ fn unsupported_game_shows_notice_disables_mod_tabs_and_skips_library_write() {
     });
 
     let view = call_view(&mut svc, &host, &ctx);
-    let ids: Vec<&str> = view.categories.iter().map(|c| c.id.as_str()).collect();
-    assert_eq!(
-        ids,
-        [
-            "mods",
-            "collections",
-            "downloads",
-            "order",
-            "profiles",
-            "diagnostics",
-            "management",
-            "usage"
-        ]
-    );
-    assert!(view.categories[0].enabled);
-    for idx in 1..=5 {
-        assert!(
-            !view.categories[idx].enabled,
-            "expected category {} to be disabled",
-            view.categories[idx].id
-        );
-    }
-    assert!(view.categories[6].enabled);
-    assert!(view.categories[7].enabled);
-
-    let callout_text = serde_json::to_string(&view.categories[0]).unwrap();
-    assert!(callout_text.contains("compatível"));
-    assert!(callout_text.contains("não está habilitada"));
+    assert_eq!(ids(&view), ["mods", "management"]);
+    assert!(shown(&view, "mods").contains("Unsupported Sandbox ainda não tem suporte a mods"));
+    assert!(shown(&view, "management").contains("conn.login.primary"));
+    assert!(!serde_json::to_string(&view).unwrap().contains("\"enabled\":false"), "no dead ends");
     assert!(!comp.join("library.json").exists() || {
         let saved = fs::read_to_string(comp.join("library.json")).unwrap();
         !saved.contains("Unsupported Sandbox") && !saved.contains("UnsupportedGame")
@@ -121,6 +97,17 @@ fn unsupported_game_shows_notice_disables_mod_tabs_and_skips_library_write() {
     crate::commands::nexus_downloads::clear_for_test();
     paths::reset_for_test();
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_game_without_a_folder_says_what_is_missing() {
+    let fixture = Fixture::valheim("no-folder");
+    let mut svc = Service::new().unwrap();
+    let context = json!({ "language": "pt-BR", "directory": null, "native_game": true, "game_id": "local:unknown" });
+    let view = call_view(&mut svc, &fixture.host, &context);
+    assert_eq!(ids(&view), ["mods", "management"]);
+    assert!(shown(&view, "mods").contains("Falta a pasta do jogo"));
+    assert!(view.notice.is_none());
 }
 
 #[test]

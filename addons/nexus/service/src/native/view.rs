@@ -120,23 +120,11 @@ impl Service {
         let support = self.rt.block_on(api::inspect_context_support(context)).map_err(|e| rpc_err(&e))?;
         if let Some(support) = support.filter(|support| !support.supported && !support.has_existing_mods) {
             self.state.active_game_id = None;
-            let name = unsupported::game_name(t, context, &support);
-            return Ok(self.without_mods(account, unsupported::categories(t, account, &name, &support.directory)));
+            return Ok(self.without_mods(account, unsupported::game(t, account, context, &support)));
         }
         let game_id = self.rt.block_on(api::ensure_game(context)).map_err(|e| rpc_err(&e))?;
         let Some(game) = game_id.and_then(|id| self.current_game(&id)) else {
-            let mut view = self.without_mods(
-                account,
-                vec![game_management::account_only(t, account), diagnostics_tab::usage_category(t)],
-            );
-            view.notice = Some(
-                t.pick(
-                    "Selecione a pasta do jogo para gerenciar mods pelo Nexus.",
-                    "Select the game directory to manage Nexus mods.",
-                )
-                .into(),
-            );
-            return Ok(view);
+            return Ok(self.without_mods(account, unsupported::without_folder(t, account)));
         };
         Ok(self.mods_view(t, context, account, &game))
     }
@@ -196,7 +184,7 @@ impl Service {
         let warning = dialogs::game_checks::warning(t, game, data.checks.as_ref());
         let mut categories = vec![
             mods_tab::category(t, &self.state, game, warning.clone()),
-            downloads_tab::category(t, Some(game), &downloads),
+            downloads_tab::category(t, game, &downloads),
             order_tab::category(
                 t,
                 &self.state,

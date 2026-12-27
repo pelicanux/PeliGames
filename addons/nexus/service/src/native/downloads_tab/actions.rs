@@ -48,19 +48,6 @@ pub(in crate::native) fn handle_action(
     val: &str,
     t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
-    if id == "dl.register_nxm" {
-        svc.rt
-            .block_on(api::register_nxm_handler())
-            .map_err(|e| rpc_err(&e))?;
-        svc.state.note = Some(
-            t.pick(
-                "Associação nxm:// configurada para o PeliGames!",
-                "nxm:// link handler registered for PeliGames!",
-            )
-            .into(),
-        );
-        return Ok(Some(json!({ "ok": true })));
-    }
     if id == "dl.watch" {
         api::set_watch_enabled(val == "true");
         return Ok(Some(json!({ "ok": true })));
