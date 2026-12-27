@@ -58,7 +58,7 @@ impl Shell {
                     .mb(px(8.))
                     .cursor_pointer()
                     .text_size(px(16. * scale))
-                    .child(checkbox(cx, audio))
+                    .child(toggle::checkbox(cx, audio))
                     .child(self.neon_wave_text("react_to_computer_audio"))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.update_interface(|p| p.neon_wave.audio = !audio, cx);
@@ -85,22 +85,4 @@ impl Shell {
             )
             .children(error.map(|error| copy(cx, error, 13. * scale)))
     }
-}
-
-fn checkbox(cx: &App, on: bool) -> Div {
-    let colors = palette(cx);
-    div()
-        .size(px(17.))
-        .flex_shrink_0()
-        .rounded(px(3.))
-        .border_1()
-        .border_color(if on { rgb(colors.accent) } else { rgb(colors.muted) })
-        .flex()
-        .items_center()
-        .justify_center()
-        .when(on, |square| {
-            square.bg(rgb(colors.accent)).child(
-                icon_colored("interface-check", rgb(colors.tones.foreground)).size(px(13.)),
-            )
-        })
 }

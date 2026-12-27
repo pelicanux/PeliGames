@@ -335,41 +335,4 @@ impl Shell {
         self.chat_popovers(cx, &mut layers);
         layers
     }
-
-    pub fn welcome_screen(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .size_full()
-            .p_5()
-            .flex()
-            .flex_col()
-            .gap_5()
-            .child(heading(
-                cx,
-                "Bem-vindo ao PeliGames",
-                "Biblioteca, ferramentas e comunidade em uma interface nativa.",
-            ))
-            .child(
-                panel(cx)
-                    .child(
-                        div()
-                            .text_size(px(20.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("Escolha seus add-ons"),
-                    )
-                    .child("Os recursos opcionais aparecem nas abas de cada jogo conforme as integrações instaladas.")
-                    .child(
-                        button(cx, "welcome-hub", "Abrir Add-on Hub")
-                            .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::AddonHub, cx))),
-                    ),
-            )
-            .child(
-                panel(cx)
-                    .child("As configurações e a biblioteca são armazenadas em ~/.config/PeliGames.")
-                    .child(
-                        button(cx, "welcome-library", "Ir para a biblioteca")
-                            .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::Library, cx))),
-                    ),
-            )
-            .into_any_element()
-    }
 }

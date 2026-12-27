@@ -34,6 +34,8 @@ pub struct Shell {
     pub covers: crate::screens::covers::State,
     pub disks: crate::screens::disks::State,
     pub protons: Entity<crate::screens::protons::Manager>,
+    pub(crate) appimage: Entity<crate::screens::appimage::Integration>,
+    pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
     pub interface_tab: crate::screens::interface::InterfaceTab,
@@ -215,6 +217,8 @@ impl Shell {
         let i18n = Translations::new(&preferences.language);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
         let protons = crate::screens::protons::attach(&services, cx);
+        let appimage = crate::screens::appimage::attach(&services, &isolated_home, window, cx);
+        let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let mut shell = Self {
             services,
             isolated_home,
@@ -244,6 +248,8 @@ impl Shell {
             community,
             covers,
             protons,
+            appimage,
+            welcome,
             disks: crate::screens::disks::State::new(cx),
             interface_runtime: crate::screens::interface::backend::Runtime::new(cx),
             interface_samples: Default::default(),

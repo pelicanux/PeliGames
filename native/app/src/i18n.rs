@@ -69,6 +69,21 @@ impl Translations {
                 include_str!("../../../src/i18n/locales/en/native-library-recovery.json"),
             ),
             (
+                "welcomeTour",
+                include_str!("../locales/pt-BR/welcomeTour.json"),
+                include_str!("../locales/en/welcomeTour.json"),
+            ),
+            (
+                "ui-welcome-modal",
+                include_str!("../locales/pt-BR/ui-welcome-modal.json"),
+                include_str!("../locales/en/ui-welcome-modal.json"),
+            ),
+            (
+                "ui-app-image-install-prompt",
+                include_str!("../locales/pt-BR/ui-app-image-install-prompt.json"),
+                include_str!("../locales/en/ui-app-image-install-prompt.json"),
+            ),
+            (
                 "removed-prefix-notice",
                 include_str!("../locales/pt-BR/removed-prefix-notice.json"),
                 include_str!("../locales/en/removed-prefix-notice.json"),

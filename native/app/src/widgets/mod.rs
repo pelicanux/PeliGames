@@ -46,25 +46,6 @@ pub fn button_frame(cx: &App, id: impl Into<ElementId>) -> Stateful<Div> {
         .when(neon::active(cx), |b| b.font_family(typography::WAVE))
         .cursor_pointer()
 }
-pub fn heading(cx: &App, title: impl IntoElement, description: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .mb_5()
-        .child(
-            div()
-                .text_size(px(24.))
-                .font_weight(FontWeight::BOLD)
-                .child(title),
-        )
-        .child(
-            div()
-                .text_size(px(13.))
-                .text_color(rgb(palette(cx).muted))
-                .child(description),
-        )
-}
 pub fn panel(cx: &App) -> Div {
     div()
         .p_4()

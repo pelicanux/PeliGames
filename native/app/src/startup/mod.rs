@@ -114,6 +114,7 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
                     },
                 ));
                 shell.show_startup_notes(notes, window, cx);
+                shell.greet(requests.starts_with_game(), cx);
                 shell.serve_open_requests(requests, window, cx);
                 shell
             })
@@ -146,7 +147,7 @@ fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<AnyWindowHandle
     .map(Into::into)
 }
 
-fn load_fonts(cx: &App) {
+pub(crate) fn load_fonts(cx: &App) {
     if let Err(error) = cx.text_system().add_fonts(vec![
         std::borrow::Cow::Borrowed(include_bytes!(
             "../../../../public/fonts/jersey-10/Jersey10-Regular.ttf"
