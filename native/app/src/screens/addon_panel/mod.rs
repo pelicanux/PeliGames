@@ -757,6 +757,8 @@ impl Render for Panel {
             .relative()
             .w_full()
             .min_w_0()
+            .flex()
+            .flex_col()
             .when(!frameless, |d| {
                 d.rounded(px(16.))
                     .border_1()
@@ -764,7 +766,7 @@ impl Render for Panel {
                     .bg(crate::screens::details::material::panel_background(p))
                     .when(!p.opaque, |d| d.backdrop_blur(px(p.panel_blur)))
             })
-            .when(frameless, |d| d.flex_1().flex().flex_col())
+            .when(frameless, |d| d.flex_1())
             .child(crate::widgets::selection::anchor_tracker(
                 self.bounds.clone(),
             ))
@@ -849,9 +851,11 @@ impl Render for Panel {
                     cx.stop_propagation();
                 }
             }));
+        // GPUI may reuse a stale wrapped height for text and inflate the body; the card's height wins.
         let body = div()
             .flex()
             .when(frameless, |d| d.flex_1())
+            .when(!frameless, |d| d.min_h_0())
             .children(navigation)
             .child(content);
         root = root.child(body);
