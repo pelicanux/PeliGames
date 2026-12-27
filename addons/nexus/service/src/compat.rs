@@ -648,31 +648,47 @@ pub mod installed_library {
 }
 
 pub mod pelinstall {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     #[derive(Clone, Copy, Default)]
     pub struct AppImageStatus {
         pub appimage: bool,
     }
 
+    /// Whether the launcher runs from a downloaded AppImage instead of its installed copy.
     pub fn appimage_status() -> Result<AppImageStatus, String> {
-        Ok(AppImageStatus { appimage: false })
+        let appimage = launcher().is_some_and(|path| is_appimage(&path));
+        Ok(AppImageStatus { appimage })
+    }
+
+    /// Type 1 and 2 AppImages carry this mark in the ELF header padding.
+    pub(crate) fn is_appimage(path: &Path) -> bool {
+        use std::io::Read;
+        let mut header = [0; 11];
+        std::fs::File::open(path).is_ok_and(|mut file| file.read_exact(&mut header).is_ok())
+            && header.starts_with(b"\x7fELF")
+            && matches!(&header[8..], b"AI\x01" | b"AI\x02")
+    }
+
+    /// Launcher that started this service, when it supports opening itself for links.
+    fn launcher() -> Option<PathBuf> {
+        std::env::var_os(peligames_addon_kit::protocol::LAUNCHER_ENV)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.is_file())
     }
 
     pub fn launcher_binary() -> Result<PathBuf, String> {
         std::env::current_exe().map_err(|e| e.to_string())
     }
 
-    /// Launcher that started this service and opens itself for links, when it supports that.
+    /// Launcher that links can name. A downloaded AppImage may be moved or deleted at any time.
     pub fn link_launcher() -> Option<PathBuf> {
-        std::env::var_os(peligames_addon_kit::protocol::LAUNCHER_ENV)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute() && path.is_file())
+        launcher().filter(|path| !is_appimage(path))
     }
 
     /// Desktop command that receives a link: through the launcher, which opens if needed, or
     /// directly on this service when the launcher does not transport links.
-    pub fn link_command(launcher: Option<&std::path::Path>) -> Result<String, String> {
+    pub fn link_command(launcher: Option<&Path>) -> Result<String, String> {
         // xdg-utils 1.2.1 checks only the first word of Exec without unquoting it.
         // A fixed env executable keeps that check valid and preserves quoted paths.
         Ok(match launcher {

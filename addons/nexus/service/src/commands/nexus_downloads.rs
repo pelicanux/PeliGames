@@ -1334,6 +1334,22 @@ mod browser_tests {
         assert!(!owned_handler("Exec=other-manager --nxm %u"));
     }
     #[test]
+    fn a_downloaded_appimage_is_told_apart_from_the_installed_launcher() {
+        use crate::core::pelinstall::is_appimage;
+        let root = std::env::temp_dir().join(format!("peligames-nxm-image-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            fs::write(&path, bytes).unwrap();
+            path
+        };
+        assert!(is_appimage(&file("PeliGames.AppImage", b"\x7fELF\x02\x01\x01\x00AI\x02\x00")));
+        assert!(!is_appimage(&file("renamed.AppImage", b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00")));
+        assert!(!is_appimage(&file("peligames", b"#!/bin/sh\nexec app/AppRun\n")));
+        assert!(!is_appimage(&file("empty", b"")));
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn browser_queue_advances_only_after_capture_or_cancellation() {
         let job = |status| Job {
             info: download(status),
