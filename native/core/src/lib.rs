@@ -51,6 +51,7 @@ pub mod execution_registry;
 pub mod game_activity;
 pub mod game_copies;
 pub mod game_installation;
+pub mod installer_verifier;
 pub mod game_logs;
 pub mod game_profiles;
 pub mod game_reset;

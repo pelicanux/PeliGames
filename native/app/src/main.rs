@@ -9,6 +9,7 @@ mod startup;
 mod state;
 mod theme_effects;
 mod widgets;
+mod window_identity;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

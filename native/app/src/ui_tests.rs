@@ -2218,7 +2218,16 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
             s.library_runtime.loaded = true;
             s.open_launcher_wizard("ea-app", w, cx);
             if let Some(w_state) = s.launcher_wizard.as_mut() {
-                w_state.installer_override = Some(installer.clone());
+                w_state.installer_override = Some(peligames_desktop::installation::LocalInstaller {
+                    path: installer.clone(),
+                    verifier: std::sync::Arc::new(
+                        peligames_desktop::installation::Verifier::load(
+                            &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
+                            "test",
+                        )
+                        .unwrap(),
+                    ),
+                });
             }
             cx.notify();
         });

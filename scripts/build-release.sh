@@ -23,6 +23,9 @@ export CARGO_INCREMENTAL=0
 export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 source scripts/native-voice-toolchain.sh
 bash scripts/license-notices.sh
+# After the notices of the dependencies, which start licenses/generated/ over.
+export PELIGAMES_INSTALLER_VERIFIER="$build_target/installer-verifier/osslsigncode.gz"
+bash scripts/installer-verifier.sh "$(dirname "$PELIGAMES_INSTALLER_VERIFIER")"
 cargo build --release --locked --offline --manifest-path native/Cargo.toml -p peligames-native --bins
 
 source packaging/common.sh

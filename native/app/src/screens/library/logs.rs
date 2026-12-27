@@ -284,6 +284,7 @@ impl Shell {
                 display_id,
                 titlebar: None,
                 window_decorations: Some(WindowDecorations::Client),
+                app_id: Some(crate::window_identity::LAUNCHER.into()),
                 ..Default::default()
             },
             move |window, cx| {
