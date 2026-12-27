@@ -1488,7 +1488,7 @@ fn addon_hub_is_integrated_and_filters_use_the_real_snapshot(cx: &mut TestAppCon
     cx.run_until_parked();
     assert!(cx.debug_bounds("hub-guide-open").is_some());
     view.update(cx, |s, cx| {
-        s.hub.guide = false;
+        s.hub.guide.hide();
         cx.notify();
     });
     cx.run_until_parked();

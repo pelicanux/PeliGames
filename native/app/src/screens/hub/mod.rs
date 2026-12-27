@@ -86,7 +86,7 @@ pub struct State {
     pub inspecting: bool,
     pub local: Option<(PathBuf, LocalPlan)>,
     pub after_complete: Option<bool>,
-    pub guide: bool,
+    pub guide: guide::State,
     pub configure: Option<String>,
     pub details: details::State,
     pub media: media::State,
@@ -122,7 +122,6 @@ impl State {
     pub(crate) fn enter(&mut self) {
         self.details = Default::default();
         self.leave();
-        self.guide = false;
         self.import = false;
         self.menu = None;
         self.hovered_title = None;
@@ -133,6 +132,14 @@ impl State {
     pub(crate) fn leave(&mut self) {
         self.configure = None;
         self.native_panel = None;
+        self.guide.hide();
+    }
+
+    /// Whether the person already said, in the guide, what to do about the add-ons.
+    pub(crate) fn chose_addons(&self) -> bool {
+        self.overview
+            .as_ref()
+            .is_some_and(|overview| overview.state.selection_completed)
     }
 
     fn to_top(&self) {
@@ -173,7 +180,7 @@ impl State {
             inspecting: false,
             local: None,
             after_complete: None,
-            guide: false,
+            guide: guide::State::new(cx),
             configure: None,
             details: Default::default(),
             media: Default::default(),
@@ -204,7 +211,7 @@ impl Shell {
         }
         self.hub.banner_active = w.is_window_active()
             && !self.hub.banner_focus.contains_focused(w, cx)
-            && !self.hub.guide
+            && !self.hub.guide.is_open()
             && self.hub.configure.is_none()
             && self.hub.details.selected.is_none()
             && self.hub_browsing(cx)
@@ -214,8 +221,7 @@ impl Shell {
         }
         let p = palette(cx);
         let width = f32::from(w.viewport_size().width) - self.sidebar_frame.slot - 48.;
-        let in_subpage =
-            (self.hub.details.selected.is_some() || self.hub.configure.is_some()) && !self.hub.guide;
+        let in_subpage = self.hub.details.selected.is_some() || self.hub.configure.is_some();
         let mut left_header = div()
             .flex()
             .items_center()
@@ -269,7 +275,6 @@ impl Shell {
                 .text_size(px(12.))
                 .child(icon(cx, "hub-info").size(px(14.))),
         );
-        let subpage = self.hub.guide || in_subpage;
         let mut body = div()
             .id("addon-hub-scroll")
             .debug_selector(|| "addon-hub-page".into())
@@ -278,14 +283,12 @@ impl Shell {
             .overflow_y_scroll()
             .track_scroll(&self.hub.scroll)
             .p(px(24.))
-            .when(!subpage, |d| d.pt(px(20.)))
+            .when(!in_subpage, |d| d.pt(px(20.)))
             .flex()
             .flex_col();
         let mut bar = None;
         let mut messages = None;
-        if self.hub.guide {
-            body = body.child(self.hub_guide(cx));
-        } else if let Some(id) = self.hub.configure.clone() {
+        if let Some(id) = self.hub.configure.clone() {
             if self.hub.native_panel.as_ref().is_none_or(|(key,_)| key != &id) {
                 let host=self.services.clone();let key=id.clone();
                 let context=peligames_addon_kit::native_ui::Context { language:self.preferences.language.clone(),..Default::default() };

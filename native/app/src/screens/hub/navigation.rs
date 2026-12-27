@@ -7,8 +7,7 @@ impl Shell {
         self.hub
             .search
             .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
-        let in_details =
-            (self.hub.details.selected.is_some() || self.hub.configure.is_some()) && !self.hub.guide;
+        let in_details = self.hub.details.selected.is_some() || self.hub.configure.is_some();
         let query = self.hub.search.read(cx).content.trim().to_string();
         let results_popup = if in_details && !query.is_empty() {
             let matches = self.hub_entries(cx);

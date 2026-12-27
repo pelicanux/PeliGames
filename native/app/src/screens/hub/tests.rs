@@ -1,4 +1,5 @@
 //! The Hub in a window: the panel of an add-on here, the store in its own module.
+mod guide;
 mod store;
 
 use crate::{navigation::Route, state::Shell};

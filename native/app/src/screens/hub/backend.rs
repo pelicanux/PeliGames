@@ -102,8 +102,19 @@ impl Shell {
             }
         }));
     }
+    fn hub_occupied(&self, cx: &App) -> bool {
+        self.hub.busy
+            || self.hub.inspecting
+            || self.hub.native_panel.as_ref().is_some_and(|(_, panel)| panel.read(cx).busy())
+    }
+
+    /// Whether an operation could start now.
+    pub(super) fn hub_idle(&self, cx: &App) -> bool {
+        !self.hub_occupied(cx) && !self.hub.overview_loading
+    }
+
     pub(super) fn hub_action(&mut self, a: Action, cx: &mut Context<Self>) {
-        if self.hub.busy || self.hub.inspecting || self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy()) {
+        if self.hub_occupied(cx) {
             return;
         }
         match a {
@@ -187,19 +198,13 @@ impl Shell {
             Action::Configure(id) => {
                 self.hub.native_panel = None;
                 self.hub.configure = Some(id);
-                self.hub.guide = false;
                 self.hub.to_top();
             }
             Action::Back => {
                 self.hub.leave();
-                self.hub.guide = false;
                 self.hub.to_top();
             }
-            Action::Guide => {
-                self.hub.guide = !self.hub.guide;
-                self.hub.native_panel = None;
-                self.hub.configure = None;
-            }
+            Action::Guide => self.hub.guide.show(),
             Action::Banner(index) => self.hub.change_banner(index),
             Action::Move(direction) => self
                 .hub
@@ -301,7 +306,7 @@ impl Shell {
                                             s.hub.local = None;
                                         }
                                         if let Some(open) = s.hub.after_complete.take() {
-                                            s.hub.guide = false;
+                                            s.hub.guide.hide();
                                             if !open {
                                                 s.navigate(Route::Library, cx);
                                             }

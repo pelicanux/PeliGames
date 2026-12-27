@@ -18,9 +18,9 @@ use peligames_addon_kit::{
 use peligames_desktop::addons::{Overview, Progress};
 
 /// Window sizes with the usable width that the rail of the sidebar leaves in each.
-const WIDTHS: [f32; 3] = [1600., 1000., 760.];
+pub(super) const WIDTHS: [f32; 3] = [1600., 1000., 760.];
 
-fn store<'a>(
+pub(super) fn store<'a>(
     name: &str,
     cx: &'a mut TestAppContext,
 ) -> (Profile, Entity<Shell>, &'a mut VisualTestContext) {
@@ -33,7 +33,7 @@ fn store<'a>(
     (profile, shell, cx)
 }
 
-fn change(shell: &Entity<Shell>, cx: &mut VisualTestContext, act: impl FnOnce(&mut Shell)) {
+pub(super) fn change(shell: &Entity<Shell>, cx: &mut VisualTestContext, act: impl FnOnce(&mut Shell)) {
     shell.update(cx, |shell, cx| {
         act(shell);
         cx.notify();
@@ -41,7 +41,7 @@ fn change(shell: &Entity<Shell>, cx: &mut VisualTestContext, act: impl FnOnce(&m
     cx.run_until_parked();
 }
 
-fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
+pub(super) fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
     cx.simulate_resize(size(px(width), px(height)));
     cx.run_until_parked();
 }
@@ -93,7 +93,7 @@ fn install_current(shell: &mut Shell, id: &str) {
     install(overview, id, &[&version]);
 }
 
-fn enter(cx: &mut VisualTestContext) {
+pub(super) fn enter(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("enter");
     cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
     cx.run_until_parked();
