@@ -11,14 +11,36 @@ impl DesktopServices {
 
     /// Points the shortcuts of an entry to its current name, executable and launcher.
     pub fn update_program_shortcuts(&self, home: &Path, id: &str) -> Result<usize, String> {
-        let program = self.registered_program(id)?;
         let launcher = crate::launch_request::shortcut_launcher()?;
+        self.point_shortcuts(home, &self.registered_program(id)?, &launcher)
+    }
+
+    /// Points the shortcuts of every entry to a launcher that changed place, including those of
+    /// games whose disk is not mounted now. Failures only go to the launcher log.
+    pub(crate) fn redirect_program_shortcuts(&self, home: &Path, launcher: &Path) {
+        let records = match self.installation_records() {
+            Ok(records) => records,
+            Err(error) => return self.log_launcher("ERROR", &format!("Atalhos: {error}")),
+        };
+        for program in records.into_iter().flat_map(|record| record.entries).map(Program::from) {
+            if let Err(error) = self.point_shortcuts(home, &program, launcher) {
+                self.log_launcher("ERROR", &format!("Atalhos de {}: {error}", program.id));
+            }
+        }
+    }
+
+    fn point_shortcuts(
+        &self,
+        home: &Path,
+        program: &Program,
+        launcher: &Path,
+    ) -> Result<usize, String> {
         let icon = self.shortcut_icon(Path::new(&program.executable));
         desktop_shortcuts::update_at(
             &shortcut_directories(home),
-            id,
+            &program.id,
             &program.name,
-            &launcher,
+            launcher,
             &icon,
         )
     }

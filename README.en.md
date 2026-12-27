@@ -2,7 +2,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.6 experimental:** the interface is now native, without WebKit, and add-ons have screens of their own. Frame generation (MAKO and AFMF), gameplay capture and installing the AppImage for your user are not available in this version yet; the guides for them describe PeliGames 0.5.5. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md).
+> **0.6 experimental:** the interface is now native, without WebKit, and add-ons have screens of their own. Frame generation (MAKO and AFMF) and gameplay capture are not available in this version yet; the guides for them describe PeliGames 0.5.5. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md).
 
 <p align="center"><a href="README.md">Português</a> · <strong>English</strong></p>
 
@@ -20,7 +20,7 @@ To share a topic, follow its link and copy the page address, or right-click and 
 
 - [How it works](#how-it-works)
 - [Installation](#installation)
-  - [Removing the AppImage installed by 0.5](#removing-the-appimage-installed-by-05)
+  - [Removing the AppImage](#removing-the-appimage)
 - [Nexus Mods](#nexus-mods)
 - [MAKO frame generation and PeliGames overlay](#mako-frame-generation-and-peligames-overlay)
 - [DLSS 5 Neural Rendering on AMD cards (DLSSNR)](#dlss-5-neural-rendering-on-amd-cards-dlssnr)
@@ -54,13 +54,15 @@ To share a topic, follow its link and copy the page address, or right-click and 
 Download the AppImage, RPM or DEB from [Releases](https://github.com/pelicanux/PeliGames/releases).
 
 - RPM and DEB install the `peligames` and `pelinstall` binaries in `/opt/PeliGames`, with commands in `/usr/bin` and shortcuts in the system application folders. From a terminal, use `peligames` or `pelinstall /path/to/program.exe`.
-- The AppImage contains both modules. Make it executable and open it. To have it in the applications menu, use a manager such as Gear Lever or AppManager.
+- The AppImage contains both modules. Make it executable and open it. It works as it is, or choose **Install now** when PeliGames asks: its shortcuts show up in the applications menu and the `peligames` command in the terminal, with no password. The downloaded file is removed afterwards. The option is also in **Settings → Maintenance**.
 - The AppImage needs glibc 2.39 or newer: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 and later, Arch, CachyOS, Nobara and Bazzite. The DEB and RPM packages have the same requirement.
 - To open a Windows executable in the installer: `./PeliGames.AppImage --install /path/to/program.exe` (with DEB or RPM, `peligames --install /path/to/program.exe`).
 
-### Removing the AppImage installed by 0.5
+### Removing the AppImage
 
-Versions 0.5 could extract the AppImage for your user. To remove that copy, delete `~/.local/share/PeliGames`, the `~/.local/bin/peligames` link and the `peligames-*.desktop` and `pelinstall-appimage.desktop` shortcuts in `~/.local/share/applications`. The launcher's data is kept apart, in `~/.config/PeliGames`.
+In **Settings → Maintenance**, use **Uninstall AppImage**. PeliGames shows what will be deleted and closes to finish. Your games, accounts and settings stay.
+
+If it no longer opens, delete `~/.local/share/PeliGames`, the `~/.local/bin/peligames` link and the `peligames-*.desktop` and `pelinstall-appimage.desktop` shortcuts in `~/.local/share/applications`. The launcher's data is kept apart, in `~/.config/PeliGames`.
 
 Proton, UMU and Winetricks are downloaded when needed. Settings, tools, mods and interface data live in `~/.config/PeliGames`; delete that folder to start from scratch. Prefixes and games stay in the folders the user chose. SteamGridDB covers need an optional personal key, set in Preferences.
 

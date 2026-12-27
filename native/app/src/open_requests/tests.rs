@@ -145,6 +145,24 @@ fn a_shortcut_request_does_not_touch_an_unfinished_installation(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn a_shortcut_request_closes_the_tour_without_finishing_it(cx: &mut TestAppContext) {
+    let root = Fixture::new("tour");
+    let (view, cx) = shell(&root, cx);
+    view.update(cx, |shell, cx| shell.greet(false, cx));
+    cx.run_until_parked();
+    // A game that is gone has nothing to show in its place.
+    request(&view, OpenRequest::ShowGame("/games/gone.exe".into()), cx);
+    view.read_with(cx, |shell, cx| assert!(shell.welcome.read(cx).is_open()));
+    request(&view, OpenRequest::ShowGame("/games/second.exe".into()), cx);
+    view.read_with(cx, |shell, cx| {
+        assert!(!shell.welcome.read(cx).is_open());
+        assert!(!shell.preferences.welcome_completed);
+        assert_eq!(shell.route, Route::Game(1));
+        assert!(shell.showing_details_of(1));
+    });
+}
+
+#[gpui::test]
 fn requests_that_cannot_be_met_are_visible(cx: &mut TestAppContext) {
     let root = Fixture::new("unmet");
     let (view, cx) = shell(&root, cx);

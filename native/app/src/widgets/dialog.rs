@@ -2,6 +2,7 @@
 //! No web surface: cached BGRA material and GPUI's native text renderer.
 pub(crate) mod confirm;
 pub(crate) mod form;
+pub(crate) mod modern;
 
 use gpui::{prelude::*, *};
 use std::{

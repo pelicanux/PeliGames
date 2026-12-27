@@ -327,7 +327,9 @@ pub struct BladeSurfaceConfig {
 // the format and alpha mode.
 pub struct BladeRenderer {
     gpu: Arc<gpu::Context>,
-    surface: gpu::Surface,
+    /// `None` when the scenes are only captured.
+    surface: Option<gpu::Surface>,
+    surface_info: gpu::SurfaceInfo,
     surface_config: gpu::SurfaceConfig,
     command_encoder: gpu::CommandEncoder,
     last_sync_point: Option<gpu::SyncPoint>,
@@ -364,7 +366,35 @@ impl BladeRenderer {
             .gpu
             .create_surface_configured(window, surface_config)
             .map_err(|err| anyhow::anyhow!("Failed to create surface: {err:?}"))?;
+        let surface_info = surface.info();
+        Self::with_surface(context, Some(surface), surface_info, surface_config)
+    }
 
+    /// Draws nowhere; `capture` reads the scenes back.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn offscreen(context: &BladeContext, size: gpu::Extent) -> anyhow::Result<Self> {
+        let surface_info = gpu::SurfaceInfo {
+            format: gpu::TextureFormat::Bgra8Unorm,
+            alpha: gpu::AlphaMode::PreMultiplied,
+        };
+        let surface_config = gpu::SurfaceConfig {
+            size,
+            usage: gpu::TextureUsage::TARGET,
+            display_sync: gpu::DisplaySync::Recent,
+            color_space: gpu::ColorSpace::Srgb,
+            allow_exclusive_full_screen: false,
+            transparent: true,
+        };
+        Self::with_surface(context, None, surface_info, surface_config)
+    }
+
+    fn with_surface(
+        context: &BladeContext,
+        surface: Option<gpu::Surface>,
+        surface_info: gpu::SurfaceInfo,
+        surface_config: gpu::SurfaceConfig,
+    ) -> anyhow::Result<Self> {
+        let size = surface_config.size;
         let command_encoder = context.gpu.create_command_encoder(gpu::CommandEncoderDesc {
             name: "main",
             buffer_count: 2,
@@ -372,7 +402,7 @@ impl BladeRenderer {
         let rendering_parameters = RenderingParameters::from_env(context);
         let pipelines = BladePipelines::new(
             &context.gpu,
-            surface.info(),
+            surface_info,
             rendering_parameters.path_sample_count,
         );
         let instance_belt = BufferBelt::new(BufferBeltDescriptor {
@@ -391,16 +421,16 @@ impl BladeRenderer {
         let (path_intermediate_texture, path_intermediate_texture_view) =
             create_path_intermediate_texture(
                 &context.gpu,
-                surface.info().format,
-                config.size.width,
-                config.size.height,
+                surface_info.format,
+                size.width,
+                size.height,
             );
         let (path_intermediate_msaa_texture, path_intermediate_msaa_texture_view) =
             create_msaa_texture_if_needed(
                 &context.gpu,
-                surface.info().format,
-                config.size.width,
-                config.size.height,
+                surface_info.format,
+                size.width,
+                size.height,
                 rendering_parameters.path_sample_count,
             )
             .unzip();
@@ -416,6 +446,7 @@ impl BladeRenderer {
         Ok(Self {
             gpu: Arc::clone(&context.gpu),
             surface,
+            surface_info,
             surface_config,
             command_encoder,
             last_sync_point: None,
@@ -482,8 +513,7 @@ impl BladeRenderer {
         if always_resize || gpu_size != self.surface_config.size {
             self.wait_for_gpu();
             self.surface_config.size = gpu_size;
-            self.gpu
-                .reconfigure_surface(&mut self.surface, self.surface_config);
+            self.reconfigure_surface();
             self.gpu.destroy_texture(self.path_intermediate_texture);
             self.gpu
                 .destroy_texture_view(self.path_intermediate_texture_view);
@@ -496,7 +526,7 @@ impl BladeRenderer {
             let (path_intermediate_texture, path_intermediate_texture_view) =
                 create_path_intermediate_texture(
                     &self.gpu,
-                    self.surface.info().format,
+                    self.surface_info.format,
                     gpu_size.width,
                     gpu_size.height,
                 );
@@ -505,7 +535,7 @@ impl BladeRenderer {
             let (path_intermediate_msaa_texture, path_intermediate_msaa_texture_view) =
                 create_msaa_texture_if_needed(
                     &self.gpu,
-                    self.surface.info().format,
+                    self.surface_info.format,
                     gpu_size.width,
                     gpu_size.height,
                     self.rendering_parameters.path_sample_count,
@@ -516,16 +546,22 @@ impl BladeRenderer {
         }
     }
 
+    fn reconfigure_surface(&mut self) {
+        if let Some(surface) = &mut self.surface {
+            self.gpu.reconfigure_surface(surface, self.surface_config);
+            self.surface_info = surface.info();
+        }
+    }
+
     pub fn update_transparency(&mut self, transparent: bool) {
         if transparent != self.surface_config.transparent {
             self.wait_for_gpu();
             self.surface_config.transparent = transparent;
-            self.gpu
-                .reconfigure_surface(&mut self.surface, self.surface_config);
+            self.reconfigure_surface();
             self.pipelines.destroy(&self.gpu);
             self.pipelines = BladePipelines::new(
                 &self.gpu,
-                self.surface.info(),
+                self.surface_info,
                 self.rendering_parameters.path_sample_count,
             );
         }
@@ -562,7 +598,9 @@ impl BladeRenderer {
 
     #[cfg(target_os = "macos")]
     pub fn layer_ptr(&self) -> *mut metal::CAMetalLayer {
-        objc2::rc::Retained::as_ptr(&self.surface.metal_layer()) as *mut _
+        objc2::rc::Retained::as_ptr(
+            &self.surface.as_ref().expect("window surface").metal_layer(),
+        ) as *mut _
     }
 
     #[profiling::function]
@@ -637,7 +675,9 @@ impl BladeRenderer {
         self.instance_belt.destroy(&self.gpu);
         self.gpu.destroy_command_encoder(&mut self.command_encoder);
         self.pipelines.destroy(&self.gpu);
-        self.gpu.destroy_surface(&mut self.surface);
+        if let Some(surface) = &mut self.surface {
+            self.gpu.destroy_surface(surface);
+        }
         self.gpu.destroy_texture(self.path_intermediate_texture);
         self.gpu
             .destroy_texture_view(self.path_intermediate_texture_view);
@@ -657,7 +697,7 @@ impl BladeRenderer {
             if self.backdrop.is_none() {
                 // An unsupported filter must not close the launcher on hover.
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    super::backdrop::Backdrop::new(&self.gpu, self.surface.info())
+                    super::backdrop::Backdrop::new(&self.gpu, self.surface_info)
                 })) {
                     Ok(blur) => self.backdrop = Some(blur),
                     Err(_) => {
@@ -684,12 +724,15 @@ impl BladeRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) {
+        if self.surface.is_none() {
+            return;
+        }
         let has_backdrop = self.prepare_backdrop(scene);
         self.start_encoding(has_backdrop);
 
         let frame = {
             profiling::scope!("acquire frame");
-            self.surface.acquire_frame()
+            self.surface.as_mut().expect("window surface").acquire_frame()
         };
         self.command_encoder.init_texture(frame.texture());
         self.encode_scene(scene, has_backdrop, frame.texture_view());
@@ -701,7 +744,7 @@ impl BladeRenderer {
     /// Renders the scene into an image of the window size, without showing it.
     pub fn capture(&mut self, scene: &Scene) -> Option<crate::RenderImage> {
         let size = self.surface_config.size;
-        let format = self.surface.info().format;
+        let format = self.surface_info.format;
         let swap_red_and_blue = match format {
             gpu::TextureFormat::Bgra8Unorm | gpu::TextureFormat::Bgra8UnormSrgb => false,
             gpu::TextureFormat::Rgba8Unorm | gpu::TextureFormat::Rgba8UnormSrgb => true,
@@ -752,7 +795,7 @@ impl BladeRenderer {
         self.gpu.destroy_texture_view(view);
         self.gpu.destroy_texture(texture);
 
-        let premultiplied = matches!(self.surface.info().alpha, gpu::AlphaMode::PreMultiplied);
+        let premultiplied = matches!(self.surface_info.alpha, gpu::AlphaMode::PreMultiplied);
         for pixel in pixels.chunks_exact_mut(4) {
             if swap_red_and_blue {
                 pixel.swap(0, 2);
@@ -798,7 +841,7 @@ impl BladeRenderer {
                 self.surface_config.size.width as f32,
                 self.surface_config.size.height as f32,
             ],
-            premultiplied_alpha: match self.surface.info().alpha {
+            premultiplied_alpha: match self.surface_info.alpha {
                 gpu::AlphaMode::Ignored | gpu::AlphaMode::PostMultiplied => 0,
                 gpu::AlphaMode::PreMultiplied => 1,
             },

@@ -182,13 +182,16 @@ fn repairing_renames_the_entry_and_its_existing_shortcuts() {
         .create_desktop_shortcut(&program.id, Some(&desktop))
         .unwrap();
     // The test program is not a launcher, so its shortcuts are rewritten as one.
-    let text = fs::read_to_string(&shortcut).unwrap();
-    let current = std::env::current_exe().unwrap();
-    fs::write(
-        &shortcut,
-        text.replace(&*current.to_string_lossy(), "/opt/PeliGames/peligames"),
-    )
-    .unwrap();
+    let as_launcher = || {
+        let text = fs::read_to_string(&shortcut).unwrap();
+        let current = std::env::current_exe().unwrap();
+        fs::write(
+            &shortcut,
+            text.replace(&*current.to_string_lossy(), "/opt/PeliGames/peligames"),
+        )
+        .unwrap();
+    };
+    as_launcher();
     let found = || {
         services
             .program_shortcuts(&fixture.home, &program.id)
@@ -228,6 +231,18 @@ fn repairing_renames_the_entry_and_its_existing_shortcuts() {
             .remove_program_shortcuts(&fixture.home, "peligames:missing")
             .is_err()
     );
+
+    // The launcher changed place while the disk of the game was not mounted.
+    as_launcher();
+    fs::remove_file(&program.executable).unwrap();
+    let foreign = desktop.join("foreign.desktop");
+    fs::write(&foreign, "[Desktop Entry]\nExec=peligames --launch-game /other.exe\n").unwrap();
+    let launcher = Path::new("/home/u/.local/share/PeliGames/peligames");
+    services.redirect_program_shortcuts(&fixture.home, launcher);
+    let text = fs::read_to_string(&shortcut).unwrap();
+    assert!(text.contains(&format!("Exec=\"{}\" --launch-game", launcher.display())));
+    assert!(text.contains("Name=Outro nome\n"));
+    assert!(fs::read_to_string(&foreign).unwrap().contains("Exec=peligames "));
 }
 
 #[test]

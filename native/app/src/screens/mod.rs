@@ -1,4 +1,5 @@
 pub(crate) mod addon_panel;
+pub(crate) mod appimage;
 pub(crate) mod chrome;
 pub mod community;
 pub(crate) mod connections;
@@ -22,6 +23,7 @@ mod report_dialog;
 mod settings;
 mod sidebar;
 pub(crate) mod titlebar;
+pub(crate) mod welcome;
 pub(crate) mod window_frame;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
@@ -353,7 +355,6 @@ impl Render for Shell {
                                 Route::Community => self.community_screen(window, cx),
                                 Route::Settings => self.settings_screen(window, cx),
                                 Route::Game(_) => self.library_screen(window, cx),
-                                Route::Welcome => self.welcome_screen(cx),
                                 Route::Discord | Route::Donate | Route::Membership => {
                                     unreachable!("sidebar actions do not change page")
                                 }
@@ -405,6 +406,8 @@ impl Render for Shell {
             .children(self.discord_panel_layer(window, cx))
             .children(self.matrix_stream_dock_layer(window, cx))
             .children(self.launch_teleport_layer(window, cx))
+            .children(self.appimage_layer(window, cx))
+            .children(self.welcome_layer(window, cx))
             .child(self.chrome_layer(window, cx))
             .children(screen)
             .children(reveal)

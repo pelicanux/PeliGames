@@ -1,6 +1,7 @@
 //! Typed in-process services. JSON is only a storage/external protocol detail.
 mod addon_launch;
 mod addon_paths;
+pub mod appimage;
 pub mod artwork_thumbnails;
 pub mod addons;
 pub mod background;
