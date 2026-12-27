@@ -393,6 +393,15 @@ pub fn discover_game_executables(root: &Path, baseline: &BTreeSet<PathBuf>) -> V
     found
 }
 
+/// The Windows program inside `root` most likely to be the game called `name`.
+/// Used where no launcher tells which executable a game starts, as for its icon.
+pub fn likely_game_executable(root: &Path, name: &str) -> Option<PathBuf> {
+    walk_executables(root, false)
+        .into_iter()
+        .filter(|path| extension_lower(path) == "exe")
+        .min_by_key(|path| executable_rank_key(root, path, name))
+}
+
 fn executable_rank_key(root: &Path, path: &Path, query_name: &str) -> (i32, usize, u64) {
     let stem = path
         .file_stem()
@@ -998,6 +1007,35 @@ mod tests {
         game_profiles::{GameProfile, ProfileKind},
     };
     use std::{os::unix::fs::PermissionsExt, sync::Arc};
+
+    #[test]
+    fn likely_game_executable_prefers_the_game_name_then_the_shallowest_program() {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-likely-executable-{}",
+            uuid::Uuid::new_v4()
+        ));
+        for (file, size) in [
+            ("Engine/Binaries/Win64/CrashReportClient.exe", 4096),
+            ("Palworld.exe", 16),
+            ("Pal/Binaries/Win64/Palworld-Win64-Shipping.exe", 8192),
+            ("Tools/Editor.exe", 32768),
+            ("readme.txt", 8),
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, vec![0u8; size]).unwrap();
+        }
+        assert_eq!(
+            likely_game_executable(&root, "Palworld"),
+            Some(root.join("Palworld.exe"))
+        );
+        assert_eq!(
+            likely_game_executable(&root, "Unrelated Title"),
+            Some(root.join("Palworld.exe"))
+        );
+        assert_eq!(likely_game_executable(&root.join("missing"), "Palworld"), None);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     fn make_executable(path: &Path, body: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();

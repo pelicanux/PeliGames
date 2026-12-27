@@ -155,7 +155,7 @@ impl DesktopServices {
             &game.info.name,
             &identity,
             &crate::launch_request::shortcut_launcher()?,
-            "applications-games",
+            &self.shortcut_icon(&external_executable(game).unwrap_or_default()),
         )
     }
     pub fn run_details_program(
@@ -249,6 +249,19 @@ impl DesktopServices {
         );
         crate::wine_tool_launch::launch(command, &prefix, action)
     }
+}
+
+/// The program whose icon stands for an external game: the one its launcher reports, or the
+/// likeliest in the installation folder when the launcher, such as Steam, names none.
+fn external_executable(game: &LibraryGame) -> Option<PathBuf> {
+    let directory = game.directory.as_deref().map(Path::new);
+    if let Some(executable) = game.executable.as_deref().map(Path::new) {
+        return Some(match directory {
+            Some(directory) if executable.is_relative() => directory.join(executable),
+            _ => executable.to_path_buf(),
+        });
+    }
+    peligames_core::game_installation::likely_game_executable(directory?, &game.info.name)
 }
 
 fn resolve_external_prefix_runner(

@@ -981,33 +981,6 @@ impl Shell {
                     ))
                     .into_any_element();
 
-                // The shortcut is named after the game, so it sits beside the name field.
-                let shortcut_line = div()
-                    .w_full()
-                    .h(px(38.))
-                    .pl(px(12.))
-                    .pr(px(3.))
-                    .rounded(px(9.))
-                    .border_1()
-                    .border_color(colors.line)
-                    .bg(colors.card2)
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(13. * scale))
-                            .text_color(rgb(colors.muted))
-                            .child(
-                                self.i18n
-                                    .section("ui-modern-game-options", "desktop_shortcut_uses_name"),
-                            ),
-                    )
-                    .child(self.desktop_shortcut_button(blocked, cx))
-                    .into_any_element();
                 let choose_detected = details_mini_btn(
                     cx,
                     "opts-choose-exe",
@@ -1051,11 +1024,7 @@ impl Shell {
                                     .into_any_element(),
                                 None,
                             )))
-                            .child(div().flex_1().min_w_0().child(field_block(
-                                self.i18n.section("ui-modern-game-options", "desktop_shortcut"),
-                                shortcut_line,
-                                None,
-                            ))),
+                            .child(self.desktop_shortcut_field(blocked, cx)),
                     )
                     .child(field_block(
                         self.i18n.section("gameInfo", "prefixDirectory"),
@@ -1078,18 +1047,7 @@ impl Shell {
                         None,
                     ))
             }))
-            .children(external.then(|| self.external_game_fields(game, cx)))
-            // External games have no name field here, so their shortcut keeps its own row.
-            .children(external.then(|| {
-                details_row(cx, true)
-                    .child(
-                        div().text_size(px(14. * scale)).child(
-                            self.i18n
-                                .section("ui-modern-game-options", "desktop_shortcut"),
-                        ),
-                    )
-                    .child(self.desktop_shortcut_button(blocked, cx))
-            }))
+            .children(external.then(|| self.external_game_fields(game, blocked, cx)))
             .child(
                 details_row(cx, true)
                     .child(
@@ -1118,6 +1076,51 @@ impl Shell {
             )
             .child(self.render_prefix_programs_section(game, cx))
             .child(details_action_feedback(s, scale))
+    }
+
+    /// The desktop shortcut is named after the game, so it is offered beside the name field.
+    pub(super) fn desktop_shortcut_field(&self, blocked: bool, cx: &mut Context<Self>) -> Div {
+        let scale = self.preferences.scale;
+        let colors = palette(cx);
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .text_size(px(12. * scale))
+                    .text_color(rgb(colors.muted))
+                    .child(self.i18n.section("ui-modern-game-options", "desktop_shortcut")),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .h(px(38.))
+                    .pl(px(12.))
+                    .pr(px(3.))
+                    .rounded(px(9.))
+                    .border_1()
+                    .border_color(colors.line)
+                    .bg(colors.card2)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13. * scale))
+                            .text_color(rgb(colors.muted))
+                            .child(
+                                self.i18n
+                                    .section("ui-modern-game-options", "desktop_shortcut_uses_name"),
+                            ),
+                    )
+                    .child(self.desktop_shortcut_button(blocked, cx)),
+            )
     }
 
     fn desktop_shortcut_button(&self, blocked: bool, cx: &mut Context<Self>) -> Stateful<Div> {

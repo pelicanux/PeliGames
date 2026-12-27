@@ -226,6 +226,17 @@ impl DesktopServices {
         crate::wine_tool_launch::launch(command, prefix, action)
     }
 
+    /// Icon of a desktop shortcut that starts `executable`: the program's own icon, or the
+    /// PeliGames logo when it has none; the theme's game icon only if neither can be stored.
+    pub(crate) fn shortcut_icon(&self, executable: &Path) -> String {
+        executable_icon::shortcut_icon_at(
+            executable,
+            &paths::layout::join(self.root(), "icons/executables"),
+        )
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "applications-games".into())
+    }
+
     pub fn create_desktop_shortcut(
         &self,
         path: &str,
@@ -238,12 +249,7 @@ impl DesktopServices {
             .or_else(|| dirs::home_dir().map(|home| home.join("Desktop")))
             .ok_or("Área de trabalho indisponível.")?;
         let launcher = crate::launch_request::shortcut_launcher()?;
-        let icon = executable_icon::shortcut_icon_at(
-            Path::new(&entry.executable),
-            &paths::layout::join(self.root(), "icons/executables"),
-        )
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "applications-games".into());
+        let icon = self.shortcut_icon(Path::new(&entry.executable));
         game_settings::write_desktop_shortcut_at(
             &desktop,
             &entry.name,

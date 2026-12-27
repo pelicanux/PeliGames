@@ -8,6 +8,7 @@ impl Shell {
     pub(super) fn external_game_fields(
         &self,
         game: &LibraryGame,
+        shortcut_blocked: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scale = self.preferences.scale;
@@ -31,23 +32,40 @@ impl Shell {
             )
             .child(
                 div()
-                    .text_size(px(12. * scale))
-                    .text_color(rgb(colors.muted))
-                    .child(self.i18n.section("gameModes", "gameName")),
-            )
-            .child(
-                div()
-                    .h(px(38.))
-                    .px(px(12.))
-                    .rounded(px(9.))
-                    .border_1()
-                    .border_color(colors.line)
-                    .bg(colors.card)
+                    .w_full()
                     .flex()
-                    .items_center()
-                    .text_size(px(13. * scale))
-                    .opacity(0.7)
-                    .child(game.info.name.clone()),
+                    .items_start()
+                    .gap(px(14.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(12. * scale))
+                                    .text_color(rgb(colors.muted))
+                                    .child(self.i18n.section("gameModes", "gameName")),
+                            )
+                            .child(
+                                div()
+                                    .debug_selector(|| "opts-external-name".into())
+                                    .h(px(38.))
+                                    .px(px(12.))
+                                    .rounded(px(9.))
+                                    .border_1()
+                                    .border_color(colors.line)
+                                    .bg(colors.card)
+                                    .flex()
+                                    .items_center()
+                                    .text_size(px(13. * scale))
+                                    .opacity(0.7)
+                                    .child(game.info.name.clone()),
+                            ),
+                    )
+                    .child(self.desktop_shortcut_field(shortcut_blocked, cx)),
             )
             .child(
                 div()
