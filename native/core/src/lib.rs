@@ -78,6 +78,7 @@ pub mod release_date;
 
 pub mod launcher_updates;
 
+pub mod addon_launch;
 pub mod addon_store;
 
 pub mod reports;
