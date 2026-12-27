@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::os::unix::{fs::PermissionsExt, io::AsRawFd};
 use std::{
+    ffi::OsStr,
     fs,
     future::Future,
     io::{Cursor, Read},
@@ -66,9 +67,9 @@ fn cached(base: &Path) -> Option<PathBuf> {
     crate::installation_validation::executable_file(&path).then_some(path)
 }
 
-fn system(home: &Path) -> Result<Option<PathBuf>, String> {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
+fn system(search: Option<&OsStr>, home: &Path) -> Result<Option<PathBuf>, String> {
+    if let Some(paths) = search {
+        for directory in std::env::split_paths(paths) {
             let candidate = directory.join("umu-run");
             if crate::installation_validation::executable_file(&candidate) {
                 return candidate.canonicalize().map(Some).map_err(|e| e.to_string());
@@ -81,13 +82,22 @@ fn system(home: &Path) -> Result<Option<PathBuf>, String> {
 
 /// The umu-run available right now, without touching the network.
 pub fn installed(base: &Path, home: &Path) -> Result<Option<PathBuf>, String> {
-    Ok(system(home)?.or_else(|| cached(base)))
+    installed_on(std::env::var_os("PATH").as_deref(), base, home)
+}
+
+/// `search` is the PATH to look in, so tests do not depend on the machine's own UMU.
+pub(crate) fn installed_on(
+    search: Option<&OsStr>,
+    base: &Path,
+    home: &Path,
+) -> Result<Option<PathBuf>, String> {
+    Ok(system(search, home)?.or_else(|| cached(base)))
 }
 
 /// The system's umu-run, or the portable release in `base`, downloaded on first use.
 /// Blocks on the network: never call it from the UI thread.
 pub fn resolve(base: &Path, home: &Path, cancelled: Cancelled) -> Result<PathBuf, String> {
-    if let Some(path) = system(home)? {
+    if let Some(path) = system(std::env::var_os("PATH").as_deref(), home)? {
         return Ok(path);
     }
     ensure_at(base, cancelled).map_err(|error| {
@@ -433,6 +443,29 @@ mod tests {
         );
         ensure_with(&base.0, &|| false, async { Ok(package("1.4.0", bytes)) }).unwrap();
         assert_eq!(fs::read(&run).unwrap(), ZIPAPP);
+    }
+
+    #[test]
+    fn the_given_search_path_wins_over_the_home_and_the_downloaded_copy() {
+        let base = Base::new();
+        let place = |directory: &str| {
+            let file = base.0.join(directory).join("umu-run");
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "#!/bin/sh\n").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            file.canonicalize().unwrap()
+        };
+        let (umu, home) = (base.0.join("runners/umu"), base.0.join("home"));
+        let found = |search: Option<&OsStr>| installed_on(search, &umu, &home).unwrap();
+        fs::create_dir_all(&umu).unwrap();
+        assert_eq!(found(None), None);
+        let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
+        let downloaded = install(&umu, package("1.4.0", bytes)).unwrap();
+        assert_eq!(found(None), Some(downloaded));
+        let local = place("home/.local/bin");
+        assert_eq!(found(None), Some(local));
+        let system = place("bin");
+        assert_eq!(found(Some(base.0.join("bin").as_os_str())), Some(system));
     }
 
     #[test]

@@ -115,6 +115,7 @@ fn prepare_peligames_launch(
         path,
         executable,
         extra_arguments,
+        || umu_manager::resolve(&paths.umu_runners, &paths.home, &|| false),
         crate::advanced_settings::executable_on_path,
     )
 }
@@ -124,6 +125,7 @@ fn prepare_peligames_launch_with(
     path: &str,
     executable: Option<&str>,
     extra_arguments: &[String],
+    resolve_umu: impl FnOnce() -> Result<PathBuf, String>,
     resolve_wrapper: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<PreparedLaunch, String> {
     let (entry, roots) = find_registered_entry(&paths.index, path)?;
@@ -145,9 +147,7 @@ fn prepare_peligames_launch_with(
         .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
     let prefix = prefix.canonicalize().map_err(|e| e.to_string())?;
 
-    let backend = runner_backend_with(&entry.proton, || {
-        umu_manager::resolve(&paths.umu_runners, &paths.home, &|| false)
-    })?;
+    let backend = runner_backend_with(&entry.proton, resolve_umu)?;
     let settings: crate::advanced_settings::AdvancedSettings = serde_json::from_value(
         serde_json::to_value(&entry.advanced).map_err(|e| e.to_string())?,
     )
@@ -214,11 +214,12 @@ fn prepare_peligames_launch_with(
 fn prepare_umu_with(
     paths: &ExecutionPaths,
     path: &str,
+    installed: impl FnOnce(&Path, &Path) -> Result<Option<PathBuf>, String>,
     resolve: impl FnOnce(&Path, &Path, umu_manager::Cancelled) -> Result<PathBuf, String>,
 ) -> Result<Option<ExecutionStatus>, String> {
     let (entry, _) = find_registered_entry(&paths.index, path)?;
     if native_wine(&validate_proton(&entry.proton)?).is_some()
-        || umu_manager::installed(&paths.umu_runners, &paths.home)?.is_some()
+        || installed(&paths.umu_runners, &paths.home)?.is_some()
     {
         return Ok(None);
     }
@@ -455,7 +456,9 @@ impl ExecutionManager {
     ) -> Result<ExecutionStatus, String> {
         // Before taking the session lock: status polling and Stop must keep working
         // during a download.
-        if let Some(cancelled) = prepare_umu_with(paths, path, umu_manager::resolve)? {
+        if let Some(cancelled) =
+            prepare_umu_with(paths, path, umu_manager::installed, umu_manager::resolve)?
+        {
             return Ok(cancelled);
         }
         let mut sessions = self.owned_sessions.lock().map_err(|e| e.to_string())?;
@@ -1280,10 +1283,20 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         });
     }
 
+    /// Only what the fixture provides: the machine running the tests may have its own UMU.
+    fn fixture_umu(base: &Path, home: &Path) -> Result<Option<PathBuf>, String> {
+        umu_manager::installed_on(None, base, home)
+    }
+
     fn prepared_words(paths: &ExecutionPaths, path: &str, program: Option<&str>) -> Vec<String> {
-        let command = prepare_peligames_launch_with(paths, path, program, &["--extra".into()], |tool| {
-            Ok(Path::new("/tools").join(tool))
-        })
+        let command = prepare_peligames_launch_with(
+            paths,
+            path,
+            program,
+            &["--extra".into()],
+            || fixture_umu(&paths.umu_runners, &paths.home)?.ok_or("UMU ausente".into()),
+            |tool| Ok(Path::new("/tools").join(tool)),
+        )
         .unwrap()
         .command;
         std::iter::once(command.get_program())
@@ -1353,9 +1366,14 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
             ["/tools/gamemoderun", &wine, &path, "-dx11"]
         );
 
-        let missing = prepare_peligames_launch_with(&paths, &path, None, &[], |tool| {
-            Err(format!("{tool} ausente"))
-        });
+        let missing = prepare_peligames_launch_with(
+            &paths,
+            &path,
+            None,
+            &[],
+            || panic!("UMU is not needed"),
+            |tool| Err(format!("{tool} ausente")),
+        );
         assert_eq!(missing.err().unwrap(), "gamemoderun ausente");
     }
 
@@ -1422,7 +1440,7 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         let manager = ExecutionManager::new();
         let outcome = std::thread::scope(|scope| {
             let start = scope.spawn(|| {
-                prepare_umu_with(&paths, &path, |base, _, cancelled| {
+                prepare_umu_with(&paths, &path, fixture_umu, |base, _, cancelled| {
                     assert_eq!(base, paths.umu_runners);
                     let deadline = Instant::now() + Duration::from_secs(5);
                     while !cancelled() {
@@ -1459,16 +1477,16 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         let unexpected = |_: &Path, _: &Path, _: umu_manager::Cancelled| -> Result<PathBuf, String> {
             panic!("UMU is not needed")
         };
-        assert_eq!(prepare_umu_with(&paths, &path, unexpected), Ok(None));
+        assert_eq!(prepare_umu_with(&paths, &path, fixture_umu, unexpected), Ok(None));
 
         use_proton(&temp, &paths, &game_dir);
-        let failed = prepare_umu_with(&paths, &path, |_, _, _| Err("sem conexão".into()));
+        let failed = prepare_umu_with(&paths, &path, fixture_umu, |_, _, _| Err("sem conexão".into()));
         assert_eq!(failed, Err("sem conexão".into()));
         assert!(execution_registry::statuses_at(&paths.registry).is_empty());
 
         let umu = paths.home.join(".local/bin/umu-run");
         write_exec(&umu, "#!/bin/sh\nexit 0\n");
-        assert_eq!(prepare_umu_with(&paths, &path, unexpected), Ok(None));
+        assert_eq!(prepare_umu_with(&paths, &path, fixture_umu, unexpected), Ok(None));
         save_options(&paths, &game_dir, serde_json::json!({"options": {"gamemode": true}}));
         assert_eq!(
             prepared_words(&paths, &path, None),
