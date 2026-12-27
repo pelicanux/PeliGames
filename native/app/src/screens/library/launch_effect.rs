@@ -11,7 +11,11 @@ use crate::{
         },
     },
     state::Shell,
-    widgets::{motion::cubic_bezier, palette, theme::mix_rgb},
+    widgets::{
+        motion::{cubic_bezier, whole_pixel},
+        palette,
+        theme::mix_rgb,
+    },
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{interface::LaunchEffect, library::LibraryGame};
@@ -868,23 +872,30 @@ fn paint_tux_wink_eyelid(
     }
 }
 
-fn tux_svg_layer(asset_name: &'static str, color: u32, angle_rad: f32) -> Svg {
+fn tux_svg_layer(
+    asset_name: &'static str,
+    color: u32,
+    angle_rad: f32,
+    shift: Point<Pixels>,
+) -> Svg {
     svg()
         .path(SharedString::from(asset_name))
         .absolute()
         .inset_0()
         .size_full()
         .text_color(rgb(color))
-        .with_transformation(Transformation::rotate(radians(angle_rad)))
+        .with_transformation(Transformation::rotate(radians(angle_rad)).with_translation(shift))
 }
 
 /// Builds the peeking Tux head (`viewBox="7 0 10 9"`) positioned at the cover's bottom-right corner.
+/// `shift` moves it by the fraction of a device pixel that layout cannot express.
 fn tux_peek_element(
     cover_w: f32,
     cover_h: f32,
     shown: f32,
     lid_scale: f32,
     lash_alpha: f32,
+    shift: Point<Pixels>,
 ) -> Div {
     let tux_w = cover_w * 0.86;
     let tux_h = tux_w * 0.9;
@@ -902,11 +913,11 @@ fn tux_peek_element(
         .w(px(tux_w))
         .h(px(tux_h))
         .child(
-            tux_svg_layer("tux-head-white.svg", 0xfafaf5, angle_rad)
+            tux_svg_layer("tux-head-white.svg", 0xfafaf5, angle_rad, shift)
                 .debug_selector(|| "tux-layer-white".into()),
         )
         .child(
-            tux_svg_layer("tux-head-dark.svg", 0x141820, angle_rad)
+            tux_svg_layer("tux-head-dark.svg", 0x141820, angle_rad, shift)
                 .debug_selector(|| "tux-layer-dark".into()),
         )
         .when(lid_scale > 0.01 || lash_alpha > 0.01, |d| {
@@ -914,7 +925,7 @@ fn tux_peek_element(
                 canvas(
                     |_, _, _| {},
                     move |b, _, window, _| {
-                        paint_tux_wink_eyelid(window, b, angle_deg, lid_scale, lash_alpha);
+                        paint_tux_wink_eyelid(window, b + shift, angle_deg, lid_scale, lash_alpha);
                     },
                 )
                 .absolute()
@@ -922,11 +933,11 @@ fn tux_peek_element(
             )
         })
         .child(
-            tux_svg_layer("tux-head-beak.svg", 0xffc02b, angle_rad)
+            tux_svg_layer("tux-head-beak.svg", 0xffc02b, angle_rad, shift)
                 .debug_selector(|| "tux-layer-beak".into()),
         )
         .child(
-            tux_svg_layer("tux-head-beak-outline.svg", 0x8e4d0d, angle_rad)
+            tux_svg_layer("tux-head-beak-outline.svg", 0x8e4d0d, angle_rad, shift)
                 .debug_selector(|| "tux-layer-beak-outline".into()),
         )
 }
@@ -1045,6 +1056,20 @@ fn ease_in_out_sheen(t: f32) -> f32 {
     }
 }
 
+/// `cover-launch-float`: 6px up and back in 3.2s, `ease-in-out` each way.
+fn cover_float(landed_secs: f32) -> f32 {
+    let phase = (landed_secs / 3.2).fract() * 2.0;
+    let rise = if phase < 1.0 { phase } else { 2.0 - phase };
+    -6.0 * cubic_bezier(0.42, 0.0, 0.58, 1.0, rise)
+}
+
+/// Where the artwork of a cover at `rect` is painted: half a device pixel past every side, for its
+/// edge to be antialiased.
+fn artwork_plane(rect: Bounds<Pixels>, device: f32) -> Bounds<Pixels> {
+    rect.dilate(px(0.5 / device))
+}
+
+/// The cover glides with its shadow and border, so it is not moved to whole pixels.
 fn paint_cover_artwork(
     window: &mut Window,
     rect: Bounds<Pixels>,
@@ -1057,7 +1082,8 @@ fn paint_cover_artwork(
     }
     let corners = Corners::all(px(radius));
     if let Some(img) = image {
-        let _ = window.paint_image(rect, corners, img.clone(), 0, false);
+        let plane = artwork_plane(rect, window.scale_factor());
+        let _ = window.paint_image_unsnapped(plane, rect, corners, img.clone(), 0, false);
     } else {
         window.paint_quad(
             fill(
@@ -1525,6 +1551,7 @@ impl Shell {
                         tux_progress,
                         0.0,
                         0.0,
+                        Point::default(),
                     ))
                 })
                 .into_any_element(),
@@ -1553,6 +1580,11 @@ impl Shell {
             .max(60.0)
             .min((vp_h - target_h - 196.0).max(58.0));
         let target_left = (vp_w - target_w) * 0.5;
+        // On whole device pixels, where the cover is sharp whenever it does not move.
+        let device = window.scale_factor();
+        let [target_left, target_top, target_w, target_h] =
+            [target_left, target_top, target_w, target_h]
+                .map(|value| f32::from(whole_pixel(px(value), device)));
         let base_target = Bounds {
             origin: point(px(target_left), px(target_top)),
             size: size(px(target_w), px(target_h)),
@@ -1563,7 +1595,7 @@ impl Shell {
         let countdown_progress = (elapsed / delay_secs).clamp(0.0, 1.0);
         let landed_secs = tp.landed_at.map(|at| at.elapsed().as_secs_f32());
         let float_dy = match (landed_secs, reduced) {
-            (Some(ls), false) => -3.5 + 3.5 * (ls * std::f32::consts::TAU / 2.8).cos(),
+            (Some(ls), false) => cover_float(ls),
             _ => 0.0,
         };
         let floating_target = Bounds {
@@ -1898,19 +1930,24 @@ impl Shell {
                                                 ),
                                                 size: size(px(tw * 4.0), px(th * 6.0)),
                                             };
+                                            // The nearest whole pixels: neighbours stay together
+                                            // and end exactly on the cover that replaces them.
+                                            let plane = artwork_plane(
+                                                full_bounds.map(|side| whole_pixel(side, device)),
+                                                device,
+                                            );
                                             window.with_content_mask(
                                                 Some(ContentMask { bounds: tile_rect }),
                                                 |window| {
                                                     if let Some(ref img) = cover_image {
-                                                        let _ = window
-                                                            .paint_image_in_rounded_viewport(
-                                                                full_bounds,
-                                                                tile_rect,
-                                                                Corners::all(px(3.0)),
-                                                                img.clone(),
-                                                                0,
-                                                                false,
-                                                            );
+                                                        let _ = window.paint_image_unsnapped(
+                                                            plane,
+                                                            tile_rect,
+                                                            Corners::all(px(3.0)),
+                                                            img.clone(),
+                                                            0,
+                                                            false,
+                                                        );
                                                     } else {
                                                         window.paint_quad(fill(
                                                             tile_rect,
@@ -2107,20 +2144,23 @@ impl Shell {
                 .when_some(
                     penguin_overlay,
                     |d, (cover_rect, cover_radius, shown, lid_scale, lash_alpha)| {
-                        let cx_pos = f32::from(cover_rect.origin.x);
-                        let cy_pos = f32::from(cover_rect.origin.y) - 50.0;
+                        // Layout takes the whole pixels; the drawing is moved by the rest.
+                        let whole = cover_rect.origin.map(|value| whole_pixel(value, device));
+                        let shift = cover_rect.origin - whole;
                         let cw = f32::from(cover_rect.size.width);
                         let ch = f32::from(cover_rect.size.height);
                         d.child(
                             div()
                                 .absolute()
-                                .left(px(cx_pos))
-                                .top(px(cy_pos))
+                                .left(whole.x)
+                                .top(whole.y - whole_pixel(px(50.), device))
                                 .w(px(cw))
                                 .h(px(ch))
                                 .rounded(px(cover_radius))
                                 .overflow_hidden()
-                                .child(tux_peek_element(cw, ch, shown, lid_scale, lash_alpha)),
+                                .child(tux_peek_element(
+                                    cw, ch, shown, lid_scale, lash_alpha, shift,
+                                )),
                         )
                     },
                 )
@@ -2331,11 +2371,24 @@ impl Shell {
 
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests {
-    use super::Shell;
+    use super::{Shell, cover_float};
     use crate::widgets::icons::Assets;
     use gpui::{AssetSource, Modifiers, MouseButton, px};
     use peligames_desktop::{connections::Service, interface::LaunchEffect, library::LibraryGame};
     use std::time::Duration;
+
+    #[test]
+    fn the_landed_cover_floats_as_in_the_original() {
+        for (seconds, expected) in [(0., 0.), (0.8, -3.), (1.6, -6.), (2.4, -3.), (3.2, 0.)] {
+            let offset = cover_float(seconds);
+            assert!((offset - expected).abs() < 0.01, "{offset} at {seconds}s");
+        }
+        // No frame of a 180 Hz display moves the cover by a visible step.
+        for frame in 0..1200 {
+            let seconds = frame as f32 / 180.;
+            assert!((cover_float(seconds + 1. / 180.) - cover_float(seconds)).abs() < 0.05);
+        }
+    }
 
     #[gpui::test]
     fn tux_layers_overlay_identically(cx: &mut gpui::TestAppContext) {
