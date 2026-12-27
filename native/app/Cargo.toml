@@ -8,7 +8,7 @@ default-run = "peligames-native"
 
 [dependencies]
 gpui = {version = "=0.2.2", default-features = false, features = ["wayland", "x11", "font-kit", "modifier-key-events"]}
-peligames-desktop = {path = "../desktop"}
+peligames-desktop = {path = "../desktop", features = ["game-overlay"]}
 peligames-scene = {path = "../scene"}
 peligames-addon-kit = {path = "../../addons/_infra/sdk"}
 serde_json = "1"

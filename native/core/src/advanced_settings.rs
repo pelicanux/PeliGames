@@ -1,6 +1,11 @@
 //! Per-entry launch options. Environment values and wrapper arguments never use a shell.
 
-use crate::{mangohud_config, mangohud_presets::Preset, paths};
+use crate::{
+    game_overlay::{self, Overlay},
+    mangohud_config,
+    mangohud_presets::Preset,
+    paths,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -715,20 +720,26 @@ pub fn configured_launch_command(
     umu: &Path,
     settings: Option<&AdvancedSettings>,
 ) -> Result<std::process::Command, String> {
+    let overlay = match settings {
+        Some(settings) => game_overlay::prepare(settings, &paths::app_root()?)?,
+        None => None,
+    };
     configured_launch_command_at(
         &mangohud_config::directory()?,
         umu,
         settings,
+        overlay.as_ref(),
         executable_on_path,
     )
 }
 
-/// `mangohud` is the profile folder in use; `resolve` locates each program placed
-/// before the runner.
+/// `mangohud` is the profile folder in use, `overlay` is the one installed for this game and
+/// `resolve` locates each program placed before the runner.
 pub fn configured_launch_command_at(
     mangohud: &Path,
     umu: &Path,
     settings: Option<&AdvancedSettings>,
+    overlay: Option<&Overlay>,
     resolve: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<std::process::Command, String> {
     let global = mangohud_config::global_enabled_at(mangohud).unwrap_or(false);
@@ -773,6 +784,10 @@ pub fn configured_launch_command_at(
             wrappers.push((resolve(&spec.key)?, Vec::new()));
         }
     }
+    // Last, so its libraries reach the game and not the tools that come before it.
+    if let Some(overlay) = overlay {
+        wrappers.push((overlay.runner.clone(), vec!["--".into()]));
+    }
     let mut command = if let Some((first, args)) = wrappers.first() {
         let mut cmd = std::process::Command::new(first);
         cmd.args(args);
@@ -806,8 +821,8 @@ pub fn configured_launch_command_at(
         command
             .env("PELI_OVERLAY_GENERAL", if enabled { "1" } else { "0" })
             .env("PELI_OVERLAY_DISABLED", if enabled { "0" } else { "1" });
-        if enabled && let Ok(root) = paths::app_root() {
-            command.env("PELI_OVERLAY_CONFIG_ROOT", root);
+        if let Some(overlay) = overlay {
+            command.env("PELI_OVERLAY_CONFIG_ROOT", &overlay.root);
         }
     }
     command.env_remove("PELI_OVERLAY_BACKGROUND_FPS");

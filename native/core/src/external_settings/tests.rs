@@ -4,6 +4,7 @@ use crate::{
     launch_profiles::profile_io,
 };
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
+const HELPER: &[u8] = b"#!/bin/sh\nexit 0\n";
 struct Fixture {
     home: PathBuf,
     root: PathBuf,
@@ -449,6 +450,59 @@ fn flatpak_steam_keeps_its_runtime_and_proton_mapping_separate() {
         runner.to_string_lossy()
     );
     assert!(!native.exists());
+}
+
+#[test]
+fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    let overlay = AdvancedSettings {
+        overlay_enabled: Some(true),
+        ..Default::default()
+    };
+    let profile = |f: &Fixture| {
+        let saved = f.configure(overlay.clone(), None).unwrap();
+        let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+        let folder = Path::new(&export.profiles).to_path_buf();
+        // Refreshing at startup must not move it back to the launcher folder.
+        crate::launch_profiles::refresh_all_at(folder.parent().unwrap()).unwrap();
+        profile_io::universal(&folder, &export.id).unwrap().unwrap()
+    };
+    let runner = |profile: &crate::launch_profiles::profile::Profile| {
+        let marker = profile.command.len() - 1;
+        assert_eq!(profile.command[marker - 1], "--");
+        PathBuf::from(&profile.command[marker - 2])
+    };
+    let launcher = paths::app_root().unwrap();
+    let native = profile(&f);
+    assert!(runner(&native).starts_with(&launcher));
+    assert!(runner(&native).is_file());
+    assert_eq!(
+        native.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
+        launcher.to_str()
+    );
+
+    let sandbox = f
+        .home
+        .join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::rename(f.home.join(".local/share/Steam"), &sandbox).unwrap();
+    f.game.flatpak = true;
+    f.game.external_id = "Steam:flatpak:42".into();
+    let folder = steam::flatpak_directory(&f.home).unwrap();
+    assert!(folder.starts_with(sandbox.canonicalize().unwrap()));
+    let sandboxed = profile(&f);
+    assert!(runner(&sandboxed).starts_with(&folder));
+    assert!(runner(&sandboxed).is_file());
+    assert_eq!(
+        sandboxed.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
+        folder.to_str()
+    );
+
+    // Every other sandbox still refuses it.
+    f.game.launcher = "Heroic".into();
+    f.game.external_id = "Heroic:flatpak:42".into();
+    assert!(f.configure(overlay, None).unwrap_err().contains("Flatpak"));
 }
 
 #[test]

@@ -90,7 +90,7 @@ pub(crate) fn current_line(profiles: &Path, line: &str) -> String {
     })
 }
 
-fn rebuild_document(path: &Path, id: &str) -> Result<(), String> {
+fn rebuild_document(root: &Path, path: &Path, id: &str) -> Result<(), String> {
     let directory = path.parent().ok_or("Perfil sem pasta.")?;
     // Per-AppID files are profiles of older versions or references to a universal one.
     let previous = match app_id(id) {
@@ -102,7 +102,7 @@ fn rebuild_document(path: &Path, id: &str) -> Result<(), String> {
         return Ok(());
     };
     let mods = previous.source["mod_options"].as_str().map(str::to_owned);
-    let next = rebuild(&previous, mods.as_deref())?;
+    let next = rebuild(root, &previous, mods.as_deref())?;
     match app_id(id) {
         Ok(app) => next.validate(app)?,
         Err(_) => next.validate_id(id)?,
@@ -137,7 +137,7 @@ pub fn refresh_all_at(root: &Path) -> Result<(), String> {
     rename_hashed(&directory)?;
     let mut errors = Vec::new();
     for (path, id) in documents(&directory)? {
-        if let Err(error) = rebuild_document(&path, &id) {
+        if let Err(error) = rebuild_document(root, &path, &id) {
             errors.push(format!("{id}: {error}"));
         }
     }

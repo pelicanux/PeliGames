@@ -151,7 +151,8 @@ fn configure_with(
     resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
 ) -> Result<SavedExternalSettings, String> {
     advanced.validate()?;
-    if game.flatpak && advanced.overlay_enabled == Some(true) {
+    // Flatpak Steam runs its own copy of the overlay; the other sandboxes cannot read one.
+    if game.flatpak && game.launcher != "Steam" && advanced.overlay_enabled == Some(true) {
         return Err("O overlay interno ainda não está disponível no Flatpak.".into());
     }
     if game.native_linux && proton_patch.is_some() {
