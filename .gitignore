@@ -115,3 +115,7 @@ __pycache__/
 /src/previewUpscaler.ts
 /src-tauri/gen/
 /src-tauri/icons/generated/
+
+# Local agent settings and game covers used only while developing.
+/.claude/
+/native/app/assets/covers/*.jpg
