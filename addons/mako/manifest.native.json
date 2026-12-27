@@ -2,7 +2,7 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "mako",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "name": "MAKO",
   "summary": "MAKO frame generation and scaling, with optional Lossless Scaling models.",
   "author": "PeliGames contributors",

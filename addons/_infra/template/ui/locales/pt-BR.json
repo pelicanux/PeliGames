@@ -1,0 +1,9 @@
+{
+  "tab": "Saudação",
+  "style": "Estilo da saudação",
+  "style_casual": "Informal",
+  "style_formal": "Formal",
+  "message_casual": "Oi! Bora jogar?",
+  "message_formal": "Bom dia. Seus jogos estão prontos.",
+  "unknown_action": "Este add-on não conhece esse controle."
+}

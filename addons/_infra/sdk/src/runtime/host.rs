@@ -1,4 +1,7 @@
-use super::{actor::serve, selection::Selection, Error, ErrorKind, Limits, Phase, Result, Status};
+use super::{
+    actor::serve, selection::Selection, transport::Environment, Error, ErrorKind, Limits, Phase,
+    Result, Status,
+};
 use crate::{
     protocol::{self, Request},
     registry::{State, Store},
@@ -46,7 +49,7 @@ pub struct ServiceHost {
     slots: Mutex<BTreeMap<String, Slot>>,
     closing: AtomicBool,
     limits: Limits,
-    launcher: Option<PathBuf>,
+    environment: Environment,
 }
 impl Default for ServiceHost {
     fn default() -> Self {
@@ -60,12 +63,18 @@ impl ServiceHost {
             slots: Mutex::new(BTreeMap::new()),
             closing: AtomicBool::new(false),
             limits,
-            launcher: None,
+            environment: Environment::default(),
         }
     }
     /// Executable that services name when they register links with the desktop.
     pub fn with_launcher(mut self, launcher: Option<PathBuf>) -> Self {
-        self.launcher = launcher;
+        self.environment.launcher = launcher;
+        self
+    }
+    /// Let services write to this process's stderr instead of discarding what they print.
+    /// For development tools: the launcher never shows raw service output.
+    pub fn with_visible_diagnostics(mut self) -> Self {
+        self.environment.show_diagnostics = true;
         self
     }
     /// Caller holds its registry-operation lock until submission finishes. Waiting
@@ -139,7 +148,7 @@ impl ServiceHost {
                 status,
                 done,
                 self.limits.clone(),
-                self.launcher.clone(),
+                self.environment.clone(),
             ));
             slots.insert(
                 id.into(),

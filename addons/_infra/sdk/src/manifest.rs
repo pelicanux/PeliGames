@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const HOST_API: u32 = 1;
+/// Version of the contract in this kit, the one `host_version` is compared with. It is not the
+/// version of the launcher.
+pub const HOST_VERSION: &str = "0.5.5";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

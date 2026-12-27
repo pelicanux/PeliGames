@@ -2,7 +2,7 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "afmf",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "AFMF",
   "summary": "Per-game frame generation and presentation compatibility for afmf-linux.",
   "author": "PeliGames contributors",

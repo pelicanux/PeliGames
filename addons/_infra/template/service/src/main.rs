@@ -1,74 +1,69 @@
+//! Talks to PeliGames over stdin and stdout. To print something for yourself, use `eprintln!`.
+mod screen;
+mod settings;
+mod text;
+
 use peligames_addon_kit::{
     manifest::Manifest,
-    native_ui::{Category, Control, Request, Section, View},
+    native_ui::{validate, Request},
     protocol::{RpcError, ServiceCall},
     service::serve,
 };
-use serde_json::{json, Value};
+use serde_json::Value;
+use settings::Settings;
 use std::io;
+use text::Text;
 
 fn main() -> io::Result<()> {
-    let manifest: Manifest = serde_json::from_str(include_str!("../../manifest.json"))
-        .expect("valid bundled example manifest");
+    let manifest: Manifest =
+        serde_json::from_str(include_str!("../../manifest.json")).expect("valid manifest.json");
     serve(
         io::stdin().lock(),
         io::stdout().lock(),
         &manifest,
-        |method, params| match method {
-            "native.view" => call::<Request>(params).map(|request| json!(view(&request))),
-            "echo" => call::<Value>(params),
-            _ => Err(RpcError {
-                code: -32601,
-                message: "Method not found".into(),
-            }),
-        },
+        |method, params| answer(&manifest.name, method, params),
     )
 }
 
-fn call<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, RpcError> {
-    serde_json::from_value::<ServiceCall<T>>(params)
-        .map(|call| call.request)
-        .map_err(|_| RpcError {
-            code: -32602,
-            message: "Invalid service call".into(),
-        })
+fn answer(title: &str, method: &str, params: Value) -> Result<Value, RpcError> {
+    if !["native.view", "native.action"].contains(&method) {
+        return Err(RpcError {
+            code: -32601,
+            message: format!("Method not found: {method}"),
+        });
+    }
+    let call: ServiceCall<Request> =
+        serde_json::from_value(params).map_err(|error| failure(error.to_string()))?;
+    // The folder PeliGames reserves for what this add-on saves.
+    let folder = call.host.component_directory;
+    let text = Text::new(&call.request.context.language);
+
+    if method == "native.action" {
+        let action = call
+            .request
+            .action
+            .ok_or_else(|| failure("Missing action"))?;
+        let settings = Settings::load(&folder).map_err(failure)?;
+        screen::action(&text, settings, action)
+            .and_then(|changed| changed.save(&folder))
+            .map_err(failure)?;
+        // PeliGames asks for the screen again after every action.
+        return Ok(Value::Null);
+    }
+
+    let settings = Settings::load(&folder).map_err(failure)?;
+    let view = screen::view(title, &text, &settings);
+    validate(&view).map_err(failure)?;
+    serde_json::to_value(view).map_err(|error| failure(error.to_string()))
 }
 
-/// The launcher draws this screen; add controls with an `id` and answer `native.action`.
-fn view(request: &Request) -> View {
-    View {
-        title: "Example add-on".into(),
-        categories: vec![Category {
-            id: "main".into(),
-            label: "Example".into(),
-            icon: "settings".into(),
-            hint: String::new(),
-            enabled: true,
-            hide_header: false,
-            sections: vec![Section {
-                controls: vec![Control::Row {
-                    label: "Interface language".into(),
-                    text: request.context.language.clone(),
-                    controls: Vec::new(),
-                }],
-                ..Default::default()
-            }],
-        }],
-        ..Default::default()
+/// PeliGames shows this message to the person using the add-on.
+fn failure(message: impl Into<String>) -> RpcError {
+    RpcError {
+        code: -32000,
+        message: message.into(),
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_example_view_follows_the_contract() {
-        let request: Request = serde_json::from_value(json!({
-            "context": {"language": "en", "directory": null, "native_game": false},
-            "action": null,
-        }))
-        .unwrap();
-        peligames_addon_kit::native_ui::validate(&view(&request)).unwrap();
-    }
-}
+mod tests;
