@@ -2,7 +2,7 @@
 use super::*;
 use peligames_desktop::{
     details_settings::AdvancedSettings,
-    game_overlay::{Level, Session, Status, started_at},
+    game_overlay::{Level, Outcome, Session, Status, Unavailable, started_at},
 };
 
 const TEXTS: &str = "ui-game-performance-panel";
@@ -22,11 +22,11 @@ impl OverlayStatus {
             .overlay_enabled
             .unwrap_or_else(|| self.status.as_ref().is_some_and(|status| status.inherited))
     }
-    pub(super) fn unavailable(&self) -> Option<&str> {
-        self.status.as_ref()?.unavailable.as_deref()
+    pub(super) fn unavailable(&self) -> Option<Unavailable> {
+        self.status.as_ref()?.unavailable
     }
-    pub(super) fn limiter_missing(&self) -> Option<&str> {
-        self.status.as_ref()?.limiter_missing.as_deref()
+    pub(super) fn limiter_missing(&self) -> bool {
+        self.status.as_ref().is_some_and(|status| status.limiter_missing)
     }
     /// Every other Flatpak launcher is unavailable, so an available one is Steam.
     fn runs_inside_the_sandbox(&self, game: &LibraryGame) -> bool {
@@ -48,7 +48,32 @@ impl OverlayStatus {
     }
 }
 
+fn unavailable_text(reason: Unavailable) -> &'static str {
+    match reason {
+        Unavailable::Flatpak => "overlay_not_available_on_flatpak",
+        Unavailable::SteamNeverOpened => "open_flatpak_steam_once",
+        Unavailable::Edition => "overlay_requires_the_linux_x86_64_edition",
+        Unavailable::GameFolder => "game_folder_unavailable",
+        Unavailable::Linux32 => "linux_32_bit_not_supported",
+        Unavailable::UnknownArchitecture => "unknown_game_architecture",
+    }
+}
+
 impl Shell {
+    fn overlay_outcome(&self, outcome: &Outcome) -> String {
+        let (key, reason) = match outcome {
+            Outcome::Working => ("session_working", ""),
+            Outcome::NotLoaded(reason) => ("session_not_loaded", reason.as_str()),
+            Outcome::UncoveredImage(reason) => ("session_uncovered_image", reason.as_str()),
+            Outcome::UncoveredInput(reason) => ("session_uncovered_input", reason.as_str()),
+            Outcome::WithoutInput => ("session_without_input", ""),
+            Outcome::UnsupportedWaylandInput => ("session_unsupported_wayland_input", ""),
+            Outcome::WithoutVulkanWindow => ("session_without_vulkan_window", ""),
+            Outcome::NothingRecorded => ("session_nothing_recorded", ""),
+        };
+        self.i18n.section(TEXTS, key).replace("{reason}", reason)
+    }
+
     /// Reads it again when the game opens or closes, because that is when the answer changes.
     pub(super) fn refresh_overlay_status(&mut self, cx: &mut Context<Self>) {
         let Some(game) = self.details_runtime.selected.clone() else {
@@ -89,7 +114,7 @@ impl Shell {
         let details = &self.details_runtime;
         let overlay = &details.settings.overlay;
         if let Some(reason) = overlay.unavailable() {
-            return reason.to_owned();
+            return self.i18n.section(TEXTS, unavailable_text(reason));
         }
         let mut text = self.i18n.section(
             TEXTS,
@@ -109,7 +134,7 @@ impl Shell {
         let session: &Session = overlay.status.as_ref()?.last_session.as_ref()?;
         let scale = self.preferences.scale;
         let colors = palette(cx);
-        let tone = match session.level {
+        let tone = match session.outcome.level() {
             Level::Working => 0x4ade80,
             Level::Warning => 0xfbbf24,
             Level::Error => 0xf87171,
@@ -142,7 +167,7 @@ impl Shell {
                     div()
                         .text_size(px(12. * scale))
                         .text_color(rgb(colors.muted))
-                        .child(session.summary.clone()),
+                        .child(self.overlay_outcome(&session.outcome)),
                 )
                 .when(!session.steps.is_empty(), |d| {
                     d.child(

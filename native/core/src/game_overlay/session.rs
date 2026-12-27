@@ -17,12 +17,40 @@ pub enum Level {
     Error,
 }
 
+/// What the last launch showed. The interface has a text for each one; `String` carries the
+/// reason as the runner or the renderer wrote it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outcome {
+    Working,
+    NotLoaded(String),
+    /// The game draws to an image that the overlay does not cover.
+    UncoveredImage(String),
+    /// Same, because this window has no input route.
+    UncoveredInput(String),
+    WithoutInput,
+    UnsupportedWaylandInput,
+    WithoutVulkanWindow,
+    NothingRecorded,
+}
+
+impl Outcome {
+    pub fn level(&self) -> Level {
+        match self {
+            Self::Working => Level::Working,
+            Self::NotLoaded(_) | Self::UncoveredImage(_) | Self::UncoveredInput(_) => Level::Error,
+            Self::WithoutInput
+            | Self::UnsupportedWaylandInput
+            | Self::WithoutVulkanWindow
+            | Self::NothingRecorded => Level::Warning,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     /// Seconds since the Unix epoch, from the file name.
     pub started: u64,
-    pub level: Level,
-    pub summary: String,
+    pub outcome: Outcome,
     pub steps: Vec<String>,
 }
 
@@ -50,11 +78,10 @@ pub fn last_session(roots: &[PathBuf], directory: &Path) -> Option<Session> {
             return None;
         }
         let name = path.file_stem()?.to_str()?;
-        let (level, summary, steps) = diagnose(&text);
+        let (outcome, steps) = diagnose(&text);
         Some(Session {
             started: name.split('-').next()?.parse().unwrap_or(0),
-            level,
-            summary,
+            outcome,
             steps,
         })
     })
@@ -73,7 +100,7 @@ fn read(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn diagnose(text: &str) -> (Level, String, Vec<String>) {
+fn diagnose(text: &str) -> (Outcome, Vec<String>) {
     // Every process of the launch writes here (a launcher, then the game): keep who said what,
     // and let the success of one outweigh the refusal of another.
     let mut entries: Vec<(&str, &str)> = Vec::new();
@@ -101,45 +128,26 @@ fn diagnose(text: &str) -> (Level, String, Vec<String>) {
             .filter(|reason| !reason.starts_with("compatível"))
             .and_then(|reason| reason.split(';').next())
     });
-    let (level, summary) = if let Some(error) = refused {
-        (Level::Error, format!("O overlay não foi carregado: {error}"))
+    let outcome = if let Some(error) = refused {
+        Outcome::NotLoaded(error.into())
     } else if has("Entrada do jogo reconhecida") {
-        (
-            Level::Working,
-            "Funcionou na última execução: painel pronto e atalho disponível.".into(),
-        )
+        Outcome::Working
     } else if let Some(reason) = swapchain {
-        let hint = if reason.contains("rota de entrada") {
-            " Jogos nativos Linux só têm entrada no Wayland nativo; em X11/XWayland, o overlay atende jogos executados pelo Wine/Proton."
+        if reason.contains("rota de entrada") {
+            Outcome::UncoveredInput(reason.into())
         } else {
-            ""
-        };
-        (
-            Level::Error,
-            format!("O jogo usa uma imagem que o overlay ainda não cobre ({reason}).{hint}"),
-        )
+            Outcome::UncoveredImage(reason.into())
+        }
     } else if has("Renderer preparado") || has("Aguardando uma rota de entrada") {
-        (
-            Level::Warning,
-            "O painel foi desenhado, mas o overlay não recebeu teclado e mouse do jogo. Em X11/XWayland isso só funciona com jogos executados pelo Wine/Proton; jogos nativos Linux precisam do Wayland nativo.".into(),
-        )
+        Outcome::WithoutInput
     } else if has("Rota de entrada Wayland não suportada") {
-        (
-            Level::Warning,
-            "O compositor ou o jogo usa uma rota de entrada Wayland não suportada.".into(),
-        )
+        Outcome::UnsupportedWaylandInput
     } else if has("Runner: camada Vulkan e entrada preparadas") {
-        (
-            Level::Warning,
-            "O overlay foi preparado, mas o jogo não criou uma tela Vulkan com ele. Causas comuns: jogo em OpenGL, jogo Windows de 32 bits sem o novo WoW64, ou fechado antes de abrir a janela.".into(),
-        )
+        Outcome::WithoutVulkanWindow
     } else {
-        (
-            Level::Warning,
-            "A sessão não registrou nenhuma etapa do overlay.".into(),
-        )
+        Outcome::NothingRecorded
     };
-    (level, summary, steps)
+    (outcome, steps)
 }
 
 #[cfg(test)]
@@ -173,22 +181,24 @@ mod tests {
         let roots = [root.join("missing"), root.clone()];
         let find = |game: &str| last_session(&roots, &Path::new("/games").join(game));
         let hades = find("Hades").unwrap();
-        assert_eq!((hades.started, hades.level), (100, Level::Working));
+        assert_eq!((hades.started, hades.outcome), (100, Outcome::Working));
         let refused = find("Hades2").unwrap();
-        assert_eq!(refused.level, Level::Error);
-        assert!(refused.summary.contains("permissões seguras"));
-        assert!(find("Native").unwrap().summary.contains("Wayland nativo"));
+        assert_eq!(refused.outcome.level(), Level::Error);
+        let reason = "Biblioteca sem propriedade/permissões seguras.";
+        assert_eq!(refused.outcome, Outcome::NotLoaded(reason.into()));
+        let reason = "superfície sem uma rota de entrada compatível";
+        assert_eq!(find("Native").unwrap().outcome, Outcome::UncoveredInput(reason.into()));
         assert_eq!(find("Celeste"), None);
         fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn a_working_process_outweighs_the_launcher_window_that_was_refused() {
-        assert!(diagnose(PREPARED).1.contains("OpenGL"));
-        let (level, _, steps) = diagnose(&format!(
+        assert_eq!(diagnose(PREPARED).0, Outcome::WithoutVulkanWindow);
+        let (outcome, steps) = diagnose(&format!(
             "{PREPARED}Launcher.exe\tSwapchain: flags de criação da swapchain ainda não cobertas; superfície=Xlib(1)\n{RECOGNIZED}"
         ));
-        assert_eq!(level, Level::Working);
+        assert_eq!(outcome, Outcome::Working);
         assert!(steps.iter().any(|step| step.starts_with("Launcher.exe: Swapchain")));
         assert!(steps.iter().any(|step| step.starts_with("Game.exe: Entrada")));
     }

@@ -2,8 +2,8 @@
 //! Each payload has its own folder, so a command written before an update keeps opening.
 mod session;
 mod support;
-pub use session::{Level, Session, last_session};
-pub use support::{check_game, limits_unfocused_fps, reaches_launcher};
+pub use session::{Level, Outcome, Session, last_session};
+pub use support::{Unavailable, check_game, limits_unfocused_fps, reaches_launcher};
 
 pub(crate) use crate::release_features::OVERLAY_RUNNER as RUNNER;
 use crate::{advanced_settings::AdvancedSettings, paths, release_features};
@@ -17,7 +17,6 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-const MISSING: &str = "O overlay interno exige a edição Linux x86_64 do PeliGames.";
 const PREFERENCES: &str = "frame-overlay.json";
 const PREFERENCES_LIMIT: u64 = 65536;
 const DEFAULT_SHORTCUT: &str = "F8";
@@ -137,7 +136,7 @@ impl Payload<'_> {
     /// Returns the runner, after repairing whatever is missing or was changed.
     fn install(&self, folder: &Path) -> Result<PathBuf, String> {
         if !self.complete() {
-            return Err(MISSING.into());
+            return Err("O overlay interno exige a edição Linux x86_64 do PeliGames.".into());
         }
         // LD_PRELOAD and LD_AUDIT separate their entries with both characters.
         if folder

@@ -171,9 +171,12 @@ impl Shell {
                                         let settings = &mut shell.details_runtime.settings;
                                         let mut next = settings.draft.clone();
                                         if next.background_fps.is_none()
-                                            && let Some(error) = settings.overlay.limiter_missing()
+                                            && settings.overlay.limiter_missing()
                                         {
-                                            settings.error = Some(error.to_owned());
+                                            settings.error = Some(shell.i18n.section(
+                                                "ui-game-performance-panel",
+                                                "unfocused_fps_limit_requires_mangohud",
+                                            ));
                                             cx.notify();
                                             return;
                                         }

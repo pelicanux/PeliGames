@@ -9,6 +9,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Why the overlay cannot be turned on in a game. The interface has a text for each one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unavailable {
+    Flatpak,
+    /// Flatpak Steam has no folder of its own until it is opened once.
+    SteamNeverOpened,
+    /// This build of the launcher does not carry the overlay.
+    Edition,
+    GameFolder,
+    Linux32,
+    UnknownArchitecture,
+}
+
 /// Flatpak Steam runs its own copy of the overlay; the other sandboxes cannot read one.
 pub fn reaches_launcher(launcher: &str, flatpak: bool) -> bool {
     !flatpak || launcher == "Steam"
@@ -25,16 +38,14 @@ pub fn check_game(
     directory: &Path,
     executable: Option<&str>,
     sandboxed: bool,
-) -> Result<(), String> {
+) -> Result<(), Unavailable> {
     if sandboxed {
-        return Err("O overlay interno ainda não está disponível no Flatpak.".into());
+        return Err(Unavailable::Flatpak);
     }
     if !super::bundled() {
-        return Err(super::MISSING.into());
+        return Err(Unavailable::Edition);
     }
-    let directory = directory
-        .canonicalize()
-        .map_err(|_| "Pasta do jogo indisponível. Verifique a montagem do disco.")?;
+    let directory = directory.canonicalize().map_err(|_| Unavailable::GameFolder)?;
     let executable = executable
         .map(PathBuf::from)
         .and_then(|path| path.canonicalize().ok())
@@ -49,8 +60,8 @@ pub fn check_game(
         // A 32-bit Windows game draws through a 64-bit Linux process under the new WoW64, so its
         // own architecture cannot rule the overlay out.
         (Some("32-bits"), Some(path)) if windows(&path) => Ok(()),
-        (Some("32-bits"), _) => Err("Processos Linux de 32 bits ainda não são suportados pelo overlay. O teste WoW64 é destinado a executáveis Windows.".into()),
-        _ => Err("Não foi possível confirmar a arquitetura do executável deste jogo. O MAKO pode ser usado sem o overlay.".into()),
+        (Some("32-bits"), _) => Err(Unavailable::Linux32),
+        _ => Err(Unavailable::UnknownArchitecture),
     }
 }
 
@@ -83,17 +94,20 @@ mod tests {
         for machine in [0x8664u16, 0x014c] {
             bytes[68..70].copy_from_slice(&machine.to_le_bytes());
             check(&bytes, false).unwrap();
-            assert!(check(&bytes, true).unwrap_err().contains("Flatpak"));
+            assert_eq!(check(&bytes, true), Err(Unavailable::Flatpak));
         }
         bytes[68..70].copy_from_slice(&0xffffu16.to_le_bytes());
-        assert!(check(&bytes, false).unwrap_err().contains("arquitetura"));
+        assert_eq!(check(&bytes, false), Err(Unavailable::UnknownArchitecture));
         // Allowing 32-bit Windows games must not allow 32-bit Linux ones.
         bytes[..4].copy_from_slice(b"\x7fELF");
         bytes[4] = 1;
-        assert!(check(&bytes, false).unwrap_err().contains("Linux de 32 bits"));
+        assert_eq!(check(&bytes, false), Err(Unavailable::Linux32));
         bytes[4] = 2;
         check(&bytes, false).unwrap();
-        assert!(check_game(&root.join("missing"), exe.to_str(), false).is_err());
+        assert_eq!(
+            check_game(&root.join("missing"), exe.to_str(), false),
+            Err(Unavailable::GameFolder)
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }

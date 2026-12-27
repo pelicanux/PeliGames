@@ -1,8 +1,8 @@
 //! The overlay panel tells whether the game supports it and what happened the last time.
 use super::tests::fixture;
 use crate::state::Shell;
-use peligames_desktop::details_settings::LaunchWrapper;
 use gpui::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, px, size};
+use peligames_desktop::{details_settings::LaunchWrapper, game_overlay::Unavailable};
 
 struct Cleanup(std::path::PathBuf);
 impl Drop for Cleanup {
@@ -68,7 +68,7 @@ fn overlay_panel_checks_the_game_and_explains_its_last_launch(cx: &mut TestAppCo
     click(cx, "options-category-overlay");
     cx.update(|_, cx| {
         let overlay = &view.read(cx).details_runtime.settings.overlay;
-        assert!(overlay.unavailable().unwrap().contains("arquitetura"));
+        assert_eq!(overlay.unavailable(), Some(Unavailable::UnknownArchitecture));
     });
     click(cx, "overlay-enabled");
     assert_eq!(saved(&host), Some(false));

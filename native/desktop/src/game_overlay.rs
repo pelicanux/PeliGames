@@ -3,7 +3,7 @@ use crate::{
     DesktopServices,
     library::{LibraryGame, Sources},
 };
-pub use peligames_core::game_overlay::{Level, Session};
+pub use peligames_core::game_overlay::{Level, Outcome, Session, Unavailable};
 pub use peligames_core::release_features::enabled as published;
 use peligames_core::{advanced_settings::executable_on_path, external_settings, game_overlay};
 use std::path::Path;
@@ -13,11 +13,11 @@ pub struct Status {
     /// The game never got its own choice and still uses the one of an older version.
     pub inherited: bool,
     /// Why the overlay cannot be turned on in this game.
-    pub unavailable: Option<String>,
+    pub unavailable: Option<Unavailable>,
     /// Whether this game can have an unfocused FPS limit at all.
     pub limiter_supported: bool,
-    /// Why the unfocused FPS limit, which MangoHud applies, cannot be turned on.
-    pub limiter_missing: Option<String>,
+    /// MangoHud, which applies that limit, is not installed.
+    pub limiter_missing: bool,
     pub shortcut: String,
     pub last_session: Option<Session>,
 }
@@ -29,7 +29,7 @@ impl DesktopServices {
         let directory = Path::new(directory);
         let steam = external_settings::steam::flatpak_directory(&sources.home);
         let unavailable = if game.flatpak && game.info.launcher == "Steam" && steam.is_none() {
-            Some("Abra a Steam Flatpak uma vez antes de ativar o overlay.".into())
+            Some(Unavailable::SteamNeverOpened)
         } else {
             let sandboxed = !game_overlay::reaches_launcher(&game.info.launcher, game.flatpak);
             game_overlay::check_game(directory, metadata.executable.as_deref(), sandboxed).err()
@@ -42,7 +42,7 @@ impl DesktopServices {
             inherited: game_overlay::inherited(&settings, self.root()),
             unavailable,
             limiter_supported: game_overlay::limits_unfocused_fps(game.flatpak),
-            limiter_missing: executable_on_path("mangohud").err(),
+            limiter_missing: executable_on_path("mangohud").is_err(),
             shortcut: game_overlay::shortcut_label(self.root()),
             last_session: game_overlay::last_session(&roots, directory),
         }
