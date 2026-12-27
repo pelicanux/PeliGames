@@ -34,6 +34,12 @@ impl Fixture {
         )
         .unwrap();
         fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
+        fs::write(
+            payload.join(catalog::PACKAGE_PAGE),
+            r#"{"summary":{"en":"An experiment","pt-BR":"Um experimento"},"icon":"asset:addons/experiment.svg",
+                "screenshots":[{"image":"https://example.com/screen.png"},{"image":"asset:addons/screen.png"}]}"#,
+        )
+        .unwrap();
         let bytes = package::pack(manifest, &payload).unwrap();
         let digest = package::digest(&bytes);
         let file = self.0.join(format!("local-experiment-{version}.zip"));
@@ -97,6 +103,21 @@ async fn local_versions_selection_enable_and_uninstall_preserve_game_files() {
         .unwrap();
     assert!(!state.state.addons.contains_key("local-experiment"));
     assert_eq!(fs::read(game.join("Game.exe")).unwrap(), b"unchanged");
+}
+#[tokio::test]
+async fn an_imported_package_shows_the_store_page_it_brings() {
+    let f = Fixture::new();
+    let manager = f.manager();
+    let (path, sha) = f.archive("0.1.0");
+    manager.run(Operation::Import(path, sha), progress()).await.unwrap();
+    let entries = manager.snapshot().await.unwrap().entries();
+    let entry = entries.iter().find(|entry| entry.manifest.id == "local-experiment").unwrap();
+    let page = entry.presentation.as_ref().expect("the page of the package");
+    assert_eq!(page.summary["pt-BR"], "Um experimento");
+    assert_eq!(page.icon.as_deref(), Some("asset:addons/experiment.svg"));
+    // Nobody reviewed this page, so it does not make the launcher fetch a picture.
+    let pictures: Vec<_> = page.screenshots.iter().map(|shot| shot.image.as_str()).collect();
+    assert_eq!(pictures, ["asset:addons/screen.png"]);
 }
 #[tokio::test]
 async fn inspected_archive_must_not_change_before_import() {
@@ -190,6 +211,7 @@ fn installed(versions: &[&str], local: bool) -> (Overview, peligames_addon_kit::
         platform,
         host_version: "0.5.5".into(),
         contributions: Vec::new(),
+        pages: Default::default(),
     };
     (overview, entry)
 }

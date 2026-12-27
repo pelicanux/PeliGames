@@ -860,6 +860,22 @@ fn returning_to_addon_tab_restores_fullscreen_catalog_and_leaving_hub_clears_pan
         assert!(s.hub.native_panel.is_some(), "hub configure should mount native panel");
     });
 
+    // Changing the language of the launcher reaches the open panel without closing it.
+    let mounted = view.read_with(cx, |s, _| s.hub.native_panel.clone().unwrap().1);
+    let other = view.read_with(cx, |s, cx| {
+        if mounted.read(cx).language().starts_with("pt") { "en" } else { "pt-BR" }
+    });
+    view.update(cx, |s, cx| {
+        s.preferences.language = other.into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let panel = &view.read(cx).hub.native_panel.as_ref().unwrap().1;
+        assert_eq!(panel, &mounted, "the open panel is kept");
+        assert_eq!(panel.read(cx).language(), other);
+    });
+
     // Leaving AddonHub must drop the mounted Hub Settings panel so it cannot poll in background.
     view.update(cx, |s, cx| s.navigate(Route::Library, cx));
     cx.run_until_parked();

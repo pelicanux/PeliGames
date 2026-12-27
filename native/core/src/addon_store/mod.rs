@@ -33,6 +33,8 @@ pub struct Overview {
     pub platform: String,
     pub host_version: String,
     pub contributions: Vec<UiContribution>,
+    /// Store pages that the installed packages bring with them, by add-on.
+    pub pages: std::collections::BTreeMap<String, peligames_addon_kit::storefront::Presentation>,
 }
 impl Overview {
     /// Store entries retain delisted installed packages, exactly as navigation.ts.
@@ -57,7 +59,9 @@ impl Overview {
         }
         for entry in &mut entries {
             if entry.presentation.is_none() {
-                entry.presentation = catalog::bundled_presentation(&entry.manifest.id);
+                let id = &entry.manifest.id;
+                entry.presentation =
+                    self.pages.get(id).cloned().or_else(|| catalog::bundled_presentation(id));
             }
         }
         entries
@@ -120,7 +124,9 @@ impl Manager {
         let (catalog, catalog_warning) =
             catalog::load_at(&layout::join(&self.root, layout::ADDON_CATALOG))?;
         let contributions = ui::contributions(&state, &self.host, &self.platform);
+        let pages = catalog::package_pages(&self.store().packages, &state);
         Ok(Overview {
+            pages,
             catalog,
             catalog_warning,
             mangohud_installed: crate::mangohud_runtime::mangohud_status().installed,

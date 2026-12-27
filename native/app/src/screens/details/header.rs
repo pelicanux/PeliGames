@@ -52,21 +52,29 @@ impl Shell {
                 chips.push(self.details_chip(last, cx).into_any_element());
             }
         }
-        if game.info.launcher == "PeliGames" {
+        // The games whose launch settings the launcher keeps, as in the settings tabs.
+        if game.info.launcher == "PeliGames" || game.external_id.is_some() {
             let disclaimer = self.i18n.section(
                 "ui-game-configuration-chips",
                 "saved_configuration_not_a_live_runtime_confirmation",
             );
-            let profile = self.details_runtime.settings.monitoring_profile.as_ref();
-            for badge in configuration_badges(
-                &self.details_runtime.settings.draft,
-                profile,
-                &self.i18n,
-            ) {
+            let settings = &self.details_runtime.settings;
+            let generators = self.hub.overview.as_ref().map(|overview| {
+                peligames_desktop::addons::frame_generators(&settings.draft, &overview.state)
+            });
+            let addons = generators.into_iter().flatten().map(|(id, name)| ConfigurationBadge {
+                id: format!("addon-{id}"),
+                label: name,
+                description: String::new(),
+            });
+            let profile = settings.monitoring_profile.as_ref();
+            let saved = configuration_badges(&settings.draft, profile, &self.i18n);
+            for badge in addons.chain(saved).collect::<Vec<_>>() {
                 let hint_id = format!("details-cfg-{}", badge.id);
-                let hint = self
-                    .hints
-                    .register(hint_id.clone(), format!("{} {disclaimer}", badge.description));
+                let hint = self.hints.register(
+                    hint_id.clone(),
+                    format!("{} {disclaimer}", badge.description).trim().to_owned(),
+                );
                 chips.push(
                     self.details_chip(badge.label, cx)
                         .id(SharedString::from(hint_id.clone()))
