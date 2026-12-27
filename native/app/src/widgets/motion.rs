@@ -1,4 +1,5 @@
-//! Easing curves shared by the native animations.
+//! Easing curves and positions shared by the native animations.
+use gpui::{Pixels, px};
 
 /// The CSS `cubic-bezier(x1, y1, x2, y2)` timing function.
 pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
@@ -22,4 +23,10 @@ pub fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
         }
     }
     sample(y1, y2, 0.5 * (low + high))
+}
+
+/// The nearest position made of whole device pixels, where images are sharp and the only kind
+/// layout can give.
+pub fn whole_pixel(value: Pixels, scale_factor: f32) -> Pixels {
+    px((f32::from(value) * scale_factor).round() / scale_factor)
 }
