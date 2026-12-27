@@ -1,0 +1,731 @@
+{
+  "host_api": 1,
+  "host_version": "0.5.5",
+  "received": {
+    "controls": {
+      "accent-note": {
+        "icon": "required: a string",
+        "text": "required: a string"
+      },
+      "bar-series": {
+        "label": "required: a string",
+        "maximum": "required: f64",
+        "samples": "required: a sequence"
+      },
+      "button": {
+        "confirmation": "optional, null: a string",
+        "danger": "required: a boolean",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "callout": {
+        "actions": "optional, []: a sequence",
+        "icon": "optional, \"\": a string",
+        "items": "optional, []: a sequence",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "check": {
+        "checked": "required: a boolean",
+        "enabled": "required: a boolean",
+        "hint": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "check-row": {
+        "checked": "required: a boolean",
+        "description": "required: a string",
+        "detail": "required: a string",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "metadata": "optional, omitted: a sequence"
+      },
+      "choice-cards": {
+        "choices": "required: a sequence",
+        "enabled": "required: a boolean",
+        "icons": "optional, []: a sequence",
+        "id": "required: a string",
+        "pickers": "optional, omitted: a sequence",
+        "value": "required: a string"
+      },
+      "color-field": {
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "value": "required: a string"
+      },
+      "comparison": {
+        "actions": "required: a sequence",
+        "detailed": "required: a boolean",
+        "export": "required: a boolean",
+        "hint": "required: a string",
+        "labels": "required: an array of length 2",
+        "metrics": "required: a sequence",
+        "mode": "required: missing field `kind`",
+        "notice": "required: a string",
+        "pickers": "required: an array of length 2",
+        "recordings": "required: an array of length 2",
+        "samples": "required: an array of length 2",
+        "title": "required: a string"
+      },
+      "dialog": {
+        "close_id": "required: a string",
+        "close_label": "required: a string",
+        "controls": "required: a sequence",
+        "footer": "optional, []: a sequence",
+        "icon": "required: a string",
+        "title": "required: a string",
+        "wide": "optional, false: a boolean"
+      },
+      "disclosure-grid": {
+        "cards": "required: a sequence",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "empty-state": {
+        "actions": "optional, []: a sequence",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "expandable-item": {
+        "body": "optional, omitted: a sequence",
+        "header": "required: missing field `kind`",
+        "id": "required: a string"
+      },
+      "file-picker": {
+        "directory": "required: a boolean",
+        "enabled": "required: a boolean",
+        "extensions": "required: a sequence",
+        "hint": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "file-row": {
+        "actions": "required: a sequence",
+        "description": "required: a string",
+        "id": "required: a string",
+        "metadata": "required: a sequence",
+        "selected": "optional, false: a boolean",
+        "title": "required: a string"
+      },
+      "folder-button": {
+        "label": "required: a string",
+        "path": "required: path string"
+      },
+      "form-card": {
+        "badge": "required: a string",
+        "body": "required: a sequence",
+        "heading": "required: missing field `kind`"
+      },
+      "heading": {
+        "text": "required: a string"
+      },
+      "host": {
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "icon-button": {
+        "confirmation": "optional, null: a string",
+        "danger": "optional, false: a boolean",
+        "enabled": "required: a boolean",
+        "icon": "required: a string",
+        "id": "required: a string",
+        "label": "optional, \"\": a string"
+      },
+      "icon-heading": {
+        "actions": "optional, []: a sequence",
+        "icon": "required: a string",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "info": {
+        "id": "required: a string",
+        "text": "required: a string"
+      },
+      "inline": {
+        "controls": "required: a sequence"
+      },
+      "input": {
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "placeholder": "required: a string",
+        "submit_label": "required: a string",
+        "value": "required: a string"
+      },
+      "inventory": {
+        "hint": "required: a string",
+        "items": "required: a sequence",
+        "label": "required: a string"
+      },
+      "item": {
+        "accent": "optional, null: a boolean",
+        "actions": "optional, []: a sequence",
+        "badge": "optional, null: a string",
+        "leading": "optional, []: a sequence",
+        "reorder": "optional, omitted: one of `action`, `group`, `value`",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "key-binding": {
+        "default": "required: a string",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "labeled-button": {
+        "confirmation": "optional, null: a string",
+        "danger": "optional, false: a boolean",
+        "enabled": "required: a boolean",
+        "icon": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string",
+        "quiet": "optional, false: a boolean",
+        "stretch": "optional, false: a boolean"
+      },
+      "link": {
+        "label": "required: a string",
+        "url": "required: a string"
+      },
+      "log-viewer": {
+        "actions": "optional, omitted: a sequence",
+        "copy_label": "required: a string",
+        "empty_text": "optional, \"\": a string",
+        "more_id": "optional, null: a string",
+        "more_label": "optional, null: a string",
+        "text": "required: a string"
+      },
+      "media-grid": {
+        "items": "required: a sequence"
+      },
+      "media-hero": {
+        "actions": "optional, []: a sequence",
+        "hint": "optional, \"\": a string",
+        "image_url": "optional, null: a string",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "number-field": {
+        "id": "required: a string",
+        "max": "required: f64",
+        "min": "required: f64",
+        "step": "required: f64",
+        "value": "required: f64"
+      },
+      "optional-number-field": {
+        "id": "required: a string",
+        "max": "required: u32",
+        "min": "required: u32",
+        "placeholder": "required: a string",
+        "step": "optional, omitted: u32",
+        "value": "optional, null: u32"
+      },
+      "page-footer": {
+        "actions": "required: a sequence"
+      },
+      "pagination": {
+        "enabled": "required: a boolean",
+        "next_id": "required: a string",
+        "page": "required: u32",
+        "page_size": "optional, null: a string",
+        "page_size_id": "optional, null: a string",
+        "page_sizes": "optional, []: a sequence",
+        "prev_id": "required: a string",
+        "total_pages": "required: u32"
+      },
+      "palette-choices": {
+        "choices": "required: a sequence",
+        "id": "required: a string"
+      },
+      "path": {
+        "label": "required: a string",
+        "path": "required: path string"
+      },
+      "pill-tabs": {
+        "choices": "required: a sequence",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "value": "required: a string"
+      },
+      "plain-field": {
+        "id": "required: a string",
+        "placeholder": "required: a string",
+        "value": "required: a string"
+      },
+      "position-preview": {
+        "actions": "optional, []: a sequence",
+        "footer": "optional, []: a sequence",
+        "frame": "required: one of `position`, `horizontal`, `font_scale`, `background_color`, `background_opacity`, `opacity`, `radius`, `offset_x`, `offset_y`, `lines`, `graph_color`",
+        "hint": "required: a string",
+        "id": "required: a string",
+        "positions": "required: a sequence",
+        "status": "optional, \"\": a string"
+      },
+      "preview-grid": {
+        "id": "required: a string",
+        "styles": "required: a sequence"
+      },
+      "progress": {
+        "current": "required: u64",
+        "detail": "required: a string",
+        "label": "required: a string",
+        "total": "required: u64"
+      },
+      "radio-group": {
+        "choices": "required: a sequence",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "range": {
+        "id": "required: a string",
+        "max": "required: f64",
+        "min": "required: f64",
+        "preview": "optional, null: one of its values",
+        "step": "required: f64",
+        "unit": "required: one of its values",
+        "value": "required: f64"
+      },
+      "row": {
+        "controls": "required: a sequence",
+        "label": "required: a string",
+        "text": "required: a string"
+      },
+      "scroll-list": {
+        "id": "required: a string",
+        "items": "required: a sequence",
+        "max_height": "required: u16"
+      },
+      "segmented": {
+        "choices": "required: a sequence",
+        "id": "required: a string",
+        "value": "required: a string"
+      },
+      "segmented-options": {
+        "choices": "required: a sequence",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "value": "required: a string"
+      },
+      "select": {
+        "choices": "required: a sequence",
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "setting-row": {
+        "controls": "required: a sequence",
+        "hint": "required: a string",
+        "icon": "optional, \"\": a string",
+        "label": "required: a string",
+        "marker": "optional, null: u32",
+        "reorder": "optional, null: one of `action`, `group`, `value`"
+      },
+      "settings-heading": {
+        "accent": "optional, false: a boolean",
+        "badge": "optional, \"\": a string",
+        "hint": "required: a string",
+        "title": "required: a string"
+      },
+      "shortcut": {
+        "enabled": "required: a boolean",
+        "id": "required: a string",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "split": {
+        "left": "required: a sequence",
+        "left_percent": "optional, 55: u8",
+        "right": "required: a sequence"
+      },
+      "status-card": {
+        "actions": "optional, []: a sequence",
+        "body": "optional, []: a sequence",
+        "icon": "required: a string",
+        "subtitle": "required: a string",
+        "title": "required: a string",
+        "tone": "optional, \"accent\": one of its values"
+      },
+      "status-strip": {
+        "actions": "required: a sequence",
+        "badge": "required: a string",
+        "detail": "required: a string",
+        "success": "required: a boolean"
+      },
+      "switch": {
+        "appearance": "optional, \"round\": one of its values",
+        "checked": "required: a boolean",
+        "enabled": "required: a boolean",
+        "hint": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string",
+        "off": "required: a string",
+        "on": "required: a string"
+      },
+      "text": {
+        "label": "required: a string",
+        "text": "required: a string"
+      },
+      "tile-grid": {
+        "stack": "optional, false: a boolean",
+        "tiles": "required: a sequence"
+      },
+      "toggle-pill": {
+        "id": "required: a string",
+        "label": "required: a string",
+        "reorder": "optional, null: one of `action`, `group`, `value`",
+        "selected": "required: a boolean"
+      },
+      "tool-button": {
+        "active": "optional, false: a boolean",
+        "enabled": "required: a boolean",
+        "icon": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "toolbar": {
+        "controls": "required: a sequence",
+        "text": "optional, \"\": a string"
+      }
+    },
+    "types": {
+      "ActionTile": {
+        "enabled": "optional, true: a boolean",
+        "extensions": "optional, []: a sequence",
+        "highlight": "optional, false: a boolean",
+        "icon": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string"
+      },
+      "CalloutItem": {
+        "icon": "optional, \"\": a string",
+        "text": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "Category": {
+        "enabled": "required: a boolean",
+        "hide_header": "optional, false: a boolean",
+        "hint": "required: a string",
+        "icon": "required: a string",
+        "id": "required: a string",
+        "label": "required: a string",
+        "sections": "required: a sequence"
+      },
+      "Choice": {
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "ChoiceFile": {
+        "extensions": "required: a sequence",
+        "id": "required: a string"
+      },
+      "Comparison": {
+        "actions": "required: a sequence",
+        "detailed": "required: a boolean",
+        "export": "required: a boolean",
+        "hint": "required: a string",
+        "labels": "required: an array of length 2",
+        "metrics": "required: a sequence",
+        "mode": "required: missing field `kind`",
+        "notice": "required: a string",
+        "pickers": "required: an array of length 2",
+        "recordings": "required: an array of length 2",
+        "samples": "required: an array of length 2",
+        "title": "required: a string"
+      },
+      "ComparisonMetric": {
+        "description": "required: a string",
+        "difference": "required: a string",
+        "group": "required: a string",
+        "label": "required: a string",
+        "summary": "required: a boolean",
+        "tone": "required: one of its values",
+        "unit": "required: a string",
+        "values": "required: an array of length 2"
+      },
+      "Contribution": {
+        "descriptions": "optional, omitted: a string",
+        "reset_category": "optional, omitted: a string",
+        "route": "required: a string",
+        "target": "required: one of its values",
+        "title": "required: a string"
+      },
+      "Descriptor": {
+        "schema_version": "required: u32"
+      },
+      "DisclosureCard": {
+        "action_enabled": "required: a boolean",
+        "action_icon": "required: a string",
+        "action_id": "required: a string",
+        "action_label": "required: a string",
+        "description": "optional, \"\": a string",
+        "detail": "required: a string",
+        "metadata": "required: a string",
+        "title": "required: a string"
+      },
+      "Entrypoints": {
+        "service": "optional, null: a string",
+        "ui": "optional, null: a string"
+      },
+      "Initialize": {
+        "addon_id": "required: a string",
+        "addon_version": "required: a string",
+        "host_api": "required: u32"
+      },
+      "Manifest": {
+        "author": "required: a string",
+        "capabilities": "required: a sequence",
+        "category": "optional, omitted: one of its values",
+        "component_directory": "optional, omitted: a string",
+        "contributions": "required: a sequence",
+        "dependencies": "required: a string",
+        "entrypoints": "required: `ui` or `service`",
+        "group": "optional, omitted: a string",
+        "host_api": "required: u32",
+        "host_version": "required: a string",
+        "id": "required: a string",
+        "license": "required: a string",
+        "name": "required: a string",
+        "platforms": "required: a sequence",
+        "repository": "required: a string",
+        "schema_version": "required: u32",
+        "summary": "required: a string",
+        "version": "required: a string"
+      },
+      "MediaCard": {
+        "badge": "optional, null: a string",
+        "enabled": "optional, true: a boolean",
+        "id": "required: a string",
+        "image_url": "optional, null: a string",
+        "loading": "optional, false: a boolean",
+        "meta": "optional, \"\": a string",
+        "subtitle": "optional, \"\": a string",
+        "summary": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "PaletteChoice": {
+        "colors": "required: a sequence",
+        "name": "required: a string",
+        "selected": "required: a boolean"
+      },
+      "PreviewFrame": {
+        "background_color": "required: u32",
+        "background_opacity": "required: f32",
+        "font_scale": "required: f32",
+        "graph_color": "optional, null: u32",
+        "horizontal": "required: a boolean",
+        "lines": "required: a sequence",
+        "offset_x": "required: f32",
+        "offset_y": "required: f32",
+        "opacity": "required: f32",
+        "position": "required: a string",
+        "radius": "required: f32"
+      },
+      "PreviewLine": {
+        "color": "required: u32",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "PreviewStyle": {
+        "description": "required: a string",
+        "frame": "required: one of `position`, `horizontal`, `font_scale`, `background_color`, `background_opacity`, `opacity`, `radius`, `offset_x`, `offset_y`, `lines`, `graph_color`",
+        "label": "required: a string",
+        "selected": "required: a boolean",
+        "value": "required: a string"
+      },
+      "RadioChoice": {
+        "detail": "optional, \"\": a string",
+        "enabled": "optional, true: a boolean",
+        "label": "required: a string",
+        "value": "required: a string"
+      },
+      "ReorderItem": {
+        "action": "required: a string",
+        "group": "required: a string",
+        "value": "required: a string"
+      },
+      "Response": {
+        "error": "optional, omitted: `code` or `message`",
+        "id": "required: u64",
+        "jsonrpc": "required: a string",
+        "result": "optional, omitted: any value"
+      },
+      "RpcError": {
+        "code": "required: i32",
+        "message": "required: a string"
+      },
+      "Section": {
+        "columns": "optional, false: a boolean",
+        "controls": "required: a sequence",
+        "title": "required: a string"
+      },
+      "StatusItem": {
+        "label": "required: a string",
+        "present": "required: a boolean",
+        "value": "required: a string"
+      },
+      "Subpage": {
+        "back_id": "required: a string",
+        "back_label": "required: a string",
+        "breadcrumbs": "optional, []: a sequence",
+        "fullscreen": "optional, false: a boolean",
+        "sections": "optional, []: a sequence",
+        "subtitle": "optional, \"\": a string",
+        "title": "required: a string"
+      },
+      "View": {
+        "categories": "required: a sequence",
+        "notice": "optional, null: a string",
+        "refresh_ms": "optional, null: u64",
+        "select_category": "optional, omitted: a string",
+        "subpage": "optional, null: one of `title`, `subtitle`, `breadcrumbs`, `back_id`, `back_label`, `fullscreen`, `sections`",
+        "title": "required: a string"
+      }
+    },
+    "values": {
+      "Capability": [
+        "background-service",
+        "component-downloads",
+        "game-files",
+        "launch-profiles",
+        "native-launch"
+      ],
+      "RangePreview": [
+        "background-opacity",
+        "corners",
+        "font"
+      ],
+      "RangeUnit": [
+        "number",
+        "percent",
+        "pixels"
+      ],
+      "StatusTone": [
+        "accent",
+        "danger",
+        "muted",
+        "success"
+      ],
+      "StoreCategory": [
+        "captures",
+        "frame-generation",
+        "mods"
+      ],
+      "SwitchStyle": [
+        "rail",
+        "round"
+      ],
+      "Target": [
+        "game-captures",
+        "game-frame-generation",
+        "game-mods",
+        "game-monitoring",
+        "game-overview",
+        "settings"
+      ]
+    }
+  },
+  "schema_version": 1,
+  "sent": {
+    "launch entrypoint": {
+      "component_directory": "/components/example",
+      "gamescope": true,
+      "monitoring": true,
+      "options": [
+        "option"
+      ],
+      "settings": {
+        "any": 1
+      }
+    },
+    "native.action": {
+      "host": {
+        "component_directory": "/components/example"
+      },
+      "request": {
+        "action": {
+          "id": "style",
+          "value": "formal"
+        },
+        "context": {
+          "app_id": "1",
+          "directory": "/games/example",
+          "executable": "/games/example/game.exe",
+          "game_id": "id",
+          "game_name": "Example",
+          "graphics_devices": [
+            "GPU"
+          ],
+          "language": "pt-BR",
+          "launch": {
+            "competing": [
+              "Other"
+            ],
+            "directory": "/games/example",
+            "executable": {
+              "bits": 64,
+              "windows": true
+            },
+            "flatpak": true,
+            "gamescope": true,
+            "graphics_devices": [
+              {
+                "name": "GPU",
+                "pci_address": "0000:01:00.0"
+              }
+            ],
+            "monitoring": true,
+            "options": [
+              "option"
+            ],
+            "selection": {
+              "data": {
+                "any": 1
+              },
+              "enabled": true
+            },
+            "steam_libraries": [
+              "/steam"
+            ],
+            "supported": true
+          },
+          "launcher": "steam",
+          "menu_shortcuts": {
+            "menu": "0x2D"
+          },
+          "native_game": true,
+          "optiscaler_recommended": true,
+          "overview": true,
+          "prefix": "/prefix",
+          "proton": "/proton",
+          "running": true
+        }
+      }
+    },
+    "native.view": {
+      "host": {
+        "component_directory": "/components/example"
+      },
+      "request": {
+        "action": null,
+        "context": {
+          "app_id": null,
+          "directory": null,
+          "executable": null,
+          "game_id": null,
+          "game_name": null,
+          "language": "en",
+          "launcher": null,
+          "native_game": false,
+          "prefix": null,
+          "proton": null
+        }
+      }
+    }
+  }
+}
