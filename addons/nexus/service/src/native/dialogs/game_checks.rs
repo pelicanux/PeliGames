@@ -176,7 +176,7 @@ pub(crate) fn sections(t: &UiText, game: &GameView, checks: Option<&Value>) -> V
                     label: format!(
                         "{} · {}",
                         e["dll"].as_str().unwrap_or("DLL"),
-                        e["mod_name"].as_str().unwrap_or("Externo")
+                        e["mod_name"].as_str().unwrap_or(t.pick("Fora do PeliGames", "Outside PeliGames"))
                     ),
                     text: e["message"].as_str().unwrap_or("").to_string(),
                 });
@@ -186,7 +186,7 @@ pub(crate) fn sections(t: &UiText, game: &GameView, checks: Option<&Value>) -> V
                 controls: vec![
                     Control::Button {
                         id: format!("checks.open_log.{}", safe_id(&first_log)),
-                        label: t.pick("Abrir log do extender", "Open extender log").into(),
+                        label: t.pick("Abrir o log dele", "Open its log").into(),
                         enabled: !first_log.is_empty(),
                         danger: false,
                         confirmation: None,
@@ -207,7 +207,7 @@ pub(crate) fn sections(t: &UiText, game: &GameView, checks: Option<&Value>) -> V
                 controls: vec![
                     Control::Check {
                         id: "checks.bsa_redir".into(),
-                        label: t.pick("Redirecionamento de BSA", "BSA redirection").into(),
+                        label: t.pick("Arquivos dos mods valem mais que os do jogo", "Mod files win over the game's").into(),
                         hint: String::new(),
                         enabled: !game.running,
                         checked: redir,
@@ -215,8 +215,8 @@ pub(crate) fn sections(t: &UiText, game: &GameView, checks: Option<&Value>) -> V
                     Control::Info {
                         id: "checks.bsa_redir.info".into(),
                         text: t.pick(
-                            "Archive Invalidation dá prioridade aos arquivos soltos dos mods sobre os arquivos BSA do jogo. Ao mudar, o perfil é implantado de novo.",
-                            "Archive Invalidation lets loose mod files override the game's BSA archives. Changing it redeploys the active profile.",
+                            "Redirecionamento de BSA (Archive Invalidation): faz o jogo usar os arquivos soltos dos mods no lugar dos que estão nos BSA. Deixe ligado, a menos que um mod peça o contrário.",
+                            "BSA redirection (Archive Invalidation): the game uses loose mod files instead of the ones in its BSA archives. Keep it on unless a mod says otherwise.",
                         ).into(),
                     },
                 ],
@@ -242,14 +242,14 @@ pub(crate) fn sections(t: &UiText, game: &GameView, checks: Option<&Value>) -> V
                 controls: vec![Control::ToolButton {
                     id: format!("checks.tool.{}", safe_id(name)),
                     icon: "menu-settings".into(),
-                    label: t.pick("Abrir gerenciador", "Open manager").into(),
+                    label: t.pick("Abrir", "Open").into(),
                     active: false,
                     enabled: !game.running,
                 }],
             })
             .collect();
         out.push(Section {
-            title: t.pick("Gerenciadores", "Managers").into(),
+            title: t.pick("Programas deste jogo", "Programs for this game").into(),
             columns: false,
             controls: buttons,
         });
@@ -287,8 +287,8 @@ pub(crate) fn handle_action(
             .map_err(|e| rpc_err(&e))?;
         svc.state.note = Some(
             t.pick(
-                "Loader baixado para instalação na aba Mods.",
-                "Loader downloaded to Mods.",
+                "Baixado. Falta instalar: ele está na lista de Mods.",
+                "Downloaded. Install it from the list in Mods.",
             )
             .into(),
         );
@@ -301,8 +301,8 @@ pub(crate) fn handle_action(
             .map_err(|e| rpc_err(&e))?;
         svc.state.note = Some(
             t.pick(
-                "Loader baixado para instalação na aba Mods.",
-                "Loader downloaded to Mods.",
+                "Baixado. Falta instalar: ele está na lista de Mods.",
+                "Downloaded. Install it from the list in Mods.",
             )
             .into(),
         );

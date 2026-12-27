@@ -41,7 +41,7 @@ pub(crate) fn inspector_subpage(
     if let Some(ext_errs) = checks.and_then(|c| c["extender_errors"].as_array()) {
         for e in ext_errs.iter().filter(|e| e["mod_id"].as_str() == Some(mod_id)) {
             controls.push(Control::Text {
-                label: format!("{}: {}", t.pick("Erro de script extender", "Extender error"), e["dll"].as_str().unwrap_or("")),
+                label: format!("{}: {}", t.pick("Erro ao carregar", "Failed to load"), e["dll"].as_str().unwrap_or("")),
                 text: e["message"].as_str().unwrap_or("").to_string(),
             });
         }
@@ -52,11 +52,11 @@ pub(crate) fn inspector_subpage(
         let loses = overrides.iter().filter(|(_, _, lost)| lost.iter().any(|l| l == mod_id)).count();
         if wins > 0 || loses > 0 {
             controls.push(Control::Text {
-                label: t.pick("Conflitos de sobrescrita", "File override conflicts").into(),
+                label: t.pick("Arquivos que outros mods também mudam", "Files other mods also change").into(),
                 text: format!(
                     "{}: {wins} · {}: {loses}",
-                    t.pick("Sobrescreve outros mods", "Overrides others"),
-                    t.pick("Sobrescrito por prioridade maior", "Overridden by higher priority")
+                    t.pick("Arquivos em que este mod vale", "Files where this mod wins"),
+                    t.pick("Arquivos em que outro mod vale", "Files where another mod wins")
                 ),
             });
         }
@@ -72,7 +72,7 @@ pub(crate) fn inspector_subpage(
     if m.has_fomod {
         row_btns.push(Control::Button {
             id: format!("mods.reconfigure.{sid}"),
-            label: "FOMOD".into(),
+            label: t.pick("Mudar opções da instalação", "Change install options").into(),
             enabled: !game.running,
             danger: false,
             confirmation: None,
@@ -104,6 +104,18 @@ pub(crate) fn inspector_subpage(
         back_label: t.pick("Fechar", "Close").into(),
         fullscreen: false,
         sections,
+    }
+}
+
+/// How many options of a group can be chosen, as the mod's installer defines it.
+fn group_hint<'a>(t: &UiText, kind: &'a str) -> &'a str {
+    match kind {
+        "SelectExactlyOne" => t.pick("escolha uma", "pick one"),
+        "SelectAtMostOne" => t.pick("no máximo uma", "pick at most one"),
+        "SelectAtLeastOne" => t.pick("escolha pelo menos uma", "pick at least one"),
+        "SelectAny" => t.pick("escolha quantas quiser", "pick any"),
+        "SelectAll" => t.pick("todas são instaladas", "all are installed"),
+        other => other,
     }
 }
 
@@ -143,7 +155,7 @@ pub(crate) fn fomod_subpage(
                             .unwrap_or_default();
                         controls.push(Control::RadioGroup {
                             id: format!("mods.fomod.radio.{step_idx}.{gi}"),
-                            label: format!("{} ({})", group.name, group.kind),
+                            label: format!("{} ({})", group.name, group_hint(t, &group.kind)),
                             value: current,
                             choices: group
                                 .options
@@ -160,7 +172,7 @@ pub(crate) fn fomod_subpage(
                     } else {
                         controls.push(Control::Text {
                             label: group.name.clone(),
-                            text: group.kind.clone(),
+                            text: group_hint(t, &group.kind).into(),
                         });
                         for opt in &group.options {
                             let checked = opt.kind != "NotUsable"
@@ -183,7 +195,7 @@ pub(crate) fn fomod_subpage(
             if step_idx > 0 {
                 nav.push(Control::Button {
                     id: "mods.fomod.prev".into(),
-                    label: t.pick("Passo anterior", "Previous step").into(),
+                    label: t.pick("Voltar", "Back").into(),
                     enabled: true,
                     danger: false,
                     confirmation: None,
@@ -192,7 +204,7 @@ pub(crate) fn fomod_subpage(
             if step_idx + 1 < total_steps {
                 nav.push(Control::Button {
                     id: "mods.fomod.next".into(),
-                    label: t.pick("Próximo passo", "Next step").into(),
+                    label: t.pick("Avançar", "Next").into(),
                     enabled: true,
                     danger: false,
                     confirmation: None,
@@ -204,10 +216,10 @@ pub(crate) fn fomod_subpage(
         if !plan.originals.is_empty() && !is_installed {
             controls.push(Control::Check {
                 id: format!("mods.replace_orig.{}", safe_id(&draft.mod_id)),
-                label: t.pick("Instalar como substituidor (Replace Originals)", "Install as Replacer").into(),
+                label: t.pick("Este mod troca arquivos do próprio jogo", "This mod replaces the game's own files").into(),
                 hint: t.pick(
-                    "Os arquivos originais substituídos são preservados em backup e restaurados ao desativar o mod.",
-                    "Overwritten game files are backed up and restored when disabled.",
+                    "Marque para continuar. Os originais ficam guardados e voltam quando você desligar o mod.",
+                    "Check to continue. The originals are kept and come back when you turn the mod off.",
                 )
                 .into(),
                 checked: plan.replace_originals,
@@ -224,12 +236,12 @@ pub(crate) fn fomod_subpage(
             }
         }
         controls.push(Control::Text {
-            label: format!("{} · {} {}", plan.module, plan.files.len(), t.pick("arquivos planejados", "planned files")),
+            label: format!("{} {}", plan.files.len(), t.pick("arquivos serão instalados", "files will be installed")),
             text: plan.notes.join("\n"),
         });
         controls.push(Control::Button {
             id: "mods.fomod.apply.primary".into(),
-            label: t.pick("Concluir e instalar", "Finish & install").into(),
+            label: t.pick("Instalar", "Install").into(),
             enabled: ready,
             danger: false,
             confirmation: None,
@@ -237,7 +249,7 @@ pub(crate) fn fomod_subpage(
     }
 
     UiSubpage {
-        title: format!("FOMOD / {}", draft.mod_name),
+        title: format!("{} \"{}\"", t.pick("Opções de", "Options for"), draft.mod_name),
         subtitle: game.name.clone(),
         breadcrumbs: vec![
             Choice { value: "dialog.close".into(), label: "Mods".into() },
@@ -257,12 +269,15 @@ pub(crate) fn manual_root_subpage(
     mod_id: &str,
     source: &str,
 ) -> UiSubpage {
-    let mut controls = vec![Control::Input {
+    let mut controls = vec![super::controls::text(t.pick(
+        "O PeliGames não reconheceu a organização deste arquivo. Escolha a pasta de dentro dele que vai para o jogo.",
+        "PeliGames didn't recognize how this file is organized. Choose the folder inside it that goes to the game.",
+    )), Control::Input {
         id: "mods.manual.source".into(),
-        label: t.pick("Pasta raiz dentro do arquivo do mod (ex.: Data)", "Root folder inside archive (e.g. Data)").into(),
+        label: t.pick("Nome da pasta (ex.: Data)", "Folder name (e.g. Data)").into(),
         placeholder: "Data".into(),
         value: source.to_string(),
-        submit_label: t.pick("Aplicar e instalar", "Apply & install").into(),
+        submit_label: t.pick("Instalar", "Install").into(),
         enabled: !game.running,
     }];
     if let Ok(layout) = rt.block_on(api::package_layout(&game.id, mod_id)) {
@@ -273,7 +288,7 @@ pub(crate) fn manual_root_subpage(
                     text: String::new(),
                     controls: vec![Control::Button {
                         id: format!("mods.manual.pick.{}", safe_id(f)),
-                        label: t.pick("Usar pasta", "Use folder").into(),
+                        label: t.pick("Usar esta", "Use this one").into(),
                         enabled: !game.running,
                         danger: false,
                         confirmation: None,
@@ -284,18 +299,18 @@ pub(crate) fn manual_root_subpage(
     }
     controls.push(Control::Button {
         id: format!("mods.manual.clear.{}", safe_id(mod_id)),
-        label: t.pick("Limpar pasta manual", "Clear manual root").into(),
+        label: t.pick("Esquecer a pasta escolhida", "Forget the chosen folder").into(),
         enabled: !game.running,
         danger: false,
         confirmation: None,
     });
 
     UiSubpage {
-        title: t.pick("Estrutura manual do pacote", "Manual archive root").into(),
+        title: t.pick("Escolher a pasta do mod", "Choose the mod folder").into(),
         subtitle: game.name.clone(),
         breadcrumbs: vec![
             Choice { value: "dialog.close".into(), label: "Mods".into() },
-            Choice { value: String::new(), label: t.pick("Estrutura manual", "Manual root").into() },
+            Choice { value: String::new(), label: t.pick("Pasta do mod", "Mod folder").into() },
         ],
         back_id: "dialog.close".into(),
         back_label: t.pick("Cancelar", "Cancel").into(),
@@ -309,10 +324,11 @@ pub(crate) fn handle_action(
     game_id: &str,
     id: &str,
     val: &str,
+    t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if let Some(sid) = id.strip_prefix("mods.install.") {
         if let Some(mid) = resolve_mod_id(svc, game_id, sid) {
-            super::install_sequence::start(svc, game_id, &mid).map_err(|e| rpc_err(&e))?;
+            super::install_sequence::start(svc, game_id, &mid, t).map_err(|e| rpc_err(&e))?;
         }
         return Ok(Some(json!({ "ok": true })));
     }

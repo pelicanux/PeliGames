@@ -1,24 +1,24 @@
 {
   "summary": {
-    "en": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
-    "pt-BR": "Gerencie mods do Nexus, coleções, ordem de plugins, instaladores FOMOD/BAIN e backups."
+    "en": "Install, order and turn mods on or off, from Nexus Mods or from your own files.",
+    "pt-BR": "Instale, ordene e ligue ou desligue mods, do Nexus Mods ou de arquivos seus."
   },
   "description": {
     "pt-BR": [
-      "Gerencie seus mods locais e do Nexus Mods por jogo: instalação de arquivos, assistente FOMOD/BAIN, implantação atômica (symlink, hardlink, cópia ou VFS), ordem de plugins com LOOT, perfis, saves e backup automático.",
-      "Inclui fila de downloads via links nxm:// com verificação MD5, coleções do Nexus e recuperação durável de metadados."
+      "Adicione mods pelo catálogo do Nexus, por um arquivo seu ou por uma coleção, e ligue ou desligue cada um na lista. Os arquivos originais do jogo ficam guardados e voltam quando você quiser.",
+      "Também cuida da ordem de carga (com a lista do LOOT), de perfis, de saves e de uma cópia de segurança dos mods de cada jogo."
     ],
     "en": [
-      "Manage local and Nexus Mods per game: archive installation, FOMOD/BAIN wizards, atomic deployment (symlink, hardlink, copy, or VFS), LOOT plugin sorting, profiles, saves, and automatic backups.",
-      "Includes nxm:// download queue with MD5 verification, Nexus Collections, and durable metadata recovery."
+      "Add mods from the Nexus catalog, from a file of yours or from a collection, and turn each one on or off in the list. The game's original files are kept and come back whenever you want.",
+      "It also takes care of the load order (with LOOT's list), profiles, saves and a backup of each game's mods."
     ]
   },
   "requirements": {
     "pt-BR": [
-      "Conta do Nexus Mods opcional (OAuth no navegador) para catálogo, coleções e links nxm://; mods locais funcionam offline."
+      "Uma conta do Nexus Mods, só para o catálogo, as coleções e os links do site. Arquivos seus funcionam sem conta."
     ],
     "en": [
-      "Optional Nexus Mods account (browser OAuth) for catalog, collections, and nxm:// links; local mods work offline."
+      "A Nexus Mods account is only needed for the catalog, collections and site links. Your own files work without one."
     ]
   },
   "icon": "https://raw.githubusercontent.com/pelicanux/pg-addons/main/addons/nexus/icon.svg",
@@ -32,5 +32,23 @@
       "url": "https://www.nexusmods.com"
     }
   ],
-  "changes": []
+  "changes": [
+    {
+      "version": "0.2.0",
+      "notes": {
+        "pt-BR": [
+          "Página do jogo reorganizada: Mods tem a lista, de onde vêm os mods e o botão Abrir com mods.",
+          "Quando algo impede os mods de funcionar, um aviso no topo diz o que falta.",
+          "Conta, cópias de segurança e ajustes avançados ficam em páginas separadas no Hub.",
+          "Restaurar uma cópia mostra os avisos, e excluir uma cópia avisa que a automática é desligada."
+        ],
+        "en": [
+          "Reorganized game page: Mods has the list, where mods come from and the Play with mods button.",
+          "When something keeps the mods from working, a notice at the top says what is missing.",
+          "Account, backups and advanced settings are separate pages in the Hub.",
+          "Restoring a copy shows its warnings, and deleting one says that the automatic copy is turned off."
+        ]
+      }
+    }
+  ]
 }

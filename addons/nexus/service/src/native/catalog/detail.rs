@@ -1,5 +1,5 @@
 //! Mod details view (fullscreen subpage): hero thumbnail, requirements & grouped files.
-use super::browse::{effective_domain, open_mod_detail};
+use super::browse::effective_domain;
 use super::plain_text::plain_text;
 use super::queue_graph::{build_queue, parse_nexus_mod_link};
 use crate::commands::api::{self, GameView};
@@ -90,7 +90,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, draft: &DetailDraft) -> UiSub
                         Control::ToolButton {
                             id: "catalog.detail.download.primary".into(),
                             icon: "download".into(),
-                            label: t.pick("Baixar no Nexus", "Download on Nexus").into(),
+                            label: t.pick("Baixar", "Download").into(),
                             enabled: !game.running,
                             active: true,
                         }
@@ -267,7 +267,6 @@ pub(crate) fn handle_action(
     svc: &mut Service,
     game_id: &str,
     id: &str,
-    _val: &str,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if matches!(
         id,
@@ -316,18 +315,6 @@ pub(crate) fn handle_action(
         );
         svc.state.subpage = Some(Subpage::DownloadQueue(q));
         return Ok(Some(json!({ "ok": true })));
-    }
-    if id == "catalog.detail.refresh" {
-        if let Some(Subpage::ModDetail(draft)) = svc.state.subpage.clone() {
-            if let Some(g) = svc
-                .rt
-                .block_on(api::get_game(game_id))
-                .map_err(|e| rpc_err(&e))?
-            {
-                let domain = effective_domain(&g);
-                return open_mod_detail(svc, &domain, draft.mod_id);
-            }
-        }
     }
     Ok(None)
 }

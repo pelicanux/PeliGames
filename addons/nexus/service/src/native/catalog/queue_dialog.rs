@@ -330,19 +330,19 @@ pub(crate) fn handle_action(
         .and_then(|choice| choice.strip_suffix(".primary"))
     {
         let Some((kind, file)) = choice.split_once('.') else {
-            return Err(rpc_err("Seleção inválida."));
+            return Err(rpc_err(t.pick("Seleção inválida.", "Invalid selection.")));
         };
         let Some((mid, fid)) = file
             .split_once('.')
             .and_then(|(m, f)| Some((m.parse::<u64>().ok()?, f.parse::<u64>().ok()?)))
         else {
-            return Err(rpc_err("Seleção inválida."));
+            return Err(rpc_err(t.pick("Seleção inválida.", "Invalid selection.")));
         };
         let Some(Subpage::DownloadQueue(q)) = svc.state.subpage.clone() else {
             return Ok(Some(json!({ "ok": true })));
         };
         let Some(entry) = q.entries.iter().find(|entry| entry.mod_id == mid) else {
-            return Err(rpc_err("Mod não encontrado."));
+            return Err(rpc_err(t.pick("Mod não encontrado.", "Mod not found.")));
         };
         let (main, extra) = entry_files(entry);
         let mut selected_files = q.selected_files;
@@ -366,13 +366,13 @@ pub(crate) fn handle_action(
                     files.remove(&fid);
                 }
             }
-            _ => return Err(rpc_err("Arquivo não disponível para seleção.")),
+            _ => return Err(rpc_err(t.pick("Este arquivo não pode ser escolhido.", "This file can't be chosen."))),
         }
         let g = svc
             .rt
             .block_on(api::get_game(game_id))
             .map_err(|e| rpc_err(&e))?
-            .ok_or_else(|| rpc_err("Jogo não encontrado."))?;
+            .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
         let domain = effective_domain(&g);
         let root_details = q
             .entries
@@ -403,7 +403,7 @@ pub(crate) fn handle_action(
             .rt
             .block_on(api::get_game(game_id))
             .map_err(|e| rpc_err(&e))?
-            .ok_or_else(|| rpc_err("Jogo não encontrado."))?;
+            .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
         let domain = effective_domain(&g);
         let (files, complete) = selection(&q);
         if g.running || !complete || !(1..=MAX_QUEUE_FILES).contains(&files.len()) {
@@ -423,8 +423,8 @@ pub(crate) fn handle_action(
         svc.state.pending_select_category = Some("downloads".into());
         svc.state.note = Some(
             t.pick(
-                "Downloads iniciados! Acompanhe na aba Downloads.",
-                "Downloads queued! Track progress in the Downloads tab.",
+                "Download iniciado. Quando terminar, é só instalar.",
+                "Download started. Install it when it finishes.",
             )
             .into(),
         );

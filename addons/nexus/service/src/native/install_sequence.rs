@@ -79,6 +79,7 @@ fn satisfied(game: &GameView, domain: &str, id: u64) -> bool {
 }
 
 struct Planner<'a> {
+    t: &'a UiText,
     service: &'a Service,
     game: &'a GameView,
     visiting: BTreeSet<String>,
@@ -92,12 +93,13 @@ impl Planner<'_> {
         }
         if !self.visiting.insert(item.id.clone()) {
             return Err(format!(
-                "{}: dependências circulares / circular dependencies.",
-                item.name
+                "{}: {}",
+                item.name,
+                self.t.pick("os requisitos dele dependem dele mesmo.", "its requirements depend on itself.")
             ));
         }
         if self.order.len() + self.visiting.len() > MAX_STEPS {
-            return Err("Há etapas demais nesta instalação / Too many installation steps.".into());
+            return Err(self.t.pick("Este mod precisa de requisitos demais para instalar de uma vez.", "This mod needs too many requirements to install at once.").into());
         }
         let mut targets: Vec<_> = required(self.game, item)
             .into_iter()
@@ -130,20 +132,21 @@ impl Planner<'_> {
     }
 }
 
-pub(super) fn start(service: &mut Service, game_id: &str, mod_id: &str) -> Result<(), String> {
+pub(super) fn start(service: &mut Service, game_id: &str, mod_id: &str, t: &UiText) -> Result<(), String> {
     let game = service
         .rt
         .block_on(api::get_game(game_id))?
-        .ok_or("Jogo não encontrado.")?;
+        .ok_or(t.pick("Jogo não encontrado.", "Game not found."))?;
     if game.running {
-        return Err("Feche o jogo antes de instalar mods.".into());
+        return Err(t.pick("Feche o jogo antes de instalar mods.", "Close the game before installing mods.").into());
     }
     let item = game
         .mods
         .iter()
         .find(|item| item.id == mod_id)
-        .ok_or("Mod não encontrado.")?;
+        .ok_or(t.pick("Mod não encontrado.", "Mod not found."))?;
     let mut planner = Planner {
+        t,
         service,
         game: &game,
         visiting: BTreeSet::new(),
@@ -187,6 +190,7 @@ pub(super) fn handle_action(
     service: &mut Service,
     game_id: &str,
     id: &str,
+    t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if id == CLOSE {
         close(service);
@@ -203,16 +207,17 @@ pub(super) fn handle_action(
         .rt
         .block_on(api::get_game(game_id))
         .map_err(|e| rpc_err(&e))?
-        .ok_or_else(|| rpc_err("Jogo não encontrado."))?;
+        .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
     let item = game
         .mods
         .iter()
         .find(|m| m.id == mod_id)
-        .ok_or_else(|| rpc_err("Mod não encontrado."))?;
+        .ok_or_else(|| rpc_err(t.pick("Mod não encontrado.", "Mod not found.")))?;
     if game.running || !unmet(&game, item).is_empty() {
-        return Err(rpc_err(
-            "Feche o jogo e instale os requisitos pendentes antes de avançar.",
-        ));
+        return Err(rpc_err(t.pick(
+            "Feche o jogo e instale os requisitos que faltam antes de avançar.",
+            "Close the game and install the missing requirements first.",
+        )));
     }
     if item.installed {
         if !item.enabled {
@@ -229,7 +234,10 @@ pub(super) fn handle_action(
         .block_on(api::plan_mod(game_id, &mod_id, None))
         .map_err(|e| rpc_err(&e))?;
     if !plan.missing.is_empty() {
-        return Err(rpc_err("Instale os componentes exigidos antes de avançar."));
+        return Err(rpc_err(t.pick(
+            "Instale os componentes que este mod exige antes de avançar.",
+            "Install the components this mod needs first.",
+        )));
     }
     if !plan.issues.is_empty() {
         service.state.subpage = Some(Subpage::ManualRoot {
@@ -292,7 +300,7 @@ pub(super) fn dialog_section(t: &UiText, service: &Service, game: &GameView) -> 
                 if index + 1 == sequence.order.len() {
                     t.pick("Mod principal", "Main mod")
                 } else {
-                    t.pick("Dependência", "Dependency")
+                    t.pick("Requisito", "Requirement")
                 }
             ),
             body: Vec::new(),
@@ -381,7 +389,7 @@ pub(super) fn dialog_section(t: &UiText, service: &Service, game: &GameView) -> 
             });
         }
         let action = if options {
-            t.pick("Revisar opções", "Review options")
+            t.pick("Escolher opções", "Choose options")
         } else if item.installed {
             t.pick("Ativar", "Enable")
         } else {

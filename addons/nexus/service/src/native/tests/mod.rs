@@ -138,3 +138,20 @@ pub(super) fn shown(view: &View, id: &str) -> String {
     let category = view.categories.iter().find(|category| category.id == id);
     serde_json::to_string(category.unwrap_or_else(|| panic!("no {id} category"))).unwrap()
 }
+
+/// Symbols drawn as text vary with the font of each system: the pages use icons.
+#[test]
+fn no_page_draws_an_icon_with_a_character() {
+    fn check(folder: &std::path::Path) {
+        for entry in fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
+            if entry.is_dir() {
+                check(&entry);
+            } else if !entry.ends_with("tests/mod.rs") && !entry.ends_with("catalog/plain_text.rs") {
+                let source = fs::read_to_string(&entry).unwrap();
+                let symbol = source.chars().find(|symbol| "🔒⚠▴▾✓✕↑↓←→★".contains(*symbol));
+                assert!(symbol.is_none(), "{}: {symbol:?}", entry.display());
+            }
+        }
+    }
+    check(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/native"));
+}
