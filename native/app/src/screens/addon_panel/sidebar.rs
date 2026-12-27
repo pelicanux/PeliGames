@@ -16,7 +16,8 @@ impl Panel {
         cx: &mut Context<Self>,
     ) -> Div {
         let p = palette(cx);
-        let mut navigation = render_category_rail_container(navigation_width, narrow, p);
+        let mut navigation = render_category_rail_container(navigation_width, narrow, p)
+            .debug_selector(|| "native-addon-navigation".into());
 
         if let Some(view) = view {
             let now = self.nav_now();
