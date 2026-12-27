@@ -1,6 +1,7 @@
 //! Adapts library identities to the external-launcher settings service.
 use crate::{
     DesktopServices,
+    addon_launch::LOCK,
     details_settings::{AdvancedSettings, EntrySettings, ResetSection},
     library::{LibraryGame, Sources},
 };
@@ -59,13 +60,22 @@ pub(crate) fn overlay(
     Ok(saved)
 }
 impl DesktopServices {
+    /// Saves what a screen edited. Whether the game opens through an add-on is not part of that:
+    /// the add-on may have saved it after the screen read the settings.
     pub fn configure_details(
         &self,
         sources: &Sources,
         game: &LibraryGame,
-        settings: EntrySettings,
+        mut settings: EntrySettings,
         directory: Option<&str>,
     ) -> Result<LibraryGame, String> {
+        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
+        if let Some(advanced) = &mut settings.advanced
+            && let Ok(saved) = self.game_advanced_settings(sources, game)
+        {
+            advanced.addon_launch = saved.addon_launch;
+            advanced.legacy_extensions = saved.legacy_extensions;
+        }
         if game.external_id.is_none() {
             return self.update_game_settings(settings);
         }

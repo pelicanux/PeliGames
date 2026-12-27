@@ -1,5 +1,5 @@
 use super::*;
-use crate::installation::InstallationRequest;
+use crate::{details_settings::EntrySettings, installation::InstallationRequest};
 use peligames_addon_kit::{
     manifest::{Capability, Manifest},
     package,
@@ -146,6 +146,35 @@ fn the_context_describes_the_game_and_the_settings_that_matter() {
     assert!(launch.executable.windows);
     let folder = f.base.path().join("With Space").canonicalize().unwrap();
     assert_eq!(launch.directory.unwrap().canonicalize().unwrap(), folder);
+}
+
+#[test]
+fn a_screen_with_old_settings_does_not_undo_the_choice_nor_an_addon_with_an_old_name() {
+    let f = Fixture::new();
+    f.install("frames", true);
+    for game in [f.game(), f.external()] {
+        let meta = f.host.game_metadata(&f.sources, &game).unwrap();
+        // What the details screen read before the add-on saved its choice.
+        let mut draft = f.host.game_advanced_settings(&f.sources, &game).unwrap();
+        f.select("frames", &game, true).unwrap();
+        draft.options.insert("gamemode".into(), true);
+        let edited = EntrySettings {
+            path: game.id().into(),
+            name: "New Name".into(),
+            proton: meta.proton.unwrap_or_default(),
+            executable: meta.executable.unwrap_or_default(),
+            prefix: meta.prefix,
+            advanced: Some(draft),
+        };
+        f.host.configure_details(&f.sources, &game, edited, None).unwrap();
+        let launch = f.context("frames", &game);
+        assert!(launch.selection.unwrap().enabled);
+        assert_eq!(launch.options, ["gamemode"]);
+        // The add-on panel still holds the game as it was before the new name.
+        f.select("frames", &game, false).unwrap();
+        assert!(!f.context("frames", &game).selection.unwrap().enabled);
+    }
+    assert_eq!(f.host.library().unwrap()[0].info.name, "New Name");
 }
 
 #[test]
