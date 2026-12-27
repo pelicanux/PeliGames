@@ -35,8 +35,7 @@ pub(super) fn apply(
 ) -> Result<(), String> {
     let selection = launch.get("selection");
     if let Some(selection) = selection {
-        let choice = serde_json::from_value(selection.clone()).map_err(|e| e.to_string())?;
-        host.select_addon_launch(addon_id, sources, game, choice)?;
+        host.select_addon_launch(addon_id, sources, game, selection)?;
     }
     if selection.is_none() || launch.get("line").is_some() {
         let directory = directory.ok_or("Game directory unavailable")?;

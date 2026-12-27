@@ -3,9 +3,10 @@
 use crate::{
     addon_launch,
     advanced_settings::{AdvancedSettings, configured_launch_command_at, executable_on_path},
-    game_overlay, launch_profiles, mangohud_config, paths,
+    game_overlay, launch_profiles, mangohud_config,
 };
 use std::{
+    ffi::OsStr,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -28,34 +29,57 @@ pub fn build(
     resolve: impl Fn(&str) -> Result<PathBuf, String>,
     pelirun: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<Command, String> {
-    let mut settings = settings.clone();
-    // Before the overlay, which old wrapper scripts used to load by themselves.
-    addon_launch::migrate(&mut settings, places.launcher)?;
-    let overlay = match places.sandbox {
-        Some(sandbox) => game_overlay::prepare_sandboxed(&settings, places.launcher, sandbox)?,
-        None => game_overlay::prepare(&settings, places.launcher)?,
-    };
-    let command = configured_launch_command_at(
-        places.mangohud,
-        runner,
-        &settings,
-        overlay.as_ref(),
-        resolve,
-    )?;
+    let settings = migrated(places, settings);
+    let command = with_tools(places, runner, &settings, resolve)?;
     let monitoring = mangohud_config::global_enabled_at(places.mangohud).unwrap_or(false);
     addon_launch::wrap(command, &settings, monitoring, places.launcher, pelirun)
 }
 
-/// The same for the launcher folder in use.
-pub fn current(runner: &Path, settings: &AdvancedSettings) -> Result<Command, String> {
-    let places = Places {
-        launcher: &paths::app_root()?,
-        mangohud: &mangohud_config::directory()?,
-        sandbox: None,
+/// Comes before the overlay, which old wrapper scripts used to load by themselves.
+fn migrated(places: &Places<'_>, settings: &AdvancedSettings) -> AdvancedSettings {
+    let mut settings = settings.clone();
+    addon_launch::migrate(&mut settings, places.launcher);
+    settings
+}
+
+/// Everything except the add-ons.
+fn with_tools(
+    places: &Places<'_>,
+    runner: &Path,
+    settings: &AdvancedSettings,
+    resolve: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<Command, String> {
+    let overlay = match places.sandbox {
+        Some(sandbox) => game_overlay::prepare_sandboxed(settings, places.launcher, sandbox)?,
+        None => game_overlay::prepare(settings, places.launcher)?,
     };
+    configured_launch_command_at(places.mangohud, runner, settings, overlay.as_ref(), resolve)
+}
+
+/// The same for games that open from the launcher folder `launcher`, with the tools and the
+/// PeliRun of this computer.
+pub fn installed_at(
+    launcher: &Path,
+    runner: &Path,
+    settings: &AdvancedSettings,
+) -> Result<Command, String> {
+    let places = Places { launcher, mangohud: &mangohud_config::directory()?, sandbox: None };
     build(&places, runner, settings, executable_on_path, || {
-        launch_profiles::helper_at(&launch_profiles::default_root()?, None)
+        launch_profiles::helper_at(&launch_profiles::root_for(launcher)?, None)
     })
+}
+
+/// The variables of the same command. A launcher in a sandbox receives nothing else: the add-ons
+/// never open there, so they neither prepare anything nor get in the way.
+pub fn environment_at(
+    launcher: &Path,
+    settings: &AdvancedSettings,
+) -> Result<Vec<(String, String)>, String> {
+    let places = Places { launcher, mangohud: &mangohud_config::directory()?, sandbox: None };
+    let settings = migrated(&places, settings);
+    let command = with_tools(&places, Path::new("true"), &settings, executable_on_path)?;
+    let text = |value: &OsStr| value.to_string_lossy().into_owned();
+    Ok(command.get_envs().filter_map(|(key, value)| Some((text(key), text(value?)))).collect())
 }
 
 #[cfg(test)]

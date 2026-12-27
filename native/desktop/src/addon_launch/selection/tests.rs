@@ -92,9 +92,8 @@ impl Fixture {
         self.run(Operation::Enable(id.into(), true));
     }
     fn select(&self, id: &str, game: &LibraryGame, enabled: bool) -> Result<(), String> {
-        let data = json!({"multiplier": 2});
-        self.host
-            .select_addon_launch(id, &self.sources, game, Selection { enabled, data })
+        let answer = json!({"enabled": enabled, "data": {"multiplier": 2}});
+        self.host.select_addon_launch(id, &self.sources, game, &answer)
     }
     fn context(&self, id: &str, game: &LibraryGame) -> Launch {
         self.host.addon_launch_context(id, &self.sources, game).unwrap()
@@ -144,8 +143,42 @@ fn the_context_describes_the_game_and_the_settings_that_matter() {
     assert!(launch.gamescope && launch.monitoring && !launch.flatpak);
     assert_eq!(launch.options, ["gamemode", "mangohud"]);
     assert!(launch.executable.windows);
+    assert_eq!(launch.graphics_devices, graphics_devices());
     let folder = f.base.path().join("With Space").canonicalize().unwrap();
     assert_eq!(launch.directory.unwrap().canonicalize().unwrap(), folder);
+}
+
+#[test]
+fn an_old_script_reaches_the_addon_as_the_choice_it_really_is() {
+    let f = Fixture::new();
+    f.install("frames", true);
+    f.install("other", true);
+    let script = f.host.root().join("components/FrameGeneration/profiles/old-game.sh");
+    fs::create_dir_all(script.parent().unwrap()).unwrap();
+    let saved = json!({"backend": "frames", "enabled": true, "overlay_enabled": true});
+    fs::write(script.with_extension("json"), saved.to_string()).unwrap();
+    for game in [f.game(), f.external()] {
+        let meta = f.host.game_metadata(&f.sources, &game).unwrap();
+        let old = serde_json::from_value(json!({
+            "schema_version": 2,
+            "wrappers": [{"program": script, "arguments": "", "enabled": true}],
+        }))
+        .unwrap();
+        f.host.save_launch_settings(&f.sources, &game, meta, old).unwrap();
+        let launch = f.context("frames", &game);
+        let own = launch.selection.unwrap();
+        assert!(own.enabled);
+        assert_eq!(own.data["legacy_profile"], script.to_str().unwrap());
+        assert!(launch.competing.is_empty());
+        assert_eq!(f.context("other", &game).competing, ["frames name"]);
+        // Asking changes nothing; the first choice does, and keeps the overlay of the script.
+        let settings = || f.host.game_advanced_settings(&f.sources, &game).unwrap();
+        assert_eq!(settings().wrappers.len(), 1);
+        f.select("frames", &game, true).unwrap();
+        assert!(settings().wrappers.is_empty());
+        assert_eq!(settings().overlay_enabled, Some(true));
+        assert_eq!(f.context("frames", &game).selection.unwrap().data["multiplier"], 2);
+    }
 }
 
 #[test]

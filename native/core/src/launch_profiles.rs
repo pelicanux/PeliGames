@@ -11,7 +11,6 @@ pub mod profile;
 pub mod profile_io;
 
 use crate::{
-    addon_launch,
     advanced_settings::{AdvancedSettings, parse_custom_launch_options},
     game_overlay, launch_command, launch_environment, mangohud_config, paths,
 };
@@ -312,8 +311,6 @@ fn build_profile(
     let mut effective = advanced.clone();
     effective.launch_options = mod_options::merge(advanced.launch_options.as_deref(), None, mods)?;
     let launcher = paths::app_root()?;
-    // `advanced` stays as it was saved; the command never carries the scripts of old versions.
-    addon_launch::migrate(&mut effective, &launcher)?;
     let places = launch_command::Places {
         launcher: &launcher,
         mangohud: &mangohud_config::directory()?,
@@ -355,7 +352,9 @@ fn build_profile(
         .chain(command.get_args())
         .map(|w| w.to_string_lossy().into_owned())
         .collect::<Vec<_>>();
-    if effective.overlay_enabled == Some(true)
+    let overlay =
+        effective.overlay_enabled == Some(true) || game_overlay::inherited(&effective, &launcher);
+    if overlay
         && !game_overlay::bundled()
         && let Some(previous) = previous
     {

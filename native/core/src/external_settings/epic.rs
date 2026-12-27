@@ -70,7 +70,9 @@ fn route(
     compat: &Path,
     legacy: &Path,
 ) -> Result<Route, String> {
-    let mut command = crate::launch_command::current(Path::new(SENTINEL), &game.advanced)?;
+    let launcher = crate::paths::app_root()?;
+    let mut command =
+        crate::launch_command::installed_at(&launcher, Path::new(SENTINEL), &game.advanced)?;
     crate::mangohud_config::apply_game_logs(
         &mut command,
         &game.name,

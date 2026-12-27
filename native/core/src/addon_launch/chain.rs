@@ -118,8 +118,9 @@ fn prepend(command: Command, helper: &Path, root: &Path, id: &str, context: &str
 }
 
 /// Turns the wrapper scripts written by old versions into selections, so that a missing or
-/// disabled package is bypassed like any other.
-pub fn migrate(settings: &mut AdvancedSettings, root: &Path) -> Result<(), String> {
+/// disabled package is bypassed like any other. A script whose saved settings are gone or cannot
+/// be read belongs to no integration, and the game opens without it.
+pub fn migrate(settings: &mut AdvancedSettings, root: &Path) {
     if game_overlay::inherited(settings, root) {
         settings.overlay_enabled = Some(true);
     }
@@ -130,7 +131,7 @@ pub fn migrate(settings: &mut AdvancedSettings, root: &Path) -> Result<(), Strin
             keep.push(wrapper);
             continue;
         }
-        let Some((id, mut data)) = launch::legacy_profile(root, program)? else {
+        let Some((id, mut data)) = launch::legacy_profile(root, program).ok().flatten() else {
             continue;
         };
         let enabled = wrapper.enabled && data["enabled"] == true;
@@ -142,5 +143,4 @@ pub fn migrate(settings: &mut AdvancedSettings, root: &Path) -> Result<(), Strin
         });
     }
     settings.wrappers = keep;
-    Ok(())
 }

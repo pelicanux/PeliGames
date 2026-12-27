@@ -128,6 +128,8 @@ fn a_selection_needs_no_folder_and_a_line_still_does() {
     assert!(send(choice.clone()).contains("Ative este add-on"));
     f.install();
     apply(&f.host, "frames", &binding, None, &choice).unwrap();
+    let incomplete = send(json!({"selection": {"data": {}}}));
+    assert!(incomplete.contains("configuração de inicialização inválida"), "{incomplete}");
 }
 
 #[gpui::test]

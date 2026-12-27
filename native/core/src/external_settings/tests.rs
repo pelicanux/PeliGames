@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    addon_launch::fixture::{self, SharedLauncher},
     external_launchers::{self, LaunchTarget},
     launch_profiles::profile_io,
 };
@@ -542,14 +543,12 @@ fn with_addon(enabled: bool) -> AdvancedSettings {
 
 #[test]
 fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
-    use crate::addon_launch::fixture;
-    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
-    let launcher = paths::app_root().unwrap();
+    let launcher = SharedLauncher::lock();
     let mut f = Fixture::new("Steam");
     f.steam();
     f.profiles = f.home.join("Peli Run");
     let category = peligames_addon_kit::manifest::Category::FrameGeneration;
-    fixture::install(&launcher, "frames", Some(category), true);
+    fixture::install(&launcher.root, "frames", Some(category), true);
     let configured = |enabled: bool| {
         let saved = f.configure(with_addon(enabled), None).unwrap();
         let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
@@ -559,7 +558,6 @@ fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
     let (line, plain) = configured(false);
     let (line_with_addon, chain) = configured(true);
     let (_, off) = configured(false);
-    fixture::clear(&launcher);
     assert!(line.contains("/Peli Run/pelirun' --profile "), "{line}");
     assert_eq!(line_with_addon, line);
     assert_eq!(Path::new(&chain[0]), f.profiles.join("pelirun"));
@@ -570,9 +568,7 @@ fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
 
 #[test]
 fn flatpak_steam_calls_the_pelirun_that_it_can_reach() {
-    use crate::addon_launch::fixture;
-    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
-    let launcher = paths::app_root().unwrap();
+    let launcher = SharedLauncher::lock();
     let mut f = Fixture::new("Steam");
     f.steam();
     let sandbox = f.home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
@@ -581,11 +577,10 @@ fn flatpak_steam_calls_the_pelirun_that_it_can_reach() {
     f.game.flatpak = true;
     f.game.external_id = "Steam:flatpak:42".into();
     let category = peligames_addon_kit::manifest::Category::FrameGeneration;
-    fixture::install(&launcher, "frames", Some(category), true);
+    fixture::install(&launcher.root, "frames", Some(category), true);
     let saved = f.configure(with_addon(true), None).unwrap();
     let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
     let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
-    fixture::clear(&launcher);
     let command = profile.unwrap().unwrap().command;
     // Outside its data the sandbox sees nothing; PeliRun then opens the game without the add-on.
     let helper = steam::flatpak_directory(&f.home).unwrap().join("pelirun");
@@ -597,9 +592,7 @@ fn flatpak_steam_calls_the_pelirun_that_it_can_reach() {
 
 #[test]
 fn an_epic_game_follows_the_selected_addon() {
-    use crate::addon_launch::fixture;
-    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
-    let launcher = paths::app_root().unwrap();
+    let launcher = SharedLauncher::lock();
     let mut f = Fixture::new("Epic Games");
     f.game.app_id = Some("space:item:game".into());
     f.game.external_id = "Epic Games:native:epic:space:item:game".into();
@@ -623,11 +616,10 @@ fn an_epic_game_follows_the_selected_addon() {
     };
     let before = route(true);
     let category = peligames_addon_kit::manifest::Category::FrameGeneration;
-    fixture::install(&launcher, "frames", Some(category), true);
+    fixture::install(&launcher.root, "frames", Some(category), true);
     let plain = route(false);
     let chain = route(true);
     let off = route(false);
-    fixture::clear(&launcher);
     assert_eq!(plain, ["__PELIGAMES_EPIC_PROTON__"]);
     assert_eq!(before, plain);
     let helper = crate::launch_profiles::default_root().unwrap().join("pelirun");

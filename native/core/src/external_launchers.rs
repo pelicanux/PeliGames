@@ -1186,7 +1186,7 @@ pub fn build_launch_command(
         let mut command = if target.launcher == "Epic Games" {
             Command::new(&program)
         } else {
-            launch_command::current(Path::new(&program), &advanced)?
+            launch_command::installed_at(root, Path::new(&program), &advanced)?
         };
         command
             .args(args)
@@ -1237,14 +1237,9 @@ pub fn build_launch_command(
         }
     }
 
-    if let Ok(probe) = launch_command::current(Path::new("true"), &advanced) {
-        for (key, value) in probe.get_envs() {
-            if let Some(val) = value {
-                let key = key.to_string_lossy().into_owned();
-                if !env_pairs.iter().any(|(existing, _)| *existing == key) {
-                    env_pairs.push((key, val.to_string_lossy().into_owned()));
-                }
-            }
+    for (key, value) in launch_command::environment_at(root, &advanced).unwrap_or_default() {
+        if !env_pairs.iter().any(|(existing, _)| *existing == key) {
+            env_pairs.push((key, value));
         }
     }
 
