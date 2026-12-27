@@ -14,28 +14,25 @@ pub(crate) struct CachedPage {
 /// What the pages of a game show besides the game itself.
 #[derive(Default)]
 struct GameData {
-    plugins: Option<Value>,
-    loot: Option<Value>,
-    archives: Option<Value>,
+    order: order_tab::Order,
     profiles: Option<Value>,
-    saves: Option<Value>,
     checks: Option<Value>,
     overrides: Vec<(String, String, Vec<String>)>,
-    deploy_options: Vec<(crate::commands::nexus_deploy_methods::Method, bool, String)>,
+    methods: Vec<advanced_tab::MethodOption>,
+    launch: Option<Value>,
     backups: Value,
 }
 
 impl GameData {
-    fn read(rt: &tokio::runtime::Runtime, game_id: &str) -> Self {
+    fn read(rt: &tokio::runtime::Runtime, game: &api::GameView) -> Self {
+        let game_id = &game.id;
         Self {
-            plugins: rt.block_on(api::plugins(game_id)).ok(),
-            loot: rt.block_on(api::loot_status(game_id)).ok(),
-            archives: rt.block_on(api::archive_order(game_id)).ok(),
+            order: order_tab::Order::read(rt, game),
             profiles: rt.block_on(api::user_profiles(game_id)).ok(),
-            saves: rt.block_on(api::saves(game_id)).ok(),
             checks: rt.block_on(api::game_checks(game_id)).ok(),
             overrides: rt.block_on(api::mod_overrides(game_id)).unwrap_or_default(),
-            deploy_options: rt.block_on(api::deploy_options(game_id)).unwrap_or_default(),
+            methods: rt.block_on(api::deploy_options(game_id)).unwrap_or_default(),
+            launch: rt.block_on(api::get_launch_options(game_id)).ok(),
             backups: rt.block_on(api::backup_status(Some(game_id))).unwrap_or_default(),
         }
     }
@@ -155,10 +152,6 @@ impl Service {
             self.state.collection.reference = reference;
             self.state.subpage = Some(Subpage::Collection);
         }
-        if self.state.launch_synced_game.as_deref() != Some(&game.id) {
-            self.state.launch_draft = game.launch_options.clone().unwrap_or_default();
-            self.state.launch_synced_game = Some(game.id.clone());
-        }
         api::claim_waiting_downloads(&game.id, &catalog::browse::effective_domain(game));
         let (downloads, refresh_ms) = collect_downloads_and_refresh(account);
         let mut refresh_ms = refresh_ms.or(self.state.labels.working().then_some(900));
@@ -180,25 +173,19 @@ impl Service {
         };
         // An online page covers the whole window: nothing behind it is read.
         let covered = open.as_ref().is_some_and(Subpage::is_online);
-        let data = if covered { GameData::default() } else { GameData::read(&self.rt, &game.id) };
+        let data = if covered { GameData::default() } else { GameData::read(&self.rt, game) };
         let warning = dialogs::game_checks::warning(t, game, data.checks.as_ref());
         let mut categories = vec![
             mods_tab::category(t, &self.state, game, warning.clone()),
             downloads_tab::category(t, game, &downloads),
-            order_tab::category(
-                t,
-                &self.state,
-                game,
-                data.plugins.as_ref(),
-                data.loot.as_ref(),
-                data.archives.as_ref(),
-                data.checks.as_ref(),
-            ),
-            profiles_tab::category(t, &self.state, game, data.profiles.as_ref(), data.saves.as_ref()),
-            diagnostics_tab::diagnostics_category(t, &self.state, game, &data.deploy_options),
-            diagnostics_tab::usage_category(t),
-            game_management::category(t, account, game, &data.backups),
         ];
+        categories.extend(order_tab::category(t, &self.state, game, &data.order));
+        categories.extend([
+            profiles_tab::category(t, game, data.profiles.as_ref()),
+            advanced_tab::category(t, &self.state, game, &data.methods, data.launch.as_ref(), data.checks.as_ref()),
+            usage_tab::category(t),
+            game_management::category(t, account, game, &data.backups),
+        ]);
 
         if let Some(Subpage::Logs { tab, .. }) = &open {
             let interval = tab.refresh_ms();
@@ -263,13 +250,9 @@ impl Service {
                 dialogs::logs::subpage(t, game, &tab, limit_lines, &content)
             }
             Subpage::Collection => dialogs::collection::subpage(t, &self.state, game, account),
-            Subpage::LoadOrder => {
-                let order = self.rt.block_on(api::load_order(&game.id)).unwrap_or_else(|_| json!({ "entries": [] }));
-                dialogs::bg3::subpage(t, game, &order)
-            }
             Subpage::Saves(draft) => {
-                let empty = json!({ "saves": [] });
-                dialogs::saves::subpage(t, game, data.saves.as_ref().unwrap_or(&empty), &draft)
+                let saves = self.rt.block_on(api::saves(&game.id)).unwrap_or_else(|_| json!({ "saves": [] }));
+                dialogs::saves::subpage(t, game, &saves, &draft)
             }
             Subpage::DownloadRequirements { title, domain, mod_id, requirements } => {
                 downloads_tab::requirements_subpage(t, game, &title, &domain, mod_id, &requirements)

@@ -1,10 +1,10 @@
 //! Standardized GPUI native UI provider for the standalone Nexus Mods add-on.
-pub(crate) mod catalog;
+mod advanced_tab;
 mod backup;
+pub(crate) mod catalog;
 mod connection;
 mod controls;
 mod deployment_job;
-mod diagnostics_tab;
 pub(crate) mod dialogs;
 mod dispatch;
 mod downloads_tab;
@@ -21,6 +21,7 @@ mod profiles_tab;
 mod site_links;
 pub(crate) mod state;
 mod unsupported;
+mod usage_tab;
 mod view;
 
 #[cfg(test)]
@@ -112,7 +113,6 @@ impl Service {
             self.state.active_game_id = Some(gid.to_string());
             self.state.install_sequence = None;
             self.state.subpage = None;
-            self.state.order_tab = Default::default();
             self.state.plugins = Default::default();
             self.state.catalog = CatalogDraft::default();
             self.state.collection = Default::default();

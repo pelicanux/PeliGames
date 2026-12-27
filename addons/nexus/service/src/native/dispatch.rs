@@ -83,16 +83,10 @@ impl Service {
         if let Some(res) = downloads_tab::handle_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
-        if let Some(res) = order_tab::handle_action(self, &game_id, id, &val)? {
+        if let Some(res) = order_tab::handle_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
-        if let Some(res) = dialogs::plugins::handle_action(self, &game_id, id, &val)? {
-            return Ok(res);
-        }
-        if let Some(res) = dialogs::bg3::handle_action(self, &game_id, id, &val, &t)? {
-            return Ok(res);
-        }
-        if let Some(res) = profiles_tab::handle_action(self, &game_id, id, &val, &t)? {
+        if let Some(res) = profiles_tab::handle_action(self, &game_id, id, &val)? {
             return Ok(res);
         }
         if let Some(res) = dialogs::profiles::handle_action(self, &game_id, id, &val, &t)? {
@@ -110,7 +104,7 @@ impl Service {
         if let Some(res) = dialogs::game_checks::handle_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
-        if let Some(res) = diagnostics_tab::handle_action(self, &game_id, id, &val, &t)? {
+        if let Some(res) = advanced_tab::handle_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
 

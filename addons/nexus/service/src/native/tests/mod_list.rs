@@ -45,12 +45,12 @@ fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
     // Closing the search only clears the search.
     call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
     call_view(&mut svc, &host, &ctx);
-    svc.state.order_tab = order_tab::Tab::Tools;
+    svc.state.plugins.query = "sky".into();
     call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
-    assert!(!svc.state.mod_search_open && svc.state.order_tab == order_tab::Tab::Tools);
+    assert!(!svc.state.mod_search_open && svc.state.plugins.query == "sky");
 
     // A new profile copies the current one; the active profile offers no removal.
-    call_action(&mut svc, &host, &ctx, "profiles.create", Some("  Segundo  "));
+    call_action(&mut svc, &host, &ctx, "profiles.create_submit", Some("  Segundo  "));
     let view = call_view(&mut svc, &host, &ctx);
     let profiles = serde_json::to_string(view.categories.iter().find(|c| c.id == "profiles").unwrap()).unwrap();
     assert!(profiles.contains("\"Segundo\"") && !profiles.contains("profiles.delete"), "{profiles}");

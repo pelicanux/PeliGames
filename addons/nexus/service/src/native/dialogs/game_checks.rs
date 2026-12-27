@@ -266,8 +266,7 @@ pub(crate) fn handle_action(
     t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if id == SHOW_ALL {
-        svc.state.order_tab = crate::native::order_tab::Tab::Tools;
-        svc.state.pending_select_category = Some("order".into());
+        svc.state.pending_select_category = Some(crate::native::advanced_tab::ID.into());
         return Ok(Some(json!({ "ok": true })));
     }
     if id == "checks.bsa_redir" {

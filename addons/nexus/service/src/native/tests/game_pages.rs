@@ -21,7 +21,7 @@ fn hub_has_three_pages_and_a_game_only_shows_what_is_its_own() {
     let game = call_view(&mut svc, &fixture.host, &fixture.game);
     assert_eq!(
         ids(&game),
-        ["mods", "downloads", "order", "profiles", "diagnostics", "usage", "management"]
+        ["mods", "downloads", "profiles", "diagnostics", "usage", "management"]
     );
     let mods_cat = &game.categories[0];
     assert!(matches!(
@@ -49,17 +49,14 @@ fn hub_has_three_pages_and_a_game_only_shows_what_is_its_own() {
 fn only_another_game_discards_the_choices_of_the_page() {
     let mut svc = Service::new().unwrap();
     svc.sync_active_game("first");
-    svc.state.order_tab = order_tab::Tab::Tools;
     svc.state.plugins.query = "sky".into();
     svc.state.collection.optional.insert(7);
     svc.state.mod_filter = "ui".into();
     svc.sync_active_game("first");
-    assert!(svc.state.order_tab == order_tab::Tab::Tools);
     assert_eq!(svc.state.plugins.query, "sky");
 
     svc.state.collection.reference = "collections/first".into();
     svc.sync_active_game("second");
-    assert!(svc.state.order_tab == order_tab::Tab::Plugins);
     assert!(svc.state.plugins.query.is_empty() && svc.state.mod_filter.is_empty());
     assert!(svc.state.collection.optional.is_empty() && svc.state.collection.reference.is_empty());
 }

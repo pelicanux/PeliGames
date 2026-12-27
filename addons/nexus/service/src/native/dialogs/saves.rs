@@ -235,6 +235,16 @@ pub(crate) fn handle_action(
         }
         return Ok(Some(json!({ "ok": true })));
     }
+    if let Some(sid) = id.strip_prefix("saves.restore.") {
+        if let Some(file) = resolve_save_file(svc, game_id, sid) {
+            svc.rt.block_on(api::restore_save_plugins(game_id, &file)).map_err(|e| rpc_err(&e))?;
+            svc.state.note = Some(
+                t.pick("Pronto: os plugins ligados são os deste save.", "Done: the enabled plugins are the ones in this save.")
+                    .into(),
+            );
+        }
+        return Ok(Some(json!({ "ok": true })));
+    }
     if let Some(sid) = id.strip_prefix("saves.expand.") {
         if let Some(file) = resolve_save_file(svc, game_id, sid) {
             let shot = svc.rt.block_on(api::save_screenshot(game_id, &file)).ok().filter(|s| !s.is_empty());

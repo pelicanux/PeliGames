@@ -199,16 +199,6 @@ pub async fn read_loader_logs(game_id: &str) -> Result<String, String> {
     super::super::nexus_local::read_nexus_mod_logs(game_id.to_string()).await
 }
 
-pub async fn read_crash_logs(game_id: &str) -> Result<String, String> {
-    let id = game_id.to_string();
-    tokio::task::spawn_blocking(move || {
-        let g = super::super::nexus_local::diagnostic_game(&id)?;
-        Ok(super::super::nexus_crash_logs::read(&g))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 pub async fn logs_folder(game_id: &str) -> Result<PathBuf, String> {
     let id = game_id.to_string();
     tokio::task::spawn_blocking(move || {

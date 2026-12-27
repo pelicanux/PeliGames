@@ -1,4 +1,5 @@
 //! Small control builders shared by the pages of the add-on.
+use super::UiText;
 use peligames_addon_kit::native_ui::{Category, Control, Section, SwitchStyle};
 
 pub(super) fn category(id: &str, label: &str, icon: &str, hint: &str, sections: Vec<Section>) -> Category {
@@ -52,4 +53,23 @@ pub(super) fn switch(id: &str, checked: bool, enabled: bool) -> Control {
         on: "true".into(),
         off: "false".into(),
     }
+}
+
+/// Moves one entry of an ordered list: `<prefix>.up.<key>` and `<prefix>.down.<key>`.
+pub(super) fn arrows(t: &UiText, prefix: &str, key: &str, up: bool, down: bool, enabled: bool) -> Vec<Control> {
+    [
+        (up, "up", "chevronUp", t.pick("Mover para cima", "Move up")),
+        (down, "down", "chevronDown", t.pick("Mover para baixo", "Move down")),
+    ]
+    .into_iter()
+    .filter(|(possible, ..)| *possible)
+    .map(|(_, direction, icon, label)| Control::IconButton {
+        id: format!("{prefix}.{direction}.{key}"),
+        icon: icon.into(),
+        label: label.into(),
+        enabled,
+        danger: false,
+        confirmation: None,
+    })
+    .collect()
 }

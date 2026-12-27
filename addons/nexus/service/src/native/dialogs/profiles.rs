@@ -132,7 +132,7 @@ pub(crate) fn subpage(
                 id: "profiles.create_submit".into(),
                 label: t.pick("Nome do perfil", "Profile name").into(),
                 placeholder: t.pick("Nome do perfil", "Profile name").into(),
-                value: state.profile_name_draft.clone(),
+                value: String::new(),
                 submit_label: t.pick("Criar perfil", "Create profile").into(),
                 enabled: !game.running,
             },
@@ -189,7 +189,7 @@ pub(crate) fn handle_action(
         svc.state.profile_copy_current = val == "true";
         return Ok(Some(json!({ "ok": true })));
     }
-    if matches!(id, "profiles.create" | "profiles.create_submit") {
+    if id == "profiles.create_submit" {
         let name = val.trim();
         if name.is_empty() {
             return Err(rpc_err(t.pick("Informe o nome do perfil.", "Enter profile name.")));
@@ -197,7 +197,6 @@ pub(crate) fn handle_action(
         svc.rt
             .block_on(api::create_user_profile(game_id, name, svc.state.profile_copy_current))
             .map_err(|e| rpc_err(&e))?;
-        svc.state.profile_name_draft.clear();
         svc.state.note = Some(t.pick("Perfil criado.", "Profile created.").into());
         return Ok(Some(json!({ "ok": true })));
     }
