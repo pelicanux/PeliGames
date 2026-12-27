@@ -391,6 +391,32 @@ fn paint_play_sweep(
 #[cfg(test)]
 mod tests {
     #[gpui::test]
+    fn playing_another_game_while_one_is_starting_is_refused_with_a_notice(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::state::Shell;
+        let (root, host) = super::super::tests::fixture("play-busy");
+        let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host, root.join("home"), w, cx));
+        view.update(cx, |s, cx| {
+            s.library_runtime.loaded = true;
+            s.library_execution.pending_path = Some("fixture/downloading".into());
+            let game = s.games[0].clone();
+            s.start_or_stop_game(&game, cx);
+            assert_eq!(
+                s.library_execution.pending_path.as_deref(),
+                Some("fixture/downloading"),
+                "the first start keeps going"
+            );
+            assert!(s.library_execution.cancelling_path.is_none());
+            let notice = s.chrome_ui.toasts.first().expect("the refusal is visible");
+            assert_eq!(notice.target, "error");
+            assert_eq!(notice.source.as_deref(), Some(game.info.name.as_str()));
+            assert_eq!(notice.message.as_deref(), Some(peligames_desktop::execution::BUSY));
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[gpui::test]
     fn play_preparation_and_running_timer_match_original_states(cx: &mut gpui::TestAppContext) {
         use crate::{navigation::Route, state::Shell};
         use gpui::{px, size};

@@ -2,7 +2,10 @@
 use crate::external_launchers::DiscoveredExternalGame as ExternalGame;
 use saphyr::{LoadableYamlNode, ScalarOwned, Yaml, YamlEmitter, YamlOwned};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub(super) fn read(path: &Path) -> Result<String, String> {
     let metadata = fs::metadata(path)
@@ -131,19 +134,75 @@ fn yaml_update(path: &Path, changes: &[(&[&str], String)]) -> Result<(), String>
     save(path, &before, &after)
 }
 
+/// The only configuration file of a Lutris game.
+fn lutris_config(home: &Path, game: &ExternalGame, id: &str) -> Result<PathBuf, String> {
+    let data = if game.flatpak {
+        home.join(".var/app/net.lutris.Lutris/data/lutris")
+    } else {
+        home.join(".local/share/lutris")
+    };
+    let database = crate::external_launchers::lutris_ids(home, game.flatpak);
+    let configs: Vec<_> = database
+        .iter()
+        .filter(|(_, (game_id, _))| game_id == id)
+        .map(|(file, _)| file)
+        .collect();
+    if configs.len() != 1 {
+        return Err(
+            "Não foi possível identificar a configuração única do jogo Lutris.".into(),
+        );
+    }
+    let stem = safe_id(configs[0])?;
+    let config_dir = if game.flatpak {
+        home.join(".var/app/net.lutris.Lutris/config/lutris/games")
+    } else {
+        home.join(".config/lutris/games")
+    };
+    let candidates = [
+        data.join("games").join(format!("{stem}.yml")),
+        config_dir.join(format!("{stem}.yml")),
+    ];
+    let mut existing = candidates.into_iter().filter(|p| p.is_file());
+    match (existing.next(), existing.next()) {
+        (Some(config), None) => Ok(config),
+        _ => Err("Configuração Lutris ausente ou ambígua.".into()),
+    }
+}
+
+fn game_id(game: &ExternalGame) -> Result<&str, String> {
+    safe_id(
+        game.app_id
+            .as_deref()
+            .ok_or("Identificação do jogo ausente.")?,
+    )
+}
+
+/// The UMU a Lutris game needs to run `proton`; none for Wine. It may be downloaded.
+pub(super) fn lutris_umu_with(
+    home: &Path,
+    root: &Path,
+    game: &ExternalGame,
+    proton: &str,
+    resolve: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+) -> Result<Option<PathBuf>, String> {
+    let runner = crate::installation_validation::validate_proton(proton)?;
+    if crate::installation_validation::native_wine(&runner).is_some() {
+        return Ok(None);
+    }
+    // Do not download anything for a game that cannot be configured.
+    lutris_config(home, game, game_id(game)?)?;
+    resolve(&crate::paths::layout::join(root, "runners/umu"), home).map(Some)
+}
+
 // Valve KeyValues text subset, including comments and escaped quotes. Reject
 // unsupported/ambiguous input instead of rewriting a partially parsed config.
 pub(super) fn apply_in(
     home: &Path,
-    root: &Path,
     game: &ExternalGame,
     proton: &Path,
+    umu: Option<&Path>,
 ) -> Result<(), String> {
-    let id = safe_id(
-        game.app_id
-            .as_deref()
-            .ok_or("Identificação do jogo ausente.")?,
-    )?;
+    let id = game_id(game)?;
     match game.launcher.as_str() {
         "Heroic" => {
             let base = if game.flatpak {
@@ -197,39 +256,10 @@ pub(super) fn apply_in(
             )
         }
         "Lutris" => {
-            let data = if game.flatpak {
-                home.join(".var/app/net.lutris.Lutris/data/lutris")
-            } else {
-                home.join(".local/share/lutris")
-            };
-            let database = crate::external_launchers::lutris_ids(home, game.flatpak);
-            let configs: Vec<_> = database
-                .iter()
-                .filter(|(_, (game_id, _))| game_id == id)
-                .map(|(file, _)| file)
-                .collect();
-            if configs.len() != 1 {
-                return Err(
-                    "Não foi possível identificar a configuração única do jogo Lutris.".into(),
-                );
-            }
-            let stem = safe_id(configs[0])?;
-            let config_dir = if game.flatpak {
-                home.join(".var/app/net.lutris.Lutris/config/lutris/games")
-            } else {
-                home.join(".config/lutris/games")
-            };
-            let candidates = [
-                data.join("games").join(format!("{stem}.yml")),
-                config_dir.join(format!("{stem}.yml")),
-            ];
-            let existing: Vec<_> = candidates.iter().filter(|p| p.is_file()).collect();
-            if existing.len() != 1 {
-                return Err("Configuração Lutris ausente ou ambígua.".into());
-            }
+            let config = lutris_config(home, game, id)?;
             if let Some(wine) = crate::installation_validation::native_wine(proton) {
                 return yaml_update(
-                    existing[0],
+                    &config,
                     &[
                         (&["wine", "version"], "custom".into()),
                         (
@@ -240,13 +270,9 @@ pub(super) fn apply_in(
                     ],
                 );
             }
-            let umu = crate::umu_manager::resolve(
-                &crate::paths::layout::join(root, "runners/umu"),
-                home,
-                &|| false,
-            )?;
+            let umu = umu.ok_or("UMU indisponível para este Proton.")?;
             yaml_update(
-                existing[0],
+                &config,
                 &[
                     (&["wine", "version"], "custom".into()),
                     (

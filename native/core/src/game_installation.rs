@@ -1112,6 +1112,28 @@ printf 'installed\n'
     }
 
     #[test]
+    fn cancelling_while_umu_is_prepared_ends_the_installation() {
+        let root = std::env::temp_dir().join(format!("peligames-install-umu-{}", uuid::Uuid::new_v4()));
+        let paths = ExecutionPaths::at(&root.join("cfg"), &root.join("home"));
+        let proton = root.join("GE-Proton");
+        fs::create_dir_all(&proton).unwrap();
+        let error = build_install_command(
+            &paths,
+            &proton,
+            &root.join("setup.exe"),
+            &root.join("prefix"),
+            &root.join("logs"),
+            "Fixture",
+            false,
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
+        assert_eq!(error, "Instalação cancelada pelo usuário.");
+        assert!(!paths.umu_runners.join("current.json").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn failed_preparation_removes_a_reserved_prefix_but_preserves_an_existing_folder() {
         let root = std::env::temp_dir().join(format!("peligames-preparation-cleanup-{}", uuid::Uuid::new_v4()));
         let home = root.join("home");

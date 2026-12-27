@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::os::unix::{fs::PermissionsExt, io::AsRawFd};
 use std::{
+    ffi::OsStr,
     fs,
     future::Future,
     io::{Cursor, Read},
@@ -13,6 +14,10 @@ use std::{
 
 const REPO: &str = "Open-Wine-Components/umu-launcher";
 const MAX_PACKAGE: u64 = 16 * 1024 * 1024;
+/// Release metadata; the real answer has a few tens of KiB.
+const MAX_RELEASE: u64 = 4 * 1024 * 1024;
+const STAGING: &str = ".download-";
+const MANIFEST: &str = ".current-";
 const CANCELLED: &str = "Preparação do UMU cancelada.";
 
 /// Polled while waiting for the network or for another installation.
@@ -66,9 +71,9 @@ fn cached(base: &Path) -> Option<PathBuf> {
     crate::installation_validation::executable_file(&path).then_some(path)
 }
 
-fn system(home: &Path) -> Result<Option<PathBuf>, String> {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
+fn system(search: Option<&OsStr>, home: &Path) -> Result<Option<PathBuf>, String> {
+    if let Some(paths) = search {
+        for directory in std::env::split_paths(paths) {
             let candidate = directory.join("umu-run");
             if crate::installation_validation::executable_file(&candidate) {
                 return candidate.canonicalize().map(Some).map_err(|e| e.to_string());
@@ -81,13 +86,22 @@ fn system(home: &Path) -> Result<Option<PathBuf>, String> {
 
 /// The umu-run available right now, without touching the network.
 pub fn installed(base: &Path, home: &Path) -> Result<Option<PathBuf>, String> {
-    Ok(system(home)?.or_else(|| cached(base)))
+    installed_on(std::env::var_os("PATH").as_deref(), base, home)
+}
+
+/// `search` is the PATH to look in, so tests do not depend on the machine's own UMU.
+pub(crate) fn installed_on(
+    search: Option<&OsStr>,
+    base: &Path,
+    home: &Path,
+) -> Result<Option<PathBuf>, String> {
+    Ok(system(search, home)?.or_else(|| cached(base)))
 }
 
 /// The system's umu-run, or the portable release in `base`, downloaded on first use.
 /// Blocks on the network: never call it from the UI thread.
 pub fn resolve(base: &Path, home: &Path, cancelled: Cancelled) -> Result<PathBuf, String> {
-    if let Some(path) = system(home)? {
+    if let Some(path) = system(std::env::var_os("PATH").as_deref(), home)? {
         return Ok(path);
     }
     ensure_at(base, cancelled).map_err(|error| {
@@ -185,6 +199,17 @@ fn verify(bytes: &[u8], size: u64, sha256: &str) -> Result<(), String> {
     Ok(())
 }
 
+async fn read_limited(mut response: reqwest::Response, limit: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if (bytes.len() + chunk.len()) as u64 > limit {
+            return Err("Download UMU excede o limite.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 async fn download() -> Result<Package, String> {
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -193,7 +218,7 @@ async fn download() -> Result<Package, String> {
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
-    let release: Release = client
+    let response = client
         .get(format!(
             "https://api.github.com/repos/{REPO}/releases/latest"
         ))
@@ -201,25 +226,18 @@ async fn download() -> Result<Package, String> {
         .await
         .map_err(|e| format!("Não foi possível consultar o UMU: {e}"))?
         .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
         .map_err(|e| e.to_string())?;
+    let release: Release = serde_json::from_slice(&read_limited(response, MAX_RELEASE).await?)
+        .map_err(|e| format!("Resposta inválida ao consultar o UMU: {e}"))?;
     let (asset, expected) = portable_asset(&release)?;
-    let mut response = client
+    let response = client
         .get(&asset.browser_download_url)
         .send()
         .await
         .map_err(|e| format!("Falha ao baixar UMU: {e}"))?
         .error_for_status()
         .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len() + chunk.len() > MAX_PACKAGE as usize {
-            return Err("Download UMU excede o limite.".into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = read_limited(response, MAX_PACKAGE).await?;
     verify(&bytes, asset.size, expected)?;
     Ok(Package {
         source: asset.browser_download_url.clone(),
@@ -228,8 +246,22 @@ async fn download() -> Result<Package, String> {
     })
 }
 
+/// Staging files of an installation cut short by a crash or power loss. Only with the
+/// lock held: nobody else is installing.
+fn remove_leftovers(base: &Path) {
+    for entry in fs::read_dir(base).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(STAGING) {
+            let _ = fs::remove_dir_all(entry.path());
+        } else if name.starts_with(MANIFEST) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn install(base: &Path, package: Package) -> Result<PathBuf, String> {
-    let staging = Staging(base.join(format!(".download-{}", uuid::Uuid::new_v4())));
+    let staging = Staging(base.join(format!("{STAGING}{}", uuid::Uuid::new_v4())));
     fs::create_dir(&staging.0).map_err(|e| e.to_string())?;
     extract(&package.bytes, &staging.0)?;
     let executable_hash = format!(
@@ -241,7 +273,7 @@ fn install(base: &Path, package: Package) -> Result<PathBuf, String> {
         fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
     fs::rename(&staging.0, &dest).map_err(|e| e.to_string())?;
-    let manifest = base.join(format!(".current-{}.json", uuid::Uuid::new_v4()));
+    let manifest = base.join(format!("{MANIFEST}{}.json", uuid::Uuid::new_v4()));
     fs::write(
         &manifest,
         serde_json::to_vec_pretty(&Installed {
@@ -287,6 +319,10 @@ fn ensure_with(
     // Another process may have finished the same installation while this one waited.
     if let Some(path) = cached(base) {
         return Ok(path);
+    }
+    remove_leftovers(base);
+    if cancelled() {
+        return Err(CANCELLED.into());
     }
     // A separate thread lets synchronous callers and callers already inside an
     // async runtime share this resolver.
@@ -436,6 +472,29 @@ mod tests {
     }
 
     #[test]
+    fn the_given_search_path_wins_over_the_home_and_the_downloaded_copy() {
+        let base = Base::new();
+        let place = |directory: &str| {
+            let file = base.0.join(directory).join("umu-run");
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "#!/bin/sh\n").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+            file.canonicalize().unwrap()
+        };
+        let (umu, home) = (base.0.join("runners/umu"), base.0.join("home"));
+        let found = |search: Option<&OsStr>| installed_on(search, &umu, &home).unwrap();
+        fs::create_dir_all(&umu).unwrap();
+        assert_eq!(found(None), None);
+        let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
+        let downloaded = install(&umu, package("1.4.0", bytes)).unwrap();
+        assert_eq!(found(None), Some(downloaded));
+        let local = place("home/.local/bin");
+        assert_eq!(found(None), Some(local));
+        let system = place("bin");
+        assert_eq!(found(Some(base.0.join("bin").as_os_str())), Some(system));
+    }
+
+    #[test]
     fn cancelling_a_stalled_download_leaves_nothing_behind_and_frees_the_lock() {
         let base = Base::new();
         let cancel = AtomicBool::new(false);
@@ -455,6 +514,19 @@ mod tests {
         assert!(base.leftovers().is_empty());
         let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
         ensure_with(&base.0, &|| false, async { Ok(package("1.4.0", bytes)) }).unwrap();
+    }
+
+    #[test]
+    fn an_interrupted_installation_is_cleaned_up_by_the_next_one() {
+        let base = Base::new();
+        fs::create_dir_all(base.0.join(".download-crashed/umu")).unwrap();
+        fs::write(base.0.join(".current-crashed.json"), "{").unwrap();
+        fs::create_dir_all(base.0.join("1.3.0")).unwrap();
+        let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
+        ensure_with(&base.0, &|| false, async { Ok(package("1.4.0", bytes)) }).unwrap();
+        let mut left = base.leftovers();
+        left.sort();
+        assert_eq!(left, ["1.3.0", "1.4.0", "current.json"]);
     }
 
     #[test]
