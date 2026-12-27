@@ -1,30 +1,45 @@
 //! Reads `docs/controls.md` and asks serde what each type accepts.
+#![allow(dead_code)] // Each test uses a part.
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The names in the part of a serde error that tells what was expected.
 pub fn expected(error: &str) -> BTreeSet<String> {
-    let (_, names) = error.split_once("expected ").unwrap_or_else(|| panic!("{error}"));
-    names.split('`').skip(1).step_by(2).map(Into::into).collect()
+    let (_, names) = error
+        .split_once("expected ")
+        .unwrap_or_else(|| panic!("{error}"));
+    names
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(Into::into)
+        .collect()
 }
 pub fn error<T: DeserializeOwned>(value: Value) -> String {
-    serde_json::from_value::<T>(value).err().expect("refused").to_string()
+    serde_json::from_value::<T>(value)
+        .err()
+        .expect("refused")
+        .to_string()
 }
 
 pub fn kinds() -> BTreeSet<String> {
-    expected(&error::<peligames_addon_kit::native_ui::Control>(json!({"kind": "?"})))
+    expected(&error::<peligames_addon_kit::native_ui::Control>(
+        json!({"kind": "?"}),
+    ))
 }
 
 /// Required and optional fields of a type, removing them from a valid example one at a time.
 pub fn fields<T: DeserializeOwned>(example: &Value) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut unknown = example.clone();
     unknown["?"] = Value::Null;
-    expected(&error::<T>(unknown)).into_iter().partition(|field| {
-        let mut without = example.clone();
-        without.as_object_mut().unwrap().remove(field);
-        serde_json::from_value::<T>(without).is_err()
-    })
+    expected(&error::<T>(unknown))
+        .into_iter()
+        .partition(|field| {
+            let mut without = example.clone();
+            without.as_object_mut().unwrap().remove(field);
+            serde_json::from_value::<T>(without).is_err()
+        })
 }
 
 pub struct Entry {
@@ -37,7 +52,10 @@ pub struct Entry {
 /// The entries by name: the text between a heading such as "### `text`" and the next heading.
 pub fn entries(document: &str) -> BTreeMap<&str, Entry> {
     let mut found = BTreeMap::new();
-    for part in document.split("\n#").filter_map(|part| part.strip_prefix("## `")) {
+    for part in document
+        .split("\n#")
+        .filter_map(|part| part.strip_prefix("## `"))
+    {
         let (name, text) = part.split_once("`\n").unwrap();
         let (text, example) = match text.split_once("```json\n") {
             Some((text, rest)) => {

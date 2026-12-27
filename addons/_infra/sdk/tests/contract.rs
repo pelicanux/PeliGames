@@ -4,7 +4,9 @@ mod common;
 
 use common::{entries, error, expected, fields, kinds};
 use peligames_addon_kit::{
-    manifest::{self, Capability, Category as StoreCategory, Contribution, Entrypoints, Manifest, Target},
+    manifest::{
+        self, Capability, Category as StoreCategory, Contribution, Entrypoints, Manifest, Target,
+    },
     native_ui::*,
     protocol::{Initialize, LaunchContext, Response, RpcError, ServiceCall, ServiceContext},
 };
@@ -27,7 +29,10 @@ fn describe<T: DeserializeOwned + Serialize>(example: &Value) -> Value {
     let kind = |name: &str| {
         let mut wrong = example.clone();
         wrong[name] = json!({"?": 0});
-        match serde_json::from_value::<T>(wrong).err().map(|error| error.to_string()) {
+        match serde_json::from_value::<T>(wrong)
+            .err()
+            .map(|error| error.to_string())
+        {
             None => "any value".into(),
             Some(error) if error.starts_with("unknown variant") => "one of its values".into(),
             Some(error) => match error.split_once("expected ") {
@@ -36,7 +41,9 @@ fn describe<T: DeserializeOwned + Serialize>(example: &Value) -> Value {
             },
         }
     };
-    let required = required.iter().map(|name| (name, format!("required: {}", kind(name))));
+    let required = required
+        .iter()
+        .map(|name| (name, format!("required: {}", kind(name))));
     let optional = optional.iter().map(|name| {
         let absent = assumed.get(name).map_or("omitted".into(), Value::to_string);
         (name, format!("optional, {absent}: {}", kind(name)))
@@ -63,9 +70,27 @@ fn received() -> Value {
                 describe::<$name>(&example(stringify!($name))));)*
         };
     }
-    documented!(View, Category, Section, Subpage, Choice, RadioChoice, ChoiceFile, ActionTile,
-        CalloutItem, StatusItem, DisclosureCard, MediaCard, ReorderItem, Comparison,
-        ComparisonMetric, PreviewFrame, PreviewLine, PreviewStyle, PaletteChoice);
+    documented!(
+        View,
+        Category,
+        Section,
+        Subpage,
+        Choice,
+        RadioChoice,
+        ChoiceFile,
+        ActionTile,
+        CalloutItem,
+        StatusItem,
+        DisclosureCard,
+        MediaCard,
+        ReorderItem,
+        Comparison,
+        ComparisonMetric,
+        PreviewFrame,
+        PreviewLine,
+        PreviewStyle,
+        PaletteChoice
+    );
     macro_rules! more {
         ($($name:ident: $example:expr),* $(,)?) => {
             $(types.insert(stringify!($name).into(), describe::<$name>(&$example));)*
@@ -224,7 +249,9 @@ impl Changes {
     }
     fn add(&mut self, path: &str, value: &Value) {
         let refused = path.starts_with("/sent/") && !path.contains("/launch/");
-        let required = value.as_str().is_some_and(|text| text.starts_with("required"));
+        let required = value
+            .as_str()
+            .is_some_and(|text| text.starts_with("required"));
         if refused || required {
             self.breaking.push(format!("added {path}"));
         } else {
@@ -238,7 +265,12 @@ fn the_format_is_the_recorded_one() {
     let recorded = serde_json::from_str(include_str!("contract.json")).unwrap();
     let mut changes = Changes::default();
     changes.compare("", &recorded, &contract());
-    let list = |items: &[String]| items.iter().map(|item| format!("\n  {item}")).collect::<String>();
+    let list = |items: &[String]| {
+        items
+            .iter()
+            .map(|item| format!("\n  {item}"))
+            .collect::<String>()
+    };
     assert!(
         changes.breaking.is_empty(),
         "This breaks add-ons that people already use:{}\nSee docs/compatibility.md before going on.",
@@ -273,15 +305,44 @@ fn additions_and_breaking_changes_are_told_apart() {
         (changes.breaking.len(), changes.additions.len())
     };
     assert_eq!(compare(&|_| {}), (0, 0));
-    assert_eq!(compare(&|v| v["received"]["text"]["hint"] = "optional, \"\": a string".into()), (0, 1));
-    assert_eq!(compare(&|v| v["received"]["new"] = json!({"label": "required: a string"})), (0, 1));
-    assert_eq!(compare(&|v| v["received"]["tones"] = json!(["a", "b", "c"])), (0, 1));
-    assert_eq!(compare(&|v| v["sent"]["view"]["launch"]["new"] = true.into()), (0, 1));
-    assert_eq!(compare(&|v| v["received"]["text"]["hint"] = "required: a string".into()), (1, 0));
-    assert_eq!(compare(&|v| v["received"]["text"]["label"] = "required: u8".into()), (1, 0));
-    assert_eq!(compare(&|v| v["received"]["tones"] = json!(["a", "c"])), (1, 1));
+    assert_eq!(
+        compare(&|v| v["received"]["text"]["hint"] = "optional, \"\": a string".into()),
+        (0, 1)
+    );
+    assert_eq!(
+        compare(&|v| v["received"]["new"] = json!({"label": "required: a string"})),
+        (0, 1)
+    );
+    assert_eq!(
+        compare(&|v| v["received"]["tones"] = json!(["a", "b", "c"])),
+        (0, 1)
+    );
+    assert_eq!(
+        compare(&|v| v["sent"]["view"]["launch"]["new"] = true.into()),
+        (0, 1)
+    );
+    assert_eq!(
+        compare(&|v| v["received"]["text"]["hint"] = "required: a string".into()),
+        (1, 0)
+    );
+    assert_eq!(
+        compare(&|v| v["received"]["text"]["label"] = "required: u8".into()),
+        (1, 0)
+    );
+    assert_eq!(
+        compare(&|v| v["received"]["tones"] = json!(["a", "c"])),
+        (1, 1)
+    );
     assert_eq!(compare(&|v| v["sent"]["view"]["new"] = true.into()), (1, 0));
-    assert_eq!(compare(&|v| drop(v["sent"]["view"].as_object_mut().unwrap().remove("language"))), (1, 0));
+    assert_eq!(
+        compare(&|v| drop(
+            v["sent"]["view"]
+                .as_object_mut()
+                .unwrap()
+                .remove("language")
+        )),
+        (1, 0)
+    );
 }
 
 /// The kit also works outside the repository, where the launcher's file does not exist.
@@ -290,7 +351,10 @@ fn the_version_of_the_contract_is_the_one_the_launcher_offers() {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../native/launch-runtime/src/host_version.rs");
     if let Ok(source) = std::fs::read_to_string(file) {
-        assert!(source.contains(&format!("\"{}\"", manifest::HOST_VERSION)), "{source}");
+        assert!(
+            source.contains(&format!("\"{}\"", manifest::HOST_VERSION)),
+            "{source}"
+        );
     }
 }
 

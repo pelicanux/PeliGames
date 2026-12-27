@@ -77,7 +77,12 @@ fn apply(edit: &Block, project: &Path) {
     let file = project.join(edit.file.unwrap());
     let content = fs::read_to_string(&file).unwrap();
     let (old, new) = (side('+'), side('-'));
-    assert_eq!(content.matches(&old).count(), 1, "{}: {old}", file.display());
+    assert_eq!(
+        content.matches(&old).count(),
+        1,
+        "{}: {old}",
+        file.display()
+    );
     fs::write(&file, content.replace(&old, &new)).unwrap();
 }
 
@@ -102,13 +107,29 @@ fn publish_locally(root: &Path) -> (Vec<(&'static str, String)>, String) {
     let infra = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let repository = root.join("repository");
     for folder in ["sdk", "template"] {
-        copy(&infra.join(folder), &repository.join("addons/_infra").join(folder));
+        copy(
+            &infra.join(folder),
+            &repository.join("addons/_infra").join(folder),
+        );
     }
-    fs::copy(infra.join("README.md"), repository.join("addons/_infra/README.md")).unwrap();
+    fs::copy(
+        infra.join("README.md"),
+        repository.join("addons/_infra/README.md"),
+    )
+    .unwrap();
     for args in [
         &["init", "--quiet"][..],
         &["add", "--all"],
-        &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Kit"],
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--quiet",
+            "-m",
+            "Kit",
+        ],
         &["tag", TAG],
     ] {
         run("git", args, &repository, &[]);
@@ -130,7 +151,10 @@ fn publish_locally(root: &Path) -> (Vec<(&'static str, String)>, String) {
         ("CARGO_NET_RETRY", "0".into()),
         ("CARGO_HTTP_PROXY", nowhere.clone()),
         ("GIT_CONFIG_COUNT", "2".into()),
-        ("GIT_CONFIG_KEY_0", format!("url.file://{}.insteadOf", repository.display())),
+        (
+            "GIT_CONFIG_KEY_0",
+            format!("url.file://{}.insteadOf", repository.display()),
+        ),
         ("GIT_CONFIG_VALUE_0", REPOSITORY.into()),
         ("GIT_CONFIG_KEY_1", "http.proxy".into()),
         ("GIT_CONFIG_VALUE_1", nowhere),
@@ -144,7 +168,10 @@ fn lock(id: &str, commit: &str) -> String {
     let template = include_str!("../../template/Cargo.lock");
     assert_eq!(template.matches(kit).count(), 1);
     template
-        .replace(kit, &format!("{kit}source = \"git+{REPOSITORY}?tag={TAG}#{commit}\"\n"))
+        .replace(
+            kit,
+            &format!("{kit}source = \"git+{REPOSITORY}?tag={TAG}#{commit}\"\n"),
+        )
         .replace("peligames-example-service", &format!("{id}-service"))
 }
 
@@ -153,13 +180,21 @@ fn both_languages_have_the_same_steps() {
     let steps = |document| -> Vec<(String, Option<String>, String)> {
         blocks(document)
             .into_iter()
-            .map(|b| (b.language.into(), b.file.map(Into::into), b.lines.join("\n")))
+            .map(|b| {
+                (
+                    b.language.into(),
+                    b.file.map(Into::into),
+                    b.lines.join("\n"),
+                )
+            })
             .collect()
     };
     let commands = |document| {
         steps(document)
             .into_iter()
-            .map(|(language, file, text)| (language.clone(), file.filter(|_| language == "diff"), text))
+            .map(|(language, file, text)| {
+                (language.clone(), file.filter(|_| language == "diff"), text)
+            })
             .collect::<Vec<_>>()
     };
     assert_eq!(commands(ENGLISH), commands(PORTUGUESE));
@@ -186,7 +221,15 @@ fn the_tutorial_works_from_the_first_command_to_the_last() {
                         // The tool under test is the one already compiled from this source.
                         ["cargo", "install", rest @ ..] => assert_eq!(
                             rest,
-                            ["--git", REPOSITORY, "--tag", TAG, "--features", "tool", env!("CARGO_PKG_NAME")]
+                            [
+                                "--git",
+                                REPOSITORY,
+                                "--tag",
+                                TAG,
+                                "--features",
+                                "tool",
+                                env!("CARGO_PKG_NAME")
+                            ]
                         ),
                         ["cd", folder] => directory.push(folder),
                         ["peligames-addon", args @ ..] => {
@@ -220,7 +263,12 @@ fn the_tutorial_works_from_the_first_command_to_the_last() {
     let files: Vec<_> = contents.files.keys().map(String::as_str).collect();
     assert_eq!(
         files,
-        ["LICENSE", "bin/my-addon", "licenses/Rust-Dependencies.txt", "ui/index.native.json"]
+        [
+            "LICENSE",
+            "bin/my-addon",
+            "licenses/Rust-Dependencies.txt",
+            "ui/index.native.json"
+        ]
     );
     assert_eq!(contents.manifest.platforms, ["linux-x86_64"]);
 
@@ -238,12 +286,17 @@ fn the_tutorial_works_from_the_first_command_to_the_last() {
     let installed = unpacked.join("installed/my-addon/0.2.0");
     let program = fs::read(installed.join("bin/my-addon")).unwrap();
     for private in [std::env::var("HOME").unwrap(), root.0.display().to_string()] {
-        let found = program.windows(private.len()).any(|part| part == private.as_bytes());
+        let found = program
+            .windows(private.len())
+            .any(|part| part == private.as_bytes());
         assert!(!found, "The program contains {private}");
     }
     let notices = fs::read_to_string(installed.join("licenses/Rust-Dependencies.txt")).unwrap();
     for library in ["serde", "serde_json", "semver", "peligames-addon-kit"] {
-        assert!(notices.contains(&format!("\n===== {library} ")), "{library}");
+        assert!(
+            notices.contains(&format!("\n===== {library} ")),
+            "{library}"
+        );
     }
     assert!(!notices.contains("License text not included"), "{notices}");
     assert!(!notices.contains("serde_derive"));
@@ -260,7 +313,11 @@ fn a_local_copy_of_the_kit_can_be_used_and_bad_names_are_explained() {
     run(TOOL, &["validate-manifest", "manifest.json"], &project, &[]);
 
     let refused = |args: &[&str]| {
-        let output = Command::new(TOOL).args(args).current_dir(&root.0).output().unwrap();
+        let output = Command::new(TOOL)
+            .args(args)
+            .current_dir(&root.0)
+            .output()
+            .unwrap();
         assert!(!output.status.success());
         String::from_utf8(output.stderr).unwrap()
     };

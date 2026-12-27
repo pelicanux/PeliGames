@@ -71,12 +71,16 @@ fn refused(view: &View, reason: &str) -> Option<String> {
         partial.subpage = None;
     }
     for (index, category) in view.categories.iter().enumerate() {
-        let place = fill(&category.sections, &format!("categories[{index}]"), |section| {
-            let sections = &mut partial.categories[index].sections;
-            sections.pop();
-            sections.push(section);
-            Some(same(&partial))
-        });
+        let place = fill(
+            &category.sections,
+            &format!("categories[{index}]"),
+            |section| {
+                let sections = &mut partial.categories[index].sections;
+                sections.pop();
+                sections.push(section);
+                Some(same(&partial))
+            },
+        );
         if place.is_some() {
             return place;
         }
@@ -101,7 +105,10 @@ fn fill(
             joined.controls.push(control.clone());
             if refuses(joined.clone())? {
                 let control = serde_json::to_value(control).ok()?;
-                return Some(name(&control, &format!("{owner}.sections[{s}].controls[{c}]")));
+                return Some(name(
+                    &control,
+                    &format!("{owner}.sections[{s}].controls[{c}]"),
+                ));
             }
         }
     }
@@ -152,7 +159,10 @@ mod tests {
             "{error}"
         );
         let error = check(json!([{"kind": "swich"}]));
-        assert!(error.contains("controls[0] (swich): unknown variant `swich`"), "{error}");
+        assert!(
+            error.contains("controls[0] (swich): unknown variant `swich`"),
+            "{error}"
+        );
     }
 
     #[test]

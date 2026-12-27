@@ -10,7 +10,9 @@ use std::{
 
 pub fn run(project: &Path) -> Result<()> {
     let mut manifest: Manifest = crate::read_json(&project.join("manifest.json"))?;
-    manifest.validate().map_err(|e| format!("manifest.json: {e}"))?;
+    manifest
+        .validate()
+        .map_err(|e| format!("manifest.json: {e}"))?;
     let platform = platform();
     if !manifest.platforms.contains(&platform) {
         return Err(format!(
@@ -72,9 +74,16 @@ pub fn run(project: &Path) -> Result<()> {
 /// Runs Cargo and returns the only program it produced.
 fn compile(project: &Path) -> Result<PathBuf> {
     let mut command = cargo(project);
-    command.args(["--config", &format!("build.rustflags={}", Value::from(anonymous_paths(project)?))]);
+    command.args([
+        "--config",
+        &format!("build.rustflags={}", Value::from(anonymous_paths(project)?)),
+    ]);
     let output = command
-        .args(["build", "--release", "--message-format=json-render-diagnostics"])
+        .args([
+            "build",
+            "--release",
+            "--message-format=json-render-diagnostics",
+        ])
         .stderr(Stdio::inherit())
         .output()
         .map_err(|e| format!("Could not run cargo: {e}"))?;

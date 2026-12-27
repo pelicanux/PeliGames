@@ -15,7 +15,13 @@ const NAMES: [&str; 5] = ["license", "licence", "copying", "notice", "copyright"
 pub fn collect(project: &Path) -> Result<String> {
     let target = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
     let output = cargo(project)
-        .args(["metadata", "--format-version", "1", "--filter-platform", &target])
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            &target,
+        ])
         .stderr(Stdio::inherit())
         .output()
         .map_err(|e| format!("Could not run cargo: {e}"))?;
@@ -46,50 +52,53 @@ pub fn collect(project: &Path) -> Result<String> {
 
 /// Follows what ends up in the program: no build scripts, macros or test libraries.
 fn linked(metadata: &Value) -> Vec<&Value> {
-    let list = |value: &'static str, from: &Value| -> Vec<Value> {
-        from[value].as_array().cloned().unwrap_or_default()
-    };
-    let packages: BTreeMap<&str, &Value> = metadata["packages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|package| Some((package["id"].as_str()?, package)))
-        .collect();
-    let nodes: BTreeMap<&str, &Value> = metadata["resolve"]["nodes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|node| Some((node["id"].as_str()?, node)))
-        .collect();
-    let own: BTreeSet<String> = list("workspace_members", metadata)
+    let packages = by_id(&metadata["packages"]);
+    let nodes = by_id(&metadata["resolve"]["nodes"]);
+    let own: BTreeSet<&str> = items(&metadata["workspace_members"])
         .iter()
-        .filter_map(|id| id.as_str().map(str::to_owned))
+        .filter_map(Value::as_str)
         .collect();
     let mut found = BTreeSet::new();
-    let mut pending: Vec<String> = own.iter().cloned().collect();
+    let mut pending: Vec<&str> = own.iter().copied().collect();
     while let Some(id) = pending.pop() {
-        let is_macro = packages.get(id.as_str()).is_some_and(|package| {
-            list("targets", package)
+        let is_macro = packages.get(id).is_some_and(|package| {
+            items(&package["targets"])
                 .iter()
-                .any(|target| list("kind", target).contains(&Value::from("proc-macro")))
+                .any(|target| items(&target["kind"]).contains(&"proc-macro".into()))
         });
-        if is_macro || !found.insert(id.clone()) {
+        if is_macro || !found.insert(id) {
             continue;
         }
-        for dependency in nodes.get(id.as_str()).map(|node| list("deps", node)).unwrap_or_default() {
-            let normal = list("dep_kinds", &dependency).iter().any(|kind| kind["kind"].is_null());
-            if let (true, Some(id)) = (normal, dependency["pkg"].as_str()) {
-                pending.push(id.to_owned());
-            }
-        }
+        let dependencies = nodes.get(id).map_or(&[][..], |node| items(&node["deps"]));
+        pending.extend(
+            dependencies
+                .iter()
+                .filter(|dependency| {
+                    // A null kind is a normal dependency.
+                    items(&dependency["dep_kinds"])
+                        .iter()
+                        .any(|kind| kind["kind"].is_null())
+                })
+                .filter_map(|dependency| dependency["pkg"].as_str()),
+        );
     }
     let mut result: Vec<&Value> = found
-        .iter()
-        .filter(|id| !own.contains(*id))
-        .filter_map(|id| packages.get(id.as_str()).copied())
+        .difference(&own)
+        .filter_map(|id| packages.get(id).copied())
         .collect();
     result.sort_by_key(|package| (package["name"].as_str(), package["version"].as_str()));
     result
+}
+
+fn items(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn by_id(list: &Value) -> BTreeMap<&str, &Value> {
+    items(list)
+        .iter()
+        .filter_map(|item| Some((item["id"].as_str()?, item)))
+        .collect()
 }
 
 fn texts(directory: &Path) -> Result<BTreeMap<String, String>> {
@@ -104,7 +113,10 @@ fn texts(directory: &Path) -> Result<BTreeMap<String, String>> {
             && (NAMES.iter().any(|prefix| lower.starts_with(prefix)) || lower == "unlicense")
         {
             let bytes = fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            found.insert(name.to_owned(), String::from_utf8_lossy(&bytes).into_owned());
+            found.insert(
+                name.to_owned(),
+                String::from_utf8_lossy(&bytes).into_owned(),
+            );
         }
     }
     Ok(found)

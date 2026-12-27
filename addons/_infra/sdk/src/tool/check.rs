@@ -47,7 +47,11 @@ pub fn run(bytes: &[u8]) -> Result<String> {
         manifest.id,
         manifest.version,
         manifest.contributions.len(),
-        if manifest.contributions.len() == 1 { "" } else { "s" }
+        if manifest.contributions.len() == 1 {
+            ""
+        } else {
+            "s"
+        }
     ))
 }
 
@@ -76,12 +80,16 @@ fn compatible(manifest: &Manifest, platform: &str) -> Result<()> {
         ));
     }
     if manifest.contributions.is_empty() {
-        return Err("manifest.json: \"contributions\" is empty, so there is no screen to open".into());
+        return Err(
+            "manifest.json: \"contributions\" is empty, so there is no screen to open".into(),
+        );
     }
     if manifest.entrypoints.service.is_none() {
-        return Err("manifest.json: \"entrypoints.service\" is missing, so nothing answers for the \
+        return Err(
+            "manifest.json: \"entrypoints.service\" is missing, so nothing answers for the \
                     screen"
-            .into());
+                .into(),
+        );
     }
     Ok(())
 }
@@ -202,9 +210,11 @@ fn explain(error: &Error) -> String {
         ErrorKind::Protocol if message.contains("too large") => {
             "the answer is larger than 1 MiB; show less at a time".into()
         }
-        ErrorKind::Protocol => "the service wrote something else to its output, where only answers \
+        ErrorKind::Protocol => {
+            "the service wrote something else to its output, where only answers \
                                 go; use eprintln! instead of println!"
-            .into(),
+                .into()
+        }
         ErrorKind::Remote if error.remote_code == Some(-32601) => {
             "the service does not answer native.view".into()
         }

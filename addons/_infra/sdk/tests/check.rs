@@ -67,7 +67,10 @@ fn check(manifest: Manifest, service: &str) -> Result<String, String> {
 #[test]
 fn a_working_service_passes() {
     let result = check(manifest(), &service(&format!("\"result\":{VIEW}")));
-    assert_eq!(result.unwrap(), "broken 0.1.0: ready to import (1 screen checked)");
+    assert_eq!(
+        result.unwrap(),
+        "broken 0.1.0: ready to import (1 screen checked)"
+    );
 }
 
 #[test]
@@ -75,10 +78,19 @@ fn each_mistake_of_a_service_has_its_own_explanation() {
     let screen = "Screen \"main\" (en): ";
     let control = r#""result":{"title":"","notice":null,"categories":[{"id":"main","label":"","icon":"","hint":"","enabled":true,"sections":[{"title":"","controls":[{"kind":"swich"}]}]}]}"#;
     for (script, expected) in [
-        ("#!/bin/sh\necho Oops >&2\nexit 1\n".to_owned(), "the service ended before answering"),
+        (
+            "#!/bin/sh\necho Oops >&2\nexit 1\n".to_owned(),
+            "the service ended before answering",
+        ),
         ("not a program".to_owned(), "the service did not start"),
-        ("#!/bin/sh\nread -r line\necho Starting\nread -r line\n".to_owned(), "the service wrote something else to its output"),
-        (service("").replace("\"broken\"", "\"another\""), "the service answered with another id or version"),
+        (
+            "#!/bin/sh\nread -r line\necho Starting\nread -r line\n".to_owned(),
+            "the service wrote something else to its output",
+        ),
+        (
+            service("").replace("\"broken\"", "\"another\""),
+            "the service answered with another id or version",
+        ),
         (
             service(r#""error":{"code":-32601,"message":"Unknown"}"#),
             "the service does not answer native.view",
@@ -88,10 +100,16 @@ fn each_mistake_of_a_service_has_its_own_explanation() {
             "the service answered with an error: No settings",
         ),
         (service(r#""result":null"#), "invalid view: "),
-        (service(control), "categories[0].sections[0].controls[0] (swich): unknown variant"),
+        (
+            service(control),
+            "categories[0].sections[0].controls[0] (swich): unknown variant",
+        ),
     ] {
         let error = check(manifest(), &script).unwrap_err();
-        assert!(error.contains(&format!("{screen}{expected}")), "{expected}\n{error}");
+        assert!(
+            error.contains(&format!("{screen}{expected}")),
+            "{expected}\n{error}"
+        );
     }
 }
 
@@ -109,12 +127,30 @@ fn mistakes_in_the_manifest_are_told_before_anything_starts() {
         check(manifest, "#!/bin/sh\necho started >&2\n").unwrap_err()
     };
     for (error, expected) in [
-        (refuse(&|m| m.host_version = ">=9.0.0".into()), "\"host_version\" is \">=9.0.0\""),
-        (refuse(&|m| m.platforms = vec!["windows-x86_64".into()]), "The package is for windows-x86_64"),
-        (refuse(&|m| drop(m.dependencies.insert("other".into(), "1".into()))), "depends on other"),
-        (refuse(&|m| m.contributions.clear()), "\"contributions\" is empty"),
-        (refuse(&|m| m.entrypoints.ui = Some("ui/index.js".into())), "must be a .native.json file"),
+        (
+            refuse(&|m| m.host_version = ">=9.0.0".into()),
+            "\"host_version\" is \">=9.0.0\"",
+        ),
+        (
+            refuse(&|m| m.platforms = vec!["windows-x86_64".into()]),
+            "The package is for windows-x86_64",
+        ),
+        (
+            refuse(&|m| drop(m.dependencies.insert("other".into(), "1".into()))),
+            "depends on other",
+        ),
+        (
+            refuse(&|m| m.contributions.clear()),
+            "\"contributions\" is empty",
+        ),
+        (
+            refuse(&|m| m.entrypoints.ui = Some("ui/index.js".into())),
+            "must be a .native.json file",
+        ),
     ] {
-        assert!(error.contains(expected) && !error.contains("started"), "{expected}\n{error}");
+        assert!(
+            error.contains(expected) && !error.contains("started"),
+            "{expected}\n{error}"
+        );
     }
 }

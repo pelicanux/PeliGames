@@ -10,7 +10,10 @@ use std::collections::BTreeSet;
 const DOCUMENT: &str = include_str!("../../docs/controls.md");
 
 fn check<T: DeserializeOwned>(name: &str, entry: &Entry) {
-    let example = entry.example.as_ref().unwrap_or_else(|| panic!("{name} has no example"));
+    let example = entry
+        .example
+        .as_ref()
+        .unwrap_or_else(|| panic!("{name} has no example"));
     if let Err(error) = serde_json::from_value::<T>(example.clone()) {
         panic!("The example of {name}: {error}");
     }
@@ -20,7 +23,11 @@ fn check<T: DeserializeOwned>(name: &str, entry: &Entry) {
 }
 
 fn check_values<T: DeserializeOwned>(name: &str, entry: &Entry) {
-    assert_eq!(entry.values, expected(&error::<T>(json!("?"))), "Values of {name}");
+    assert_eq!(
+        entry.values,
+        expected(&error::<T>(json!("?"))),
+        "Values of {name}"
+    );
 }
 
 #[test]
@@ -84,12 +91,17 @@ fn every_type_used_by_the_controls_is_documented() {
 
     // A type added to the controls must enter the lists above, and nothing else is documented.
     for line in include_str!("../src/native_ui/controls.rs").lines() {
-        let Some(name) = ["pub struct ", "pub enum "].iter().find_map(|word| line.strip_prefix(word))
+        let Some(name) = ["pub struct ", "pub enum "]
+            .iter()
+            .find_map(|word| line.strip_prefix(word))
         else {
             continue;
         };
         let name = name.split(' ').next().unwrap();
-        assert!(name == "Control" || checked.contains(name), "{name} is not checked here");
+        assert!(
+            name == "Control" || checked.contains(name),
+            "{name} is not checked here"
+        );
     }
     let documented: BTreeSet<String> = entries.keys().map(|name| (*name).into()).collect();
     assert_eq!(documented, checked);
