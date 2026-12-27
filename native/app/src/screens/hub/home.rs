@@ -21,6 +21,10 @@ fn columns(width: f32, cards: usize) -> u16 {
     }
 }
 
+fn card_width(width: f32, columns: u16) -> f32 {
+    (width - GAP * (columns - 1) as f32) / columns as f32
+}
+
 /// The featured add-ons: the ones already chosen, so that no card moves after being installed,
 /// or the first candidates.
 fn feature(chosen: &[String], listed: &[&str], candidates: &[&str]) -> Vec<String> {
@@ -143,10 +147,11 @@ impl Shell {
                 Vec::new()
             };
             if !featured.is_empty() {
-                let stacked = width < 560.;
+                let columns = if width < 560. { 1 } else { FEATURED as u16 };
+                let card = card_width(width, columns);
                 let cards: Vec<_> = featured
                     .iter()
-                    .map(|entry| self.hub_card(entry, true, cx))
+                    .map(|entry| self.hub_card(entry, true, card, cx))
                     .collect();
                 page = page
                     .child(self.hub_section(self.ht("featured"), None, browsing, cx))
@@ -154,7 +159,7 @@ impl Shell {
                         div()
                             .debug_selector(|| "hub-featured".into())
                             .grid()
-                            .grid_cols(if stacked { 1 } else { FEATURED as u16 })
+                            .grid_cols(columns)
                             .gap(px(GAP))
                             .children(cards),
                     );
@@ -164,16 +169,18 @@ impl Shell {
                 .into_iter()
                 .enumerate()
             {
+                let columns = columns(width, group.len());
+                let card = card_width(width, columns);
                 let cards: Vec<_> = group
                     .iter()
-                    .map(|entry| self.hub_card(entry, false, cx))
+                    .map(|entry| self.hub_card(entry, false, card, cx))
                     .collect();
                 page = page
                     .child(self.hub_section(title, Some(cards.len()), browsing || index > 0, cx))
                     .child(
                         div()
                             .grid()
-                            .grid_cols(columns(width, cards.len()))
+                            .grid_cols(columns)
                             .gap(px(GAP))
                             .children(cards),
                     );
@@ -224,7 +231,7 @@ impl Shell {
             .when(apart, |d| d.mt(px(24.)))
             .mb(px(12.))
             .flex()
-            .items_baseline()
+            .items_center()
             .gap(px(8.))
             .child(
                 div()

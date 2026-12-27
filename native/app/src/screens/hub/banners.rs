@@ -107,6 +107,7 @@ impl Shell {
             .rounded(px(9.))
             .text_size(px(11.2))
             .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(0xffffff))
             .border_color(accent.opacity(0.4))
             .bg(accent.opacity(0.18));
         let mut actions = div().flex().flex_wrap().gap(px(8.)).child(action);
@@ -122,6 +123,7 @@ impl Shell {
                 .px(px(12.))
                 .rounded(px(9.))
                 .text_size(px(11.2))
+                .text_color(rgb(0xffffff))
                 .bg(accent.opacity(0.18)),
             );
         }
@@ -205,6 +207,8 @@ impl Shell {
             .id("addon-hub-banner")
             .debug_selector(|| "addon-hub-banner".into())
             .relative()
+            .flex()
+            .items_center()
             .min_h(px(HEIGHT))
             .flex_shrink_0()
             .rounded(px(RADIUS))
@@ -275,7 +279,10 @@ impl Shell {
                         linear_color_stop(rgba(0x05081000), 1.),
                     )),
             )
-            .children(self.hub.banner_media.logos.get(index).cloned().map(|logo| {
+            // In a narrow window the text of the last banner needs the place of its logo.
+            .children((index != 3 || width >= 760.).then(|| {
+                self.hub.banner_media.logos.get(index).cloned()
+            }).flatten().map(|logo| {
                 img(logo)
                     .absolute()
                     .right(relative(if index == 3 { 0.27 } else { 0.04 }))

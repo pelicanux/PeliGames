@@ -318,3 +318,19 @@ fn changing_what_is_listed_returns_to_the_top(cx: &mut TestAppContext) {
         });
     }
 }
+
+#[gpui::test]
+fn a_long_text_ends_with_an_ellipsis(cx: &mut TestAppContext) {
+    let (_profile, _shell, cx) = store("hub-clamp", cx);
+    let clamp = |cx: &mut VisualTestContext, text: &str, lines| {
+        cx.update(|_, cx| {
+            let normal = gpui::FontWeight::NORMAL;
+            crate::widgets::typography::clamp(text, lines, px(100.), px(12.), normal, cx)
+        })
+    };
+    assert_eq!(clamp(cx, "Short", 2), ["Short"]);
+    let lines = clamp(cx, "some words and an unbreakablewordthatislong", 2);
+    assert_eq!(lines.len(), 2);
+    assert!(!lines[0].ends_with(' ') && lines[1].ends_with('…'), "{lines:?}");
+    assert!(clamp(cx, "a name that is longer than its card", 1)[0].ends_with('…'));
+}

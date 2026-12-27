@@ -1,7 +1,12 @@
 //! The card of one add-on, in the grid and, larger, among the featured ones.
 use super::*;
+use crate::widgets::typography;
 use pill::Step;
 use peligames_addon_kit::{catalog::Entry, manifest::Manifest, storefront::localized};
+
+/// Between the icon and the name.
+const HEAD_GAP: f32 = 12.;
+const SUMMARY: f32 = 12.5;
 
 struct Shape {
     height: f32,
@@ -19,6 +24,7 @@ impl Shell {
         &mut self,
         entry: &Entry,
         featured: bool,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
@@ -65,9 +71,20 @@ impl Shell {
             shape.icon,
             cx,
         );
+        // Without the borders.
+        let inner = width - 2. * shape.padding - 2.;
+        let name = typography::clamp(
+            &m.name,
+            1,
+            px(inner - shape.icon - HEAD_GAP),
+            px(shape.name),
+            FontWeight::BOLD,
+            cx,
+        );
         let title = self.addon_title(
             format!("hub-card-title-{}", m.id),
             m.name.clone(),
+            name.concat(),
             shape.name,
             cx,
         );
@@ -90,19 +107,30 @@ impl Shell {
             .flex()
             .flex_shrink_0()
             .items_center()
-            .gap(px(12.))
+            .gap(px(HEAD_GAP))
             .child(icon)
             .child(div().flex_1().min_w_0().child(title).child(details));
         let summary = div()
             .relative()
             .w_full()
             .mt(px(shape.gap))
-            .line_clamp(2)
-            .text_ellipsis()
-            .text_size(px(12.5))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_size(px(SUMMARY))
             .line_height(relative(1.45))
             .text_color(rgb(p.muted))
-            .child(self.hub_summary(entry));
+            .children(
+                typography::clamp(
+                    &self.hub_summary(entry),
+                    2,
+                    px(inner),
+                    px(SUMMARY),
+                    FontWeight::NORMAL,
+                    cx,
+                )
+                .into_iter()
+                .map(|line| div().child(line)),
+            );
         let foot = self
             .hub_card_foot(&m.id, Step::of(&status, work), featured, cx)
             .relative()

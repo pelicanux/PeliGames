@@ -8,14 +8,15 @@ impl Shell {
         name: String,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        self.addon_title(key, name, 13.6, cx)
+        self.addon_title(key, name.clone(), name, 13.6, cx)
     }
 
-    /// The name on one line, with the whole of it in a bubble under the pointer.
+    /// The name on one line, as `shown`, with the whole of it in a bubble under the pointer.
     pub(super) fn addon_title(
         &mut self,
         key: String,
         name: String,
+        shown: String,
         text_size: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -46,7 +47,7 @@ impl Shell {
                     .text_size(px(12.))
                     .text_color(rgb(p.text))
                     .whitespace_nowrap()
-                    .child(name.clone()),
+                    .child(name),
             )
             .with_priority(1500)
         });
@@ -69,7 +70,7 @@ impl Shell {
                     .line_height(relative(1.3))
                     .font_weight(FontWeight::BOLD)
                     .truncate()
-                    .child(name),
+                    .child(shown),
             )
             .children(bubble)
     }
