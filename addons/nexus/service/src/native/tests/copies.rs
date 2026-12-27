@@ -88,14 +88,7 @@ fn native_view_recovers_backup_immediately_on_first_open_and_empty_placeholder()
     });
     let host_1 = json!({ "component_directory": comp_1.to_string_lossy() });
     let mut svc_1 = Service::new().unwrap();
-    call_action(
-        &mut svc_1,
-        &host_1,
-        &ctx,
-        "mods.import",
-        Some(zip_path.to_str().unwrap()),
-    );
-    let gid = svc_1.state.active_game_id.clone().expect("active game id");
+    let gid = add_to_list(&mut svc_1, &host_1, &ctx, zip_path.to_str().unwrap());
     crate::commands::mod_backup::write_snapshot_for_game(
         &gid,
         &game_dir.join(".peligames/mod-recovery"),

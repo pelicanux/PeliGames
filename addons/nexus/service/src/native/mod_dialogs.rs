@@ -328,7 +328,7 @@ pub(crate) fn handle_action(
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if let Some(sid) = id.strip_prefix("mods.install.") {
         if let Some(mid) = resolve_mod_id(svc, game_id, sid) {
-            super::install_sequence::start(svc, game_id, &mid, t).map_err(|e| rpc_err(&e))?;
+            return super::install_sequence::start(svc, game_id, &mid, t);
         }
         return Ok(Some(json!({ "ok": true })));
     }

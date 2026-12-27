@@ -1,6 +1,6 @@
 //! Actions of the mod list: import, order, batch changes and starting the game with them.
 use super::{
-    super::{deployment_job, rpc_err, safe_id, state::Subpage, Service, UiText},
+    super::{deployment_job, install_sequence, rpc_err, safe_id, state::Subpage, Service, UiText},
     LAUNCH, STOP,
 };
 use crate::commands::api;
@@ -49,9 +49,7 @@ pub(in crate::native) fn handle_action(
         return Ok(Some(json!({ "ok": true })));
     }
     if id == "mods.import" {
-        svc.rt.block_on(api::import_archive(game_id, val)).map_err(|e| rpc_err(&e))?;
-        svc.state.note = Some(t.pick("Arquivo importado para a biblioteca.", "Archive imported.").into());
-        return Ok(Some(json!({ "ok": true })));
+        return install_sequence::bring_and_start(svc, game_id, t, api::import_archive(game_id, val));
     }
     if id == "mods.batch.toggle" {
         svc.state.selecting_mods = !svc.state.selecting_mods;

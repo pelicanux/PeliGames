@@ -6,7 +6,10 @@ use super::{
     Service, UiText,
 };
 use crate::commands::api::{self, GameView, ModView};
-use peligames_addon_kit::native_ui::{Control, Section, StatusTone};
+use peligames_addon_kit::{
+    native_ui::{Control, Section, StatusTone},
+    protocol::RpcError,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -19,6 +22,8 @@ pub(super) struct Sequence {
     pub(super) background: Option<Subpage>,
     order: Vec<String>,
     index: usize,
+    /// Nothing was left to decide: the review only shows up if the installation fails.
+    direct: bool,
 }
 impl Sequence {
     fn current(&self) -> &str {
@@ -132,7 +137,58 @@ impl Planner<'_> {
     }
 }
 
-pub(super) fn start(service: &mut Service, game_id: &str, mod_id: &str, t: &UiText) -> Result<(), String> {
+/// Installing is all that is left: no requirement to get, option to choose or game file to replace.
+fn nothing_to_decide(service: &Service, game: &GameView, item: &ModView) -> bool {
+    !item.installed
+        && item.requirements.complete
+        && unmet(game, item).is_empty()
+        && service.rt.block_on(api::plan_mod(&game.id, &item.id, None)).is_ok_and(|plan| {
+            plan.missing.is_empty() && plan.issues.is_empty() && plan.originals.is_empty() && plan.fomod.is_none()
+        })
+}
+
+/// Installs a mod of the list, asking for a review only when there is something in it to decide.
+pub(super) fn start(service: &mut Service, game_id: &str, mod_id: &str, t: &UiText) -> Result<Option<Value>, RpcError> {
+    if service.install_job.is_some() {
+        return Err(rpc_err(t.pick("Espere a instalação atual terminar.", "Wait for the current installation to finish.")));
+    }
+    let direct = prepare(service, game_id, mod_id, t).map_err(|e| rpc_err(&e))?;
+    if !direct {
+        return Ok(Some(json!({ "ok": true })));
+    }
+    let (game_id, mod_id) = (game_id.to_owned(), mod_id.to_owned());
+    super::deployment_job::start(service, true, async move { api::install_mod(&game_id, &mod_id, None).await })
+}
+
+/// Runs what adds a mod to the list and goes on to install it. The mod is already in the list
+/// when the installation cannot start, so the reason is told without failing the action.
+pub(super) fn bring_and_start(
+    service: &mut Service,
+    game_id: &str,
+    t: &UiText,
+    bring: impl std::future::Future<Output = Result<(), String>>,
+) -> Result<Option<Value>, RpcError> {
+    let known: BTreeSet<String> = mod_ids(service, game_id)?.collect();
+    service.rt.block_on(bring).map_err(|e| rpc_err(&e))?;
+    let added = mod_ids(service, game_id)?.find(|id| !known.contains(id));
+    let Some(id) = added else {
+        service.state.note = Some(t.pick("Esse arquivo já estava na lista de mods.", "That file was already in the mod list.").into());
+        return Ok(Some(json!({ "ok": true })));
+    };
+    start(service, game_id, &id, t).or_else(|error| {
+        let kept = t.pick("O mod está na lista, mas ainda não foi instalado.", "The mod is in the list, but not installed yet.");
+        service.state.note = Some(format!("{kept} {}", error.message));
+        Ok(Some(json!({ "ok": true })))
+    })
+}
+
+fn mod_ids(service: &Service, game_id: &str) -> Result<impl Iterator<Item = String>, RpcError> {
+    let game = service.rt.block_on(api::get_game(game_id)).map_err(|e| rpc_err(&e))?;
+    Ok(game.into_iter().flat_map(|game| game.mods).map(|item| item.id))
+}
+
+/// Works out the steps of the installation; true when they can run without a review.
+fn prepare(service: &mut Service, game_id: &str, mod_id: &str, t: &UiText) -> Result<bool, String> {
     let game = service
         .rt
         .block_on(api::get_game(game_id))?
@@ -154,12 +210,14 @@ pub(super) fn start(service: &mut Service, game_id: &str, mod_id: &str, t: &UiTe
     };
     planner.visit(item)?;
     let order = planner.order;
+    let direct = order.len() == 1 && nothing_to_decide(service, &game, item);
     service.state.install_sequence = Some(Sequence {
         background: service.state.subpage.take(),
         order,
         index: 0,
+        direct,
     });
-    Ok(())
+    Ok(direct)
 }
 
 fn unmet(game: &GameView, item: &ModView) -> Vec<(String, String)> {
@@ -191,7 +249,7 @@ pub(super) fn handle_action(
     game_id: &str,
     id: &str,
     t: &UiText,
-) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
+) -> Result<Option<Value>, RpcError> {
     if id == CLOSE {
         close(service);
         return Ok(Some(json!({ "ok": true })));
@@ -262,7 +320,8 @@ pub(super) fn handle_action(
 }
 
 pub(super) fn dialog_section(t: &UiText, service: &Service, game: &GameView) -> Option<Section> {
-    let sequence = service.state.install_sequence.as_ref()?;
+    let running = service.install_job.is_some();
+    let sequence = service.state.install_sequence.as_ref().filter(|sequence| !(sequence.direct && running))?;
     let mut controls = Vec::new();
     let mut footer = Vec::new();
     let current = game.mods.iter().find(|item| item.id == sequence.current());
@@ -417,3 +476,6 @@ pub(super) fn dialog_section(t: &UiText, service: &Service, game: &GameView) -> 
         }],
     })
 }
+
+#[cfg(test)]
+mod tests;

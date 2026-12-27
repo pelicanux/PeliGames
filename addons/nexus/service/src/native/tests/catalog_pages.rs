@@ -97,10 +97,33 @@ fn mod_detail_subpage_renders_without_translation_control_or_handler() {
     assert!(!serialized.contains("Traduzir descrição"));
 
     let game_id = svc.state.active_game_id.clone().unwrap();
-    let handled = catalog::detail::handle_action(&mut svc, &game_id, "catalog.detail.translate")
+    let handled = catalog::detail::handle_action(&mut svc, &game_id, "catalog.detail.translate", &UiText::from_lang("pt-BR"))
         .unwrap();
     assert!(handled.is_none());
 
     paths::reset_for_test();
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_search_opens_links_and_still_searches_numbers() {
+    let fixture = Fixture::valheim("search-link");
+    let mut svc = Service::new().unwrap();
+    call_view(&mut svc, &fixture.host, &fixture.game);
+    let game_id = svc.state.active_game_id.clone().unwrap();
+    let t = UiText::from_lang("pt-BR");
+    let search = |svc: &mut Service, text: &str| {
+        catalog::browse::handle_action(svc, &game_id, "catalog.search", text, &t)
+    };
+    search(&mut svc, "7").unwrap();
+    assert_eq!(svc.state.catalog.search, "7", "a name can be a number");
+    let error = search(&mut svc, "https://www.nexusmods.com/skyrimspecialedition/mods/12604").unwrap_err();
+    assert!(error.message.contains("outro jogo"), "{}", error.message);
+    assert_eq!(svc.state.catalog.search, "7", "a link is not searched for");
+
+    let games = vec![json!({ "name": "Valheim", "domain_name": "valheim", "vortex_supported": true })];
+    svc.state.subpage = Some(Subpage::AssociateGame { filter: String::new(), games });
+    call_action(&mut svc, &fixture.host, &fixture.game, "catalog.assoc_filter", Some("vaz"));
+    let page = serde_json::to_string(&call_view(&mut svc, &fixture.host, &fixture.game).subpage).unwrap();
+    assert!(!page.contains("catalog.pick_domain.valheim") && page.contains("\"submit_label\":\"\""), "{page}");
 }

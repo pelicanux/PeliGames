@@ -72,7 +72,7 @@ pub(crate) fn subpage(
                     left: vec![Control::Input {
                         id: "catalog.search".into(),
                         label: String::new(),
-                        placeholder: t.pick("Buscar mods deste jogo", "Search mods for this game").into(),
+                        placeholder: t.pick("Buscar mods ou colar um link", "Search mods or paste a link").into(),
                         value: state.catalog.search.clone(),
                         submit_label: String::new(),
                         enabled: true,
@@ -260,7 +260,7 @@ pub(crate) fn associate_subpage(
         label: t.pick("Qual é este jogo no Nexus?", "Which game is this on Nexus?").into(),
         placeholder: t.pick("Nome do jogo", "Game name").into(),
         value: filter.to_string(),
-        submit_label: t.pick("Filtrar", "Filter").into(),
+        submit_label: String::new(),
         enabled: true,
     }];
     if matches.is_empty() {
@@ -417,7 +417,9 @@ pub(crate) fn handle_action(
         svc.state.catalog.loaded_key = None;
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "catalog.search" {
+    // A pasted link opens the mod. A number stays a search: there are mods named after one.
+    let link = id == "catalog.search" && parse_nexus_mod_link(val).is_some();
+    if id == "catalog.search" && !link {
         let query: String = val.trim().chars().take(200).collect();
         if svc.state.catalog.search != query {
             svc.state.catalog.search = query;
@@ -446,7 +448,7 @@ pub(crate) fn handle_action(
         }
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "catalog.lookup" {
+    if id == "catalog.lookup" || link {
         let g = svc
             .rt
             .block_on(api::get_game(game_id))
@@ -454,7 +456,9 @@ pub(crate) fn handle_action(
             .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
         let domain = effective_domain(&g);
         let trimmed = val.trim();
-        svc.state.catalog.lookup_ref = trimmed.to_string();
+        if !link {
+            svc.state.catalog.lookup_ref = trimmed.to_string();
+        }
         let mod_id = if let Ok(n) = trimmed.parse::<u64>() {
             n
         } else if let Some((link_dom, n)) = parse_nexus_mod_link(trimmed) {

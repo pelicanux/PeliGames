@@ -8,7 +8,10 @@ use crate::native::{
     state::{DetailDraft, QueueDraft, QueueEntryState, Subpage},
     Service, UiText,
 };
-use peligames_addon_kit::native_ui::{Control, Section, Subpage as UiSubpage};
+use peligames_addon_kit::{
+    native_ui::{Control, Section, Subpage as UiSubpage},
+    protocol::RpcError,
+};
 use serde_json::{json, Value};
 
 pub(crate) fn subpage(t: &UiText, game: &GameView, draft: &QueueDraft) -> UiSubpage {
@@ -283,13 +286,63 @@ fn selection(draft: &QueueDraft) -> (Vec<(u64, u64)>, bool) {
     (primary, complete)
 }
 
+/// One file and nothing around it: the choice of files has nothing to ask.
+fn nothing_to_choose(draft: &QueueDraft) -> bool {
+    let [root] = draft.entries.as_slice() else {
+        return false;
+    };
+    let (main, optional) = entry_files(root);
+    main.len() == 1
+        && optional.is_empty()
+        && draft.external.is_empty()
+        && draft.warnings.is_empty()
+        && selection(draft).1
+}
+
+/// Shows the choice of files, or downloads right away when there is no choice.
+pub(super) fn open(svc: &mut Service, game_id: &str, draft: QueueDraft, t: &UiText) -> Result<Option<Value>, RpcError> {
+    if nothing_to_choose(&draft) {
+        return enqueue(svc, game_id, &draft, t);
+    }
+    svc.state.subpage = Some(Subpage::DownloadQueue(draft));
+    Ok(Some(json!({ "ok": true })))
+}
+
+fn enqueue(svc: &mut Service, game_id: &str, draft: &QueueDraft, t: &UiText) -> Result<Option<Value>, RpcError> {
+    let game = svc
+        .rt
+        .block_on(api::get_game(game_id))
+        .map_err(|e| rpc_err(&e))?
+        .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
+    let domain = effective_domain(&game);
+    let (files, complete) = selection(draft);
+    if game.running || !complete || !(1..=MAX_QUEUE_FILES).contains(&files.len()) {
+        return Err(rpc_err(t.pick(
+            "Confira os arquivos principais e o limite da fila antes de baixar.",
+            "Check the main files and queue limit before downloading.",
+        )));
+    }
+    let files = files.into_iter().map(|(mod_id, file_id)| (domain.clone(), mod_id, file_id)).collect();
+    svc.rt.block_on(api::queue_downloads(game_id, files)).map_err(|e| rpc_err(&e))?;
+    svc.state.subpage = None;
+    svc.state.pending_select_category = Some("downloads".into());
+    svc.state.note = Some(
+        t.pick(
+            "Download iniciado. Quando terminar, é só instalar.",
+            "Download started. Install it when it finishes.",
+        )
+        .into(),
+    );
+    Ok(Some(json!({ "ok": true })))
+}
+
 pub(crate) fn handle_action(
     svc: &mut Service,
     game_id: &str,
     id: &str,
     val: &str,
     t: &UiText,
-) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
+) -> Result<Option<Value>, RpcError> {
     if id == "queue.back" {
         let Some(Subpage::DownloadQueue(q)) = svc.state.subpage.take() else {
             return Ok(Some(json!({ "ok": true })));
@@ -399,37 +452,11 @@ pub(crate) fn handle_action(
         let Some(Subpage::DownloadQueue(q)) = svc.state.subpage.clone() else {
             return Ok(Some(json!({ "ok": true })));
         };
-        let g = svc
-            .rt
-            .block_on(api::get_game(game_id))
-            .map_err(|e| rpc_err(&e))?
-            .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
-        let domain = effective_domain(&g);
-        let (files, complete) = selection(&q);
-        if g.running || !complete || !(1..=MAX_QUEUE_FILES).contains(&files.len()) {
-            return Err(rpc_err(t.pick(
-                "Confira os arquivos principais e o limite da fila antes de baixar.",
-                "Check the main files and queue limit before downloading.",
-            )));
-        }
-        let files = files
-            .into_iter()
-            .map(|(mid, fid)| (domain.clone(), mid, fid))
-            .collect();
-        svc.rt
-            .block_on(api::queue_downloads(game_id, files))
-            .map_err(|e| rpc_err(&e))?;
-        svc.state.subpage = None;
-        svc.state.pending_select_category = Some("downloads".into());
-        svc.state.note = Some(
-            t.pick(
-                "Download iniciado. Quando terminar, é só instalar.",
-                "Download started. Install it when it finishes.",
-            )
-            .into(),
-        );
-        return Ok(Some(json!({ "ok": true })));
+        return enqueue(svc, game_id, &q, t);
     }
 
     Ok(None)
 }
+
+#[cfg(test)]
+mod tests;

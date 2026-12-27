@@ -106,7 +106,7 @@ pub(in crate::native) fn handle_action(
     }
     if let Some(rest) = id.strip_prefix("dl.install.") {
         if let Some(mid) = resolve_mod_from_download_or_segment(svc, game_id, rest) {
-            install_sequence::start(svc, game_id, &mid, t).map_err(|e| rpc_err(&e))?;
+            return install_sequence::start(svc, game_id, &mid, t);
         }
         return Ok(Some(json!({ "ok": true })));
     }

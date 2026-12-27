@@ -21,7 +21,7 @@ fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
         zip.start_file(format!("plugins/{name}.dll"), zip::write::FileOptions::default()).unwrap();
         zip.write_all(name.as_bytes()).unwrap();
         zip.finish().unwrap();
-        call_action(&mut svc, &host, &ctx, "mods.import", path.to_str());
+        add_to_list(&mut svc, &host, &ctx, path.to_str().unwrap());
     }
     let names = |view: &View| installed_rows(view).into_iter().map(|row| row.1).collect::<Vec<_>>();
     let view = call_view(&mut svc, &host, &ctx);
@@ -153,14 +153,7 @@ fn subpages_and_local_mod_lifecycle_validate() {
     call_action(&mut svc, &host, &ctx, "dialog.close", None);
 
     // Import local mod, inspect it, and exercise batch selection mode
-    call_action(
-        &mut svc,
-        &host,
-        &ctx,
-        "mods.import",
-        Some(zip_path.to_str().unwrap()),
-    );
-    let gid = svc.state.active_game_id.clone().expect("active game id");
+    let gid = add_to_list(&mut svc, &host, &ctx, zip_path.to_str().unwrap());
     let g = svc
         .rt
         .block_on(api::get_game(&gid))

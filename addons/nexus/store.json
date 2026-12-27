@@ -39,12 +39,14 @@
         "pt-BR": [
           "Página do jogo reorganizada: Mods tem a lista, de onde vêm os mods e o botão Abrir com mods.",
           "Quando algo impede os mods de funcionar, um aviso no topo diz o que falta.",
+          "Mods simples instalam sem telas extras; a revisão só abre quando há algo a decidir.",
           "Conta, cópias de segurança e ajustes avançados ficam em páginas separadas no Hub.",
           "Restaurar uma cópia mostra os avisos, e excluir uma cópia avisa que a automática é desligada."
         ],
         "en": [
           "Reorganized game page: Mods has the list, where mods come from and the Play with mods button.",
           "When something keeps the mods from working, a notice at the top says what is missing.",
+          "Simple mods install without extra screens; the review only opens when there is something to decide.",
           "Account, backups and advanced settings are separate pages in the Hub.",
           "Restoring a copy shows its warnings, and deleting one says that the automatic copy is turned off."
         ]

@@ -51,6 +51,14 @@ pub(super) fn call_action(svc: &mut Service, host: &Value, ctx: &Value, id: &str
     .unwrap();
 }
 
+/// Leaves an archive in the list of mods, not installed, and returns the id of the game.
+pub(super) fn add_to_list(svc: &mut Service, host: &Value, ctx: &Value, archive: &str) -> String {
+    call_view(svc, host, ctx);
+    let game_id = svc.state.active_game_id.clone().expect("active game id");
+    svc.rt.block_on(crate::commands::api::import_archive(&game_id, archive)).unwrap();
+    game_id
+}
+
 /// Runs an action whose work continues in the background and returns its outcome.
 pub(super) fn finish_job(svc: &mut Service, host: &Value, ctx: &Value, id: &str, val: &str) -> Value {
     let started = svc
@@ -125,10 +133,16 @@ impl Fixture {
 impl Fixture {
     /// A mod archive with one file inside.
     pub fn archive(&self, name: &str, file: &str) -> String {
+        self.archive_with(name, &[(file, name)])
+    }
+
+    pub fn archive_with(&self, name: &str, files: &[(&str, &str)]) -> String {
         let path = self.root.join(format!("{name}.zip"));
         let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
-        zip.start_file(file, zip::write::FileOptions::default()).unwrap();
-        zip.write_all(name.as_bytes()).unwrap();
+        for (file, content) in files {
+            zip.start_file(*file, zip::write::FileOptions::default()).unwrap();
+            zip.write_all(content.as_bytes()).unwrap();
+        }
         zip.finish().unwrap();
         path.to_string_lossy().into_owned()
     }

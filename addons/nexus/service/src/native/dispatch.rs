@@ -74,7 +74,7 @@ impl Service {
         if let Some(res) = catalog::browse::handle_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
-        if let Some(res) = catalog::detail::handle_action(self, &game_id, id)? {
+        if let Some(res) = catalog::detail::handle_action(self, &game_id, id, &t)? {
             return Ok(res);
         }
         if let Some(res) = catalog::queue_dialog::handle_action(self, &game_id, id, &val, &t)? {

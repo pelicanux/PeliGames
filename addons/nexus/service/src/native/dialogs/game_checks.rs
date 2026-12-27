@@ -1,6 +1,6 @@
 //! Game folder checks (unwanted files, script extenders, BSA redirection) & game-specific external tools.
 use crate::commands::api::{self, GameView};
-use crate::native::{controls::button, rpc_err, safe_id, state::Subpage, Service, UiText};
+use crate::native::{controls::button, install_sequence, rpc_err, safe_id, state::Subpage, Service, UiText};
 use peligames_addon_kit::native_ui::{Control, Section, StatusTone};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -116,6 +116,7 @@ fn buttons(t: &UiText, game: &GameView, check: &Value) -> Vec<Control> {
     let path = check["path"].as_str().unwrap_or_default();
     let sid = safe_id(path);
     let download = t.pick("Baixar", "Download");
+    let install = t.pick("Baixar e instalar", "Download and install");
     let mut buttons = Vec::new();
     match kind {
         "unwanted_file" => {
@@ -141,8 +142,8 @@ fn buttons(t: &UiText, game: &GameView, check: &Value) -> Vec<Control> {
                 !game.running,
             ));
         }
-        "missing_loader" => buttons.push(button("checks.dl_default", download, !game.running)),
-        "missing_download" => buttons.push(button(&format!("checks.dl_loader.{sid}"), download, !game.running)),
+        "missing_loader" => buttons.push(button("checks.dl_default", install, !game.running)),
+        "missing_download" => buttons.push(button(&format!("checks.dl_loader.{sid}"), install, !game.running)),
         _ => {}
     }
     if let Some(url) = check["url"].as_str().filter(|url| url.starts_with("https://")) {
@@ -282,31 +283,11 @@ pub(crate) fn handle_action(
         return Ok(Some(json!({ "ok": true })));
     }
     if id == "checks.dl_default" {
-        svc.rt
-            .block_on(api::download_loader(game_id, None))
-            .map_err(|e| rpc_err(&e))?;
-        svc.state.note = Some(
-            t.pick(
-                "Baixado. Falta instalar: ele está na lista de Mods.",
-                "Downloaded. Install it from the list in Mods.",
-            )
-            .into(),
-        );
-        return Ok(Some(json!({ "ok": true })));
+        return install_sequence::bring_and_start(svc, game_id, t, api::download_loader(game_id, None));
     }
     if let Some(sid) = id.strip_prefix("checks.dl_loader.") {
         let name = find_check_path(svc, game_id, sid);
-        svc.rt
-            .block_on(api::download_loader(game_id, name))
-            .map_err(|e| rpc_err(&e))?;
-        svc.state.note = Some(
-            t.pick(
-                "Baixado. Falta instalar: ele está na lista de Mods.",
-                "Downloaded. Install it from the list in Mods.",
-            )
-            .into(),
-        );
-        return Ok(Some(json!({ "ok": true })));
+        return install_sequence::bring_and_start(svc, game_id, t, api::download_loader(game_id, name));
     }
     if let Some(rest) = id.strip_prefix("checks.aside.") {
         if let Some((flag, sid)) = rest.split_once('.') {

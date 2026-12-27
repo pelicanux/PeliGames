@@ -231,11 +231,10 @@ fn a_finished_download_installs_from_the_queue() {
     let fixture = Fixture::valheim("queue-install");
     let mut svc = Service::new().unwrap();
     let archive = fixture.archive("Alfa", "plugins/Alfa.dll");
-    call_view(&mut svc, &fixture.host, &fixture.game);
-    let game_id = svc.state.active_game_id.clone().unwrap();
-    svc.rt.block_on(api::import_archive(&game_id, &archive)).unwrap();
+    let game_id = add_to_list(&mut svc, &fixture.host, &fixture.game, &archive);
     let game = svc.rt.block_on(api::get_game(&game_id)).unwrap().unwrap();
     let id = format!("dl.install.any.{}", safe_id(&game.mods[0].id));
-    call_action(&mut svc, &fixture.host, &fixture.game, &id, None);
-    assert!(svc.state.install_sequence.is_some(), "the button starts the installation");
+    let status = finish_job(&mut svc, &fixture.host, &fixture.game, &id, "");
+    assert!(status["error"].is_null(), "{status}");
+    assert!(svc.rt.block_on(api::get_game(&game_id)).unwrap().unwrap().mods[0].installed);
 }
