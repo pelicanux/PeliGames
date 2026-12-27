@@ -1,6 +1,10 @@
 //! Shared publication switch. The committed release is restricted; local work
 //! can restore the JSON switch without changing the published source/artifacts.
 use std::{collections::BTreeMap, path::Path, sync::OnceLock};
+
+const OVERLAY_RUNNER: &str = "peligames-overlay-run";
+const OVERLAY_VARIABLES: &str = "PELI_OVERLAY_";
+
 pub fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
@@ -20,11 +24,11 @@ pub fn experimental_program(program: &str) -> bool {
     (program.contains("/FrameGeneration/profiles/") && name.ends_with(".sh"))
         || matches!(
             name,
-            "mako-run"
+            OVERLAY_RUNNER
+                | "mako-run"
                 | "mako-launch"
                 | "lsfg"
                 | "lsfg-vk"
-                | "peligames-overlay-run"
                 | "peligames-framegen-host"
         )
 }
@@ -37,25 +41,12 @@ pub fn restrict(
     if allow {
         return;
     }
-    let mut skip_separator = false;
-    command.retain(|word| {
-        if skip_separator {
-            skip_separator = false;
-            if word == "--" {
-                return false;
-            }
-        }
-        if experimental_program(word) {
-            skip_separator = true;
-            return false;
-        }
-        true
-    });
+    remove_wrappers(command, experimental_program);
     environment.retain(|key, _| {
         !(key.starts_with("MAKO_")
             || key.starts_with("LSFG_")
             || key.starts_with("AFMF_")
-            || key.starts_with("PELI_OVERLAY_")
+            || key.starts_with(OVERLAY_VARIABLES)
             || matches!(
                 key.as_str(),
                 "ENABLE_MAKO" | "ENABLE_LSFG" | "ENABLE_LSFGVK" | "DISABLE_AFMF"
@@ -97,6 +88,35 @@ pub fn restrict(
         }
     }
 }
+/// A profile outlives the overlay it points at: without its files, the game opens without it.
+pub fn drop_missing_overlay(
+    command: &mut Vec<String>,
+    environment: &mut BTreeMap<String, Option<String>>,
+) {
+    let missing = |word: &str| {
+        let path = Path::new(word);
+        path.is_absolute()
+            && path.file_name().is_some_and(|name| name == OVERLAY_RUNNER)
+            && !path.is_file()
+    };
+    if command.iter().any(|word| missing(word)) {
+        remove_wrappers(command, missing);
+        environment.retain(|key, _| !key.starts_with(OVERLAY_VARIABLES));
+    }
+}
+
+/// Removes each matching program together with the `--` that follows it.
+fn remove_wrappers(command: &mut Vec<String>, matches: impl Fn(&str) -> bool) {
+    let mut skip_separator = false;
+    command.retain(|word| {
+        if std::mem::take(&mut skip_separator) && word == "--" {
+            return false;
+        }
+        skip_separator = matches(word);
+        !skip_separator
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +167,40 @@ mod tests {
         let before = (c.clone(), e.clone());
         restrict(&mut c, &mut e, true);
         assert_eq!((c, e), before);
+    }
+    #[test]
+    fn a_missing_overlay_leaves_the_rest_of_the_command() {
+        let folder = std::env::temp_dir().join(format!("pelirun-overlay-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let runner = folder.join(OVERLAY_RUNNER);
+        std::fs::write(&runner, b"").unwrap();
+        let profile = || {
+            (
+                vec![
+                    "/usr/bin/mangohud".to_string(),
+                    runner.to_str().unwrap().into(),
+                    "--".into(),
+                    "/c/FrameGeneration/profiles/pal.sh".into(),
+                    "marker".into(),
+                ],
+                BTreeMap::from([
+                    ("PELI_OVERLAY_GENERAL".to_string(), Some("1".to_string())),
+                    ("PELI_OVERLAY_CONFIG_ROOT".into(), Some("/c".into())),
+                    ("ENABLE_MAKO".into(), Some("1".into())),
+                ]),
+            )
+        };
+        let (mut command, mut environment) = profile();
+        drop_missing_overlay(&mut command, &mut environment);
+        assert_eq!((command, environment), profile());
+
+        std::fs::remove_dir_all(&folder).unwrap();
+        let (mut command, mut environment) = profile();
+        drop_missing_overlay(&mut command, &mut environment);
+        assert_eq!(
+            command,
+            ["/usr/bin/mangohud", "/c/FrameGeneration/profiles/pal.sh", "marker"]
+        );
+        assert_eq!(environment.into_keys().collect::<Vec<_>>(), ["ENABLE_MAKO"]);
     }
 }

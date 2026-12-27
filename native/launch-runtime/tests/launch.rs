@@ -101,6 +101,25 @@ fn published_helper_ignores_an_old_experimental_wrapper_without_losing_dlss() {
 }
 
 #[test]
+fn a_game_still_opens_after_the_overlay_files_are_gone() {
+    let fixture = Fixture::new();
+    let overlay = fixture.0.join("components/Overlay");
+    let runner = overlay.join("peligames-overlay-run");
+    fs::create_dir_all(&overlay).unwrap();
+    fs::write(&runner, "#!/bin/sh\nprintf 'overlay\\n'\nshift\nexec \"$@\"\n").unwrap();
+    fs::set_permissions(&runner, fs::Permissions::from_mode(0o700)).unwrap();
+    fixture.profile(&serde_json::json!({"version":1,"app_id":42,"command":[runner,"--","__PELIGAMES_STEAM_COMMAND__"],"environment":{"PELI_OVERLAY_GENERAL":"1","PELI_HELPER_TEST":"kept"},"extra_args":[]}));
+    let opened = || {
+        let output = Command::new(fixture.0.join("pelirun")).args(["--app","42","--","/bin/sh","-c","printf '%s|%s' \"${PELI_OVERLAY_GENERAL-unset}\" \"$PELI_HELPER_TEST\""]).env_remove("PELI_OVERLAY_GENERAL").output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(opened(), "overlay\n1|kept");
+    fs::remove_dir_all(&overlay).unwrap();
+    assert_eq!(opened(), "unset|kept");
+}
+
+#[test]
 fn reset_without_a_profile_preserves_normal_execution_and_exit_status() {
     let fixture = Fixture::new();
     let output = fixture.command().arg("normal").output().unwrap();
