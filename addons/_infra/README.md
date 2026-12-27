@@ -276,7 +276,7 @@ The result of `native.action` can also ask the launcher to open something:
 | Result | What the launcher does |
 |---|---|
 | `{"open_url": "https://…"}` | Opens the page in the browser. Other schemes are ignored. |
-| `{"open_file": "/absolute/path/video.mkv"}` | Opens an existing local file with the desktop's default program. Only media, plain text and PDF files are accepted; links are resolved first, and programs, scripts and desktop entries are refused. |
+| `{"open_file": "/absolute/path/video.mkv"}` | Opens an existing local file with the desktop's default program. Only media, plain text and PDF files are accepted; links are resolved first, and programs, scripts and desktop entries are refused. When no program opens the file, the launcher shows a notice. |
 
 Images in a view are `https` addresses or embedded `data:image/png;base64,` and
 `data:image/jpeg;base64,` data of up to 512 KiB each.

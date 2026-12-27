@@ -325,6 +325,35 @@ fn a_refused_number_is_sent_only_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_file_that_does_not_open_is_reported_without_holding_the_panel(cx: &mut TestAppContext) {
+    let mut root = None;
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (path, panel) = fixture(cx);
+        root = Some(path);
+        panel
+    });
+    let notice = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let shown = notice.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event, _| {
+            if let super::Event::ActionFailed(message) = event {
+                *shown.borrow_mut() = message.clone();
+            }
+        })
+        .detach();
+    });
+    // Refused before any program of the desktop is started.
+    let missing = root.as_ref().unwrap().join("missing.mkv");
+    view.update(cx, |panel, cx| {
+        panel.open_local_file(missing.to_string_lossy().into_owned(), cx);
+        assert!(!panel.busy() && panel.request.is_none());
+    });
+    cx.run_until_parked();
+    assert!(notice.borrow().starts_with("Não consegui abrir o arquivo."));
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+
+#[gpui::test]
 fn selecting_proxy_does_not_start_a_service_or_write_game_files(cx: &mut TestAppContext) {
     let mut root = None;
     let (view, cx) = cx.add_window_view(|_, cx| {

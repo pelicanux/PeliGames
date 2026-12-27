@@ -199,9 +199,14 @@ impl DesktopServices {
         open_with_desktop(Path::new(path)).map_err(|e| format!("Failed to open folder: {e}"))
     }
 
-    /// Opens a media or text file with the program the desktop associates with it.
-    pub fn open_local_file(&self, path: &str) -> Result<(), String> {
-        open_with_desktop(&viewable_file(path)?).map_err(|e| format!("Failed to open file: {e}"))
+    /// Opens a media or text file with the program the desktop associates with it. Ends when
+    /// the desktop answers; no thread of the caller waits for it.
+    pub async fn open_local_file(&self, path: &str) -> Result<(), String> {
+        let opened = open_with("xdg-open", &viewable_file(path)?);
+        match opened.map_err(|e| format!("Failed to open file: {e}"))?.await {
+            Ok(false) => Err("No program opened the file".into()),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -209,20 +214,28 @@ fn open_with_desktop(path: &Path) -> std::io::Result<()> {
     open_with("xdg-open", path).map(|_| ())
 }
 
-/// Collects the program in the background when it ends, so it does not stay as a zombie.
-/// Fails when the program does not exist.
-fn open_with(program: &str, path: &Path) -> std::io::Result<OpenedProgram> {
+/// Some desktops keep the opener running until the viewer closes. An error after this long
+/// comes from the viewer, not from the attempt to open.
+const OPENING: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Fails when the program does not exist. The answer says whether it opened the path; the
+/// program is collected in the background when it ends, so it does not stay as a zombie.
+fn open_with(program: &str, path: &Path) -> std::io::Result<tokio::sync::oneshot::Receiver<bool>> {
+    let started = std::time::Instant::now();
     let mut child = std::process::Command::new(program)
         .arg(path)
         .env_remove("LD_LIBRARY_PATH")
         .spawn()
         .map_err(|e| std::io::Error::new(e.kind(), format!("{program}: {e}")))?;
+    let (answer, opened) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .name("desktop-opener".into())
-        .spawn(move || child.wait())
+        .spawn(move || {
+            let refused = child.wait().is_ok_and(|status| !status.success());
+            let _ = answer.send(!refused || started.elapsed() > OPENING);
+        })?;
+    Ok(opened)
 }
-
-type OpenedProgram = std::thread::JoinHandle<std::io::Result<std::process::ExitStatus>>;
 
 /// File types that a viewer opens. Programs, scripts and desktop entries stay out, because
 /// the associated program would run them.
@@ -254,11 +267,12 @@ fn viewable_file(path: &str) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
     #[test]
-    fn opener_is_collected_and_a_missing_one_is_an_error() {
+    fn opener_answers_when_it_refuses_the_path_or_does_not_exist() {
         let path = std::env::temp_dir();
-        let ended = open_with("true", &path).unwrap().join().unwrap();
-        assert!(ended.unwrap().success());
-        let missing = open_with("peligames-no-such-opener", &path).unwrap_err();
+        let opened = |program| open_with(program, &path).map(|answer| answer.blocking_recv());
+        assert_eq!(opened("true").unwrap(), Ok(true));
+        assert_eq!(opened("false").unwrap(), Ok(false));
+        let missing = opened("peligames-no-such-opener").unwrap_err();
         assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
         assert!(missing.to_string().contains("peligames-no-such-opener"));
     }

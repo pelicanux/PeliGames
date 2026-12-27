@@ -242,10 +242,8 @@ impl Panel {
                         let _ = this.update(cx, |_, cx| cx.open_url(&url));
                     }
                     if let Some(path) = result.get("open_file").and_then(serde_json::Value::as_str) {
-                        let (host, path) = (host.clone(), path.to_owned());
-                        cx.background_executor()
-                            .spawn(async move { host.open_local_file(&path) })
-                            .await?;
+                        let path = path.to_owned();
+                        let _ = this.update(cx, |s, cx| s.open_local_file(path, cx));
                     }
                     if let Some(job) = result.get("job").and_then(serde_json::Value::as_u64) {
                         let _ = this.update(cx, |s, cx| s.mark_job(cx));
@@ -464,6 +462,25 @@ impl Panel {
                 s.load_inner(Some(Action { id, value: Some(latest) }), true, cx);
             });
         }));
+    }
+
+    /// The desktop may take long to answer, so the panel does not wait for it.
+    pub(super) fn open_local_file(&self, path: String, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let failed = self.label(
+            "Não consegui abrir o arquivo. Confira se ele ainda existe e se há um programa instalado para esse tipo de arquivo.",
+            "The file could not be opened. Check that it still exists and that a program for this type of file is installed.",
+        );
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move { host.open_local_file(&path).await })
+                .await;
+            if opened.is_err() {
+                let _ = this.update(cx, |_, cx| cx.emit(Event::ActionFailed(failed)));
+            }
+        })
+        .detach();
     }
 
     fn mark_job(&mut self, cx: &mut Context<Self>) {
