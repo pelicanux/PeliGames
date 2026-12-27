@@ -235,3 +235,33 @@ fn a_version_of_the_previous_interface_is_not_offered() {
     assert!(!has_native_ui(old) && has_native_ui(&entry.manifest));
     assert_eq!(overview.status(&entry).versions, ["0.10.0", "0.9.0"]);
 }
+
+/// A language left out makes the store show another language in its place.
+#[test]
+fn every_store_page_is_written_in_all_of_its_languages() {
+    fn check(value: &serde_json::Value, place: &str) {
+        let Some(fields) = value.as_object() else {
+            for (index, item) in value.as_array().into_iter().flatten().enumerate() {
+                check(item, &format!("{place}[{index}]"));
+            }
+            return;
+        };
+        if !fields.contains_key("en") && !fields.contains_key("pt-BR") {
+            fields.iter().for_each(|(name, item)| check(item, &format!("{place}.{name}")));
+            return;
+        }
+        let size = |text: &serde_json::Value| text.as_array().map_or(1, Vec::len);
+        let sizes: Vec<_> = ["en", "pt-BR"].map(|language| fields.get(language).map(size)).into();
+        assert!(sizes[0].is_some() && sizes[0] == sizes[1], "{place}: {sizes:?}");
+    }
+    let addons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../addons");
+    let mut pages = 0;
+    for addon in fs::read_dir(addons).unwrap() {
+        let page = addon.unwrap().path().join("store.json");
+        if let Ok(text) = fs::read(&page) {
+            check(&serde_json::from_slice(&text).unwrap(), &page.display().to_string());
+            pages += 1;
+        }
+    }
+    assert!(pages > 0);
+}

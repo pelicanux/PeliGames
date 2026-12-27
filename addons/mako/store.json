@@ -9,13 +9,18 @@
       "A integração prepara o componente e mantém as escolhas no perfil de execução do jogo."
     ],
     "en": [
-      "MAKO frame generation and scaling, with optional Lossless Scaling models."
+      "Manage MAKO frame generation and its settings for each game.",
+      "The integration prepares the component and keeps your choices in the game's launch profile."
     ]
   },
   "requirements": {
     "pt-BR": [
       "Confira os requisitos da versão do MAKO utilizada.",
       "Use somente um gerador de quadros por vez."
+    ],
+    "en": [
+      "Check the requirements of the MAKO version you use.",
+      "Use only one frame generator at a time."
     ]
   },
   "icon": "asset:addons/mako.png",

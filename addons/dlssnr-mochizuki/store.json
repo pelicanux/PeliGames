@@ -9,13 +9,18 @@
       "A integração gerencia o backend, os modelos e as rotas compatíveis de instalação."
     ],
     "en": [
-      "Neural Rendering for Radeon GPUs through DLSSNR-AMD."
+      "Prepare DLSSNR-AMD neural rendering and set up its installation for each game.",
+      "The integration manages the backend, the models and the compatible installation routes."
     ]
   },
   "requirements": {
     "pt-BR": [
       "GPU AMD e backend compatíveis.",
       "Confira a API gráfica, a arquitetura e os requisitos da versão escolhida."
+    ],
+    "en": [
+      "A compatible AMD GPU and backend.",
+      "Check the graphics API, the architecture and the requirements of the version you choose."
     ]
   },
   "icon": "glyph:hub-neural",
