@@ -290,6 +290,92 @@
           "bytes": 8151960
         }
       }
+    },
+    {
+      "manifest": {
+        "schema_version": 1,
+        "host_api": 1,
+        "id": "gpu-screen-recorder",
+        "version": "0.2.0",
+        "name": "GPU Screen Recorder",
+        "summary": "Gameplay recording, instant replay and video library.",
+        "author": "PeliGames contributors",
+        "license": "GPL-3.0-only",
+        "repository": "https://git.dec05eba.com/gpu-screen-recorder/",
+        "host_version": ">=0.5.5, <0.7.0",
+        "platforms": [
+          "linux-x86_64"
+        ],
+        "category": "captures",
+        "component_directory": "components/GPU-Screen-Recorder",
+        "entrypoints": {
+          "ui": "ui/index.native.json",
+          "service": "bin/capture-service"
+        },
+        "contributions": [
+          {
+            "target": "settings",
+            "route": "preferences",
+            "title": "GPU Screen Recorder"
+          },
+          {
+            "target": "game-captures",
+            "route": "game",
+            "title": "Captures",
+            "descriptions": {
+              "en": "Record gameplay, save instant replays and organize your clips.",
+              "pt-BR": "Grave partidas, salve replays instantâneos e organize seus clipes."
+            }
+          }
+        ],
+        "dependencies": {},
+        "capabilities": [
+          "game-files",
+          "component-downloads",
+          "background-service"
+        ]
+      },
+      "presentation": {
+        "summary": {
+          "en": "Record gameplay, save instant replays and organize your clips.",
+          "pt-BR": "Grave partidas, salve replays instantâneos e organize seus clipes."
+        },
+        "description": {
+          "pt-BR": [
+            "Grave a tela, salve replays instantâneos e organize seus clipes pelo PeliGames.",
+            "Configure qualidade, áudio e atalhos de captura sem sair do aplicativo."
+          ],
+          "en": [
+            "Gameplay recording, instant replay and video library."
+          ]
+        },
+        "requirements": {
+          "pt-BR": [
+            "Codificador de vídeo compatível com a GPU e seus drivers.",
+            "A captura depende das permissões e dos recursos disponíveis na sessão gráfica."
+          ]
+        },
+        "icon": "asset:addons/gpu-screen-recorder.png",
+        "screenshots": [],
+        "links": [
+          {
+            "label": {
+              "pt-BR": "Projeto original",
+              "en": "Original project"
+            },
+            "url": "https://git.dec05eba.com/gpu-screen-recorder/"
+          },
+          {
+            "label": {
+              "pt-BR": "Código da integração PeliGames",
+              "en": "PeliGames integration source"
+            },
+            "url": "https://github.com/pelicanux/PeliGames/tree/main/addons/gpu-screen-recorder"
+          }
+        ],
+        "changes": []
+      },
+      "artifacts": {}
     }
   ]
 }
