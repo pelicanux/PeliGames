@@ -1,5 +1,5 @@
 //! Native preference switch; dimensions from preferences.css.
-use super::palette;
+use super::{icons::icon_colored, palette};
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub fn row(cx: &App, id: &'static str, title: String, hint: String, on: bool) -> Stateful<Div> {
@@ -80,7 +80,20 @@ pub fn option(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> S
 
 /// Compact rail from modSwitch.css; the component owns its checked value.
 pub fn rail(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Div> {
+    moving_rail(cx, id, if on { 1. } else { 0. }, disabled)
+}
+
+/// The rail on its way between off (0) and on (1).
+pub fn moving_rail(
+    cx: &App,
+    id: impl Into<ElementId>,
+    progress: f32,
+    disabled: bool,
+) -> Stateful<Div> {
     let p = palette(cx);
+    let on = progress >= 0.5;
+    let id = id.into();
+    let knob = id.clone();
     div()
         .id(id)
         .relative()
@@ -106,7 +119,8 @@ pub fn rail(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> Sta
         .child(
             div()
                 .absolute()
-                .left(px(if on { 25. } else { 0. }))
+                .debug_selector(move || format!("{knob}-knob"))
+                .left(px(25. * progress))
                 .top(px(5.))
                 .w(px(15.))
                 .h(px(18.))
@@ -119,4 +133,23 @@ pub fn rail(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> Sta
                     0xbec5d3
                 })),
         )
+}
+
+/// The square of an `input[type=checkbox]`; its label belongs to the caller.
+pub fn checkbox(cx: &App, on: bool) -> Div {
+    let colors = palette(cx);
+    div()
+        .size(px(17.))
+        .flex_shrink_0()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(if on { rgb(colors.accent) } else { rgb(colors.muted) })
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(on, |square| {
+            square.bg(rgb(colors.accent)).child(
+                icon_colored("interface-check", rgb(colors.tones.foreground)).size(px(13.)),
+            )
+        })
 }

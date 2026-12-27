@@ -43,7 +43,7 @@ fn entry_to_library_game(entry: SettingsInstalledEntry) -> Result<LibraryGame, S
     Ok(installation::view(raw))
 }
 
-fn find_registered_entry(root: &Path, path: &str) -> Result<SettingsInstalledEntry, String> {
+pub(crate) fn find_registered_entry(root: &Path, path: &str) -> Result<SettingsInstalledEntry, String> {
     let idx = index(root);
     let Some((_, record)) = installation_records::record_of_at::<
         AdvancedSettings,

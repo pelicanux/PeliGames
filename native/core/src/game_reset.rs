@@ -1,6 +1,9 @@
 //! Reset only the settings owned by the selected details tab.
 
-use crate::advanced_settings::{AdvancedSettings, GamescopeSettings};
+use crate::{
+    addon_launch,
+    advanced_settings::{AdvancedSettings, GamescopeSettings},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, Debug)]
@@ -43,6 +46,9 @@ pub fn settings(mut value: AdvancedSettings, section: Section) -> AdvancedSettin
         };
         value.launch_backend = "system".into();
         value.wrappers.retain(|w| frame_wrapper(&w.program));
+    }
+    if section == Section::All {
+        addon_launch::turn_off_all(&mut value);
     }
     value
 }
@@ -87,6 +93,7 @@ mod tests {
         assert_eq!(options.mangohud_fps_limit, Some(60));
         assert_eq!(options.options["wayland"], true);
         assert_eq!(options.wrappers.len(), 2);
+        assert!(options.wrappers.iter().all(|wrapper| wrapper.enabled));
 
         let advanced = settings(original.clone(), Section::Advanced);
         assert_eq!(advanced.launch_options, original.launch_options);
@@ -96,7 +103,7 @@ mod tests {
         assert_eq!(advanced.overlay_enabled, Some(true));
         assert_eq!(advanced.background_fps, Some(30));
         assert_eq!(advanced.wrappers.len(), 1);
-        assert!(frame_wrapper(&advanced.wrappers[0].program));
+        assert!(frame_wrapper(&advanced.wrappers[0].program) && advanced.wrappers[0].enabled);
 
         let overlay = settings(original.clone(), Section::Overlay);
         assert_eq!(overlay.mangohud_enabled, Some(true));
@@ -112,7 +119,8 @@ mod tests {
         assert_eq!(all.overlay_enabled, None);
         assert!(all.options["mangohud"]);
         assert!(all.options["mangohud_env"]);
+        // Turned off instead of removed, so that the add-on keeps what it had saved.
         assert_eq!(all.wrappers.len(), 1);
-        assert!(frame_wrapper(&all.wrappers[0].program));
+        assert!(frame_wrapper(&all.wrappers[0].program) && !all.wrappers[0].enabled);
     }
 }

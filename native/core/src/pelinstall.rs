@@ -19,8 +19,12 @@ pub struct AppImageStatus {
 /// `~/.local/share/PeliGames`: where the installed AppImage lives, separate from config data.
 pub fn install_root() -> Result<PathBuf, String> {
     dirs::data_dir()
-        .map(|data| data.join("PeliGames"))
+        .map(|data| install_root_in(&data))
         .ok_or_else(|| "Pasta de aplicativos indisponível.".into())
+}
+
+pub(crate) fn install_root_in(data: &Path) -> PathBuf {
+    data.join("PeliGames")
 }
 
 /// Whether this process is executing from the extracted `~/.local/share/PeliGames/app` copy.
@@ -59,9 +63,9 @@ fn appimage_binary(current: &Path, appdir: &Path, image: &Path) -> Option<PathBu
     current.starts_with(mounted).then(|| image.to_path_buf())
 }
 
-pub fn appimage_status_from(env_appimage: bool, installed: bool, target: &Path) -> AppImageStatus {
+fn appimage_status_from(appimage: bool, installed: bool, target: &Path) -> AppImageStatus {
     AppImageStatus {
-        appimage: env_appimage && !installed,
+        appimage: appimage && !installed,
         installed,
         target: target.to_string_lossy().into_owned(),
     }
@@ -71,7 +75,7 @@ pub fn appimage_status_from(env_appimage: bool, installed: bool, target: &Path) 
 pub fn appimage_status() -> Result<AppImageStatus, String> {
     let target = install_root()?.join("app");
     Ok(appimage_status_from(
-        std::env::var_os("APPIMAGE").is_some(),
+        running_appimage().is_some(),
         running_installed(),
         &target,
     ))

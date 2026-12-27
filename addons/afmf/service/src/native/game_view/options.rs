@@ -63,6 +63,7 @@ pub(super) fn sections(t: Text, game: &Game) -> Vec<Section> {
                     value: Some(settings.min_fps),
                     min: 0,
                     max: MAX_FPS,
+                    step: 1,
                     placeholder: Settings::default().min_fps.to_string(),
                 }
             } else {

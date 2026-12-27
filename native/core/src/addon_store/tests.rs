@@ -155,3 +155,83 @@ async fn failed_pinned_uninstall_reports_the_actual_disabled_state() {
             .contains_key("0.1.0")
     );
 }
+
+/// The first add-on of the catalog, installed in `versions` with the last one in use.
+fn installed(versions: &[&str], local: bool) -> (Overview, peligames_addon_kit::catalog::Entry) {
+    use peligames_addon_kit::registry::{Installed, InstalledVersion};
+    let (catalog, _) = catalog::load_at(Path::new("/nonexistent/catalog.json")).unwrap();
+    let mut entry = catalog.addons[0].clone();
+    entry.manifest.version = "0.10.0".into();
+    let platform = entry.artifacts.keys().next().unwrap().clone();
+    let mut state = State::default();
+    let addon = Installed {
+        selected: versions.last().map(|version| version.to_string()),
+        enabled: true,
+        versions: versions
+            .iter()
+            .map(|version| {
+                let record = InstalledVersion {
+                    local,
+                    manifest: entry.manifest.clone(),
+                    archive_sha256: String::new(),
+                    contents_sha256: String::new(),
+                    consumers: Default::default(),
+                };
+                (version.to_string(), record)
+            })
+            .collect(),
+    };
+    state.addons.insert(entry.manifest.id.clone(), addon);
+    let overview = Overview {
+        catalog,
+        catalog_warning: false,
+        mangohud_installed: false,
+        state,
+        platform,
+        host_version: "0.5.5".into(),
+        contributions: Vec::new(),
+    };
+    (overview, entry)
+}
+
+#[test]
+fn an_update_is_a_newer_downloadable_version_of_a_published_package() {
+    let (overview, entry) = installed(&["0.9.0"], false);
+    let status = overview.status(&entry);
+    assert_eq!(status.update.as_deref(), Some("0.10.0"), "versions are not text");
+    assert!(status.enabled && !status.local && !status.configurable);
+
+    for (version, local) in [("0.10.0", false), ("0.11.0", false), ("0.9.0", true), ("0.11.0", true)] {
+        let (overview, entry) = installed(&[version], local);
+        let status = overview.status(&entry);
+        assert_eq!(status.update, None, "{version}, local: {local}");
+        assert_eq!(status.local, local);
+    }
+
+    let (mut overview, entry) = installed(&["0.9.0"], false);
+    overview.platform = "other-system".into();
+    let status = overview.status(&entry);
+    assert_eq!((status.update, status.download_bytes), (None, None));
+}
+
+#[test]
+fn the_kept_versions_are_listed_from_the_newest() {
+    let (overview, entry) = installed(&["0.9.0", "0.10.0", "0.2.0"], false);
+    let status = overview.status(&entry);
+    assert_eq!(status.versions, ["0.10.0", "0.9.0", "0.2.0"]);
+    assert_eq!(status.installed.as_deref(), Some("0.2.0"));
+    let (mut overview, entry) = installed(&["0.9.0"], false);
+    overview.state.addons.clear();
+    let status = overview.status(&entry);
+    assert!(status.installed.is_none() && !status.enabled && status.download_bytes.is_some());
+}
+
+#[test]
+fn a_version_of_the_previous_interface_is_not_offered() {
+    let (mut overview, entry) = installed(&["0.8.0", "0.10.0", "0.9.0"], false);
+    let addon = overview.state.addons.get_mut(&entry.manifest.id).unwrap();
+    let old = &mut addon.versions.get_mut("0.8.0").unwrap().manifest;
+    old.entrypoints.ui = Some("ui/index.js".into());
+    assert!(!has_native_ui(old) && has_native_ui(&entry.manifest));
+    assert_eq!(overview.status(&entry).versions, ["0.10.0", "0.9.0"]);
+}

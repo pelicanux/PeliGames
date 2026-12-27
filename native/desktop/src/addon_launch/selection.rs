@@ -4,9 +4,15 @@ use crate::{
     DesktopServices,
     library::{LibraryGame, Sources},
 };
-use peligames_addon_kit::native_ui::{GraphicsDevice, Launch, Selection};
-use peligames_core::{addon_launch, gpu, mangohud_config, steam};
-use std::{collections::BTreeMap, path::PathBuf, sync::OnceLock};
+use peligames_addon_kit::native_ui::{GraphicsDevice, Launch};
+#[cfg(not(test))]
+use peligames_core::gpu;
+use peligames_core::{addon_launch, mangohud_config, steam};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 /// Games that only exist in the library have no launch settings to change.
 fn supported(game: &LibraryGame) -> bool {
@@ -14,8 +20,9 @@ fn supported(game: &LibraryGame) -> bool {
 }
 
 /// Detecting devices runs a system tool, and add-on screens can ask several times a second.
+#[cfg(not(test))]
 fn graphics_devices() -> Vec<GraphicsDevice> {
-    static DEVICES: OnceLock<Vec<GraphicsDevice>> = OnceLock::new();
+    static DEVICES: std::sync::OnceLock<Vec<GraphicsDevice>> = std::sync::OnceLock::new();
     DEVICES
         .get_or_init(|| {
             gpu::detect()
@@ -30,6 +37,12 @@ fn graphics_devices() -> Vec<GraphicsDevice> {
         .clone()
 }
 
+/// The tests do not depend on the devices of the computer that runs them.
+#[cfg(test)]
+fn graphics_devices() -> Vec<GraphicsDevice> {
+    vec![GraphicsDevice { name: "Fixture GPU".into(), pci_address: "0000:03:00.0".into() }]
+}
+
 impl DesktopServices {
     /// Add-ons that take part in launches now. An unreadable store has none to offer.
     pub(crate) fn launch_integrations(&self) -> BTreeMap<String, String> {
@@ -39,14 +52,15 @@ impl DesktopServices {
             .unwrap_or_default()
     }
 
-    /// Saves what the add-on chose. Rules about which add-ons may choose live in the core.
+    /// Saves the `selection` that the add-on answered with. Rules about which add-ons may choose live in the core.
     pub fn select_addon_launch(
         &self,
         addon_id: &str,
         sources: &Sources,
         game: &LibraryGame,
-        choice: Selection,
+        selection: &Value,
     ) -> Result<(), String> {
+        let choice = addon_launch::choice(selection)?;
         let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
         if !supported(game) {
             return Err("O PeliGames não controla a inicialização deste jogo.".into());
@@ -63,10 +77,34 @@ impl DesktopServices {
             return Err("Use a cópia gravável desta instalação.".into());
         }
         let mut advanced = self.game_advanced_settings(sources, game)?;
-        let state = addon_launch::store(self.root()).read()?;
-        addon_launch::select(&mut advanced, &state, addon_id, choice)?;
+        addon_launch::select(&mut advanced, self.root(), addon_id, choice)?;
         self.save_launch_settings(sources, game, meta, advanced)?;
         Ok(())
+    }
+
+    /// Leaves in the launcher log why a game opens without the add-on it used to have.
+    pub(crate) fn log_unreadable_scripts(&self, home: &Path, game: &LibraryGame) {
+        if !supported(game) {
+            return;
+        }
+        let sources = Sources {
+            home: home.to_path_buf(),
+            peligames_config: home.join(".config/PeliGames"),
+        };
+        let Ok(settings) = self.game_advanced_settings(&sources, game) else {
+            return;
+        };
+        for script in addon_launch::unreadable_scripts(&settings, self.root()) {
+            if script.enabled {
+                self.log_launcher(
+                    "WARN",
+                    &format!(
+                        "{} vai abrir sem o add-on de um perfil antigo que não pôde ser lido: {}",
+                        game.info.name, script.program
+                    ),
+                );
+            }
+        }
     }
 
     /// What an add-on that takes part in launches may know about this game.
@@ -77,7 +115,9 @@ impl DesktopServices {
         game: &LibraryGame,
     ) -> Result<Launch, String> {
         let meta = self.game_metadata(sources, game)?;
-        let settings = self.game_advanced_settings(sources, game)?;
+        let mut settings = self.game_advanced_settings(sources, game)?;
+        // Shown as the game really opens: an old script counts as the choice of its add-on.
+        addon_launch::migrate(&mut settings, self.root());
         let state = addon_launch::store(self.root()).read()?;
         let monitoring = mangohud_config::global_enabled_at(&self.monitoring_directory()?).unwrap_or(false);
         let facts = addon_launch::facts(&settings, monitoring);

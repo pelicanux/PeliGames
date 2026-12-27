@@ -63,6 +63,7 @@ fn run() -> Result<(), String> {
             &mut value.environment,
             release_features::enabled(),
         );
+        release_features::drop_missing_overlay(&mut value.command, &mut value.environment);
     }
     let selected = profile
         .as_ref()

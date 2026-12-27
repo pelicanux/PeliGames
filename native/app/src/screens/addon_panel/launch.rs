@@ -35,8 +35,7 @@ pub(super) fn apply(
 ) -> Result<(), String> {
     let selection = launch.get("selection");
     if let Some(selection) = selection {
-        let choice = serde_json::from_value(selection.clone()).map_err(|e| e.to_string())?;
-        host.select_addon_launch(addon_id, sources, game, choice)?;
+        host.select_addon_launch(addon_id, sources, game, selection)?;
     }
     if selection.is_none() || launch.get("line").is_some() {
         let directory = directory.ok_or("Game directory unavailable")?;
@@ -51,9 +50,14 @@ impl Panel {
     pub fn set_running(&mut self, running: bool, cx: &mut Context<Self>) {
         if self.context.running != running {
             self.context.running = running;
-            self.stale = true;
-            self.refresh_stale(cx);
+            self.launch_changed(cx);
         }
+    }
+
+    /// The launch settings of the game changed outside this page.
+    pub fn launch_changed(&mut self, cx: &mut Context<Self>) {
+        self.stale = true;
+        self.refresh_stale(cx);
     }
 
     /// Asks for the view again when the context changed after the last request started.

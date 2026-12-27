@@ -12,7 +12,7 @@ pub mod profile_io;
 
 use crate::{
     advanced_settings::{AdvancedSettings, parse_custom_launch_options},
-    launch_environment, mangohud_config, paths,
+    game_overlay, launch_command, launch_environment, mangohud_config, paths,
 };
 use profile::{MARKER, MAX_BYTES, Profile, UNIVERSAL_VERSION, hashed_profile_id, profile_id};
 use serde::Serialize;
@@ -63,6 +63,21 @@ pub fn default_root() -> Result<PathBuf, String> {
             .or_else(dirs::data_dir)
             .ok_or("Pasta de dados indisponível.")?;
         Ok(base.join("pelirun"))
+    }
+}
+
+/// Whether `root` is the launcher folder of the user, and not one opened somewhere else.
+pub fn is_user_folder(root: &Path) -> Result<bool, String> {
+    Ok(root == paths::launcher_root()?)
+}
+
+/// Commands pasted in other launchers point at one folder of the user. Any other launcher folder
+/// keeps its own profiles and never touches those.
+pub fn root_for(root: &Path) -> Result<PathBuf, String> {
+    if is_user_folder(root)? {
+        default_root()
+    } else {
+        Ok(root.join("pelirun"))
     }
 }
 
@@ -278,8 +293,16 @@ pub(crate) fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\"'\"'"))
 }
 
+/// The game a profile belongs to and the PeliRun folder that holds it.
+struct Origin<'a> {
+    name: &'a str,
+    root: &'a Path,
+    /// The profile runs inside Flatpak Steam.
+    flatpak: bool,
+}
+
 fn build_profile(
-    name: &str,
+    origin: &Origin<'_>,
     advanced: &AdvancedSettings,
     mods: Option<&str>,
     previous: Option<&Profile>,
@@ -287,10 +310,25 @@ fn build_profile(
     advanced.validate()?;
     let mut effective = advanced.clone();
     effective.launch_options = mod_options::merge(advanced.launch_options.as_deref(), None, mods)?;
-    let retained = retained::take(previous, &mut effective);
-    let mut command =
-        crate::advanced_settings::configured_launch_command(Path::new(MARKER), Some(&effective))?;
-    mangohud_config::apply_game_logs(&mut command, name, advanced.mangohud_preset.as_ref())?;
+    let launcher = paths::app_root()?;
+    let places = launch_command::Places {
+        launcher: &launcher,
+        mangohud: &mangohud_config::directory()?,
+        sandbox: origin.flatpak.then_some(origin.root),
+    };
+    // Whoever publishes the profile installs the PeliRun beside it.
+    let mut command = launch_command::build(
+        &places,
+        Path::new(MARKER),
+        &effective,
+        crate::advanced_settings::executable_on_path,
+        || Ok(origin.root.join("pelirun")),
+    )?;
+    mangohud_config::apply_game_logs(
+        &mut command,
+        origin.name,
+        advanced.mangohud_preset.as_ref(),
+    )?;
     let mut extra_args = Vec::new();
     if let Some(line) = &effective.launch_options {
         let parsed = parse_custom_launch_options(line)?;
@@ -313,12 +351,19 @@ fn build_profile(
     let mut words = std::iter::once(command.get_program())
         .chain(command.get_args())
         .map(|w| w.to_string_lossy().into_owned())
-        .collect();
-    retained.restore(&mut words, &mut environment);
+        .collect::<Vec<_>>();
+    let overlay =
+        effective.overlay_enabled == Some(true) || game_overlay::inherited(&effective, &launcher);
+    if overlay
+        && !game_overlay::bundled()
+        && let Some(previous) = previous
+    {
+        retained::keep_overlay(previous, &mut words, &mut environment);
+    }
     let mut source = serde_json::to_value(SourceMetadata {
         kind: SOURCE_KIND,
-        name,
-        flatpak: false,
+        name: origin.name,
+        flatpak: origin.flatpak,
         advanced,
         mod_options: mods,
     })
@@ -339,20 +384,27 @@ fn build_profile(
 }
 
 /// Builds the command again from what the profile itself saved.
-fn rebuild(previous: &Profile, mods: Option<&str>) -> Result<Profile, String> {
+fn rebuild(root: &Path, previous: &Profile, mods: Option<&str>) -> Result<Profile, String> {
     if previous.source["kind"] != SOURCE_KIND {
         return Err("Origem do perfil PeliRun inválida.".into());
     }
     let advanced: AdvancedSettings =
         serde_json::from_value(previous.source["advanced"].clone()).map_err(|e| e.to_string())?;
-    let name = previous.source["name"].as_str().unwrap_or("Game");
-    let mut next = build_profile(name, &advanced, mods, Some(previous))?;
+    let origin = Origin {
+        name: previous.source["name"].as_str().unwrap_or("Game"),
+        root,
+        flatpak: runs_in_flatpak(previous),
+    };
+    let mut next = build_profile(&origin, &advanced, mods, Some(previous))?;
     next.version = previous.version;
     next.app_id = previous.app_id;
     next.id = previous.id.clone();
     next.installation = previous.installation.clone();
-    next.source["flatpak"] = (previous.source["flatpak"] == true).into();
     Ok(next)
+}
+
+fn runs_in_flatpak(profile: &Profile) -> bool {
+    profile.source["flatpak"] == true
 }
 
 fn write_profile(path: &Path, profile: &Profile) -> Result<(), String> {
@@ -383,25 +435,31 @@ pub fn export_launch_profile_at(
     installation_path: &Path,
     advanced: &AdvancedSettings,
 ) -> Result<Export, String> {
-    export_with_proton_at(
+    export_at(
         root,
         helper_bytes,
         name,
         installation_path,
         advanced,
         None,
-        None,
     )
 }
 
-pub(crate) fn export_with_proton_at(
+/// What only a Steam game brings to its profile.
+pub(crate) struct SteamOrigin<'a> {
+    pub proton: Option<profile::steam_proton::SteamProton>,
+    /// The per-AppID profile of an older version.
+    pub legacy: Option<&'a Profile>,
+    pub flatpak: bool,
+}
+
+pub(crate) fn export_at(
     root: &Path,
     helper_bytes: Option<&[u8]>,
     name: &str,
     installation_path: &Path,
     advanced: &AdvancedSettings,
-    proton: Option<Option<profile::steam_proton::SteamProton>>,
-    legacy: Option<&Profile>,
+    steam: Option<SteamOrigin<'_>>,
 ) -> Result<Export, String> {
     advanced.validate()?;
     let _global_lock = LOCK
@@ -415,19 +473,28 @@ pub(crate) fn export_with_proton_at(
         .to_string();
     let directory = root.join("profiles");
     private_directory(&directory)?;
-    let previous = find(&directory, &installation)?.or_else(|| legacy.cloned());
+    let previous = find(&directory, &installation)?
+        .or_else(|| steam.as_ref().and_then(|steam| steam.legacy.cloned()));
     let mods = previous
         .as_ref()
         .and_then(|p| p.source.get("mod_options"))
         .and_then(|v| v.as_str())
         .map(str::to_string);
-    let mut profile = build_profile(name, advanced, mods.as_deref(), previous.as_ref())?;
+    let origin = Origin {
+        name,
+        root,
+        flatpak: match &steam {
+            Some(steam) => steam.flatpak,
+            None => previous.as_ref().is_some_and(runs_in_flatpak),
+        },
+    };
+    let mut profile = build_profile(&origin, advanced, mods.as_deref(), previous.as_ref())?;
     let id = match previous.and_then(|p| p.id) {
         Some(existing) => existing,
         None => readable_id(&directory, name, &installation)?,
     };
-    if let Some(proton) = proton {
-        profile.steam_proton = proton;
+    if let Some(steam) = steam {
+        profile.steam_proton = steam.proton;
         profile.source["steam_proton"] =
             serde_json::to_value(&profile.steam_proton).map_err(|e| e.to_string())?;
     }
@@ -546,7 +613,7 @@ pub fn set_mod_options_at(
         .into_owned();
     let directory = root.join("profiles");
     let previous = find(&directory, &key)?.ok_or("Prepare the PeliRun profile first")?;
-    let next = rebuild(&previous, line)?;
+    let next = rebuild(root, &previous, line)?;
     let id = next.id.clone().ok_or("Missing profile identity")?;
     next.validate_id(&id)?;
     write_profile(&directory.join(format!("{id}.json")), &next)

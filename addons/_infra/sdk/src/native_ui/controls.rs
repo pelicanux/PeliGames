@@ -427,6 +427,9 @@ pub enum Control {
         value: Option<u32>,
         min: u32,
         max: u32,
+        /// How much each arrow of the field changes the value.
+        #[serde(default = "default_step", skip_serializing_if = "is_default_step")]
+        step: u32,
         placeholder: String,
     },
     PlainField {
@@ -596,6 +599,14 @@ pub enum Control {
         page_sizes: Vec<Choice>,
         enabled: bool,
     },
+}
+
+fn default_step() -> u32 {
+    1
+}
+
+fn is_default_step(step: &u32) -> bool {
+    *step == default_step()
 }
 
 fn default_weight() -> u8 {

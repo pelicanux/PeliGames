@@ -90,7 +90,7 @@ impl Shell {
                             || s.hub.hovered
                         {
                             s.hub.banner_since = Instant::now();
-                        } else if s.hub.banner_since.elapsed() >= Duration::from_secs(3) {
+                        } else if s.hub.banner_since.elapsed() >= banners::ROTATION {
                             s.hub.change_banner(s.hub.banner + 1);
                             cx.notify();
                         }
@@ -102,14 +102,36 @@ impl Shell {
             }
         }));
     }
+    fn hub_occupied(&self, cx: &App) -> bool {
+        self.hub.busy
+            || self.hub.inspecting
+            || self.hub.native_panel.as_ref().is_some_and(|(_, panel)| panel.read(cx).busy())
+    }
+
+    /// Whether an operation could start now.
+    pub(super) fn hub_idle(&self, cx: &App) -> bool {
+        !self.hub_occupied(cx) && !self.hub.overview_loading
+    }
+
+    /// The first page of the store, whatever was open.
+    fn hub_explore(&mut self, cx: &mut Context<Self>) {
+        self.hub.enter();
+        self.hub.installed = false;
+        self.hub.category = "all".into();
+        self.hub.search.update(cx, |input, cx| input.clear(cx));
+    }
+
     pub(super) fn hub_action(&mut self, a: Action, cx: &mut Context<Self>) {
-        if self.hub.busy || self.hub.inspecting || self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy()) {
+        if self.hub_occupied(cx) {
             return;
+        }
+        if !matches!(a, Action::Categories | Action::Versions(_)) {
+            self.hub.close_popups();
         }
         match a {
             Action::Noop => {}
-            Action::Details(id)=>{self.hub.hovered_title=None;self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.scroll.set_offset(point(px(0.),px(0.)));}
-            Action::List=>{self.hub.details=Default::default();self.hub.configure=None;self.hub.native_panel=None;}
+            Action::Details(id)=>{self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.to_top();}
+            Action::List=>{self.hub.details=Default::default();self.hub.configure=None;self.hub.native_panel=None;self.hub.to_top();}
             Action::Picture(delta)=>{self.hub.details.image=(self.hub.details.image as i32+delta).max(0)as usize;}
             Action::Report(id)=>self.open_hub_report(id,cx),
 
@@ -125,11 +147,11 @@ impl Shell {
             },
             Action::View(value) => {
                 self.hub.installed = value;
-                self.hub.menu = None;
+                self.hub.to_top();
             }
             Action::Category(value) => {
                 self.hub.category = value;
-                self.hub.menu = None;
+                self.hub.to_top();
             }
             Action::Categories => {
                 self.hub.menu = if self.hub.menu.as_deref() == Some("categories") {
@@ -146,12 +168,12 @@ impl Shell {
                 };
             }
             Action::Version(id, version) => {
-                self.hub.menu = None;
                 self.hub_run(Operation::Select(id.clone(), version), Some(id), cx);
             }
             Action::Install(id) => self.hub_run(Operation::Install(id.clone()), Some(id), cx),
             Action::Enable(id, enabled) => {
-                self.hub_run(Operation::Enable(id.clone(), enabled), Some(id), cx)
+                self.hub_run(Operation::Enable(id.clone(), enabled), Some(id.clone()), cx);
+                self.hub.switching = self.hub.busy.then_some((id, enabled));
             }
             Action::Remove(id) => {
                 self.hub.confirming.insert(id);
@@ -166,6 +188,7 @@ impl Shell {
             Action::Import => {
                 self.hub.import = !self.hub.import;
                 self.hub.local = None;
+                self.hub.to_top();
             }
             Action::CancelImport => {
                 self.hub.local = None;
@@ -184,22 +207,20 @@ impl Shell {
             Action::Configure(id) => {
                 self.hub.native_panel = None;
                 self.hub.configure = Some(id);
-                self.hub.guide = false;
+                self.hub.to_top();
             }
             Action::Back => {
-                self.hub.native_panel = None;
-                self.hub.configure = None;
-                self.hub.guide = false;
+                self.hub.leave();
+                self.hub.to_top();
             }
-            Action::Guide => {
-                self.hub.guide = !self.hub.guide;
-                self.hub.native_panel = None;
-                self.hub.configure = None;
-            }
+            Action::Guide => self.hub.guide.show(),
             Action::Banner(index) => self.hub.change_banner(index),
             Action::Move(direction) => self
                 .hub
-                .change_banner((self.hub.banner as i32 + direction).rem_euclid(4) as usize),
+                .change_banner(
+                    (self.hub.banner as i32 + direction).rem_euclid(banners::BANNERS.len() as i32)
+                        as usize,
+                ),
             Action::Pause => {
                 self.hub.paused = !self.hub.paused;
                 self.hub.banner_since = Instant::now();
@@ -288,14 +309,17 @@ impl Shell {
                                     s.hub.busy = false;
                                     s.hub.navigation_blocked = false;
                                     s.hub.busy_id = None;
+                                    s.hub.switching = None;
                                     s.hub.progress = None;
                                     if s.hub.error.is_none() {
                                         if clear_import {
                                             s.hub.local = None;
                                         }
                                         if let Some(open) = s.hub.after_complete.take() {
-                                            s.hub.guide = false;
-                                            if !open {
+                                            if open {
+                                                s.hub_explore(cx);
+                                            } else {
+                                                s.hub.guide.hide();
                                                 s.navigate(Route::Library, cx);
                                             }
                                         }

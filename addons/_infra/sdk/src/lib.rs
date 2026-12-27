@@ -1,6 +1,8 @@
 //! Shared contract for the launcher, package tooling and independent services.
 #[cfg(feature = "packages")]
 pub mod catalog;
+#[cfg(feature = "fixture")]
+pub mod fixture;
 #[cfg(feature = "packages")]
 pub mod launch;
 pub mod manifest;

@@ -32,6 +32,12 @@ impl OptionsCategory {
         Self::Advanced,
     ];
 
+    pub fn available() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().filter(|category| {
+            *category != Self::Overlay || peligames_desktop::game_overlay::published()
+        })
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Execution => "execution",
@@ -121,6 +127,7 @@ pub struct DetailsSettingsState {
     pub options_hovered_category: Option<OptionsCategory>,
     pub options_nav_motion: RefCell<NavHover>,
     pub options_nav_initialized: bool,
+    pub(super) overlay: super::overlay_status::OverlayStatus,
 }
 
 impl Default for DetailsSettingsState {
@@ -183,6 +190,7 @@ impl Default for DetailsSettingsState {
             options_hovered_category: None,
             options_nav_motion: RefCell::new(NavHover::default()),
             options_nav_initialized: false,
+            overlay: Default::default(),
         }
     }
 }
@@ -998,6 +1006,9 @@ impl Shell {
                         s.details_runtime.settings.sync_from_draft(&updated, cx);
                         let note = s.i18n.section("native-maintenance", "game_reset_done");
                         s.details_runtime.settings.reset_report = Some((vec![note], vec![]));
+                        if let Some(mounted) = &s.details_runtime.addon_panel {
+                            mounted.panel.update(cx, |panel, cx| panel.launch_changed(cx));
+                        }
                     }
                     Err(error) => {
                         s.details_runtime.settings.error = Some(error);

@@ -9,7 +9,6 @@ pub enum Route {
     Membership,
     Settings,
     Game(usize),
-    Welcome,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GameTab {

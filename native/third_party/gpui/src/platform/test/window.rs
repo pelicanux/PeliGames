@@ -29,6 +29,17 @@ pub(crate) struct TestWindowState {
     moved_callback: Option<Box<dyn FnMut()>>,
     input_handler: Option<PlatformInputHandler>,
     is_fullscreen: bool,
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    renderer: Option<crate::platform::blade::BladeRenderer>,
+}
+
+#[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+impl Drop for TestWindowState {
+    fn drop(&mut self) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.destroy();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -74,7 +85,27 @@ impl TestWindow {
             moved_callback: None,
             input_handler: None,
             is_fullscreen: false,
+            #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+            renderer: None,
         })))
+    }
+
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    pub(crate) fn render_offscreen(&self) -> anyhow::Result<()> {
+        use crate::platform::blade::{BladeContext, BladeRenderer};
+        let size = self.bounds().size.to_device_pixels(self.scale_factor());
+        let renderer = BladeRenderer::offscreen(
+            &BladeContext::offscreen()?,
+            blade_graphics::Extent {
+                width: size.width.0 as u32,
+                height: size.height.0 as u32,
+                depth: 1,
+            },
+        )?;
+        let mut state = self.0.lock();
+        state.sprite_atlas = renderer.sprite_atlas().clone();
+        state.renderer = Some(renderer);
+        Ok(())
     }
 
     pub fn simulate_resize(&mut self, size: Size<Pixels>) {
@@ -84,6 +115,10 @@ impl TestWindow {
             return;
         };
         lock.bounds.size = size;
+        #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+        if let Some(renderer) = &mut lock.renderer {
+            renderer.update_drawable_size(size.to_device_pixels(scale_factor));
+        }
         drop(lock);
         callback(size, scale_factor);
         self.0.lock().resize_callback = Some(callback);
@@ -267,6 +302,11 @@ impl PlatformWindow for TestWindow {
     fn on_appearance_changed(&self, _callback: Box<dyn FnMut()>) {}
 
     fn draw(&self, _scene: &crate::Scene) {}
+
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    fn capture(&self, scene: &crate::Scene) -> Option<crate::RenderImage> {
+        self.0.lock().renderer.as_mut()?.capture(scene)
+    }
 
     fn sprite_atlas(&self) -> sync::Arc<dyn crate::PlatformAtlas> {
         self.0.lock().sprite_atlas.clone()

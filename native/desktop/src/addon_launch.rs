@@ -3,13 +3,14 @@ mod selection;
 
 use crate::{
     DesktopServices,
-    details_settings::EntrySettings,
+    details_settings::{EntrySettings, find_registered_entry},
     game_details::Metadata,
     library::{LibraryGame, Sources},
 };
 use peligames_core::{advanced_settings::AdvancedSettings, launch_profiles, paths};
 use std::{collections::BTreeMap, fs, path::Path, sync::Mutex};
-static LOCK: Mutex<()> = Mutex::new(());
+/// Held from reading the launch settings of a game until saving them.
+pub(crate) static LOCK: Mutex<()> = Mutex::new(());
 fn record_path(root: &Path, addon_id: &str) -> Result<std::path::PathBuf, String> {
     peligames_addon_kit::manifest::identifier(addon_id)?;
     Ok(paths::layout::join(
@@ -100,7 +101,8 @@ impl DesktopServices {
         )
     }
 
-    /// Saves only the launch settings, keeping everything else the game has.
+    /// Saves only the launch settings, keeping everything else the game has. `game` may be an old
+    /// copy, so its name is not the one to keep.
     fn save_launch_settings(
         &self,
         sources: &Sources,
@@ -109,24 +111,19 @@ impl DesktopServices {
         advanced: AdvancedSettings,
     ) -> Result<LibraryGame, String> {
         if game.external_id.is_some() {
-            return self.configure_external_details(sources, game, advanced, None, None);
+            return self.configure_external_details(sources, game, advanced, Default::default(), None);
         }
-        self.configure_details(
-            sources,
-            game,
-            EntrySettings {
-                path: game.id().into(),
-                name: game.info.name.clone(),
-                proton: meta.proton.unwrap_or_default(),
-                executable: meta
-                    .executable
-                    .or_else(|| game.executable.clone())
-                    .ok_or("Game executable unavailable")?,
-                prefix: meta.prefix,
-                advanced: Some(advanced),
-            },
-            None,
-        )
+        self.update_game_settings(EntrySettings {
+            path: game.id().into(),
+            name: find_registered_entry(self.root(), game.id())?.name,
+            proton: meta.proton.unwrap_or_default(),
+            executable: meta
+                .executable
+                .or_else(|| game.executable.clone())
+                .ok_or("Game executable unavailable")?,
+            prefix: meta.prefix,
+            advanced: Some(advanced),
+        })
     }
 }
 
