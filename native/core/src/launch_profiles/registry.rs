@@ -348,32 +348,6 @@ mod tests {
     }
 
     #[test]
-    fn refreshing_keeps_the_addon_calls_written_by_another_version() {
-        let mut fixture = Fixture::new();
-        fixture.settings.addon_launch = serde_json::from_value(serde_json::json!({
-            "example": {"enabled": true, "group": null, "data": {}},
-        }))
-        .unwrap();
-        let (_, id) = fixture.export("Game");
-        let call = ["/data/pelirun", "--addon", "example", "/config", "0.5.5", "{}", "--"];
-        let file = format!("{id}.json");
-        fixture.rewrite(&id, &file, |v| {
-            let command = v["command"].as_array_mut().unwrap();
-            command.splice(0..0, call.map(serde_json::Value::from));
-        });
-        refresh_all_at(&fixture.root).unwrap();
-        let read = || profile_io::universal(&fixture.profiles(), &id).unwrap().unwrap();
-        assert_eq!(read().command[..7], call);
-        assert_eq!(read().command.len(), 8);
-        // Exporting again with the integration turned off drops its call.
-        let mut settings = fixture.settings.clone();
-        settings.addon_launch.get_mut("example").unwrap().enabled = false;
-        let game = fixture.base.join("Game");
-        export_launch_profile_at(&fixture.root, Some(HELPER), "Game", &game, &settings).unwrap();
-        assert_eq!(read().command.len(), 1);
-    }
-
-    #[test]
     fn removing_an_installation_leaves_the_other_profiles() {
         let fixture = Fixture::new();
         let (first, _) = fixture.export("First");

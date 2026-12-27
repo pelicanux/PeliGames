@@ -93,7 +93,7 @@ impl Inventory {
             .flat_map(|record| record.entries)
             .map(|entry| entry.directory)
             .collect();
-        let profiles = crate::launch_profiles::root_for(root)?;
+        let profiles = peligames_core::launch_profiles::root_for(root)?;
         for directory in directories.difference(&kept) {
             peligames_core::launch_profiles::remove_installation_at(
                 &profiles,

@@ -531,6 +531,41 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
 }
 
 #[test]
+fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
+    use crate::addon_launch::fixture;
+    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+    let launcher = paths::app_root().unwrap();
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    f.profiles = f.home.join("Peli Run");
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher, "frames", Some(category), true);
+    let configured = |enabled: bool| {
+        let advanced = serde_json::from_value(serde_json::json!({
+            "schema_version": 2,
+            "addon_launch": {"frames": {
+                "enabled": enabled, "group": "frame-generation", "data": {"enabled": enabled},
+            }},
+        }))
+        .unwrap();
+        let saved = f.configure(advanced, None).unwrap();
+        let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+        let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
+        (export.line, profile.unwrap().unwrap().command)
+    };
+    let (line, plain) = configured(false);
+    let (line_with_addon, chain) = configured(true);
+    let (_, off) = configured(false);
+    fixture::clear(&launcher);
+    assert!(line.contains("/Peli Run/pelirun' --profile "), "{line}");
+    assert_eq!(line_with_addon, line);
+    assert_eq!(Path::new(&chain[0]), f.profiles.join("pelirun"));
+    assert_eq!(chain[1..3], ["--addon", "frames"]);
+    assert_eq!(chain[7..], plain);
+    assert_eq!(off, plain);
+}
+
+#[test]
 fn epic_flatpak_refuses_what_it_cannot_apply_and_keeps_its_files() {
     let mut f = Fixture::new("Epic Games");
     f.game.flatpak = true;

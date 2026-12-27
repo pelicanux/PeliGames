@@ -3,11 +3,11 @@ use super::{exclusive, facts, launchers, selection, store};
 use crate::{
     addon_store::ADDON_HOST_VERSION,
     advanced_settings::{AdvancedSettings, LaunchWrapper},
-    game_reset,
+    game_overlay, game_reset,
 };
 use peligames_addon_kit::{
     launch::{self, Settings},
-    manifest::Category,
+    manifest::{Category, Manifest},
     protocol::LaunchContext,
 };
 use std::{
@@ -24,41 +24,51 @@ fn may_select(settings: &AdvancedSettings) -> bool {
             .any(|value| value["enabled"] == true)
 }
 
-/// Puts the integrations selected for the game in front of `command`, outside everything else.
-/// `settings` are the ones used to build the command and `helper` is the PeliRun to call.
-pub fn wrap(
-    command: Command,
+/// The integrations that open with this game and what it saved for each one.
+fn selected(
     settings: &AdvancedSettings,
     root: &Path,
-    helper: impl FnOnce() -> Result<PathBuf, String>,
-) -> Result<Command, String> {
+) -> Result<Vec<(Manifest, serde_json::Value)>, String> {
     if !may_select(settings) {
-        return Ok(command);
+        return Ok(Vec::new());
     }
     let store = store(root);
     let state = store.read()?;
-    let mut exclusives = 0;
-    let mut contexts = Vec::new();
+    let mut found = Vec::new();
     for manifest in launchers(&state) {
         let Some(own) = selection(settings, &manifest.id).filter(|own| own.enabled) else {
             continue;
         };
         // PeliRun ignores a package that vanished; naming it here would only leave a stale call.
-        if !store.has_version(&manifest.id, &manifest.version)? {
-            continue;
+        if store.has_version(&manifest.id, &manifest.version)? {
+            found.push((manifest.clone(), own.data));
         }
-        exclusives += usize::from(exclusive(manifest.category.as_ref()));
-        let facts = facts(settings, false);
-        let context = LaunchContext {
-            component_directory: root.to_path_buf(),
-            settings: own.data,
-            gamescope: facts.gamescope,
-            monitoring: facts.monitoring,
-            options: facts.options,
-        };
-        let context = serde_json::to_string(&context).map_err(|e| e.to_string())?;
-        contexts.push((manifest.id.clone(), context));
     }
+    Ok(found)
+}
+
+/// Whether any integration opens with this game now.
+pub fn takes_part(settings: &AdvancedSettings, root: &Path) -> Result<bool, String> {
+    Ok(!selected(settings, root)?.is_empty())
+}
+
+/// Puts the integrations selected for the game in front of `command`, outside everything else.
+/// `monitoring` is the global MangoHud switch and `helper` is the PeliRun to call.
+pub fn wrap(
+    command: Command,
+    settings: &AdvancedSettings,
+    monitoring: bool,
+    root: &Path,
+    helper: impl FnOnce() -> Result<PathBuf, String>,
+) -> Result<Command, String> {
+    let selected = selected(settings, root)?;
+    if selected.is_empty() {
+        return Ok(command);
+    }
+    let exclusives = selected
+        .iter()
+        .filter(|(manifest, _)| exclusive(manifest.category.as_ref()))
+        .count();
     if exclusives > 1 {
         return Err("Ative apenas um gerador de quadros por jogo.".into());
     }
@@ -68,16 +78,19 @@ pub fn wrap(
     if exclusives > 0 && settings.wrappers.iter().any(wrapper) {
         return Err("Desative o outro gerador de quadros antes de iniciar este add-on.".into());
     }
-    if contexts.is_empty() {
-        return Ok(command);
-    }
     let helper = helper()?;
-    Ok(contexts
-        .into_iter()
-        .rev()
-        .fold(command, |command, (id, context)| {
-            prepend(command, &helper, root, &id, &context)
-        }))
+    let facts = facts(settings, monitoring);
+    selected.into_iter().rev().try_fold(command, |command, (manifest, data)| {
+        let context = LaunchContext {
+            component_directory: root.to_path_buf(),
+            settings: data,
+            gamescope: facts.gamescope,
+            monitoring: facts.monitoring,
+            options: facts.options.clone(),
+        };
+        let context = serde_json::to_string(&context).map_err(|e| e.to_string())?;
+        Ok(prepend(command, &helper, root, &manifest.id, &context))
+    })
 }
 
 /// Keeps arguments, environment and working directory literal; no shell is involved.
@@ -107,6 +120,9 @@ fn prepend(command: Command, helper: &Path, root: &Path, id: &str, context: &str
 /// Turns the wrapper scripts written by old versions into selections, so that a missing or
 /// disabled package is bypassed like any other.
 pub fn migrate(settings: &mut AdvancedSettings, root: &Path) -> Result<(), String> {
+    if game_overlay::inherited(settings, root) {
+        settings.overlay_enabled = Some(true);
+    }
     let mut keep = Vec::new();
     for wrapper in std::mem::take(&mut settings.wrappers) {
         let program = Path::new(&wrapper.program);
@@ -119,9 +135,6 @@ pub fn migrate(settings: &mut AdvancedSettings, root: &Path) -> Result<(), Strin
         };
         let enabled = wrapper.enabled && data["enabled"] == true;
         data["enabled"] = enabled.into();
-        if enabled && data["overlay_enabled"] == true && settings.overlay_enabled.is_none() {
-            settings.overlay_enabled = Some(true);
-        }
         settings.addon_launch.entry(id).or_insert(Settings {
             enabled,
             group: Some(Category::FrameGeneration),

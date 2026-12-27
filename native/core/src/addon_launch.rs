@@ -1,10 +1,10 @@
 //! Which installed integrations take part in opening a game, and what each one saved for it.
 //! Everything here follows the package manifests; no integration is known by name.
 mod chain;
-pub use chain::{migrate, wrap};
+pub use chain::{migrate, takes_part, wrap};
 
 use crate::{
-    advanced_settings::AdvancedSettings,
+    advanced_settings::{AdvancedSettings, with_monitoring},
     analyzer, game_reset,
     paths::layout,
 };
@@ -154,21 +154,13 @@ pub struct Facts {
 
 /// `monitoring` is the global MangoHud switch, which each game can override.
 pub fn facts(settings: &AdvancedSettings, monitoring: bool) -> Facts {
+    let effective = with_monitoring(settings, monitoring);
+    let options: Vec<String> =
+        effective.options.iter().filter(|(_, on)| **on).map(|(id, _)| id.clone()).collect();
     Facts {
-        gamescope: settings.gamescope.enabled(),
-        monitoring: settings.mangohud_enabled.unwrap_or(monitoring)
-            || settings.mangohud_fps_limit.unwrap_or(0) > 0
-            || settings.background_fps.is_some()
-            || (settings.mangohud_enabled != Some(false)
-                && ["mangohud", "mangohud_env"]
-                    .iter()
-                    .any(|id| settings.options.get(*id) == Some(&true))),
-        options: settings
-            .options
-            .iter()
-            .filter(|(_, on)| **on)
-            .map(|(id, _)| id.clone())
-            .collect(),
+        gamescope: effective.gamescope.enabled(),
+        monitoring: options.iter().any(|id| id == "mangohud" || id == "mangohud_env"),
+        options,
     }
 }
 
@@ -187,5 +179,7 @@ pub fn executable(path: &Path) -> Executable {
     Executable { bits, windows }
 }
 
+#[cfg(test)]
+pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;

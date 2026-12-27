@@ -1,11 +1,11 @@
 //! Lifecycle of PeliGames-owned Wine/Proton executions and tracked Steam/external game sessions.
 use crate::{
-    bounded_logs, execution_registry, game_logs, game_overlay,
+    bounded_logs, execution_registry, game_logs,
     game_profiles::{self, GameProfile, ProfileKind},
     installation_records::{self, InstallationRecord, InstalledEntry},
     installation_registry,
     installation_validation::{absolute, append_windows_file, native_wine, runner_backend_with, validate_executable, validate_proton, wine_environment},
-    launch_environment, mangohud_config, paths, playtime, umu_manager, uninstall,
+    launch_command, launch_environment, launch_profiles, mangohud_config, paths, playtime, umu_manager, uninstall,
 };
 pub use crate::execution_registry::ExecutionStatus;
 pub use crate::prefix_processes::{lock_prefix, prefix_in_use};
@@ -142,14 +142,15 @@ fn prepare_peligames_launch_with(
 
     settings.validate_runner(&proton_path)?;
 
-    let overlay = game_overlay::prepare(&settings, &paths.root)?;
-    let mut command = crate::advanced_settings::configured_launch_command_at(
-        &paths.mangohud,
-        &backend,
-        Some(&settings),
-        overlay.as_ref(),
-        resolve_wrapper,
-    )?;
+    let places = launch_command::Places {
+        launcher: &paths.root,
+        mangohud: &paths.mangohud,
+        sandbox: None,
+    };
+    let mut command =
+        launch_command::build(&places, &backend, &settings, resolve_wrapper, || {
+            launch_profiles::helper_at(&launch_profiles::root_for(&paths.root)?, None)
+        })?;
     peligames_mod_config::process::host_environment(&mut command);
 
     append_windows_file(&mut command, &executable_path);
@@ -998,13 +999,16 @@ fn steam_snapshot(root: &Path, id: Option<&str>, game: &Path) -> Vec<(i32, u64, 
 }
 
 #[cfg(all(test, target_os = "linux"))]
+mod addon_tests;
+
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    struct TempDir(PathBuf);
+    pub(super) struct TempDir(PathBuf);
     impl TempDir {
-        fn new(tag: &str) -> Self {
+        pub(super) fn new(tag: &str) -> Self {
             let path = std::env::temp_dir().join(format!("{tag}-{}", uuid::Uuid::new_v4()));
             fs::create_dir_all(&path).unwrap();
             Self(path)
@@ -1024,7 +1028,7 @@ mod tests {
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    fn register_fixture_game(
+    pub(super) fn register_fixture_game(
         temp: &TempDir,
         name: &str,
         wine_script: &str,
@@ -1138,7 +1142,7 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         installation_registry::store(&paths.index, &record).unwrap();
     }
 
-    fn save_options(paths: &ExecutionPaths, game_dir: &Path, advanced: serde_json::Value) {
+    pub(super) fn save_options(paths: &ExecutionPaths, game_dir: &Path, advanced: serde_json::Value) {
         edit_entry(paths, game_dir, |entry| {
             entry.advanced = serde_json::from_value(advanced).unwrap();
             entry.advanced.insert("schema_version".into(), 2.into());

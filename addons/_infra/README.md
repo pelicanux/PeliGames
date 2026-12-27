@@ -232,6 +232,10 @@ Steam launch options:
 <pelirun> --addon <id> <launcher folder> <launcher version> <LaunchContext JSON> -- <original argv...>
 ```
 
+A game whose settings select no integration keeps exactly the command it had. Launchers
+installed as Flatpak start their games without the call, or, in the case of Steam, cannot
+read the launcher folder and bypass it: refuse those games when `flatpak` is true.
+
 #### Choosing whether a game uses the integration
 
 The host saves the choice; the service only asks for it. Answer `native.action`, or

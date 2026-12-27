@@ -2,7 +2,8 @@
 //! (Heroic, Epic Games EGLv2, Lutris, Faugus, and Bottles).
 
 use crate::{
-    advanced_settings::{AdvancedSettings, configured_launch_command, parse_custom_launch_options, wrapper_args},
+    advanced_settings::{AdvancedSettings, parse_custom_launch_options, wrapper_args},
+    launch_command,
     installation_validation::validate_proton,
     mangohud_config,
 };
@@ -1185,7 +1186,7 @@ pub fn build_launch_command(
         let mut command = if target.launcher == "Epic Games" {
             Command::new(&program)
         } else {
-            configured_launch_command(Path::new(&program), Some(&advanced))?
+            launch_command::current(Path::new(&program), &advanced)?
         };
         command
             .args(args)
@@ -1236,7 +1237,7 @@ pub fn build_launch_command(
         }
     }
 
-    if let Ok(probe) = configured_launch_command(Path::new("true"), Some(&advanced)) {
+    if let Ok(probe) = launch_command::current(Path::new("true"), &advanced) {
         for (key, value) in probe.get_envs() {
             if let Some(val) = value {
                 let key = key.to_string_lossy().into_owned();

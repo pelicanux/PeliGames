@@ -142,7 +142,7 @@ fn the_context_describes_the_game_and_the_settings_that_matter() {
     f.host.save_launch_settings(&f.sources, &game, meta, advanced).unwrap();
     let launch = f.context("frames", &game);
     assert!(launch.gamescope && launch.monitoring && !launch.flatpak);
-    assert_eq!(launch.options, ["gamemode"]);
+    assert_eq!(launch.options, ["gamemode", "mangohud"]);
     assert!(launch.executable.windows);
     let folder = f.base.path().join("With Space").canonicalize().unwrap();
     assert_eq!(launch.directory.unwrap().canonicalize().unwrap(), folder);

@@ -7,27 +7,12 @@ use crate::{
 use peligames_core::{
     external_settings::{self, steam},
     launch_profiles::{self, Export},
-    paths,
 };
 use std::path::{Path, PathBuf};
 
-fn is_user_folder(root: &Path) -> Result<bool, String> {
-    Ok(root == paths::launcher_root()?)
-}
-
-/// Commands pasted in other launchers point at one folder of the user. Services opened over any
-/// other launcher folder keep their own profiles and never touch those.
-pub(crate) fn root_for(root: &Path) -> Result<PathBuf, String> {
-    if is_user_folder(root)? {
-        launch_profiles::default_root()
-    } else {
-        Ok(root.join("pelirun"))
-    }
-}
-
 impl DesktopServices {
     pub(crate) fn pelirun_root(&self) -> Result<PathBuf, String> {
-        root_for(self.root())
+        launch_profiles::root_for(self.root())
     }
 
     /// Exports the game's saved settings as a command for any launcher.
@@ -109,7 +94,7 @@ impl DesktopServices {
 
     /// The Steam folders belong to the user's own launcher folder only.
     fn steam_home(&self) -> Result<Option<PathBuf>, String> {
-        Ok(is_user_folder(self.root())?.then(dirs::home_dir).flatten())
+        Ok(launch_profiles::is_user_folder(self.root())?.then(dirs::home_dir).flatten())
     }
 
     fn update_pelirun_helper(&self) -> Result<(), String> {

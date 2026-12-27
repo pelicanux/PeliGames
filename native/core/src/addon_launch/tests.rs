@@ -1,5 +1,4 @@
 use super::*;
-use peligames_addon_kit::package;
 use serde_json::json;
 use std::{ffi::OsStr, fs, path::PathBuf, process::Command};
 
@@ -25,42 +24,13 @@ impl Fixture {
     fn state(&self) -> State {
         store(self.root()).read().unwrap()
     }
-    /// Installs and enables a package the way a local import does.
     fn install(&self, id: &str, category: Option<Category>, launches: bool) {
-        let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-        let mut manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../../addons/_infra/template/manifest.json"
-        ))
-        .unwrap();
-        manifest.id = id.into();
-        manifest.name = format!("{id} name");
-        manifest.category = category;
-        manifest.platforms = vec![platform.clone()];
-        manifest.contributions.clear();
-        manifest.entrypoints.ui = None;
-        if launches {
-            manifest.capabilities.push(Capability::NativeLaunch);
-        }
-        let payload = self.root().join(format!("payload-{id}"));
-        fs::create_dir_all(payload.join("bin")).unwrap();
-        fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
-        fs::write(payload.join("bin/example-service"), "#!/bin/sh\n").unwrap();
-        let bytes = package::pack(manifest, &payload).unwrap();
-        let store = store(self.root());
-        let receipt =
-            package::prepare_local(&store.packages, &bytes, &package::digest(&bytes), HOST, &platform)
-                .unwrap();
-        store.register(&[receipt], HOST, &platform).unwrap();
-        store.enable(id, true, HOST, &platform).unwrap();
-    }
-    fn disable(&self, id: &str) {
-        let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-        store(self.root()).enable(id, false, HOST, &platform).unwrap();
+        fixture::install(self.root(), id, category, launches);
     }
     fn wrap(&self, settings: &AdvancedSettings) -> Result<Vec<String>, String> {
         let mut game = Command::new("/games/with space/game");
         game.arg(";literal").arg("unicode ç");
-        wrap(game, settings, self.root(), || Ok(HELPER.into())).map(|command| words(&command))
+        wrap(game, settings, false, self.root(), || Ok(HELPER.into())).map(|command| words(&command))
     }
 }
 
@@ -89,7 +59,7 @@ fn a_game_without_a_selection_keeps_its_command_and_never_reads_the_store() {
     let mut original = Command::new("/games/game");
     original.arg("one").env("KEEP", "1").env_remove("DROP").current_dir("/games");
     let before = format!("{original:?}");
-    let untouched = wrap(original, &settings, f.root(), || panic!("PeliRun is not needed")).unwrap();
+    let untouched = wrap(original, &settings, false, f.root(), || panic!("PeliRun is not needed")).unwrap();
     assert_eq!(format!("{untouched:?}"), before);
 
     // A selection turned off counts as none.
@@ -223,7 +193,7 @@ fn a_disabled_removed_or_vanished_package_leaves_the_command_alone() {
     assert_eq!(f.wrap(&settings).unwrap(), plain());
     fs::rename(&away, &installed).unwrap();
 
-    f.disable("frames");
+    fixture::enable(f.root(), "frames", false);
     assert_eq!(f.wrap(&settings).unwrap(), plain());
     assert!(integrations(&f.state()).is_empty());
     let version = f.state().addons["frames"].versions.keys().next().unwrap().clone();
@@ -278,7 +248,7 @@ fn wrapping_keeps_environment_and_directory() {
         .env("VK_INSTANCE_LAYERS", "Other")
         .env_remove("REMOVE_THIS")
         .current_dir("/games");
-    let wrapped = wrap(original, &settings, f.root(), || Ok(HELPER.into())).unwrap();
+    let wrapped = wrap(original, &settings, false, f.root(), || Ok(HELPER.into())).unwrap();
     assert_eq!(wrapped.get_current_dir(), Some(Path::new("/games")));
     let env: BTreeMap<_, _> = wrapped.get_envs().collect();
     assert_eq!(env[OsStr::new("VK_INSTANCE_LAYERS")], Some(OsStr::new("Other")));
