@@ -4,6 +4,7 @@ mod controls;
 mod dialog;
 mod host_slot;
 mod inventory;
+mod launch;
 mod media_cache;
 mod shortcut;
 mod sidebar;
@@ -48,6 +49,10 @@ pub struct Panel {
     fullscreen: bool,
     busy: bool,
     request: Option<backend::Request>,
+    /// The context changed after the last request read it.
+    stale: bool,
+    /// The package declares that it works with the game's files.
+    game_files: bool,
     queued_actions: std::collections::VecDeque<backend::QueuedAction>,
     error: Option<String>,
     progress: Option<(String, u64, Option<u64>)>,
@@ -133,6 +138,8 @@ impl Panel {
             fullscreen: false,
             busy: false,
             request: None,
+            stale: false,
+            game_files: true,
             queued_actions: Default::default(),
             error: None,
             progress: None,
@@ -202,10 +209,12 @@ impl Panel {
             peligames_desktop::library::Sources,
             peligames_desktop::library::LibraryGame,
         ),
+        game_files: bool,
         initial_category: Option<String>,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut panel = Self::unloaded(host, id, target, route, context, cx);
+        panel.game_files = game_files;
         panel.requested_category = initial_category;
         panel.bind_game(binding.0, binding.1);
         panel.load(None, cx);
@@ -769,6 +778,7 @@ impl Render for Panel {
                         .any(|ctrl| matches!(ctrl, Control::Path { .. }))
             });
         if self.game.is_some()
+            && self.game_files
             && !matches!(self.target, peligames_addon_kit::manifest::Target::GameMods | peligames_addon_kit::manifest::Target::GameMonitoring)
             && (has_game_path || self.error.is_some())
         {
