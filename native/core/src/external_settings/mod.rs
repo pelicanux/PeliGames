@@ -16,7 +16,12 @@ use crate::{
     installation_validation, paths,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 static LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -120,6 +125,31 @@ pub fn configure(
     proton_patch: Option<&str>,
     directory_patch: Option<&str>,
 ) -> Result<SavedExternalSettings, String> {
+    configure_with(
+        root,
+        reference,
+        home,
+        profiles,
+        helper,
+        game,
+        advanced,
+        proton_patch,
+        directory_patch,
+        |base, home| crate::umu_manager::resolve(base, home, &|| false),
+    )
+}
+fn configure_with(
+    root: &Path,
+    reference: &Path,
+    home: &Path,
+    profiles: &Path,
+    helper: Option<&[u8]>,
+    game: &DiscoveredExternalGame,
+    advanced: AdvancedSettings,
+    proton_patch: Option<&str>,
+    directory_patch: Option<&str>,
+    resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+) -> Result<SavedExternalSettings, String> {
     advanced.validate()?;
     if game.flatpak && advanced.overlay_enabled == Some(true) {
         return Err("O overlay interno ainda não está disponível no Flatpak.".into());
@@ -129,6 +159,13 @@ pub fn configure(
             "Este jogo usa a versão nativa de Linux. A troca de Proton está desabilitada.".into(),
         );
     }
+    // Saving other games and opening Steam games wait for LOCK: never download under it.
+    let umu = match proton_patch {
+        Some(proton) if game.launcher == "Lutris" => {
+            runner::lutris_umu_with(home, root, game, proton, resolve_umu)?
+        }
+        _ => None,
+    };
     let _guard = LOCK.lock().map_err(|_| "Configurações ocupadas.")?;
     let path = paths::layout::join(root, "external-game-settings.json");
     let mut records = read(&path)?;
@@ -224,9 +261,9 @@ pub fn configure(
     {
         runner::apply_in(
             home,
-            root,
             game,
             Path::new(next.proton.as_deref().ok_or("Proton indisponível.")?),
+            umu.as_deref(),
         )
     } else {
         Ok(())

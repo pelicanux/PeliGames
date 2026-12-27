@@ -94,6 +94,70 @@ impl Drop for Fixture {
     }
 }
 #[test]
+fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
+    let f = Fixture::new("Lutris");
+    let data = f.home.join(".local/share/lutris");
+    let config = f.home.join(".config/lutris/games/fixture.yml");
+    fs::create_dir_all(&data).unwrap();
+    rusqlite::Connection::open(data.join("pga.db"))
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE games (id INTEGER, name TEXT, configpath TEXT, installed INTEGER);
+             INSERT INTO games VALUES (42, 'Fixture Game', 'fixture', 1);",
+        )
+        .unwrap();
+    let proton = f.runner("GE-Proton").to_string_lossy().into_owned();
+    let change = |resolve: &dyn Fn(&Path, &Path) -> Result<PathBuf, String>| {
+        configure_with(
+            &f.root,
+            &f.root,
+            &f.home,
+            &f.profiles,
+            None,
+            &f.game,
+            AdvancedSettings::default(),
+            Some(&proton),
+            None,
+            resolve,
+        )
+    };
+
+    // A game that cannot be configured downloads nothing.
+    let error = change(&|_, _| panic!("nothing to download")).unwrap_err();
+    assert!(error.contains("Configuração Lutris ausente"), "{error}");
+
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let before = "game:\n  exe: /fixture.exe\nwine:\n  version: old\n";
+    fs::write(&config, before).unwrap();
+    change(&|_, _| Err("sem conexão".into())).unwrap_err();
+    assert_eq!(fs::read_to_string(&config).unwrap(), before);
+    assert!(load_from(&f.root, &f.root, &f.game.external_id).unwrap().is_none());
+
+    let steam = Fixture::new("Steam");
+    change(&|base, home| {
+        assert_eq!(base, paths::layout::join(&f.root, "runners/umu"));
+        assert_eq!(home, f.home);
+        // Other tests hold the shared lock only for moments; this download never does.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while let Err(error) = steam_setup::prepare_launch(
+            &steam.root,
+            &steam.root,
+            &steam.home,
+            &steam.profiles,
+            &steam.game,
+        ) {
+            assert!(std::time::Instant::now() < deadline, "{error}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Ok("/fixture/umu-run".into())
+    })
+    .unwrap();
+    let after = fs::read_to_string(&config).unwrap();
+    assert!(after.contains("/fixture/umu-run"), "{after}");
+    assert!(after.contains(&proton), "{after}");
+}
+
+#[test]
 fn external_settings_survive_reload_and_reach_launcher_command() {
     let f = Fixture::new("Faugus");
     let mut settings = AdvancedSettings::default();
