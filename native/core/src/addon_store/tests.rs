@@ -225,3 +225,13 @@ fn the_kept_versions_are_listed_from_the_newest() {
     let status = overview.status(&entry);
     assert!(status.installed.is_none() && !status.enabled && status.download_bytes.is_some());
 }
+
+#[test]
+fn a_version_of_the_previous_interface_is_not_offered() {
+    let (mut overview, entry) = installed(&["0.8.0", "0.10.0", "0.9.0"], false);
+    let addon = overview.state.addons.get_mut(&entry.manifest.id).unwrap();
+    let old = &mut addon.versions.get_mut("0.8.0").unwrap().manifest;
+    old.entrypoints.ui = Some("ui/index.js".into());
+    assert!(!has_native_ui(old) && has_native_ui(&entry.manifest));
+    assert_eq!(overview.status(&entry).versions, ["0.10.0", "0.9.0"]);
+}

@@ -115,3 +115,25 @@ fn a_long_list_of_versions_stays_in_the_window(cx: &mut TestAppContext) {
     cx.run_until_parked();
     shown(cx, "hub-version-nexus-0.0.30");
 }
+
+#[gpui::test]
+fn a_version_of_the_previous_interface_is_not_a_choice(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("installed-old", cx);
+    let previous = |shell: &mut crate::state::Shell, version: &str| {
+        let addons = &mut shell.hub.overview.as_mut().unwrap().state.addons;
+        let versions = &mut addons.get_mut("nexus").unwrap().versions;
+        let manifest = &mut versions.get_mut(version).unwrap().manifest;
+        manifest.entrypoints.ui = Some("ui/index.js".into());
+    };
+    change(&shell, cx, |shell| {
+        install(shell.hub.overview.as_mut().unwrap(), "nexus", &["0.0.9", "0.0.8", "0.0.2"]);
+        previous(shell, "0.0.2");
+        shell.hub.installed = true;
+    });
+    click(cx, "hub-version-nexus");
+    assert!(cx.debug_bounds("hub-version-nexus-0.0.8").is_some());
+    assert!(cx.debug_bounds("hub-version-nexus-0.0.2").is_none());
+    // In use, it leaves nothing here to manage.
+    change(&shell, cx, |shell| previous(shell, "0.0.9"));
+    assert!(cx.debug_bounds("hub-card-nexus").is_none());
+}

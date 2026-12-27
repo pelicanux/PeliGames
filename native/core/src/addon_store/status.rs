@@ -1,7 +1,19 @@
 //! What the store shows about one entry: a summary of the catalog and of the installed state.
 use super::Overview;
-use peligames_addon_kit::{catalog::Entry, manifest::Target};
+use peligames_addon_kit::{
+    catalog::Entry,
+    manifest::{Manifest, Target},
+};
 use semver::Version;
+
+/// The panel description that this interface reads. The packages of the previous interface bring a
+/// web page instead.
+const NATIVE_UI: &str = "ui/index.native.json";
+
+/// Whether this interface can show this version of an add-on.
+pub fn has_native_ui(manifest: &Manifest) -> bool {
+    manifest.entrypoints.ui.as_deref() == Some(NATIVE_UI)
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
@@ -10,7 +22,8 @@ pub struct Status {
     pub enabled: bool,
     /// Whether the version in use came from a package of the computer.
     pub local: bool,
-    /// Every version kept on disk, the newest first.
+    /// The versions kept on disk that this interface can show, the newest first. Choosing another
+    /// one would take the add-on out of reach.
     pub versions: Vec<String>,
     /// The newer version that can be downloaded for this system.
     pub update: Option<String>,
@@ -33,7 +46,12 @@ impl Overview {
                 ..Default::default()
             };
         };
-        let mut versions: Vec<_> = addon.versions.keys().cloned().collect();
+        let mut versions: Vec<_> = addon
+            .versions
+            .iter()
+            .filter(|(_, version)| has_native_ui(&version.manifest))
+            .map(|(version, _)| version.clone())
+            .collect();
         versions.sort_by(|a, b| match (Version::parse(a), Version::parse(b)) {
             (Ok(a), Ok(b)) => b.cmp(&a),
             _ => b.cmp(a),

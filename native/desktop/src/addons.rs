@@ -1,6 +1,6 @@
 //! Typed host facade for the shared add-on manager.
 pub use peligames_core::addon_store::{
-    Operation, Overview, Progress, Status, category, local::Plan as LocalPlan,
+    Operation, Overview, Progress, Status, category, has_native_ui, local::Plan as LocalPlan,
 };
 use peligames_addon_kit::runtime::ErrorKind;
 

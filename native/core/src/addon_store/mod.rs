@@ -11,7 +11,7 @@ use crate::paths::layout;
 pub use download::{Progress, download};
 pub use host_version::ADDON_HOST_VERSION;
 pub use install::install;
-pub use status::Status;
+pub use status::{Status, has_native_ui};
 use peligames_addon_kit::{
     catalog::{Catalog, Entry},
     manifest::Manifest,

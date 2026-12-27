@@ -1,7 +1,8 @@
 //! The list of the Hub: community banner, featured add-ons, the grid and the notice at the end.
 use super::*;
 use menus::CATEGORIES;
-use peligames_addon_kit::{catalog::Entry, manifest::Manifest};
+use peligames_addon_kit::catalog::Entry;
+use peligames_desktop::addons::has_native_ui;
 
 /// The content does not grow past this width.
 pub(super) const MAX_WIDTH: f32 = 1240.;
@@ -38,11 +39,6 @@ fn feature(chosen: &[String], listed: &[&str], candidates: &[&str]) -> Vec<Strin
     }
 }
 
-/// Whether this interface can show the add-on; the ones of the old interface are left out.
-fn shown(manifest: &Manifest) -> bool {
-    cfg!(test) || manifest.entrypoints.ui.as_deref() == Some("ui/index.native.json")
-}
-
 impl Shell {
     /// Every add-on of the store.
     pub(super) fn hub_catalog(&self) -> Vec<Entry> {
@@ -52,7 +48,7 @@ impl Shell {
             .as_ref()
             .map(|overview| overview.entries())
             .unwrap_or_default();
-        entries.retain(|entry| shown(&entry.manifest));
+        entries.retain(|entry| has_native_ui(&entry.manifest));
         entries
     }
 
@@ -62,7 +58,7 @@ impl Shell {
             .as_ref()
             .and_then(|overview| overview.state.addons.get(&entry.manifest.id))
             .and_then(|addon| addon.versions.get(addon.selected.as_ref()?))
-            .is_some_and(|version| shown(&version.manifest))
+            .is_some_and(|version| has_native_ui(&version.manifest))
     }
 
     fn hub_query(&self, cx: &App) -> String {
