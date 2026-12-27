@@ -155,7 +155,7 @@ impl Preferences {
             Some("online") => MatrixPresence::Online,
             Some("unavailable" | "idle") => MatrixPresence::Idle,
             Some("dnd") => MatrixPresence::Dnd,
-            Some("offline") => MatrixPresence::Offline,
+            Some("offline" | "invisible") => MatrixPresence::Offline,
             _ => MatrixPresence::Online,
         }
     }
@@ -167,9 +167,10 @@ impl DesktopServices {
         since: Option<String>,
         timeout_ms: u64,
         filter_id: Option<String>,
+        presence: MatrixPresence,
     ) -> Result<SyncResult, SyncError> {
         let rt = runtime().map_err(SyncError::Server)?;
-        rt.block_on(sync_once(since.as_deref(), timeout_ms, filter_id))
+        rt.block_on(sync_once(since.as_deref(), timeout_ms, filter_id, presence))
     }
 
     pub fn matrix_room_state(&self, room_id: &str) -> Result<RoomStateSummary, String> {
@@ -567,5 +568,22 @@ mod tests {
 
         prefs.shortcuts.microphone = "M".into();
         assert!(prefs.validate().is_err());
+    }
+
+    #[test]
+    fn presence_choice_is_kept_per_account() {
+        let mut prefs = Preferences::default();
+        for (saved, expected) in [
+            ("online", MatrixPresence::Online),
+            ("unavailable", MatrixPresence::Idle),
+            ("idle", MatrixPresence::Idle),
+            ("dnd", MatrixPresence::Dnd),
+            ("offline", MatrixPresence::Offline),
+            ("invisible", MatrixPresence::Offline),
+        ] {
+            prefs.presence.insert("@one:test".into(), saved.into());
+            assert_eq!(prefs.presence_for("@one:test"), expected, "{saved}");
+            assert_eq!(prefs.presence_for("@two:test"), MatrixPresence::Online);
+        }
     }
 }

@@ -268,26 +268,38 @@ async fn put_state(
     Ok(())
 }
 
-pub async fn update_channel_settings(
+struct StateWrite {
+    kind: &'static str,
+    content: Value,
+    what: &'static str,
+}
+
+/// Everything a change writes, checked as a whole so that a refused part leaves
+/// the room untouched.
+fn planned_writes(
     room: &str,
-    change: ChannelChange,
-) -> Result<ChannelSettings, String> {
-    let data = session().await?;
-    let token = &data.access_token;
-    let events = room_state(room, token).await?;
-    if room != ROOM && !in_community(&events) {
-        return Err("Este canal não faz parte da comunidade.".into());
-    }
+    events: &[Value],
+    me: &str,
+    change: &ChannelChange,
+) -> Result<Vec<StateWrite>, String> {
+    let mut writes = Vec::new();
     if let Some(name) = &change.name {
-        let name = channel_name(name)?;
-        put_state(room, "m.room.name", &json!({"name": name}), token, "o nome").await?;
+        writes.push(StateWrite {
+            kind: "m.room.name",
+            content: json!({"name": channel_name(name)?}),
+            what: "o nome",
+        });
     }
     if let Some(topic) = &change.topic {
         let topic = topic.trim();
         if topic.chars().count() > 1024 || topic.chars().any(|c| c.is_control() && c != '\n') {
             return Err("Use um tópico de até 1024 caracteres.".into());
         }
-        put_state(room, "m.room.topic", &json!({"topic": topic}), token, "o tópico").await?;
+        writes.push(StateWrite {
+            kind: "m.room.topic",
+            content: json!({"topic": topic}),
+            what: "o tópico",
+        });
     }
     if let Some(rule) = &change.join_rule {
         let content = match rule.as_str() {
@@ -299,28 +311,54 @@ pub async fn update_channel_settings(
         if room == ROOM {
             return Err("A entrada na comunidade se configura pelo Element.".into());
         }
-        put_state(
-            room,
-            "m.room.join_rules",
-            &content,
-            token,
-            "quem pode entrar",
-        )
-        .await?;
+        writes.push(StateWrite {
+            kind: "m.room.join_rules",
+            content,
+            what: "quem pode entrar",
+        });
     }
     if !change.permissions.is_empty() || !change.users.is_empty() {
-        let (mine, levels) = power_of_user(&events, &data.user_id);
-        let levels = changed_levels(levels, voice_room(&events), mine, &change)?;
-        put_state(
-            room,
-            "m.room.power_levels",
-            &levels,
-            token,
-            "as permissões",
-        )
-        .await?;
+        let (mine, levels) = power_of_user(events, me);
+        writes.push(StateWrite {
+            kind: "m.room.power_levels",
+            content: changed_levels(levels, voice_room(events), mine, change)?,
+            what: "as permissões",
+        });
     }
-    Ok(settings_of(&room_state(room, token).await?, &data.user_id))
+    Ok(writes)
+}
+
+/// Matrix has no transaction across state events: when a later one fails, the
+/// message also tells what the room already has.
+fn failure_after(saved: &[&str], error: String) -> String {
+    if saved.is_empty() {
+        error
+    } else {
+        format!("{error} Já tinha sido salvo: {}.", saved.join(", "))
+    }
+}
+
+pub async fn update_channel_settings(
+    room: &str,
+    change: ChannelChange,
+) -> Result<ChannelSettings, String> {
+    let data = session().await?;
+    let token = &data.access_token;
+    let events = room_state(room, token).await?;
+    if room != ROOM && !in_community(&events) {
+        return Err("Este canal não faz parte da comunidade.".into());
+    }
+    let mut saved = Vec::new();
+    for write in planned_writes(room, &events, &data.user_id, &change)? {
+        put_state(room, write.kind, &write.content, token, write.what)
+            .await
+            .map_err(|error| failure_after(&saved, error))?;
+        saved.push(write.what);
+    }
+    let events = room_state(room, token)
+        .await
+        .map_err(|error| failure_after(&saved, error))?;
+    Ok(settings_of(&events, &data.user_id))
 }
 
 pub async fn invite_to_channel(room: &str, user: &str) -> Result<(), String> {
@@ -444,5 +482,79 @@ mod tests {
         };
         assert!(changed_levels(levels(), false, 100, &admin).is_err());
         assert!(changed_levels(levels(), false, UNLIMITED, &admin).is_ok());
+    }
+
+    fn room_events() -> Vec<Value> {
+        vec![json!({"type":"m.room.power_levels","state_key":"","content":levels()})]
+    }
+
+    #[test]
+    fn a_change_writes_only_what_it_names() {
+        let kinds = |me: &str, change: &ChannelChange| -> Vec<&str> {
+            planned_writes("!room:x", &room_events(), me, change)
+                .unwrap()
+                .iter()
+                .map(|write| write.kind)
+                .collect()
+        };
+        let name = ChannelChange {
+            name: Some(" Geral ".into()),
+            ..Default::default()
+        };
+        assert_eq!(kinds("@mod:x", &name), ["m.room.name"]);
+        let overview = ChannelChange {
+            topic: Some("Oi".into()),
+            join_rule: Some("invite".into()),
+            ..name
+        };
+        assert_eq!(
+            kinds("@admin:x", &overview),
+            ["m.room.name", "m.room.topic", "m.room.join_rules"]
+        );
+        assert!(kinds("@admin:x", &ChannelChange::default()).is_empty());
+
+        let promote = ChannelChange {
+            users: HashMap::from([("@new:x".into(), Some(50))]),
+            ..Default::default()
+        };
+        let writes = planned_writes("!room:x", &room_events(), "@admin:x", &promote).unwrap();
+        assert_eq!(writes.len(), 1);
+        assert_eq!(
+            writes[0].content["users"],
+            json!({"@admin:x":100,"@mod:x":50,"@new:x":50})
+        );
+    }
+
+    #[test]
+    fn a_refused_part_stops_the_change_before_any_write() {
+        let valid = ChannelChange {
+            name: Some("Geral".into()),
+            ..Default::default()
+        };
+        for change in [
+            ChannelChange {
+                topic: Some("x".repeat(1025)),
+                ..valid.clone()
+            },
+            ChannelChange {
+                join_rule: Some("unknown".into()),
+                ..valid.clone()
+            },
+            ChannelChange {
+                users: HashMap::from([("@admin:x".into(), Some(100))]),
+                ..valid.clone()
+            },
+        ] {
+            assert!(planned_writes("!room:x", &room_events(), "@admin:x", &change).is_err());
+        }
+    }
+
+    #[test]
+    fn a_failure_tells_what_was_already_saved() {
+        assert_eq!(failure_after(&[], "Erro.".into()), "Erro.");
+        assert_eq!(
+            failure_after(&["o nome", "o tópico"], "Erro.".into()),
+            "Erro. Já tinha sido salvo: o nome, o tópico."
+        );
     }
 }

@@ -3250,6 +3250,156 @@ fn matrix_authenticated_channels_chat_reactions_and_modals_ui(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn matrix_channel_settings_save_only_changes_and_report_failures_ui(cx: &mut TestAppContext) {
+    use crate::screens::community::channels::ChannelEditTab;
+    use peligames_desktop::matrix::ChannelSettings;
+    use std::collections::HashMap;
+
+    let root = std::env::temp_dir().join(format!(
+        "peligames-matrix-settings-ui-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let config = root.join("config");
+    let home = root.join("home");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let host = peligames_desktop::DesktopServices::open(config).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), home, w, cx));
+    cx.update(|w, _| w.activate_window());
+
+    let settings = ChannelSettings {
+        name: "Geral".into(),
+        topic: "Conversa".into(),
+        join_rule: "restricted".into(),
+        voice: false,
+        my_power: 100,
+        users_default: 0,
+        permissions: HashMap::from([("send".into(), 0)]),
+        users: vec![("@admin:x".into(), 100), ("@mod:x".into(), 50)],
+        creators: vec![],
+        needs: HashMap::from([("power_levels".into(), 100)]),
+    };
+    view.update(cx, |s, cx| {
+        s.library_runtime.loaded = true;
+        s.connections.loaded = true;
+        s.open_matrix_chat(cx);
+        s.open_channel_settings("!room:x".into(), ChannelEditTab::Roles, cx);
+        let m = s.community.channels.channel_settings_modal.as_mut().unwrap();
+        m.load(settings.clone(), cx);
+        assert!(m.pending_change(cx).is_none());
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    // One's own role does not move; the moderator's does, and only it is sent.
+    for toggle in ["mcs-role-toggle-0", "mcs-role-toggle-1"] {
+        let bounds = cx.debug_bounds(toggle).unwrap();
+        cx.simulate_click(bounds.center(), Modifiers::default());
+        cx.run_until_parked();
+    }
+    view.update(cx, |s, cx| {
+        let m = s.community.channels.channel_settings_modal.as_mut().unwrap();
+        let change = m.pending_change(cx).unwrap();
+        assert_eq!(change.users, HashMap::from([("@mod:x".into(), None)]));
+        assert!(change.name.is_none() && change.permissions.is_empty());
+
+        // Another tab sends its own fields, not the role still being edited.
+        m.tab = ChannelEditTab::Overview;
+        assert!(m.pending_change(cx).is_none());
+        m.name_input
+            .update(cx, |i, cx| i.set_content("Novo".into(), cx));
+        m.topic_input
+            .update(cx, |i, cx| i.set_content("Outro".into(), cx));
+        let change = m.pending_change(cx).unwrap();
+        assert_eq!(change.name.as_deref(), Some("Novo"));
+        assert!(change.join_rule.is_none() && change.users.is_empty());
+
+        // The name was saved and the topic was refused: the draft stays, and the
+        // next attempt sends only what is missing.
+        m.saving = true;
+        let current = ChannelSettings {
+            name: "Novo".into(),
+            ..settings.clone()
+        };
+        s.finish_channel_settings_save(
+            Err("Falhou.".into()),
+            Some(current),
+            "channel_updated_on_matrix",
+            cx,
+        );
+        let m = s.community.channels.channel_settings_modal.as_ref().unwrap();
+        assert_eq!(m.error.as_deref(), Some("Falhou."));
+        assert!(!m.saving);
+        let change = m.pending_change(cx).unwrap();
+        assert!(change.name.is_none());
+        assert_eq!(change.topic.as_deref(), Some("Outro"));
+
+        // A failure that arrives after the window was closed is still shown.
+        s.community.channels.channel_settings_modal = None;
+        s.finish_channel_settings_save(
+            Err("Falhou.".into()),
+            None,
+            "channel_updated_on_matrix",
+            cx,
+        );
+        assert_eq!(s.message.as_deref(), Some("Falhou."));
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[gpui::test]
+fn matrix_mentions_respect_do_not_disturb_ui(cx: &mut TestAppContext) {
+    let root = std::env::temp_dir().join(format!("peligames-matrix-dnd-ui-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let config = root.join("config");
+    let home = root.join("home");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    let host = peligames_desktop::DesktopServices::open(config).unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), home, w, cx));
+
+    view.update(cx, |s, cx| {
+        s.library_runtime.loaded = true;
+        s.connections.loaded = true;
+        s.community.session.user_id = Some("@bob:matrix.org".into());
+        // Volume zero: the sound is requested without reaching an audio device.
+        s.preferences.connections.sound_enabled = true;
+        s.preferences.connections.sound_volume = 0;
+        for (index, (presence, alerts)) in [
+            ("dnd", false),
+            ("online", true),
+            ("unavailable", true),
+            ("offline", true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            s.preferences
+                .matrix
+                .presence
+                .insert("@bob:matrix.org".into(), presence.into());
+            s.chrome_ui.toasts.clear();
+            s.community.session.sound_task = None;
+            s.notify_matrix_mention(
+                "!room:matrix.org".into(),
+                format!("$event{index}"),
+                "Geral".into(),
+                "Alice".into(),
+                format!("oi @bob {index}"),
+                cx,
+            );
+            assert_eq!(!s.chrome_ui.toasts.is_empty(), alerts, "{presence}");
+            assert_eq!(s.community.session.sound_task.is_some(), alerts, "{presence}");
+            // The bell keeps every mention, unread.
+            assert_eq!(s.chrome_ui.store.items.len(), index + 1, "{presence}");
+            assert!(s.chrome_ui.store.items[0].unread, "{presence}");
+        }
+    });
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[gpui::test]
 fn matrix_voice_call_stage_video_fullscreen_indicator_and_dock_ui(cx: &mut TestAppContext) {
     use crate::screens::community::{call::VoicePhase, sharing::ScreenSharePhase};
     use peligames_desktop::{

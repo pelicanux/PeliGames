@@ -175,11 +175,13 @@ impl Shell {
         self.community.session.sync_task = Some(cx.spawn(async move |this, cx| {
             let mut backoff_secs = 2_u64;
             loop {
-                let Some((since, filter, connected, need_device)) = this
+                // Read again for each request: a new choice applies from the next one on.
+                let Some((since, filter, presence, connected, need_device)) = this
                     .update(cx, |s, _| {
                         (
                             s.community.session.sync_since.clone(),
                             s.community.session.sync_filter.clone(),
+                            s.matrix_presence_choice(),
                             s.connections.cards[Service::Matrix.index()].connected,
                             s.community.session.device_id.is_none(),
                         )
@@ -204,7 +206,7 @@ impl Shell {
                             } else {
                                 None
                             };
-                            host.matrix_sync_once(since, timeout, filter)
+                            host.matrix_sync_once(since, timeout, filter, presence)
                                 .map(|sync| (sync, device_id))
                         }
                     })
@@ -338,6 +340,8 @@ impl Shell {
             return;
         }
         let open = self.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell);
+        // "Do not disturb": the mention only waits in the bell, without a toast or sound.
+        let silent = self.matrix_presence_choice() == MatrixPresence::Dnd;
         let seen = &mut self.chrome_ui.store.seen;
         seen.push(id.clone());
         if seen.len() > 100 {
@@ -355,14 +359,16 @@ impl Shell {
             unread: !open,
         };
         self.chrome_ui.store.feedback(notice.clone());
-        if !open { self.chrome_ui.toasts.push(notice); }
+        if !open && !silent {
+            self.chrome_ui.toasts.push(notice);
+        }
         self.save_notices();
         self.chrome_toast_timer(cx);
-        if self.preferences.connections.sound_enabled {
+        if self.preferences.connections.sound_enabled && !silent {
             let host = self.services.clone();
             let vol = self.preferences.connections.sound_volume;
             self.community.session.sound_task = Some(cx.background_executor().spawn(async move {
-                let _ = host.notification_sound(vol);
+                let _ = host.notification_sound(vol, false);
             }));
         }
         cx.notify();
@@ -399,6 +405,12 @@ impl Shell {
                 cx.notify();
             });
         }));
+    }
+
+    /// Presence chosen by the signed-in account.
+    pub fn matrix_presence_choice(&self) -> MatrixPresence {
+        let me = self.community.session.user_id.as_deref().unwrap_or_default();
+        self.preferences.matrix.presence_for(me)
     }
 
     pub fn set_matrix_presence(&mut self, value: &'static str, cx: &mut Context<Self>) {
@@ -440,7 +452,7 @@ impl Shell {
             // Still update if user just changed presence preference.
         }
         self.community.session.last_published_game = running_game.clone();
-        let presence = self.preferences.matrix.presence_for(&me);
+        let presence = self.matrix_presence_choice();
         if cfg!(test) {
             self.community.session.presence.insert(me.clone(), presence);
             if let Some(name) = running_game
