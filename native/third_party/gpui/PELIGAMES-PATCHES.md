@@ -61,3 +61,9 @@ image shader before element opacity and rounded coverage. The banner and veil
 share one draw primitive and one antialiased edge. Existing image APIs retain
 unshaded rendering. The sprite alignment word carries the shade mode without
 changing the binary layout; Blade, DirectX and Metal use the same gradient stops.
+
+## Initial folder of the path picker
+
+`App::prompt_for_paths_in` opens the same picker as `prompt_for_paths` starting in
+the given folder. Only the Linux portal uses it; other platforms ignore the
+folder. `prompt_for_paths` and its options are unchanged.

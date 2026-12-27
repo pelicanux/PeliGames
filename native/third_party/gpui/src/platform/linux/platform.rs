@@ -292,10 +292,18 @@ impl<P: LinuxClient + 'static> Platform for P {
         &self,
         options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        self.prompt_for_paths_in(options, None)
+    }
+
+    fn prompt_for_paths_in(
+        &self,
+        options: PathPromptOptions,
+        folder: Option<PathBuf>,
+    ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
         let (done_tx, done_rx) = oneshot::channel();
 
         #[cfg(not(any(feature = "wayland", feature = "x11")))]
-        let _ = (done_tx.send(Ok(None)), options);
+        let _ = (done_tx.send(Ok(None)), options, folder);
 
         #[cfg(any(feature = "wayland", feature = "x11"))]
         let identifier = self.window_identifier();
@@ -312,6 +320,15 @@ impl<P: LinuxClient + 'static> Platform for P {
                     .accept_label(options.accept_label.as_ref().map(crate::SharedString::as_str))
                     .multiple(options.multiple)
                     .directory(options.directories);
+                if let Some(folder) = folder {
+                    open = match open.current_folder(folder) {
+                        Ok(open) => open,
+                        Err(err) => {
+                            let _ = done_tx.send(Err(err.into()));
+                            return;
+                        }
+                    };
+                }
                 if let Some((label, patterns)) = options.file_filter {
                     let filter = patterns.iter().fold(
                         ashpd::desktop::file_chooser::FileFilter::new(label.as_ref()),
