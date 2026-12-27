@@ -1,6 +1,6 @@
 //! Tab "Record": what is happening now, the button that fits, and the three simple choices.
 use super::{
-    button, capture_errors, game::Game, presets, row, start::Problem, switch, Screen, Text,
+    button, capture_errors, game::Game, more, presets, row, start::Problem, switch, Screen, Text,
 };
 use crate::service::{error, Service};
 use peligames_addon_kit::{
@@ -36,6 +36,7 @@ pub(super) fn category(screen: &Screen, game: &Game) -> Category {
         });
     } else {
         controls.extend(choices(t, &game.options().selection));
+        controls.push(more::button_row(t));
         controls.extend(last_video(screen, game));
     }
     super::category(t, ID, ICON, "", controls)

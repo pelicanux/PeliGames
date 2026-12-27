@@ -1,10 +1,12 @@
+mod recording;
+mod settings;
+
 use super::*;
 use crate::fixture::Profile;
 use peligames_addon_kit::native_ui::Context;
 use peligames_gpu_screen_recorder::{
     capture::{saved_settings, CaptureSupport},
     capture_runtime::RuntimeStatus,
-    failure::{Failure, FailureKind},
 };
 use serde_json::json;
 
@@ -79,7 +81,7 @@ impl Fixture {
     }
 
     /// The capture tab as drawn for a state that needs a real recorder.
-    fn capture(&self, status: CaptureStatus) -> String {
+    pub(super) fn capture(&self, status: CaptureStatus) -> String {
         let (t, game) = (Text::new("pt-BR"), self.game());
         let mut screen = Screen::new(&self.service, &t, Some(&game));
         screen.status = status;
@@ -96,11 +98,11 @@ impl Fixture {
     }
 }
 
-fn ids(view: &View) -> Vec<&str> {
+pub(super) fn ids(view: &View) -> Vec<&str> {
     view.categories.iter().map(|c| c.id.as_str()).collect()
 }
 
-fn find<'a>(view: &'a View, id: &str) -> &'a Category {
+pub(super) fn find<'a>(view: &'a View, id: &str) -> &'a Category {
     view.categories.iter().find(|c| c.id == id).unwrap()
 }
 
@@ -171,151 +173,11 @@ fn opening_the_tab_prepares_the_game_without_losing_saved_choices() {
 }
 
 #[test]
-fn simple_choices_save_at_once_and_reveal_only_what_matters() {
-    let fixture = Fixture::new();
-    let saved = || {
-        saved_settings(&fixture.game().key)
-            .unwrap()
-            .unwrap()
-            .selection
-    };
-    let capture = || json(find(&fixture.view(), "capture"));
-    let start = capture();
-    assert!(start.contains("capture.record.primary") && start.contains("capture.replay.start"));
-    assert!(!start.contains("capture.noise") && !start.contains("Personalizada"));
-    fixture.act("capture.microphone", Some("true")).unwrap();
-    assert!(capture().contains("capture.noise"));
-    fixture.act("capture.noise", Some("true")).unwrap();
-    assert!(saved().microphone && saved().microphone_noise_reduction);
-    fixture.act("capture.sound", Some("computer")).unwrap();
-    assert_eq!(saved().output_source, "default_output");
-    fixture.act("capture.sound", Some("none")).unwrap();
-    assert!(!saved().desktop_audio);
-    fixture
-        .game()
-        .change(&fixture.service, |options| options.selection.fps = 144)
-        .unwrap();
-    assert!(capture().contains("Personalizada"));
-}
-
-#[test]
-fn each_capture_state_shows_one_explanation_and_only_its_own_buttons() {
-    let fixture = Fixture::new();
-    let key = fixture.game().key;
-    let status = |phase: &str, recording, replay| CaptureStatus {
-        phase: phase.into(),
-        game_key: Some(key.clone()),
-        game_name: Some("Hades".into()),
-        recording,
-        replay,
-        ..Default::default()
-    };
-    let shows = |status: CaptureStatus, present: &[&str]| {
-        let capture = fixture.capture(status);
-        for id in [
-            "capture.record.primary",
-            "capture.cancel",
-            "capture.stop.primary",
-            "capture.replay.save.primary",
-            "capture.replay.stop",
-            "capture.long.start",
-            "capture.long.stop",
-            "capture.other.stop",
-            "capture.quality",
-        ] {
-            assert_eq!(
-                capture.contains(&format!("\"{id}\"")),
-                present.contains(&id),
-                "{id}: {capture}"
-            );
-        }
-        capture
-    };
-    shows(
-        status("idle", false, false),
-        &["capture.record.primary", "capture.quality"],
-    );
-    shows(status("starting", false, true), &["capture.cancel"]);
-    let recording = shows(status("active", true, false), &["capture.stop.primary"]);
-    assert!(recording.contains("Os ajustes voltam quando você parar."));
-    let replay = ["capture.replay.save.primary", "capture.replay.stop"];
-    shows(
-        status("active", false, true),
-        &[&replay[..], &["capture.long.start"]].concat(),
-    );
-    shows(
-        status("active", true, true),
-        &[&replay[..], &["capture.long.stop"]].concat(),
-    );
-    let other = CaptureStatus {
-        game_key: Some("other".into()),
-        game_name: Some("Celeste".into()),
-        ..status("active", true, false)
-    };
-    let other = shows(other, &["capture.other.stop"]);
-    assert!(other.contains("Gravando outro jogo: Celeste"));
-}
-
-#[test]
-fn failures_offer_the_way_out_and_leave_when_a_choice_changes() {
-    let mut fixture = Fixture::new();
-    let options = fixture.game().options();
-    let start = fixture.service.native.start.clone();
-    for language in ["pt-BR", "en"] {
-        fixture.context.language = language.into();
-        for (kind, fix) in [
-            (FailureKind::GameAudio, "capture.fix.sound.primary"),
-            (FailureKind::Portal, ""),
-            (FailureKind::Codec, "capture.fix.codec.primary"),
-            (FailureKind::Encoder, ""),
-            (FailureKind::NoiseReduction, "capture.fix.noise.primary"),
-            (FailureKind::Timeout, ""),
-            (FailureKind::Busy, ""),
-            (FailureKind::Other, ""),
-        ] {
-            start.fixture(&options, Some(Failure::new(kind, "frase do núcleo")));
-            let view = json(find(&fixture.view(), "capture"));
-            assert!(
-                view.contains("\"capture.retry\"") && view.contains(fix),
-                "{kind:?}"
-            );
-            // The sentence of the core is only a technical detail.
-            assert_eq!(view.contains("frase do núcleo"), kind == FailureKind::Other);
-            fixture.act("capture.quality", Some("light")).unwrap();
-            assert!(!json(&fixture.view()).contains("capture.retry"));
-        }
-        start.fixture(&options, Some(Failure::new(FailureKind::Canceled, "")));
-        assert!(json(&fixture.view()).contains("capture.record.primary"));
-    }
-}
-
-#[test]
-fn a_start_in_progress_blocks_changes_until_it_ends() {
-    let mut fixture = Fixture::new();
-    let options = fixture.game().options();
-    fixture.service.native.start.fixture(&options, None);
-    let view = fixture.view();
-    assert_eq!(view.refresh_ms, Some(BUSY_REFRESH_MS));
-    assert!(json(&view).contains("Preparando a gravação"));
-    for id in [
-        "capture.quality",
-        "capture.record.primary",
-        "runtime.remove",
-        "runtime.download",
-    ] {
-        assert!(fixture.act(id, Some("light")).is_err(), "{id}");
-    }
-    fixture.context.app_id = Some("Steam:native::504230".into());
-    let other = json(&fixture.view());
-    assert!(other.contains("Gravando outro jogo: Hades") && !other.contains("capture.other.stop"));
-}
-
-#[test]
 fn every_catalog_sentence_is_used() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut source = std::fs::read_to_string(folder.join("native.rs")).unwrap();
     for entry in std::fs::read_dir(folder.join("native")).unwrap().flatten() {
-        if entry.file_name() != "tests.rs" {
+        if entry.path().is_file() && entry.file_name() != "tests.rs" {
             source += &std::fs::read_to_string(entry.path()).unwrap();
         }
     }
@@ -326,7 +188,7 @@ fn every_catalog_sentence_is_used() {
         .filter(|key| {
             // Keys built from a prefix: the name of a tab, a choice, or the hint of a card.
             let base = key.strip_suffix("_hint").unwrap_or(key);
-            let built = ["tab_", "quality_", "sound_"]
+            let built = ["tab_", "quality_", "sound_", "level_", "detail_", "rate_"]
                 .iter()
                 .find_map(|prefix| base.strip_prefix(prefix));
             ![key.as_str(), base]

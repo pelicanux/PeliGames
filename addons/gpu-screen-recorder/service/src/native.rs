@@ -2,7 +2,10 @@
 mod capture;
 mod capture_errors;
 mod game;
+mod general;
 mod management;
+mod more;
+mod more_actions;
 mod presets;
 mod probe;
 mod start;
@@ -73,18 +76,36 @@ pub(crate) fn handle(service: &Service, method: &str, request: Value) -> Result<
 fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
     if let Some(game) = game {
         game.sync(service);
+        service.native.arrive(game);
     }
     let screen = Screen::new(service, t, game);
     let management = management::category(&screen);
+    let general = general::category(&screen);
     let usage = usage(t);
     let categories = match game {
         Some(game) if screen.recorder.ready() => {
-            vec![capture::category(&screen, game), usage, management]
+            vec![
+                capture::category(&screen, game),
+                general,
+                usage,
+                management,
+            ]
         }
         // The launcher opens the first available tab, so the missing step comes first.
-        Some(_) => vec![management, capture::locked(t), usage],
-        None => vec![management, usage],
+        Some(_) => vec![management, capture::locked(t), general, usage],
+        None => vec![management, general, usage],
     };
+    let subpage = game
+        .filter(|_| screen.recorder.ready())
+        .and_then(|game| Some((game, service.native.place(game).more?)))
+        // Its settings are locked during a capture, which may start from inside the game.
+        .and_then(|(game, level)| {
+            if screen.capturing() {
+                service.native.go(game, |place| place.more = None);
+                return None;
+            }
+            Some(more::page(&screen, game, level))
+        });
     let refresh = if screen.capturing() {
         BUSY_REFRESH_MS
     } else {
@@ -94,6 +115,7 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         title: TITLE.into(),
         categories,
         refresh_ms: Some(refresh),
+        subpage,
         select_category: game
             .filter(|game| screen.recorder.ready() && service.native.take_download(&game.key))
             .map(|_| capture::ID.into()),
@@ -111,6 +133,8 @@ fn action(
     let domain = id.split('.').next().unwrap_or_default();
     match (domain, game) {
         ("runtime", _) => management::action(service, t, game, id),
+        ("general", _) => general::action(service, t, id, value),
+        ("more", Some(game)) => more_actions::action(service, t, game, id, &value),
         ("capture", Some(game)) => capture::action(service, t, game, id, &value),
         _ => Err(error("Unknown recorder action")),
     }

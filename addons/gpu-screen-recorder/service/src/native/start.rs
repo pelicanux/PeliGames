@@ -66,7 +66,7 @@ impl Start {
         true
     }
 
-    fn finish(&self, failure: Option<Failure>) {
+    pub(super) fn finish(&self, failure: Option<Failure>) {
         let mut attempt = self.attempt();
         let pending = attempt.pending.take();
         attempt.failure = pending
