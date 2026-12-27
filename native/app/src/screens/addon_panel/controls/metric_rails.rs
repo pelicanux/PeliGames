@@ -299,9 +299,7 @@ impl Panel {
                         .justify_center()
                         .w(px(20.))
                         .h(px(25.))
-                        .text_size(px(14.))
-                        .text_color(rgb(palette(cx).muted))
-                        .child("⠿"),
+                        .child(super::pills::grip(palette(cx))),
                     payload,
                 );
                 div()
@@ -309,8 +307,8 @@ impl Panel {
                     .relative()
                     .w_full()
                     .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(palette(cx).line)
+                    // The row above the first group already ends in a line.
+                    .when(index > 0, |d| d.border_t_1().border_color(palette(cx).line))
                     .py(px(8.))
                     .flex()
                     .flex_col()

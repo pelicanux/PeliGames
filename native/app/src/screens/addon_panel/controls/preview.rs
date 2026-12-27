@@ -2,6 +2,8 @@ use super::*;
 use std::sync::{Arc, OnceLock};
 
 impl Panel {
+    /// `room` is the width of a column that shows the preview above its list; with enough
+    /// of it, the text and buttons go beside the picture and leave more height to the list.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn position_preview(
         &mut self,
@@ -12,6 +14,7 @@ impl Panel {
         actions: Vec<Control>,
         footer: Vec<Control>,
         status: String,
+        room: Option<f32>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
@@ -81,164 +84,120 @@ impl Panel {
             .into_iter()
             .map(|item| self.control(item, cx))
             .collect();
+        let beside = room.filter(|room| *room >= 460.).map(|room| (room * 0.56).min(340.));
+        let stage_height = match (beside, room) {
+            (Some(width), _) => width * 9. / 16.,
+            (None, Some(room)) => (room * 9. / 16.).clamp(120., 190.),
+            (None, None) => self.preview_height(),
+        };
+        let heading = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(8.))
+            .gap_y(px(2.))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.label("Prévia", "Preview")),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(p.muted))
+                    .child(hint),
+            );
+        let selector = format!("native-preview-stage-{id}");
+        let picture = div()
+            .id(SharedString::from(format!("native-preview-hover-{id}")))
+            .debug_selector(move || selector)
+            .relative()
+            .when_some(beside.or(room), |d, width| d.w(px(width)).flex_none())
+            .on_hover(cx.listener(move |s, over: &bool, _, cx| {
+                let was_hovered = s.preview_hover.as_ref() == Some(&hover_id);
+                if *over != was_hovered {
+                    s.preview_hover = over.then(|| hover_id.clone());
+                    cx.notify();
+                }
+            }))
+            .child(stage(&frame, false, stage_height))
+            .child(zones);
+        let place = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .flex_wrap()
+            .gap(px(8.))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(p.muted))
+                    .child(format!("{}: {position}", self.label("Posição", "Position"))),
+            )
+            .children(footer_actions);
+        let has_footer = !footer.is_empty() || !status.is_empty();
+        let footer = div()
+            .border_t_1()
+            .border_color(p.line)
+            .pt(px(if beside.is_some() { 6. } else { 9. }))
+            .flex()
+            .items_center()
+            .justify_between()
+            .flex_wrap()
+            .gap(px(7.))
+            .children(footer)
+            .when(!status.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(p.line)
+                        .text_color(rgb(p.muted))
+                        .text_size(px(11.))
+                        .child(div().size(px(6.)).rounded_full().bg(rgb(0x49ca87)))
+                        .child(status),
+                )
+            });
+        let card = div().min_w_0().w_full().flex();
+        if beside.is_some() {
+            let details = div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .justify_center()
+                .gap(px(6.))
+                .child(heading)
+                .child(place)
+                .when(has_footer, |d| d.child(footer));
+            card.gap(px(14.)).child(picture).child(details)
+        } else {
+            card.flex_col()
+                .gap(px(9.))
+                .child(heading)
+                .child(picture)
+                .child(place)
+                .when(has_footer, |d| d.child(footer))
+        }
+        .into_any_element()
+    }
+
+    /// Height of the picture outside a column that tells its own width.
+    fn preview_height(&self) -> f32 {
         let panel_width = f32::from(self.bounds.get().size.width);
         let content_width = panel_width
             - self.navigation_width(panel_width)
             - 2. * self.panel_padding(panel_width <= 640.);
-        let stage_height = if panel_width > 720. {
+        if panel_width > 720. {
             ((content_width - 16.) * 0.42 - 30.).max(150.) * 9. / 16.
         } else {
             205.
-        };
-        div()
-            .min_w_0()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(px(9.))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.label("Prévia", "Preview")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(p.muted))
-                            .child(hint),
-                    ),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("native-preview-hover-{id}")))
-                    .relative()
-                    .on_hover(cx.listener(move |s, over: &bool, _, cx| {
-                        let was_hovered = s.preview_hover.as_ref() == Some(&hover_id);
-                        if *over != was_hovered {
-                            s.preview_hover = over.then(|| hover_id.clone());
-                            cx.notify();
-                        }
-                    }))
-                    .child(stage(&frame, false, stage_height))
-                    .child(zones),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .flex_wrap()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(p.muted))
-                            .child(format!("{}: {position}", self.label("Posição", "Position"))),
-                    )
-                    .children(footer_actions),
-            )
-            .when(!footer.is_empty() || !status.is_empty(), |d| {
-                d.child(
-                    div()
-                        .border_t_1()
-                        .border_color(p.line)
-                        .pt(px(9.))
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .flex_wrap()
-                        .gap(px(7.))
-                        .children(footer)
-                        .when(!status.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .px(px(8.))
-                                    .py(px(4.))
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(p.line)
-                                    .text_color(rgb(p.muted))
-                                    .text_size(px(11.))
-                                    .child(div().size(px(6.)).rounded_full().bg(rgb(0x49ca87)))
-                                    .child(status),
-                            )
-                        }),
-                )
-            })
-            .into_any_element()
-    }
-
-    pub(super) fn color_palettes(
-        &self,
-        id: String,
-        choices: Vec<ui::PaletteChoice>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let p = palette(cx);
-        let enabled = self.action_enabled(&id);
-        let accent = Hsla::from(rgb(p.accent));
-        div()
-            .max_w(px(320.))
-            .flex()
-            .flex_wrap()
-            .gap(px(8.))
-            .children(choices.into_iter().map(|choice| {
-                let id = id.clone();
-                let value = choice.name.clone();
-                div()
-                    .id(SharedString::from(format!("native-palette-{id}-{value}")))
-                    .px(px(10.))
-                    .py(px(7.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if choice.selected {
-                        accent
-                    } else {
-                        p.line.into()
-                    })
-                    .bg(p.card)
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(12.))
-                    .when(enabled, |d| d.cursor_pointer().hover(|d| d.bg(p.card2)))
-                    .child(
-                        div()
-                            .flex()
-                            .pl(px(3.))
-                            .children(choice.colors.into_iter().map(|color| {
-                                div()
-                                    .ml(px(-3.))
-                                    .size(px(12.))
-                                    .rounded_full()
-                                    .border_1()
-                                    .border_color(p.card)
-                                    .bg(rgb(color))
-                            })),
-                    )
-                    .child(choice.name)
-                    .on_click(cx.listener(move |panel, _, _, cx| {
-                        if enabled {
-                            panel.load(
-                                Some(Action {
-                                    id: id.clone(),
-                                    value: Some(value.clone()),
-                                }),
-                                cx,
-                            );
-                        }
-                    }))
-            }))
-            .into_any_element()
+        }
     }
 
     pub(super) fn preview_grid(
@@ -300,81 +259,6 @@ impl Panel {
             );
         }
         grid.into_any_element()
-    }
-
-    pub(super) fn toggle_pill(
-        &self,
-        id: String,
-        label: String,
-        selected: bool,
-        reorder: Option<ui::ReorderItem>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let drag_label = label.clone();
-        let pill = self.metric_pill(id, label, selected, reorder.is_some(), cx);
-        self.sortable(pill, reorder, drag_label, cx).into_any_element()
-    }
-
-    pub(super) fn metric_pill(
-        &self,
-        id: String,
-        label: String,
-        selected: bool,
-        has_handle: bool,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let p = palette(cx);
-        let accent = Hsla::from(rgb(p.accent));
-        let enabled = self.action_enabled(&id);
-        div()
-            .id(SharedString::from(format!("native-metric-{id}")))
-            .px(px(11.))
-            .py(px(6.))
-            .rounded_full()
-            .border_1()
-            .border_color(if selected {
-                accent.opacity(0.55)
-            } else {
-                p.line.into()
-            })
-            .bg(if selected {
-                accent.opacity(0.15)
-            } else {
-                p.card.into()
-            })
-            .text_size(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .when(enabled, |d| {
-                d.cursor_pointer().hover(|d| d.border_color(accent))
-            })
-            .child(if selected {
-                format!("✓  {label}")
-            } else {
-                label
-            })
-            .when(has_handle, |d| {
-                d.child(div().text_color(rgb(p.muted)).child("⠿"))
-            })
-            .when(!has_handle, |d| {
-                d.child(
-                    icon(cx, "mango-linked")
-                        .size(px(12.))
-                        .text_color(rgb(p.muted)),
-                )
-            })
-            .on_click(cx.listener(move |s, _, _, cx| {
-                if enabled && !cx.has_active_drag() {
-                    s.load(
-                        Some(Action {
-                            id: id.clone(),
-                            value: Some((!selected).to_string()),
-                        }),
-                        cx,
-                    );
-                }
-            }))
     }
 }
 
