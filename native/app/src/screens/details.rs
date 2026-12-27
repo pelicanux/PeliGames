@@ -428,7 +428,6 @@ impl Shell {
                         .min_h_0()
                         .flex()
                         .flex_col()
-                        .rounded_b(px(23.))
                         .border_t_1()
                         .border_color(colors.line)
                         .bg(frosted_backdrop)
@@ -509,7 +508,6 @@ impl Shell {
                                 .flex_1()
                                 .flex()
                                 .flex_col()
-                                .rounded_b(px(23.))
                                 .bg(frosted_backdrop)
                                 .when(!colors.opaque, |d| {
                                     d.backdrop_blur(px(colors.panel_blur * 2.))
@@ -547,7 +545,6 @@ impl Shell {
                 .top_0()
                 .left_0()
                 .right_0()
-                .rounded_t(px(23.))
                 .bg(if colors.light {
                     rgba(0xf6f7fce8)
                 } else {
@@ -624,6 +621,7 @@ impl Shell {
                         .min_h_0()
                         .bg(rgb(if colors.light { 0xf2f3f8 } else { 0x0e1018 }))
                         .rounded(px(24.))
+                        .clip_corners()
                         .shadow(vec![BoxShadow {
                             color: rgba(0x00000080).into(),
                             offset: point(px(0.), px(24.)),
@@ -1431,6 +1429,9 @@ mod tests {
     }
 }
 
+#[cfg(all(test, feature = "ui-tests"))]
+#[path = "details/corner_tests.rs"]
+mod corner_tests;
 #[cfg(all(test, feature = "ui-tests"))]
 #[path = "details/geometry_tests.rs"]
 mod geometry_tests;

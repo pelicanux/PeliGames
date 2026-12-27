@@ -108,6 +108,7 @@ pub(crate) fn modal_with_width<S: 'static>(
                 .max_w(relative(0.94))
                 .max_h(relative(0.94))
                 .rounded(px(22.))
+                .clip_corners()
                 .border_1()
                 .border_color(p.line)
                 .flex()

@@ -875,6 +875,7 @@ impl Render for LogWindow {
             .size_full()
             .overflow_hidden()
             .when(!window.is_maximized(), |d| d.rounded(px(14.)))
+            .clip_corners()
             .border_1()
             .border_color(colors.line)
             .bg(rgb(background))
