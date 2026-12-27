@@ -48,7 +48,42 @@ impl Tail {
         file.flush()
     }
 }
-fn open(path: &Path) -> io::Result<File> {
+/// A file owned by one writer at a time. Closing it is not enough to give it up: a process being
+/// started by another thread holds a copy of every open file until it runs its own program.
+struct Locked(File);
+impl Locked {
+    fn new(file: File) -> io::Result<Self> {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(Self(file))
+    }
+}
+impl std::ops::Deref for Locked {
+    type Target = File;
+    fn deref(&self) -> &File {
+        &self.0
+    }
+}
+impl std::ops::DerefMut for Locked {
+    fn deref_mut(&mut self) -> &mut File {
+        &mut self.0
+    }
+}
+impl Drop for Locked {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+        }
+    }
+}
+fn open(path: &Path) -> io::Result<Locked> {
     let mut opts = OpenOptions::new();
     opts.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -57,14 +92,7 @@ fn open(path: &Path) -> io::Result<File> {
         opts.mode(0o600)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
-    let file = opts.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
+    let file = Locked::new(opts.open(path)?)?;
     if !file.metadata()?.is_file() {
         return Err(io::Error::other("Invalid log file"));
     }
@@ -128,7 +156,7 @@ pub fn append(path: &Path, data: &[u8]) -> io::Result<()> {
     writer.flush()
 }
 pub struct LogWriter {
-    file: File,
+    file: Locked,
     pending: Vec<u8>,
     last: Instant,
     line_bytes: usize,
@@ -254,15 +282,7 @@ pub fn remove_directory(path: &Path) -> io::Result<()> {
                 use std::os::unix::fs::OpenOptionsExt;
                 options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
             }
-            let file = options.open(entry.path())?;
-            #[cfg(unix)]
-            {
-                use std::os::fd::AsRawFd;
-                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-                    return Err(io::Error::last_os_error());
-                }
-            }
-            leases.push(file);
+            leases.push(Locked::new(options.open(entry.path())?)?);
         }
     }
     std::fs::remove_dir_all(path)
@@ -474,6 +494,24 @@ mod tests {
             "installed component state"
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_process_being_started_does_not_keep_a_finished_log_busy() {
+        let root =
+            std::env::temp_dir().join(format!("peligames-log-inherited-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("game.log");
+        let mut writer = LogWriter::create(&path).unwrap();
+        writer.write_all(b"first\n").unwrap();
+        // The same copy that a new process has until it runs its own program.
+        let inherited = writer.file.try_clone().unwrap();
+        assert!(append(&path, b"refused\n").is_err());
+        drop(writer);
+        append(&path, b"second\n").unwrap();
+        assert_eq!(read(&path).unwrap(), "first\nsecond\n");
+        remove_directory(&root).unwrap();
+        drop(inherited);
     }
     #[cfg(unix)]
     #[test]
