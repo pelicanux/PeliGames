@@ -86,3 +86,5 @@ mod game_executable;
 pub mod game_mod_paths;
 
 pub mod wine_tools;
+
+pub mod neon_wave;
