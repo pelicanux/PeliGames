@@ -74,3 +74,49 @@ fn overlay_panel_checks_the_game_and_explains_its_last_launch(cx: &mut TestAppCo
     click(cx, "overlay-enabled");
     assert_eq!(saved(&host), Some(false));
 }
+
+#[gpui::test]
+fn flatpak_steam_explains_the_sandbox_and_blocks_the_unfocused_limit(cx: &mut TestAppContext) {
+    let (root, host) = fixture("overlay-flatpak");
+    let _cleanup = Cleanup(root.clone());
+    let steam = root.join("home/.var/app/com.valvesoftware.Steam/.local/share/Steam");
+    std::fs::create_dir_all(steam.join("config")).unwrap();
+    std::fs::write(steam.join("config/config.vdf"), "").unwrap();
+    let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host, root.join("home"), w, cx));
+    view.update(cx, |s, cx| {
+        s.preferences.reduce_motion = true;
+        s.library_runtime.loaded = true;
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(1280.), px(1000.)));
+    cx.run_until_parked();
+    click(cx, "library-cover-0");
+    click(cx, "details-home-Options");
+    click(cx, "options-category-overlay");
+    view.update(cx, |s, cx| {
+        let game = s.details_runtime.selected.as_mut().unwrap();
+        game.info.launcher = "Steam".into();
+        game.info.app_id = Some("42".into());
+        game.external_id = Some("Steam:flatpak:42".into());
+        game.flatpak = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let shell = view.read(cx);
+        let overlay = &shell.details_runtime.settings.overlay;
+        assert!(overlay.can_turn_on());
+        assert!(!overlay.limiter_supported());
+        assert!(shell.overlay_support_text().ends_with("sandbox."));
+    });
+    view.update(cx, |s, cx| {
+        s.details_runtime.settings.draft.overlay_enabled = Some(true);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "overlay-bg-fps-switch");
+    cx.update(|_, cx| {
+        let draft = &view.read(cx).details_runtime.settings.draft;
+        assert_eq!((draft.overlay_enabled, draft.background_fps), (Some(true), None));
+    });
+}

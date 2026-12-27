@@ -19,6 +19,10 @@ impl OverlayStatus {
     pub(super) fn limiter_missing(&self) -> Option<&str> {
         self.status.as_ref()?.limiter_missing.as_deref()
     }
+    /// Every other Flatpak launcher is unavailable, so an available one is Steam.
+    fn runs_inside_the_sandbox(&self, game: &LibraryGame) -> bool {
+        game.flatpak && self.can_turn_on()
+    }
     pub(super) fn limiter_supported(&self) -> bool {
         self.status.as_ref().is_none_or(|status| status.limiter_supported)
     }
@@ -69,6 +73,26 @@ impl Shell {
             });
         })
         .detach();
+    }
+
+    /// Why the overlay cannot be turned on, or what it asks from the game.
+    pub(super) fn overlay_support_text(&self) -> String {
+        let details = &self.details_runtime;
+        let overlay = &details.settings.overlay;
+        if let Some(reason) = overlay.unavailable() {
+            return reason.to_owned();
+        }
+        let mut text = self.i18n.section(
+            TEXTS,
+            "experimental_requires_64_bit_vulkan_native_linux_input_requires_wayland_32_bit_windows_g",
+        );
+        if details.selected.as_ref().is_some_and(|game| overlay.runs_inside_the_sandbox(game)) {
+            text += &self.i18n.section(
+                TEXTS,
+                "on_flatpak_steam_the_overlay_is_prepared_inside_the_sandbox",
+            );
+        }
+        text
     }
 
     pub(super) fn overlay_last_session(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

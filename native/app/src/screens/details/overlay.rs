@@ -114,13 +114,7 @@ impl Shell {
                             .debug_selector(|| "overlay-support".into())
                             .text_size(px(12. * scale))
                             .text_color(rgb(colors.muted))
-                            .child(match s.overlay.unavailable() {
-                                Some(reason) => reason.to_owned(),
-                                None => self.i18n.section(
-                                    "ui-game-performance-panel",
-                                    "experimental_requires_64_bit_vulkan_native_linux_input_requires_wayland_32_bit_windows_g",
-                                ),
-                            }),
+                            .child(self.overlay_support_text()),
                     ),
             )
             .when(overlay_on, |d| d.children(self.overlay_last_session(cx)))
