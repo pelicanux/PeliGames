@@ -23,7 +23,7 @@ impl DesktopServices {
         let result = (|| {
             let image =
                 pelinstall::running_appimage().ok_or("O PeliGames não está rodando como AppImage.")?;
-            let command = appimage::install(&image, &Layout::of_user()?, ICON)?;
+            let command = appimage::install(&image, &Layout::of_user(self.root())?, ICON)?;
             // The AppImage file is gone: the games' shortcuts now start the installed command.
             self.redirect_program_shortcuts(home, &command);
             crate::startup::start_updated(&command).map_err(|error| {
@@ -39,7 +39,7 @@ impl DesktopServices {
 
     /// What removing this launcher deletes. Its data and the games stay.
     pub fn appimage_removal(&self) -> Result<Vec<PathBuf>, String> {
-        this_removal().map(|removal| removal.paths().to_vec())
+        self.this_removal().map(|removal| removal.paths().to_vec())
     }
 
     /// Removes the paths the person confirmed as soon as this process ends.
@@ -52,7 +52,7 @@ impl DesktopServices {
             if appimage::other_instance_running()? {
                 return Err("Feche as outras janelas e instâncias do PeliGames/Pelinstall antes de continuar.".into());
             }
-            let removal = this_removal()?;
+            let removal = self.this_removal()?;
             if removal.paths() != confirmed {
                 return Err("Os caminhos mudaram. Abra a confirmação novamente para revisar a lista atualizada.".into());
             }
@@ -72,7 +72,7 @@ impl DesktopServices {
     pub(crate) fn refresh_menu_in_background(&self) {
         let services = self.clone();
         std::thread::spawn(move || {
-            let result = Layout::of_user().and_then(|layout| {
+            let result = Layout::of_user(services.root()).and_then(|layout| {
                 if pelinstall::running_installed() {
                     appimage::register(&layout, ICON)
                 } else {
@@ -85,8 +85,8 @@ impl DesktopServices {
             }
         });
     }
-}
 
-fn this_removal() -> Result<Removal, String> {
-    Removal::of_this_launcher(&Layout::of_user()?)
+    fn this_removal(&self) -> Result<Removal, String> {
+        Removal::of_this_launcher(&Layout::of_user(self.root())?)
+    }
 }

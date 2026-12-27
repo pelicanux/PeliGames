@@ -11,7 +11,8 @@ impl Folder {
     fn layout(&self) -> Layout {
         let desktop = self.0.join("Desktop");
         fs::create_dir_all(&desktop).unwrap();
-        Layout::new(self.0.join("share"), self.0.join("bin"), Some(desktop))
+        let profile = self.0.join("config/PeliGames");
+        Layout::new(self.0.join("share"), self.0.join("bin"), Some(desktop), profile)
     }
     /// A stand-in AppImage, whose runtime only answers `--appimage-extract`.
     fn image(&self, name: &str, version: &str) -> PathBuf {
@@ -213,4 +214,37 @@ fn a_removal_takes_paths_literally_and_does_not_follow_links() {
     symlink(kept.parent().unwrap(), layout.data.join("peligames")).unwrap();
     fs::write(folder.0.join("games/appimage-icon.svg"), "").unwrap();
     assert!(Removal::installed(&layout).unwrap_err().contains("link"));
+}
+
+#[test]
+fn a_profile_inside_the_installation_refuses_to_install_and_to_remove() {
+    let folder = Folder::new("overlap");
+    let layout = folder.layout();
+    let image = folder.image("PeliGames.AppImage", "1");
+    let root = layout.root();
+    symlink(folder.0.join("share"), folder.0.join("linked")).unwrap();
+    // The same folder, one inside it that does not exist yet, and the same through a link.
+    for profile in [
+        root.clone(),
+        root.join("settings/profile"),
+        folder.0.join("linked/PeliGames"),
+    ] {
+        let overlapping = Layout {
+            profile,
+            ..layout.clone()
+        };
+        assert!(install(&image, &overlapping, b"").unwrap_err().contains("XDG"));
+        assert!(image.is_file() && !root.exists());
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("accounts.json"), "keep").unwrap();
+        assert!(Removal::installed(&overlapping).unwrap_err().contains("XDG"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+    // Neighbours with similar names are apart.
+    let apart = Layout {
+        profile: folder.0.join("share/PeliGames-profile"),
+        ..layout
+    };
+    install(&image, &apart, b"").unwrap();
+    assert!(Removal::installed(&apart).is_ok());
 }

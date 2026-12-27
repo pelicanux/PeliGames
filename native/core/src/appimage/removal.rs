@@ -50,8 +50,13 @@ impl Removal {
     }
 
     pub(super) fn installed(layout: &Layout) -> Result<Self, String> {
-        let (data, bin) = (resolved(&layout.data)?, resolved(&layout.bin)?);
-        let real = Layout::new(data, bin, layout.desktop.clone());
+        layout.check_profile()?;
+        let (data, bin) = (system_folder(&layout.data)?, system_folder(&layout.bin)?);
+        let real = Layout {
+            data,
+            bin,
+            ..layout.clone()
+        };
         let commands = [layout.command(), real.command()];
         let mut paths = vec![real.root(), real.icon()];
         paths.extend(shortcuts(&real, &commands)?);
@@ -68,12 +73,12 @@ impl Removal {
         let (Some(folder), Some(name)) = (image.parent(), image.file_name()) else {
             return Err("O AppImage atual não é um arquivo regular.".into());
         };
-        let file = resolved(folder)?.join(name);
+        let file = system_folder(folder)?.join(name);
         if !is_file(&file) {
             return Err("O AppImage atual não é um arquivo regular.".into());
         }
         let real = Layout {
-            data: resolved(&layout.data)?,
+            data: system_folder(&layout.data)?,
             ..layout.clone()
         };
         let mut paths = shortcuts(&real, &[image.to_owned(), file.clone()])?;
@@ -121,7 +126,7 @@ impl Removal {
 
 /// Resolves a folder of the system once, so a home reached through a link is accepted. Links
 /// below it are removed, never followed.
-fn resolved(folder: &Path) -> Result<PathBuf, String> {
+fn system_folder(folder: &Path) -> Result<PathBuf, String> {
     if !folder.is_absolute() || folder == Path::new("/") {
         return Err("Diretório de manutenção inválido.".into());
     }
@@ -141,7 +146,7 @@ fn shortcuts(layout: &Layout, commands: &[PathBuf]) -> Result<Vec<PathBuf>, Stri
         .collect::<Result<Vec<_>, _>>()?;
     let mut folders = vec![layout.applications()];
     if let Some(desktop) = &layout.desktop {
-        folders.push(resolved(desktop)?);
+        folders.push(system_folder(desktop)?);
     }
     Ok(folders
         .iter()

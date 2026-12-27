@@ -30,20 +30,27 @@ pub struct Layout {
     data: PathBuf,
     bin: PathBuf,
     desktop: Option<PathBuf>,
+    /// The launcher's own data, which installing and removing never touch.
+    profile: PathBuf,
 }
 
 impl Layout {
-    pub fn new(data: PathBuf, bin: PathBuf, desktop: Option<PathBuf>) -> Self {
-        Self { data, bin, desktop }
+    pub fn new(data: PathBuf, bin: PathBuf, desktop: Option<PathBuf>, profile: PathBuf) -> Self {
+        Self {
+            data,
+            bin,
+            desktop,
+            profile,
+        }
     }
 
     /// The folders of the person who opened the launcher.
-    pub fn of_user() -> Result<Self, String> {
+    pub fn of_user(profile: &Path) -> Result<Self, String> {
         let data = dirs::data_dir().ok_or("Pasta de aplicativos indisponível.")?;
         let bin = dirs::executable_dir()
             .or_else(|| dirs::home_dir().map(|home| home.join(".local/bin")))
             .ok_or("Pasta pessoal indisponível.")?;
-        Ok(Self::new(data, bin, dirs::desktop_dir()))
+        Ok(Self::new(data, bin, dirs::desktop_dir(), profile.into()))
     }
 
     fn root(&self) -> PathBuf {
@@ -52,6 +59,15 @@ impl Layout {
 
     pub fn command(&self) -> PathBuf {
         self.root().join("peligames")
+    }
+
+    /// The folder of the installation is removed whole. An unusual XDG setup may put the profile in
+    /// it, and then nothing is installed nor removed.
+    fn check_profile(&self) -> Result<(), String> {
+        if resolved(&self.profile)?.starts_with(resolved(&self.root())?) {
+            return Err("As pastas de dados e de configuração do sistema (XDG) se sobrepõem. Operação recusada para preservar seus jogos, contas e configurações.".into());
+        }
+        Ok(())
     }
 
     fn applications(&self) -> PathBuf {
@@ -66,6 +82,7 @@ impl Layout {
 /// Installs the AppImage file `source`, with its menu entries, and returns the command to start.
 /// The file is only removed once everything else is in place, so a failure can be tried again.
 pub fn install(source: &Path, layout: &Layout, icon: &[u8]) -> Result<PathBuf, String> {
+    layout.check_profile()?;
     let root = layout.root();
     let app = extract(source, &root)?;
     let command = layout.command();
@@ -159,6 +176,18 @@ fn outside_appimage(command: &mut Command) {
     for key in ["APPIMAGE", "APPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD"] {
         command.env_remove(key);
     }
+}
+
+/// Follows the links of the part of `path` that exists.
+fn resolved(path: &Path) -> Result<PathBuf, String> {
+    let existing = path
+        .ancestors()
+        .find(|folder| folder.exists())
+        .ok_or("Diretório de instalação inválido.")?;
+    let rest = path.strip_prefix(existing).map_err(|error| error.to_string())?;
+    let real = existing.canonicalize().map_err(|error| error.to_string())?;
+    // Joining nothing would leave a slash at the end.
+    Ok(real.join(rest).components().collect())
 }
 
 fn is_file(path: &Path) -> bool {
