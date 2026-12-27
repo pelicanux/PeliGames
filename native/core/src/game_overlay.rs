@@ -1,8 +1,11 @@
 //! The in-game overlay carried by the launcher, installed only for games that turn it on.
 //! Each payload has its own folder, so a command written before an update keeps opening.
 mod session;
+mod shortcut;
 mod support;
 pub use session::{Level, Outcome, Session, last_session};
+pub use shortcut::{shortcut_label, shortcut_taken};
+use shortcut::{PREFERENCES, read_preferences};
 pub use support::{Unavailable, check_game, limits_unfocused_fps, reaches_launcher};
 
 pub(crate) use crate::release_features::OVERLAY_RUNNER as RUNNER;
@@ -11,15 +14,11 @@ use peligames_mod_config::write_atomic_bytes;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Read,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
 
-const PREFERENCES: &str = "frame-overlay.json";
-const PREFERENCES_LIMIT: u64 = 65536;
-const DEFAULT_SHORTCUT: &str = "F8";
 static INSTALL: Mutex<()> = Mutex::new(());
 
 /// The runner loads both libraries from its own folder.
@@ -186,22 +185,6 @@ fn private_directory(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn read_preferences(root: &Path) -> Result<Option<Vec<u8>>, String> {
-    let file = match fs::File::open(paths::layout::join(root, PREFERENCES)) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e.to_string()),
-    };
-    let mut bytes = Vec::new();
-    file.take(PREFERENCES_LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > PREFERENCES_LIMIT {
-        return Err("Preferências do overlay grandes demais.".into());
-    }
-    Ok(Some(bytes))
-}
-
 fn mirror_preferences(root: &Path, sandbox: &Path) -> Result<(), String> {
     let target = paths::layout::join(sandbox, PREFERENCES);
     match read_preferences(root)? {
@@ -211,29 +194,6 @@ fn mirror_preferences(root: &Path, sandbox: &Path) -> Result<(), String> {
             _ => Ok(()),
         },
     }
-}
-
-/// The key that opens the panel inside the game, as people read it.
-pub fn shortcut_label(root: &Path) -> String {
-    let saved = read_preferences(root)
-        .ok()
-        .flatten()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-        .and_then(|value| value["shortcut"].as_str().map(str::to_owned))
-        .filter(|shortcut| !shortcut.trim().is_empty())
-        .unwrap_or_else(|| DEFAULT_SHORTCUT.into());
-    saved
-        .split('+')
-        .map(|part| match part.to_ascii_lowercase().as_str() {
-            "control_l" | "control_r" => "Ctrl".into(),
-            "shift_l" | "shift_r" => "Shift".into(),
-            "alt_l" | "alt_r" => "Alt".into(),
-            "super_l" | "super_r" => "Super".into(),
-            _ if part.chars().count() == 1 => part.to_uppercase(),
-            _ => part.replace('_', " "),
-        })
-        .collect::<Vec<_>>()
-        .join(" + ")
 }
 
 #[cfg(test)]
