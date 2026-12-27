@@ -40,6 +40,25 @@ pub fn installed_command() -> Option<PathBuf> {
     (running_installed() && command.is_file()).then_some(command)
 }
 
+/// AppImage file this process was mounted from. A program opened by another AppImage inherits
+/// that one's variables, so its mount folder must hold this executable.
+pub fn running_appimage() -> Option<PathBuf> {
+    appimage_binary(
+        &std::env::current_exe().ok()?,
+        Path::new(&std::env::var_os("APPDIR")?),
+        Path::new(&std::env::var_os("APPIMAGE")?),
+    )
+}
+
+fn appimage_binary(current: &Path, appdir: &Path, image: &Path) -> Option<PathBuf> {
+    if !image.is_absolute() || !image.is_file() {
+        return None;
+    }
+    let mounted = appdir.canonicalize().ok()?;
+    let current = current.canonicalize().ok()?;
+    current.starts_with(mounted).then(|| image.to_path_buf())
+}
+
 pub fn appimage_status_from(env_appimage: bool, installed: bool, target: &Path) -> AppImageStatus {
     AppImageStatus {
         appimage: env_appimage && !installed,
@@ -141,6 +160,24 @@ mod tests {
         assert!(appimage_status_from(true, false, target).appimage);
         assert!(!appimage_status_from(true, true, target).appimage);
         assert!(!appimage_status_from(false, false, target).appimage);
+    }
+
+    #[test]
+    fn an_inherited_appimage_is_not_the_launcher() {
+        let root = std::env::temp_dir().join(format!("peligames-image-{}", uuid::Uuid::new_v4()));
+        let (own, other) = (root.join("own"), root.join("other"));
+        for directory in [&own, &other] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        let (image, current) = (root.join("PeliGames.AppImage"), own.join("peligames"));
+        fs::write(&image, "").unwrap();
+        fs::write(&current, "").unwrap();
+        assert_eq!(appimage_binary(&current, &own, &image), Some(image.clone()));
+        assert_eq!(appimage_binary(&current, &other, &image), None);
+        assert_eq!(appimage_binary(&current, &root.join("gone"), &image), None);
+        assert_eq!(appimage_binary(&current, &own, &root.join("gone")), None);
+        assert_eq!(appimage_binary(&current, &own, Path::new("PeliGames.AppImage")), None);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

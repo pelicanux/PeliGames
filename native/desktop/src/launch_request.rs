@@ -47,9 +47,7 @@ pub(crate) fn shortcut_launcher() -> Result<std::path::PathBuf, String> {
     if let Some(command) = pelinstall::installed_command() {
         return Ok(command);
     }
-    if let Some(image) = std::env::var_os("APPIMAGE").map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute() && path.is_file())
-    {
+    if let Some(image) = pelinstall::running_appimage() {
         return Ok(image);
     }
     std::env::current_exe().map_err(|e| e.to_string())
