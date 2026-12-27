@@ -9,6 +9,7 @@ use crate::{
     installation_registry, installation_targets,
     installation_validation::{InstallationRequest, append_windows_file, native_wine, validate_executable, validate_proton},
     installer_verifier::Verifier,
+    launcher_download::download_installer,
     paths,
     prefix_preparation::{self, CANCELLED, check_cancelled},
     prefix_processes::{self, Ended},
@@ -19,26 +20,15 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
     fs::{self, File},
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, atomic::AtomicBool},
-    time::Duration,
 };
 use walkdir::WalkDir;
 
 /// Hidden marker inside a launcher prefix so the library classifies it under `Launchers`.
 pub const LAUNCHER_MARKER: &str = ".peligames-launcher.json";
-const MAX_INSTALLER_BYTES: u64 = 1024 * 1024 * 1024;
-const TRUSTED_HOSTS: &[&str] = &[
-    "akamaihd.net",
-    "battle.net",
-    "blizzard.com",
-    "ea.com",
-    "origin.com",
-    "ubi.com",
-    "ubisoft.com",
-];
 pub const NO_EXECUTABLE: &str =
     "Nenhum executável instalado foi encontrado no prefixo após a instalação.";
 const HELPER_TOKENS: &[&str] = &[
@@ -233,22 +223,6 @@ pub fn find_launcher_recipe(id: &str) -> Result<LauncherRecipe, String> {
         .ok_or_else(|| format!("Receita de launcher desconhecida: {id}."))
 }
 
-/// Validates that `url` uses HTTPS and resolves to a pinned vendor CDN/domain.
-pub fn trusted_host(url: &str) -> bool {
-    let Ok(parsed) = reqwest::Url::parse(url) else {
-        return false;
-    };
-    if parsed.scheme() != "https" {
-        return false;
-    }
-    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
-        return false;
-    };
-    TRUSTED_HOSTS
-        .iter()
-        .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
-}
-
 /// Returns true when `path` (or `<path>/prefix`) carries a valid `.peligames-launcher.json` marker.
 pub fn is_launcher_prefix(path: &Path, executable: Option<&str>) -> bool {
     let candidates = [
@@ -315,18 +289,6 @@ fn has_elf_magic(path: &Path) -> bool {
         .and_then(|mut f| f.read_exact(&mut header))
         .is_ok()
         && &header == b"\x7fELF"
-}
-
-fn has_pe_or_msi_magic(path: &Path) -> bool {
-    let mut header = [0u8; 8];
-    if File::open(path)
-        .and_then(|mut f| f.read_exact(&mut header))
-        .is_err()
-    {
-        return false;
-    }
-    header.starts_with(b"MZ")
-        || header.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
 }
 
 fn is_ignored_dir(entry: &walkdir::DirEntry) -> bool {
@@ -824,86 +786,6 @@ where
     })
 }
 
-/// Downloads an installer over HTTPS validating trusted hosts across redirects, PE/MSI header,
-/// maximum size, and optional pinned SHA-256 digest.
-pub async fn download_installer(
-    url: &str,
-    destination: &Path,
-    expected_sha256: Option<&str>,
-    cancel: &AtomicBool,
-) -> Result<String, String> {
-    check_cancelled(cancel)?;
-    if !trusted_host(url) {
-        return Err(format!("Origem não confiável para download: {url}"));
-    }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() >= 8 {
-                return attempt.error("Muitos redirecionamentos no download do instalador.");
-            }
-            if !trusted_host(attempt.url().as_str()) {
-                return attempt.error("Redirecionamento para host não confiável bloqueado.");
-            }
-            attempt.follow()
-        }))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| format!("Falha ao baixar instalador: {e}"))?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "Servidor respondeu com erro {} ao baixar o instalador.",
-            response.status()
-        ));
-    }
-    if !trusted_host(response.url().as_str()) {
-        return Err("URL final do download fora dos domínios confiáveis.".into());
-    }
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let mut file = File::create(destination).map_err(|e| e.to_string())?;
-    let mut hasher = Sha256::new();
-    let mut total: u64 = 0;
-    let mut head = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        check_cancelled(cancel)?;
-        total = total.saturating_add(chunk.len() as u64);
-        if total > MAX_INSTALLER_BYTES {
-            let _ = fs::remove_file(destination);
-            return Err("Instalador excede o tamanho máximo permitido (1 GiB).".into());
-        }
-        if head.len() < 32 {
-            let take = (32 - head.len()).min(chunk.len());
-            head.extend_from_slice(&chunk[..take]);
-        }
-        hasher.update(&chunk);
-        file.write_all(&chunk).map_err(|e| e.to_string())?;
-    }
-    file.flush().map_err(|e| e.to_string())?;
-    let trimmed = head
-        .iter()
-        .position(|b| !b.is_ascii_whitespace())
-        .map(|i| &head[i..])
-        .unwrap_or(&[]);
-    if trimmed.starts_with(b"<") || !has_pe_or_msi_magic(destination) {
-        let _ = fs::remove_file(destination);
-        return Err("O arquivo baixado não é um instalador Windows válido (PE/MSI).".into());
-    }
-    let digest = format!("{:x}", hasher.finalize());
-    if let Some(expected) = expected_sha256
-        && !expected.eq_ignore_ascii_case(&digest)
-    {
-        let _ = fs::remove_file(destination);
-        return Err("SHA-256 do instalador não confere com a receita oficial.".into());
-    }
-    Ok(digest)
-}
-
 fn apply_winetricks_dependencies(
     prefix: &Path,
     proton: &Path,
@@ -973,6 +855,7 @@ where
             let cache = paths.root.join("cache/launcher-installers");
             let dest = cache.join(&recipe.download.filename);
             runtime.block_on(download_installer(
+                &recipe.id,
                 &recipe.download.url,
                 &dest,
                 recipe.download.sha256.as_deref(),
@@ -1050,14 +933,11 @@ mod tests {
     }
 
     #[test]
-    fn launcher_recipes_verify_pinned_index_sha256_and_trusted_hosts() {
+    fn launcher_recipes_verify_pinned_index_sha256() {
         let recipes = launcher_recipes().unwrap();
         assert_eq!(recipes.len(), 3);
         let ids: Vec<_> = recipes.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["ubisoft-connect", "ea-app", "battle-net"]);
-        assert!(trusted_host("https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe"));
-        assert!(!trusted_host("http://static3.cdn.ubi.com/installer.exe"));
-        assert!(!trusted_host("https://example.invalid/installer.exe"));
     }
 
     #[test]
@@ -1151,7 +1031,7 @@ printf 'installed\n'
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_trigger = cancel.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(120));
+            std::thread::sleep(std::time::Duration::from_millis(120));
             cancel_trigger.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         let err = run_installer_at::<AdvancedSettings, GameProfile, ProfileKind>(
