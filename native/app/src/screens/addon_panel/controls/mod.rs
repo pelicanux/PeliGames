@@ -11,6 +11,8 @@ pub(super) mod log_viewer;
 mod media;
 mod media_loading;
 pub(super) mod metric_rails;
+mod panes;
+mod pills;
 mod preview;
 mod progress;
 pub(super) mod range;
@@ -78,7 +80,10 @@ impl Panel {
                 left,
                 right,
                 left_percent,
-            } => self.render_split(left, right, left_percent, false, cx),
+            } => match panes::panes(left, right) {
+                Ok((left, right)) => self.render_panes(left, right, left_percent, cx),
+                Err((left, right)) => self.render_split(left, right, left_percent, false, cx),
+            },
             Control::SettingRow { label, hint, reorder, marker, icon: glyph, controls } => {
                 let drag_label = label.clone();
                 let p = palette(cx);
@@ -101,7 +106,7 @@ impl Panel {
                 self.sortable(base, reorder, drag_label, cx).into_any_element()
             }
             Control::PositionPreview { id, hint, positions, frame, actions, footer, status } => {
-                self.position_preview(id, hint, positions, frame, actions, footer, status, cx)
+                self.position_preview(id, hint, positions, frame, actions, footer, status, None, cx)
             }
             Control::PaletteChoices { id, choices } => self.color_palettes(id, choices, cx),
             Control::PreviewGrid { id, styles } => self.preview_grid(id, styles, cx),
@@ -180,7 +185,7 @@ impl Panel {
                 id,
                 max_height,
                 items,
-            } => self.render_scroll_list(id, max_height, items, cx),
+            } => self.render_scroll_list(id, Some(max_height), items, cx),
             other => self.render_form_control(other, cx),
         }
     }

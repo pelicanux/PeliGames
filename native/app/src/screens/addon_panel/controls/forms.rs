@@ -95,7 +95,7 @@ impl Panel {
             }
             Control::NumberField { id, value, min, max, step } => {
                 let field = self.render_input(id.clone(), String::new(), String::new(),
-                    super::range::decimal(value), String::new(), true, false, Some(65.), false, cx);
+                    super::range::decimal(value), String::new(), true, false, Some(64.), false, cx);
                 self.render_number(id, Some(value), min, max, step, field, false, cx)
             }
             Control::OptionalNumberField { id, value, min, max, step, placeholder } => {
@@ -107,7 +107,8 @@ impl Panel {
                 self.render_number(id, value.map(f64::from), f64::from(min), f64::from(max), f64::from(step), field, true, cx)
             }
             Control::PlainField { id, value, placeholder } => {
-                self.render_input(id, String::new(), placeholder, value, String::new(), true, false, None, false, cx)
+                let width = self.compact_fields.then_some(140.);
+                self.render_input(id, String::new(), placeholder, value, String::new(), true, false, width, false, cx)
             }
             Control::ColorField { id, value, enabled } => {
                 let tint = u32::from_str_radix(&value, 16).unwrap_or(0xffffff);
@@ -442,8 +443,11 @@ impl Panel {
         let accent = Hsla::from(rgb(p.accent));
         div()
             .py(px(if commit_on_blur { 0. } else if catalog_field || is_live && label.is_empty() { 2. } else { 6. }))
-            .w_full()
-            .min_w_0()
+            // The box gets its width from here: held at a minimum of its own, it leaves none to the text.
+            .map(|d| match compact_width {
+                Some(width) => d.flex_none().w(px(width)),
+                None => d.w_full().min_w_0(),
+            })
             .flex()
             .flex_col()
             .gap(px(6.))
@@ -457,7 +461,7 @@ impl Panel {
                                 let id = id.clone();
                                 move || format!("native-input-box-{id}")
                             })
-                            .flex_1().min_w(px(compact_width.unwrap_or(if self.in_expandable_item { 0. } else { 140. }))).px(px(10.)).py(px(5.)).rounded(px(8.)).border_1()
+                            .flex_1().min_w(px(if self.in_expandable_item || compact_width.is_some() { 0. } else { 140. })).px(px(10.)).py(px(5.)).rounded(px(8.)).border_1()
                             .border_color(if is_live { accent.opacity(0.32) } else { Hsla::from(p.line) })
                             .bg(p.card)
                             .when(commit_on_blur, |d| d.h(px(38.)).pl(px(8.)).pr(px(24.)).bg(p.card2))

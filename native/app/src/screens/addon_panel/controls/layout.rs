@@ -66,6 +66,8 @@ impl Panel {
         );
         let all_links =
             !controls.is_empty() && controls.iter().all(|c| matches!(c, Control::Link { .. }));
+        // A control that would squeeze the name of its row goes to the line below.
+        let wraps = compact && !label.is_empty() && !controls.is_empty();
         let mut actions = if all_links {
             div()
                 .flex()
@@ -82,6 +84,7 @@ impl Panel {
                 .justify_end()
                 .gap(px(6.))
                 .flex_shrink_0()
+                .when(wraps, |d| d.max_w_full())
         };
         for control in controls {
             if confirming && matches!(control, Control::Path { .. }) {
@@ -97,10 +100,11 @@ impl Panel {
             .items_center()
             .justify_between()
             .gap(px(12.))
+            .when(wraps, |d| d.flex_wrap().gap_y(px(6.)))
             .child(
                 div()
                     .flex_1()
-                    .min_w(px(if compact { 0. } else { 180. }))
+                    .min_w(px(if wraps { 110. } else if compact { 0. } else { 180. }))
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .when(!label.is_empty(), |d| d.child(label))
@@ -506,10 +510,11 @@ impl Panel {
         }
     }
 
+    /// Without a height of its own, the list fills what is left of the column around it.
     pub(super) fn render_scroll_list(
         &mut self,
         id: String,
-        max_height: u16,
+        max_height: Option<u16>,
         items: Vec<Control>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -519,9 +524,10 @@ impl Panel {
             .scrolls
             .entry(id.clone())
             .or_insert_with(|| {
-                // These editors fill a fixed viewport with many variable-height rows.
-                if self.id == "mangohud"
-                    && matches!(id.as_str(), "editor-basic" | "editor-advanced")
+                // A list that fills a column has many rows of different heights. MangoHud up to
+                // 0.1.10 has the same rows in a list with a height.
+                if max_height.is_none()
+                    || self.id == "mangohud" && matches!(id.as_str(), "editor-basic" | "editor-advanced")
                 {
                     let list = ListState::new(items.len(), ListAlignment::Top, px(120.)).measure_all();
                     crate::widgets::scrollbar::ScrollbarState::for_list(list)
@@ -538,7 +544,7 @@ impl Panel {
         } else {
             viewport_limit
         };
-        let height = px(f32::from(max_height).min(viewport_limit));
+        let height = max_height.map(|height| px(f32::from(height).min(viewport_limit)));
         let scroll_box = div()
             .id(SharedString::from(format!("native-scroll-{id}")))
             .debug_selector({
@@ -546,7 +552,8 @@ impl Panel {
                 move || format!("native-scroll-{id}")
             })
             .w_full()
-            .min_w_0();
+            .min_w_0()
+            .when(height.is_none(), |d| d.h_full());
         let scroll_box = if let Some(list_state) = state.list() {
             let items = editor_items(items);
             let count = items.len();
@@ -572,11 +579,14 @@ impl Panel {
                 })
                 .with_nested_scroll()
                 .w_full()
-                .h(height),
+                .map(|list| match height {
+                    Some(height) => list.h(height),
+                    None => list.h_full(),
+                }),
             )
         } else {
             Self::autoscroll_rows(scroll_box, &items, &state.scroll, cx)
-                .max_h(height)
+                .when_some(height, |d, height| d.max_h(height))
                 .overflow_y_scroll()
                 .track_scroll(&state.scroll)
                 .pr(px(12.))
@@ -613,6 +623,7 @@ impl Panel {
             .relative()
             .w_full()
             .min_w_0()
+            .when(height.is_none(), |d| d.flex_1().min_h_0())
             .child(scroll_box)
             .children(scrollbar)
             .into_any_element()
