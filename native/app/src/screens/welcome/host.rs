@@ -89,12 +89,13 @@ impl Shell {
             Destination::Storage => NavDestination::Settings(SettingsPage::Storage),
             Destination::Interface => NavDestination::Settings(SettingsPage::Interface),
             Destination::Connections => NavDestination::Settings(SettingsPage::Connections),
-            Destination::AppImageSettings => {
-                self.maintenance.show_appimage();
-                NavDestination::Settings(SettingsPage::Tools)
-            }
+            Destination::AppImageSettings => NavDestination::Settings(SettingsPage::Tools),
         };
         self.activate_navigation(target, cx);
+        let arrived = self.route == Route::Settings && self.settings_page == SettingsPage::Tools;
+        if destination == Destination::AppImageSettings && arrived {
+            self.maintenance.show_appimage();
+        }
     }
 
     pub(crate) fn welcome_layer(

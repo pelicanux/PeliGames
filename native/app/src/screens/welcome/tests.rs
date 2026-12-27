@@ -1,6 +1,6 @@
 //! Drives the tour as a person does, with the pointer and the keyboard.
 use crate::{
-    navigation::{Route, SettingsPage},
+    navigation::{NavDestination, Route, SettingsPage},
     screens::appimage::tests::{Computer, click, launcher},
     state::Shell,
 };
@@ -163,4 +163,33 @@ fn the_language_changes_without_leaving_the_step(cx: &mut TestAppContext) {
     click(cx, "welcome-language");
     click(cx, "welcome-language");
     assert!(cx.debug_bounds("welcome-languages").is_none());
+}
+
+#[gpui::test]
+fn only_the_tour_opens_maintenance_at_its_end(cx: &mut TestAppContext) {
+    let loose = Computer {
+        appimage: true,
+        ..Default::default()
+    };
+    let (_profile, shell, _, cx) = launcher("scroll", loose, cx);
+    cx.simulate_resize(size(px(1200.), px(640.)));
+    let visit = |cx: &mut VisualTestContext, route| {
+        shell.update(cx, |shell, cx| shell.activate_navigation(route, cx));
+        cx.run_until_parked();
+    };
+    let first_section = |cx: &mut VisualTestContext| {
+        // What scrolling asked for is applied by the next frame.
+        shell.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        cx.debug_bounds("maintenance-logs").unwrap().top()
+    };
+    let maintenance = NavDestination::Settings(SettingsPage::Tools);
+    visit(cx, maintenance);
+    let top = first_section(cx);
+    open(&shell, cx);
+    click(cx, "welcome-shortcut");
+    assert!(first_section(cx) < top, "the AppImage options are the last ones");
+    visit(cx, NavDestination::Page(Route::Library));
+    visit(cx, maintenance);
+    assert_eq!(first_section(cx), top);
 }

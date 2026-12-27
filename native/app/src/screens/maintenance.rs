@@ -18,6 +18,11 @@ pub struct State {
     pub meter: String,
 }
 impl State {
+    /// Every visit starts at the top.
+    pub(crate) fn enter(&mut self, experimental_updates: bool) {
+        self.channel = Some(experimental_updates);
+        self.scroll.set_offset(Point::default());
+    }
     /// The AppImage options are the last ones of the page.
     pub(crate) fn show_appimage(&self) {
         self.scroll.scroll_to_bottom();

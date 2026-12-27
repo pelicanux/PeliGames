@@ -448,7 +448,7 @@ impl Shell {
             self.load_connections(cx);
         }
         if route == Route::Settings && self.settings_page == SettingsPage::Tools {
-            self.maintenance.channel = Some(self.services.experimental_updates());
+            self.maintenance.enter(self.services.experimental_updates());
         }
         if route == Route::Settings
             && self.settings_page == SettingsPage::Storage
