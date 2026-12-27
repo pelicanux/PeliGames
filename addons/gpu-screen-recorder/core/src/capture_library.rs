@@ -337,42 +337,39 @@ fn parse_probe(bytes: &[u8]) -> Result<Details, String> {
 pub fn details(folder: &Path, path: &Path, generate: bool) -> Result<Details, String> {
     details_at(&cache()?, folder, path, generate)
 }
+fn cached(json: &Path) -> Option<Details> {
+    serde_json::from_slice(&fs::read(json).ok()?).ok()
+}
+fn complete(details: &Details) -> bool {
+    details
+        .thumbnail
+        .as_ref()
+        .is_some_and(|path| Path::new(path).is_file())
+}
+/// Without `generate`, only looks: a video being recorded has a new identity at each look,
+/// and reserving a cache name for every one of them would never end.
 fn details_at(root: &Path, folder: &Path, path: &Path, generate: bool) -> Result<Details, String> {
     let file = validate_file(folder, path)?;
     let identity = fingerprint(&file)?;
+    if !generate {
+        let json = super::super::paths::names::find(root, &identity)
+            .unwrap_or_else(|| root.join(&identity))
+            .with_extension("json");
+        return Ok(cached(&json).unwrap_or(Details {
+            pending: true,
+            ..Default::default()
+        }));
+    }
     let base = cache_base(root, &file, &identity)?;
     let key = base.file_name().unwrap().to_string_lossy();
     let json = base.with_extension("json");
-    if let Ok(bytes) = fs::read(&json) {
-        if let Ok(value) = serde_json::from_slice::<Details>(&bytes) {
-            if value
-                .thumbnail
-                .as_ref()
-                .is_some_and(|path| Path::new(path).is_file())
-                || !generate
-            {
-                return Ok(value);
-            }
-        }
-    }
-    if !generate {
-        return Ok(Details {
-            pending: true,
-            ..Default::default()
-        });
+    if let Some(details) = cached(&json).filter(complete) {
+        return Ok(details);
     }
     let _guard = GENERATION.lock().map_err(|e| e.to_string())?;
-    if let Ok(bytes) = fs::read(&json) {
-        if let Ok(value) = serde_json::from_slice::<Details>(&bytes) {
-            if value
-                .thumbnail
-                .as_ref()
-                .is_some_and(|path| Path::new(path).is_file())
-                || !generate
-            {
-                return Ok(value);
-            }
-        }
+    // Another caller may have generated it while this one waited.
+    if let Some(details) = cached(&json).filter(complete) {
+        return Ok(details);
     }
     let mut metadata = match run(
         "ffprobe",
@@ -453,6 +450,30 @@ mod tests {
             .unwrap()
             .fps
             .is_none());
+    }
+    #[test]
+    fn looking_at_a_video_still_being_written_reserves_nothing() {
+        let root = std::env::temp_dir().join(format!("peli-growing-{}", uuid::Uuid::new_v4()));
+        let (cache, folder) = (root.join("cache"), root.join("game"));
+        fs::create_dir_all(&cache).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        let video = folder.join("session.mkv");
+        for size in 1..=5 {
+            fs::write(&video, vec![0; size]).unwrap();
+            assert!(details_at(&cache, &folder, &video, false).unwrap().pending);
+        }
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 0);
+        // What was read before the capture is still found without a new name.
+        let identity = fingerprint(&video.canonicalize().unwrap()).unwrap();
+        let base = cache_base(&cache, &video, &identity).unwrap();
+        let known = Details {
+            duration: Some(4.),
+            ..Default::default()
+        };
+        write_json(&base.with_extension("json"), &known).unwrap();
+        let found = details_at(&cache, &folder, &video, false).unwrap();
+        assert_eq!(found.duration, Some(4.));
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn only_names_nobody_chose_are_automatic() {

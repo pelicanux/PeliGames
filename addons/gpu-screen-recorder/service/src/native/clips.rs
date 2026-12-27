@@ -30,10 +30,11 @@ struct Entry {
 
 impl Entry {
     fn serves(&self, clip: &Clip, generate: bool) -> bool {
-        self.version == (clip.bytes, clip.modified)
-            && (self.known.preview.is_some()
-                || !generate
-                || !self.known.details.pending && self.read_at.elapsed() < RETRY)
+        // The recording in progress changes at each view, and there is nothing to read in it yet.
+        !generate
+            || self.version == (clip.bytes, clip.modified)
+                && (self.known.preview.is_some()
+                    || !self.known.details.pending && self.read_at.elapsed() < RETRY)
     }
 }
 
