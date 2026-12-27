@@ -1,6 +1,6 @@
 //! The plain surface of the welcome tour and of the AppImage question: `.welcome-tour-modern` in
 //! WelcomeModal.css. Every size is the one of the stylesheet, before the interface scale.
-use crate::{screens::titlebar, widgets::palette};
+use crate::widgets::palette;
 use gpui::{prelude::*, *};
 use std::{
     cell::{Cell, RefCell},
@@ -18,10 +18,12 @@ pub(crate) struct Look {
     pub accent_light: Hsla,
     pub light: bool,
     pub scale: f32,
+    /// Where the overlay starts, below the bar that moves and closes the window.
+    top: Pixels,
 }
 
 impl Look {
-    pub fn of(cx: &App) -> Self {
+    pub fn of(top: Pixels, cx: &App) -> Self {
         let colors = palette(cx);
         let light = colors.light;
         let of = |on_light, on_dark| if light { on_light } else { on_dark };
@@ -35,6 +37,7 @@ impl Look {
             accent_light: rgb(colors.tones.soft).into(),
             light,
             scale: colors.text_scale,
+            top,
         }
     }
 
@@ -48,12 +51,12 @@ impl Look {
             .line_height(self.px(size * line_height))
     }
 
-    /// Dims the window below the title bar, which keeps moving and closing it.
+    /// Dims the window below `top`.
     pub fn overlay(self, id: &'static str, dialog: Stateful<Div>, cx: &App) -> Stateful<Div> {
         div()
             .id(id)
             .absolute()
-            .top(px(titlebar::HEIGHT))
+            .top(self.top)
             .bottom_0()
             .left_0()
             .right_0()
@@ -68,8 +71,8 @@ impl Look {
     }
 
     /// The tallest a dialog may be without touching the edges of the overlay.
-    pub fn max_height(window: &Window) -> Pixels {
-        window.viewport_size().height - px(titlebar::HEIGHT + 32.)
+    fn max_height(self, window: &Window) -> Pixels {
+        window.viewport_size().height - self.top - px(32.)
     }
 
     pub fn dialog(self, id: &'static str, width: Pixels, window: &Window) -> Stateful<Div> {
@@ -78,7 +81,7 @@ impl Look {
             .debug_selector(move || id.into())
             .relative()
             .w(width)
-            .max_h(Self::max_height(window))
+            .max_h(self.max_height(window))
             .flex()
             .flex_col()
             .rounded(px(24.))

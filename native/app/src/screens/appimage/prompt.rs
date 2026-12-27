@@ -3,6 +3,7 @@
 use super::{Event, Integration};
 use crate::{
     i18n::Translations,
+    screens::titlebar,
     widgets::{dialog::modern::Look, icons::icon, toggle, typography},
 };
 use gpui::{prelude::*, *};
@@ -50,7 +51,7 @@ impl Integration {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let look = Look::of(cx);
+        let look = Look::of(px(titlebar::HEIGHT), cx);
         let text = |key: &str| i18n.section(SECTION, key);
         let idle = !self.busy();
         let remember = self.prompt.as_ref().is_some_and(|prompt| prompt.remember);

@@ -5,6 +5,7 @@ mod page;
 use super::{Event, Tour};
 use crate::{
     i18n::Translations,
+    screens::titlebar,
     widgets::{
         brand,
         dialog::modern::Look,
@@ -41,7 +42,7 @@ impl Tour {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let look = Look::of(cx);
+        let look = Look::of(px(titlebar::HEIGHT), cx);
         let slide = self.slide(cx);
         let width = (f32::from(window.viewport_size().width) - 40.).min(1180.);
         let picture = self.picture(slide, columns(width).1, look.line, window, cx);
