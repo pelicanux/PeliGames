@@ -9,15 +9,17 @@ use crate::{
 use gpui::{prelude::*, *};
 
 const SECTION: &str = "ui-app-image-install-prompt";
-const INSTALLED: [&str; 3] = [
+const INSTALLED: [&str; 4] = [
     "an_application_menu_entry_and_the_peligames_terminal_command",
     "updates_through_the_launcher_wherever_the_file_was_downloaded_game_shortcuts_keep_workin",
     "prepare_and_format_drives_with_a_single_password_prompt",
+    "browser_links_and_add_on_components_that_need_a_password_work",
 ];
-const LOOSE: [&str; 3] = [
+const LOOSE: [&str; 4] = [
     "no_application_menu_entry",
     "drives_the_password_is_asked_at_every_step",
     "moving_or_deleting_the_appimage_file_breaks_game_shortcuts",
+    "browser_links_and_add_on_components_that_need_a_password_do_not_work",
 ];
 
 #[derive(Default)]
@@ -90,7 +92,7 @@ impl Integration {
                     |this, _, cx| this.close_prompt(cx),
                 ),
             );
-        let column = |title, items: [&str; 3], border: Hsla| {
+        let column = |title, items: [&str; 4], border: Hsla| {
             look.text(12., 1.5)
                 .flex_1()
                 .min_w_0()
@@ -217,5 +219,21 @@ impl Integration {
             .child(footer);
         look.overlay("appimage-prompt-overlay", dialog, cx)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{INSTALLED, LOOSE, SECTION};
+    use crate::i18n::Translations;
+
+    #[test]
+    fn every_reason_to_install_is_translated() {
+        for language in ["pt-BR", "en"] {
+            let i18n = Translations::new(language);
+            for key in INSTALLED.into_iter().chain(LOOSE) {
+                assert_ne!(i18n.section(SECTION, key), key, "{language}");
+            }
+        }
     }
 }
