@@ -41,7 +41,7 @@ impl Shell {
         let draft = &s.draft;
         let blocked = s.busy;
         let bg_fps_input = s.bg_fps_input.clone().unwrap();
-        let overlay_on = draft.overlay_enabled == Some(true);
+        let overlay_on = s.overlay.turned_on(draft);
         // A game that no longer supports it can still have it turned off.
         let overlay_blocked = blocked || (!overlay_on && !s.overlay.can_turn_on());
 
@@ -93,9 +93,9 @@ impl Shell {
                                     .debug_selector(|| "overlay-enabled".into())
                                     .when(!overlay_blocked, |d| {
                                         d.on_click(cx.listener(|shell, _, _, cx| {
-                                            let mut next =
-                                                shell.details_runtime.settings.draft.clone();
-                                            let next_on = next.overlay_enabled != Some(true);
+                                            let settings = &shell.details_runtime.settings;
+                                            let mut next = settings.draft.clone();
+                                            let next_on = !settings.overlay.turned_on(&next);
                                             next.overlay_enabled = Some(next_on);
                                             if !next_on {
                                                 next.background_fps = None;

@@ -165,3 +165,32 @@ fn the_embedded_runner_opens_the_command_and_leaves_its_diagnosis() {
     assert_eq!(session.level, Level::Warning);
     assert!(session.summary.contains("foi preparado"), "{session:?}");
 }
+
+#[test]
+fn a_choice_of_an_older_version_counts_until_the_game_gets_its_own() {
+    let fixture = Fixture::new();
+    let profiles = fixture.root().join("components/FrameGeneration/profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    let script = profiles.join("game.sh");
+    let save = |overlay: bool| {
+        let saved = serde_json::json!({
+            "backend": "example", "enabled": true, "overlay_enabled": overlay,
+        });
+        fs::write(script.with_extension("json"), saved.to_string()).unwrap();
+    };
+    let settings = |enabled: bool, choice: Option<bool>| -> AdvancedSettings {
+        serde_json::from_value(serde_json::json!({
+            "schema_version": 2,
+            "overlay_enabled": choice,
+            "wrappers": [{"program": script, "arguments": "", "enabled": enabled}],
+        }))
+        .unwrap()
+    };
+    save(true);
+    assert!(inherited(&settings(true, None), &fixture.root()));
+    assert!(!inherited(&settings(true, Some(false)), &fixture.root()));
+    assert!(!inherited(&settings(false, None), &fixture.root()));
+    save(false);
+    assert!(!inherited(&settings(true, None), &fixture.root()));
+    assert!(!inherited(&AdvancedSettings::default(), &fixture.root()));
+}

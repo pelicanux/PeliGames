@@ -10,6 +10,8 @@ use std::path::Path;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Status {
+    /// The game never got its own choice and still uses the one of an older version.
+    pub inherited: bool,
     /// Why the overlay cannot be turned on in this game.
     pub unavailable: Option<String>,
     /// Whether this game can have an unfocused FPS limit at all.
@@ -35,7 +37,9 @@ impl DesktopServices {
         let roots: Vec<_> = std::iter::once(self.root().to_path_buf())
             .chain(steam)
             .collect();
+        let settings = self.game_advanced_settings(sources, game).unwrap_or_default();
         Status {
+            inherited: game_overlay::inherited(&settings, self.root()),
             unavailable,
             limiter_supported: game_overlay::limits_unfocused_fps(game.flatpak),
             limiter_missing: executable_on_path("mangohud").err(),

@@ -61,6 +61,22 @@ pub struct Overlay {
     pub root: PathBuf,
 }
 
+/// Whether a game that never got its own choice still has the overlay on, because an older
+/// version kept that choice beside the wrapper script of an add-on.
+pub fn inherited(settings: &AdvancedSettings, root: &Path) -> bool {
+    settings.overlay_enabled.is_none()
+        && settings
+            .wrappers
+            .iter()
+            .filter(|wrapper| wrapper.enabled && wrapper.arguments.is_empty())
+            .filter_map(|wrapper| {
+                peligames_addon_kit::launch::legacy_profile(root, Path::new(&wrapper.program))
+                    .ok()
+                    .flatten()
+            })
+            .any(|(_, saved)| saved["enabled"] == true && saved["overlay_enabled"] == true)
+}
+
 /// Installs the overlay under the launcher folder `root` for a game that uses it. Without a
 /// payload there is nothing to install, and the game opens without the overlay.
 pub fn prepare(settings: &AdvancedSettings, root: &Path) -> Result<Option<Overlay>, String> {

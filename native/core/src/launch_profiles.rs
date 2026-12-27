@@ -295,8 +295,10 @@ fn build_profile(
     advanced.validate()?;
     let mut effective = advanced.clone();
     effective.launch_options = mod_options::merge(advanced.launch_options.as_deref(), None, mods)?;
-    let retained = retained::take(previous, &mut effective, game_overlay::bundled());
     let launcher = paths::app_root()?;
+    let inherited = game_overlay::inherited(&effective, &launcher);
+    let retained =
+        retained::take(previous, &mut effective, inherited, game_overlay::bundled());
     let overlay = if origin.flatpak {
         game_overlay::prepare_sandboxed(&effective, &launcher, origin.root)?
     } else {

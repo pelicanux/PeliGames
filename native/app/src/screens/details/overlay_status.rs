@@ -1,6 +1,9 @@
 //! Whether the overlay works in this game and what happened the last time it was opened.
 use super::*;
-use peligames_desktop::game_overlay::{Level, Session, Status, started_at};
+use peligames_desktop::{
+    details_settings::AdvancedSettings,
+    game_overlay::{Level, Session, Status, started_at},
+};
 
 const TEXTS: &str = "ui-game-performance-panel";
 
@@ -13,6 +16,12 @@ pub struct OverlayStatus {
 }
 
 impl OverlayStatus {
+    /// Whether the overlay loads in the game with these options.
+    pub(super) fn turned_on(&self, settings: &AdvancedSettings) -> bool {
+        settings
+            .overlay_enabled
+            .unwrap_or_else(|| self.status.as_ref().is_some_and(|status| status.inherited))
+    }
     pub(super) fn unavailable(&self) -> Option<&str> {
         self.status.as_ref()?.unavailable.as_deref()
     }

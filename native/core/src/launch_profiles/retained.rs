@@ -43,10 +43,12 @@ fn legacy_script(context: &serde_json::Value) -> Option<&str> {
 }
 
 /// Finds the parts worth keeping and removes from `settings` what they already cover.
-/// `rebuilt` tells that this build installs the overlay itself.
+/// `inherited` is `game_overlay::inherited` and `rebuilt` tells that this build installs the
+/// overlay itself.
 pub(super) fn take(
     previous: Option<&Profile>,
     settings: &mut AdvancedSettings,
+    inherited: bool,
     rebuilt: bool,
 ) -> Retained {
     let mut retained = Retained::default();
@@ -65,9 +67,10 @@ pub(super) fn take(
         }
         retained.addons.extend_from_slice(call);
         scripts.extend(legacy_script(&context).map(str::to_owned));
-        if overlay.is_none() && context["settings"]["overlay_enabled"] == true {
-            overlay = Some(true);
-        }
+    }
+    // A script that stays in the command loads the overlay by itself.
+    if inherited && !scripts.is_empty() {
+        overlay = Some(true);
     }
     settings
         .wrappers
@@ -133,7 +136,7 @@ mod tests {
         command: &[&str],
     ) -> Vec<String> {
         let mut command = command.iter().map(|word| word.to_string()).collect();
-        take(Some(profile), settings, false).restore(&mut command, &mut Default::default());
+        take(Some(profile), settings, false, false).restore(&mut command, &mut Default::default());
         command
     }
 
@@ -185,18 +188,18 @@ mod tests {
 
     #[test]
     fn a_build_with_the_overlay_replaces_the_runner_and_keeps_the_old_choice() {
-        // The add-on call of an older version was the only record of the overlay being on.
+        let script = "/config/components/FrameGeneration/profiles/example.sh";
         let command = [
-            call("first", json!({"overlay_enabled": true})),
+            call("first", json!({"legacy_profile": script})),
             vec!["/old/peligames-overlay-run".into(), "--".into(), MARKER.into()],
         ]
         .concat();
         let mut settings: AdvancedSettings = serde_json::from_value(json!({
             "schema_version": 2,
-            "addon_launch": {"first": {"enabled": true, "group": null, "data": {}}},
+            "wrappers": [{"program": script, "arguments": "", "enabled": true}],
         }))
         .unwrap();
-        let retained = take(Some(&previous(command)), &mut settings, true);
+        let retained = take(Some(&previous(command)), &mut settings, true, true);
         assert_eq!(settings.overlay_enabled, Some(true));
         assert!(retained.overlay.is_none());
         assert_eq!(retained.addons.len(), ADDON_WORDS);

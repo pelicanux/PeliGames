@@ -1,6 +1,7 @@
 //! The overlay panel tells whether the game supports it and what happened the last time.
 use super::tests::fixture;
 use crate::state::Shell;
+use peligames_desktop::details_settings::LaunchWrapper;
 use gpui::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, px, size};
 
 struct Cleanup(std::path::PathBuf);
@@ -118,5 +119,51 @@ fn flatpak_steam_explains_the_sandbox_and_blocks_the_unfocused_limit(cx: &mut Te
     cx.update(|_, cx| {
         let draft = &view.read(cx).details_runtime.settings.draft;
         assert_eq!((draft.overlay_enabled, draft.background_fps), (Some(true), None));
+    });
+}
+
+#[gpui::test]
+fn the_choice_of_an_older_version_shows_as_on_and_turns_off_in_one_click(cx: &mut TestAppContext) {
+    let (root, host) = fixture("overlay-inherited");
+    let _cleanup = Cleanup(root.clone());
+    let script = root.join("config/components/FrameGeneration/profiles/old.sh");
+    std::fs::create_dir_all(script.parent().unwrap()).unwrap();
+    std::fs::write(
+        script.with_extension("json"),
+        r#"{"backend":"example","enabled":true,"overlay_enabled":true}"#,
+    )
+    .unwrap();
+    let (view, cx) =
+        cx.add_window_view(|w, cx| Shell::new(host.clone(), root.join("home"), w, cx));
+    view.update(cx, |s, cx| {
+        s.preferences.reduce_motion = true;
+        s.library_runtime.loaded = true;
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(1280.), px(1000.)));
+    cx.run_until_parked();
+    click(cx, "library-cover-0");
+    view.update(cx, |s, cx| {
+        let mut next = s.details_runtime.settings.draft.clone();
+        next.wrappers.push(LaunchWrapper {
+            program: script.to_string_lossy().into_owned(),
+            arguments: String::new(),
+            enabled: true,
+        });
+        s.commit_details_advanced(next, None, cx);
+    });
+    cx.run_until_parked();
+    click(cx, "details-home-Options");
+    click(cx, "options-category-overlay");
+    cx.update(|_, cx| {
+        let settings = &view.read(cx).details_runtime.settings;
+        assert_eq!(settings.draft.overlay_enabled, None);
+        assert!(settings.overlay.turned_on(&settings.draft));
+    });
+    click(cx, "overlay-enabled");
+    cx.update(|_, cx| {
+        let settings = &view.read(cx).details_runtime.settings;
+        assert_eq!(settings.draft.overlay_enabled, Some(false));
+        assert!(!settings.overlay.turned_on(&settings.draft));
     });
 }
