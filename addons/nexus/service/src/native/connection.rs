@@ -1,244 +1,157 @@
-//! Nexus Mods OAuth & session storage section — embedded inside `Gerenciar` in both Hub and Game Details.
-use super::{Service, UiText, rpc_err};
+//! Nexus Mods account: the card of the Hub, the line in a game's management page and the gate of the online pages.
+use super::{
+    controls::{button, danger, row, switch},
+    rpc_err, Service, UiText,
+};
 use crate::commands::api::{self, AccountState};
-use peligames_addon_kit::native_ui::{Control, Section, SwitchStyle};
+use peligames_addon_kit::native_ui::{Control, StatusTone};
 use serde_json::{json, Value};
 
-pub(super) fn sections(t: &UiText, account: &AccountState) -> Vec<Section> {
-    let mut controls = Vec::new();
-    let status_text = if let Some(acc) = &account.account {
-        let tier = if acc.is_premium {
-            t.pick("Conta Premium (download direto habilitado)", "Premium account (direct download enabled)")
-        } else {
-            t.pick("Conta gratuita (links nxm:// / navegador)", "Free account (nxm:// / browser links)")
-        };
-        format!("{} · {}", acc.name, tier)
+const PENDING: (&str, &str) = ("Autorize no navegador e volte aqui.", "Authorize in your browser and come back here.");
+const NO_PASSWORD: (&str, &str) = (
+    "O login é feito no site do Nexus. O PeliGames não vê sua senha.",
+    "You sign in on the Nexus site. PeliGames never sees your password.",
+);
+
+/// Who is signed in, with the button that matters now.
+pub(super) fn card(t: &UiText, account: &AccountState) -> Control {
+    let (icon, tone, title, subtitle) = if let Some(user) = &account.account {
+        ("connection-check", StatusTone::Success, user.name.clone(), tier(t, user.is_premium).to_owned())
     } else if account.pending {
-        t.pick(
-            "Aguardando autorização no navegador… Conclua o login na aba aberta.",
-            "Waiting for browser authorization… Finish signing in on the open tab.",
+        (
+            "connection-chainLinked",
+            StatusTone::Accent,
+            t.pick(PENDING.0, PENDING.1).to_owned(),
+            t.pick("A tela segue sozinha quando você terminar.", "This page continues on its own when you finish.").to_owned(),
         )
-        .into()
+    } else if let Some(error) = &account.keyring_error {
+        (
+            "hub-info",
+            StatusTone::Danger,
+            t.pick("O sistema não conseguiu usar o login guardado", "Your system couldn't use the saved sign-in").to_owned(),
+            error.clone(),
+        )
+    } else {
+        (
+            "connection-chainLinked",
+            StatusTone::Muted,
+            t.pick("Nenhuma conta conectada", "No account connected").to_owned(),
+            t.pick(NO_PASSWORD.0, NO_PASSWORD.1).to_owned(),
+        )
+    };
+    let mut actions = actions(t, account);
+    if account.account.is_none() && !account.pending {
+        actions.push(create_account(t));
+    }
+    Control::StatusCard {
+        icon: icon.into(),
+        tone,
+        title,
+        subtitle,
+        // The one moment this choice matters outside the advanced page.
+        body: account.keyring_error.iter().map(|_| temporary_switch(t, account)).collect(),
+        actions,
+    }
+}
+
+/// The account in a single line, for the page of one game.
+pub(super) fn summary(t: &UiText, account: &AccountState) -> Control {
+    let hint = if let Some(user) = &account.account {
+        format!("{} · {}", user.name, tier(t, user.is_premium))
+    } else if account.pending {
+        t.pick(PENDING.0, PENDING.1).into()
+    } else if let Some(error) = &account.keyring_error {
+        error.clone()
     } else {
         t.pick(
-            "Desconectado — mods locais continuam funcionando normalmente.",
-            "Disconnected — local mods continue working normally.",
+            "Nenhuma conta conectada. Só o catálogo e as coleções precisam dela.",
+            "No account connected. Only the catalog and collections need one.",
         )
         .into()
     };
+    row(t.pick("Conta do Nexus", "Nexus account"), &hint, actions(t, account))
+}
 
-    controls.push(Control::Text {
-        label: t.pick("Conta Nexus Mods", "Nexus Mods account").into(),
-        text: status_text,
-    });
-    if let Some(ref kerr) = account.keyring_error {
-        controls.push(Control::Text {
-            label: t.pick("Chaveiro do sistema", "System keyring").into(),
-            text: kerr.clone(),
-        });
-    }
-
-    let mut actions = Vec::new();
-    if account.account.is_none() {
-        if account.pending {
-            actions.push(Control::Button {
-                id: "conn.refresh".into(),
-                label: t.pick("Verificar login", "Check sign-in").into(),
-                enabled: true,
-                danger: false,
-                confirmation: None,
-            });
-            actions.push(Control::Button {
-                id: "conn.cancel".into(),
-                label: t.pick("Cancelar login", "Cancel sign-in").into(),
-                enabled: true,
-                danger: false,
-                confirmation: None,
-            });
-        } else {
-            actions.push(Control::Button {
-                id: "conn.login".into(),
-                label: t.pick("Conectar pelo navegador (OAuth)", "Connect via browser (OAuth)").into(),
-                enabled: true,
-                danger: false,
-                confirmation: None,
-            });
-        }
+fn tier(t: &UiText, premium: bool) -> &'static str {
+    if premium {
+        t.pick("Premium: baixa direto por aqui", "Premium: downloads start right here")
     } else {
-        actions.push(Control::Button {
-            id: "conn.refresh".into(),
-            label: t.pick("Atualizar status", "Refresh status").into(),
-            enabled: true,
-            danger: false,
-            confirmation: None,
-        });
-        actions.push(Control::Button {
-            id: "conn.disconnect".into(),
-            label: t.pick("Desconectar", "Disconnect").into(),
-            enabled: true,
-            danger: true,
-            confirmation: Some(
-                t.pick(
-                    "Remover as credenciais do Nexus Mods deste dispositivo?",
-                    "Remove Nexus Mods credentials from this device?",
-                )
-                .into(),
-            ),
-        });
+        t.pick("Conta gratuita: os downloads passam pelo site", "Free account: downloads go through the site")
     }
-
-    controls.push(Control::Row {
-        label: t.pick("Ações da conta", "Account actions").into(),
-        text: t.pick(
-            "Autenticação segura PKCE pelo navegador do sistema (nenhuma senha armazenada no launcher).",
-            "Secure browser PKCE authentication (no password stored in launcher).",
-        )
-        .into(),
-        controls: actions,
-    });
-
-    let can_switch_storage = account.account.is_none() && !account.pending && !account.in_use;
-    controls.push(Control::Switch {
-        appearance: SwitchStyle::Rail,
-        id: "conn.storage.temporary".into(),
-        label: t.pick("Sessão temporária em memória", "Temporary in-memory session").into(),
-        hint: if can_switch_storage {
-            t.pick(
-                "Ative apenas se não houver chaveiro (secret-tool/libsecret) desbloqueado no sistema.",
-                "Enable only if your system lacks an unlocked keyring (secret-tool/libsecret).",
-            )
-            .into()
-        } else {
-            t.pick(
-                "Desconecte a conta antes de alterar o modo de armazenamento da sessão.",
-                "Disconnect your account before changing session storage mode.",
-            )
-            .into()
-        },
-        enabled: can_switch_storage,
-        checked: account.temporary,
-        on: "true".into(),
-        off: "false".into(),
-    });
-
-    controls.push(Control::Row {
-        label: t.pick("Nexus Mods", "Nexus Mods").into(),
-        text: t.pick("Portal oficial e configurações da conta.", "Official website and account settings.").into(),
-        controls: vec![Control::Link {
-            label: t.pick("Abrir nexusmods.com", "Open nexusmods.com").into(),
-            url: "https://www.nexusmods.com".into(),
-        }],
-    });
-
-    vec![Section {
-        title: t.pick("Conexão Nexus Mods", "Nexus Mods Connection").into(),
-        columns: false,
-        controls,
-    }]
 }
 
-pub(crate) enum AccountGateScope {
-    Catalog,
-    Collections,
-}
-
-pub(crate) fn account_gate_callout(
-    t: &UiText,
-    account: &AccountState,
-    game_name: &str,
-    scope: AccountGateScope,
-) -> Control {
+fn actions(t: &UiText, account: &AccountState) -> Vec<Control> {
+    if account.account.is_some() {
+        return vec![danger(
+            "conn.disconnect",
+            t.pick("Desconectar", "Disconnect"),
+            true,
+            t.pick("Tirar a conta do Nexus deste computador?", "Remove the Nexus account from this computer?"),
+        )];
+    }
+    let check = button("conn.refresh", t.pick("Conferir de novo", "Check again"), true);
     if account.pending {
-        let pending_subtitle = match scope {
-            AccountGateScope::Catalog => t.pick(
-                "Conclua a autorização do PeliGames na aba aberta do seu navegador. Assim que você confirmar, o catálogo online será carregado automaticamente.",
-                "Finish authorizing PeliGames in your open browser tab. Once confirmed, the online catalog will load here automatically.",
-            ),
-            AccountGateScope::Collections => t.pick(
-                "Conclua a autorização do PeliGames na aba aberta do seu navegador. Assim que você confirmar, você já poderá carregar e instalar coleções aqui.",
-                "Finish authorizing PeliGames in your open browser tab. Once confirmed, you can load and install collections here.",
-            ),
-        };
-        return Control::Callout {
-            icon: "connection-chainLinked".into(),
-            title: t
-                .pick("Aguardando login no navegador…", "Waiting for browser sign-in…")
-                .into(),
-            subtitle: pending_subtitle.into(),
-            items: Vec::new(),
-            actions: vec![
-                Control::Button {
-                    id: "conn.refresh.primary".into(),
-                    label: t
-                        .pick("Já autorizei · Verificar login", "Already authorized · Check sign-in")
-                        .into(),
-                    enabled: true,
-                    danger: false,
-                    confirmation: None,
-                },
-                Control::Button {
-                    id: "conn.cancel".into(),
-                    label: t.pick("Cancelar login", "Cancel sign-in").into(),
-                    enabled: true,
-                    danger: false,
-                    confirmation: None,
-                },
-            ],
-        };
+        return vec![check, button("conn.cancel", t.pick("Cancelar login", "Cancel sign-in"), true)];
     }
+    let mut actions = vec![connect(t)];
+    if account.keyring_error.is_some() {
+        actions.push(check);
+    }
+    actions
+}
 
-    let mut subtitle = match scope {
-        AccountGateScope::Catalog => {
-            if t.pt {
-                format!(
-                    "Para explorar, pesquisar e baixar mods online para {game_name} diretamente pelo PeliGames, é necessário conectar uma conta do Nexus Mods."
-                )
-            } else {
-                format!(
-                    "To browse, search, and download online mods for {game_name} directly in PeliGames, you need to connect a Nexus Mods account."
-                )
-            }
+fn connect(t: &UiText) -> Control {
+    button("conn.login.primary", t.pick("Conectar conta", "Connect account"), true)
+}
+
+fn create_account(t: &UiText) -> Control {
+    Control::Link {
+        label: t.pick("Criar conta no Nexus Mods", "Create a Nexus Mods account").into(),
+        url: "https://users.nexusmods.com/register".into(),
+    }
+}
+
+pub(super) fn temporary_switch(t: &UiText, account: &AccountState) -> Control {
+    let can_change = account.account.is_none() && !account.pending && !account.in_use;
+    row(
+        t.pick("Guardar o login só até fechar o PeliGames", "Keep me signed in only until PeliGames closes"),
+        if can_change {
+            t.pick(
+                "Use se o sistema não conseguir guardar o login.",
+                "Use this if your system can't store the sign-in.",
+            )
+        } else {
+            t.pick("Desconecte a conta antes de mudar isto.", "Disconnect your account before changing this.")
+        },
+        vec![switch("conn.storage.temporary", account.temporary, can_change)],
+    )
+}
+
+/// What the online pages show instead of their content until there is an account.
+pub(crate) fn account_gate_callout(t: &UiText, account: &AccountState) -> Control {
+    let (title, subtitle, actions) = if account.pending {
+        (
+            t.pick(PENDING.0, PENDING.1),
+            t.pick("Esta página abre sozinha quando você terminar.", "This page opens on its own when you finish.").to_owned(),
+            actions(t, account),
+        )
+    } else {
+        let mut subtitle = t.pick(NO_PASSWORD.0, NO_PASSWORD.1).to_owned();
+        if let Some(error) = &account.keyring_error {
+            subtitle.push_str(&format!("\n\n{error}"));
         }
-        AccountGateScope::Collections => {
-            if t.pt {
-                format!(
-                    "Para carregar, inspecionar e instalar coleções online para {game_name} diretamente pelo PeliGames, é necessário conectar uma conta do Nexus Mods."
-                )
-            } else {
-                format!(
-                    "To load, inspect, and install online collections for {game_name} directly in PeliGames, you need to connect a Nexus Mods account."
-                )
-            }
-        }
+        (
+            t.pick("Conecte sua conta do Nexus Mods", "Connect your Nexus Mods account"),
+            subtitle,
+            vec![connect(t), create_account(t)],
+        )
     };
-    if let Some(ref kerr) = account.keyring_error {
-        subtitle.push_str(&format!("\n\n{kerr}"));
-    }
-
     Control::Callout {
         icon: "connection-chainLinked".into(),
-        title: t
-            .pick("Conecte sua conta do Nexus Mods", "Connect your Nexus Mods account")
-            .into(),
+        title: title.into(),
         subtitle,
         items: Vec::new(),
-        actions: vec![
-            Control::Button {
-                id: "conn.login.primary".into(),
-                label: t
-                    .pick("Fazer login no navegador", "Sign in via browser")
-                    .into(),
-                enabled: true,
-                danger: false,
-                confirmation: None,
-            },
-            Control::Link {
-                label: t
-                    .pick("Criar conta no Nexus Mods", "Create Nexus Mods account")
-                    .into(),
-                url: "https://users.nexusmods.com/register".into(),
-            },
-        ],
+        actions,
     }
 }
 
@@ -250,18 +163,12 @@ pub(super) fn handle_action(
     t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     match id {
-        "conn.login" | "conn.login.primary" => {
+        "conn.login.primary" => {
             let url = svc
                 .rt
                 .block_on(api::start_oauth(lang))
                 .map_err(|e| rpc_err(&e))?;
-            svc.state.note = Some(
-                t.pick(
-                    "Autorize o PeliGames na aba do navegador e volte aqui.",
-                    "Authorize PeliGames in your browser tab and return here.",
-                )
-                .into(),
-            );
+            svc.state.note = Some(t.pick(PENDING.0, PENDING.1).into());
             Ok(Some(json!({ "ok": true, "open_url": url })))
         }
         "conn.cancel" => {
@@ -274,7 +181,7 @@ pub(super) fn handle_action(
                 .map_err(|e| rpc_err(&e))?;
             Ok(Some(json!({ "ok": true })))
         }
-        "conn.refresh" | "conn.refresh.primary" => {
+        "conn.refresh" => {
             let _ = svc.rt.block_on(api::refresh_account_state());
             Ok(Some(json!({ "ok": true })))
         }

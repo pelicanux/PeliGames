@@ -16,8 +16,8 @@ pub(crate) fn subpage(
     let mut list_controls = vec![Control::Text {
         label: String::new(),
         text: t.pick(
-            "Cada perfil guarda quais mods estão ativos, a ordem deles e as escolhas do jogo (plugins, ordem de carga, redirecionamento de BSA). Trocar de perfil implanta os mods dele.",
-            "Each profile stores active mods, mod priority, and game choices. Switching profiles deploys its mods.",
+            "Cada perfil guarda quais mods estão ligados, a ordem deles e as escolhas do jogo. Ao trocar, os mods do perfil entram no lugar dos atuais.",
+            "Each profile remembers which mods are on, their order and the game choices. Switching puts its mods in place of the current ones.",
         )
         .into(),
     }];
@@ -25,7 +25,7 @@ pub(crate) fn subpage(
     let arr = profiles.and_then(Value::as_array).cloned().unwrap_or_default();
     for p in arr {
         let pid = p["id"].as_str().unwrap_or("");
-        let pname = p["name"].as_str().unwrap_or("Perfil");
+        let pname = p["name"].as_str().unwrap_or(t.pick("Perfil", "Profile"));
         let active = p["active"].as_bool().unwrap_or(false);
         let enabled_cnt = p["enabled"].as_u64().unwrap_or(0);
         let saves_supported = p["saves_supported"].as_bool().unwrap_or(false);
@@ -48,7 +48,7 @@ pub(crate) fn subpage(
         if !active {
             btns.push(Control::Button {
                 id: format!("profiles.switch_to.{sid}.primary"),
-                label: t.pick("Trocar", "Switch").into(),
+                label: t.pick("Usar", "Use").into(),
                 enabled: !game.running,
                 danger: false,
                 confirmation: None,
@@ -78,11 +78,11 @@ pub(crate) fn subpage(
         let status_line = format!(
             "{} · {}: {enabled_cnt}{}",
             if active {
-                t.pick("Perfil ativo", "Active profile")
+                t.pick("Em uso", "In use")
             } else {
-                t.pick("Inativo", "Inactive")
+                t.pick("Guardado", "Saved")
             },
-            t.pick("Mods ativos", "Active mods"),
+            t.pick("Mods ligados", "Mods on"),
             if removing_id == Some(pid) {
                 format!(" · {}", t.pick("Clique novamente para excluir", "Click again to confirm"))
             } else {
@@ -91,7 +91,7 @@ pub(crate) fn subpage(
         );
 
         list_controls.push(Control::Row {
-            label: if active { format!("✓ {pname}") } else { pname.to_string() },
+            label: pname.to_string(),
             text: status_line,
             controls: btns,
         });
@@ -132,17 +132,17 @@ pub(crate) fn subpage(
                 id: "profiles.create_submit".into(),
                 label: t.pick("Nome do perfil", "Profile name").into(),
                 placeholder: t.pick("Nome do perfil", "Profile name").into(),
-                value: state.profile_name_draft.clone(),
+                value: String::new(),
                 submit_label: t.pick("Criar perfil", "Create profile").into(),
                 enabled: !game.running,
             },
             Control::Switch {
                 appearance: SwitchStyle::Rail,
                 id: "profiles.copy_toggle".into(),
-                label: t.pick("Copiar o perfil atual", "Copy current profile").into(),
+                label: t.pick("Copiar o perfil em uso", "Copy the profile in use").into(),
                 hint: t.pick(
-                    "Mantém os mods habilitados e a ordem de carga atuais no novo perfil.",
-                    "Keeps currently enabled mods and load order in the new profile.",
+                    "O perfil novo começa com os mods ligados e a ordem de agora.",
+                    "The new profile starts with the current mods and order.",
                 )
                 .into(),
                 enabled: !game.running,
@@ -189,7 +189,7 @@ pub(crate) fn handle_action(
         svc.state.profile_copy_current = val == "true";
         return Ok(Some(json!({ "ok": true })));
     }
-    if matches!(id, "profiles.create" | "profiles.create_submit") {
+    if id == "profiles.create_submit" {
         let name = val.trim();
         if name.is_empty() {
             return Err(rpc_err(t.pick("Informe o nome do perfil.", "Enter profile name.")));
@@ -197,7 +197,6 @@ pub(crate) fn handle_action(
         svc.rt
             .block_on(api::create_user_profile(game_id, name, svc.state.profile_copy_current))
             .map_err(|e| rpc_err(&e))?;
-        svc.state.profile_name_draft.clear();
         svc.state.note = Some(t.pick("Perfil criado.", "Profile created.").into());
         return Ok(Some(json!({ "ok": true })));
     }
@@ -205,7 +204,7 @@ pub(crate) fn handle_action(
         svc.rt
             .block_on(api::switch_user_profile(game_id, pid))
             .map_err(|e| rpc_err(&e))?;
-        svc.state.note = Some(t.pick("Perfil ativado e mods implantados.", "Profile switched and deployed.").into());
+        svc.state.note = Some(t.pick("Perfil em uso.", "Profile in use.").into());
         return Ok(Some(json!({ "ok": true })));
     }
     if let Some(pid) = id.strip_prefix("profiles.rename_start.") {

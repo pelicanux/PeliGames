@@ -7,8 +7,6 @@ pub(crate) enum LogTab {
     Current,
     Previous,
     Mods,
-    /// Only the crash reports, opened from the diagnostics; shown under `Mods`.
-    Crash,
 }
 
 impl Default for LogTab {
@@ -81,7 +79,6 @@ pub(crate) struct PluginsDraft {
     pub open_plugin: Option<String>,
     pub rule_kind: String,
     pub rule_target: String,
-    pub new_group: String,
 }
 
 impl Default for PluginsDraft {
@@ -91,7 +88,6 @@ impl Default for PluginsDraft {
             open_plugin: None,
             rule_kind: "after".into(),
             rule_target: String::new(),
-            new_group: String::new(),
         }
     }
 }
@@ -142,7 +138,6 @@ pub(crate) enum Subpage {
         limit_lines: usize,
     },
     Collection,
-    LoadOrder,
     Saves(SavesDraft),
     DownloadRequirements {
         title: String,
@@ -150,6 +145,13 @@ pub(crate) enum Subpage {
         mod_id: u64,
         requirements: serde_json::Value,
     },
+}
+
+impl Subpage {
+    /// Full-window pages of the Nexus site: catalog, one mod and its files.
+    pub fn is_online(&self) -> bool {
+        matches!(self, Self::Catalog | Self::AssociateGame { .. } | Self::ModDetail(_) | Self::DownloadQueue(_))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -192,9 +194,6 @@ pub(crate) struct CollectionDraft {
 }
 
 pub(crate) struct UiState {
-    pub hub_subtab: String,
-    pub game_mgmt_subtab: String,
-    pub order_tab: super::order_tab::Tab,
     pub plugins: PluginsDraft,
     pub active_game_id: Option<String>,
     pub subpage: Option<Subpage>,
@@ -206,20 +205,12 @@ pub(crate) struct UiState {
     pub mod_search_open: bool,
     pub selecting_mods: bool,
     pub selected_mods: BTreeSet<String>,
-    pub profile_name_draft: String,
     pub profile_copy_current: bool,
-    pub launch_draft: String,
-    pub launch_synced_game: Option<String>,
     pub note: Option<String>,
     pub error: Option<String>,
     pub last_report_path: Option<String>,
     pub filter_fast_refresh: bool,
-    pub cached_filter_view: Option<(
-        String,
-        crate::commands::api::GameView,
-        Vec<peligames_addon_kit::native_ui::Category>,
-        Option<u64>,
-    )>,
+    pub(super) cached_page: Option<super::view::CachedPage>,
     pub labels: super::label_refresh::LabelRefresh,
     pub cached_log_view: Option<super::log_refresh::Cached>,
 }
@@ -227,9 +218,6 @@ pub(crate) struct UiState {
 impl Default for UiState {
     fn default() -> Self {
         Self {
-            hub_subtab: "connection".into(),
-            game_mgmt_subtab: "connection".into(),
-            order_tab: Default::default(),
             plugins: Default::default(),
             active_game_id: None,
             subpage: None,
@@ -240,15 +228,12 @@ impl Default for UiState {
             mod_search_open: false,
             selecting_mods: false,
             selected_mods: BTreeSet::new(),
-            profile_name_draft: String::new(),
             profile_copy_current: true,
-            launch_draft: String::new(),
-            launch_synced_game: None,
             note: None,
             error: None,
             last_report_path: None,
             filter_fast_refresh: false,
-            cached_filter_view: None,
+            cached_page: None,
             labels: Default::default(),
             cached_log_view: None,
             pending_select_category: None,

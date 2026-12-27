@@ -1,5 +1,5 @@
 //! Mod details view (fullscreen subpage): hero thumbnail, requirements & grouped files.
-use super::browse::{effective_domain, open_mod_detail};
+use super::browse::effective_domain;
 use super::plain_text::plain_text;
 use super::queue_graph::{build_queue, parse_nexus_mod_link};
 use crate::commands::api::{self, GameView};
@@ -90,7 +90,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, draft: &DetailDraft) -> UiSub
                         Control::ToolButton {
                             id: "catalog.detail.download.primary".into(),
                             icon: "download".into(),
-                            label: t.pick("Baixar no Nexus", "Download on Nexus").into(),
+                            label: t.pick("Baixar", "Download").into(),
                             enabled: !game.running,
                             active: true,
                         }
@@ -267,7 +267,7 @@ pub(crate) fn handle_action(
     svc: &mut Service,
     game_id: &str,
     id: &str,
-    _val: &str,
+    t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
     if matches!(
         id,
@@ -289,7 +289,7 @@ pub(crate) fn handle_action(
             .rt
             .block_on(api::get_game(game_id))
             .map_err(|e| rpc_err(&e))?
-            .ok_or_else(|| rpc_err("Jogo não encontrado."))?;
+            .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
         let domain = effective_domain(&g);
         let mut optional = BTreeMap::new();
         if let Some(fid) = file_id {
@@ -314,20 +314,7 @@ pub(crate) fn handle_action(
             BTreeMap::new(),
             true,
         );
-        svc.state.subpage = Some(Subpage::DownloadQueue(q));
-        return Ok(Some(json!({ "ok": true })));
-    }
-    if id == "catalog.detail.refresh" {
-        if let Some(Subpage::ModDetail(draft)) = svc.state.subpage.clone() {
-            if let Some(g) = svc
-                .rt
-                .block_on(api::get_game(game_id))
-                .map_err(|e| rpc_err(&e))?
-            {
-                let domain = effective_domain(&g);
-                return open_mod_detail(svc, &domain, draft.mod_id);
-            }
-        }
+        return super::queue_dialog::open(svc, game_id, q, t);
     }
     Ok(None)
 }

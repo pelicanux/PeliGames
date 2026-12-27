@@ -35,42 +35,11 @@ pub(crate) fn subpage(
         sections.push(Section {
             title: String::new(),
             columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Catalog,
-            )],
+            controls: vec![crate::native::connection::account_gate_callout(t, account)],
         });
-    } else {
-        let assoc_text = if domain.is_empty() {
-            t.pick(
-                "Associe este jogo a um jogo do Nexus Mods para explorar os mods.",
-                "Associate this game with a Nexus Mods entry to browse mods.",
-            )
-            .to_string()
-        } else {
-            format!("{} · nexusmods.com/{domain}", game.name)
-        };
-        sections.push(Section {
-            title: String::new(),
-            columns: false,
-            controls: vec![Control::Inline {
-                controls: vec![
-                    Control::ToolButton {
-                        id: "catalog.open_associate".into(),
-                        icon: "gamepadSearch".into(),
-                        label: t.pick("Associar jogo", "Associate game").into(),
-                        enabled: game.adapter.is_empty(),
-                        active: false,
-                    },
-                    Control::Text {
-                        label: String::new(),
-                        text: assoc_text,
-                    },
-                ],
-            }],
-        });
+    } else if game.adapter.is_empty() {
+        // A game with a mod module already knows its page on Nexus.
+        sections.push(crate::native::controls::section("", vec![association(t, game, &domain)]));
     }
 
     if account.account.is_some() && !domain.is_empty() {
@@ -103,7 +72,7 @@ pub(crate) fn subpage(
                     left: vec![Control::Input {
                         id: "catalog.search".into(),
                         label: String::new(),
-                        placeholder: t.pick("Buscar mods deste jogo", "Search mods for this game").into(),
+                        placeholder: t.pick("Buscar mods ou colar um link", "Search mods or paste a link").into(),
                         value: state.catalog.search.clone(),
                         submit_label: String::new(),
                         enabled: true,
@@ -111,9 +80,9 @@ pub(crate) fn subpage(
                     right: vec![Control::Input {
                         id: "catalog.lookup".into(),
                         label: String::new(),
-                        placeholder: t.pick("Link Nexus ou ID do mod", "Nexus URL or mod ID").into(),
+                        placeholder: t.pick("Link ou número do mod", "Mod link or number").into(),
                         value: state.catalog.lookup_ref.clone(),
-                        submit_label: t.pick("Visualizar", "View").into(),
+                        submit_label: t.pick("Abrir", "Open").into(),
                         enabled: true,
                     }],
                 },
@@ -133,7 +102,7 @@ pub(crate) fn subpage(
         let mut grid_controls = Vec::new();
         if let Some(err) = &state.catalog.load_error {
             grid_controls.push(Control::Row {
-                label: t.pick("Falha ao carregar o catálogo Nexus", "Failed to load Nexus catalog").into(),
+                label: t.pick("O catálogo não abriu", "The catalog didn't open").into(),
                 text: err.clone(),
                 controls: vec![Control::Button {
                     id: "catalog.reload".into(),
@@ -229,6 +198,30 @@ pub(crate) fn subpage(
     }
 }
 
+fn association(t: &UiText, game: &GameView, domain: &str) -> Control {
+    let state = if domain.is_empty() {
+        t.pick(
+            "Diga qual é este jogo no Nexus para ver os mods dele.",
+            "Choose which game this is on Nexus to see its mods.",
+        )
+        .to_string()
+    } else {
+        format!("{} · nexusmods.com/{domain}", game.name)
+    };
+    Control::Inline {
+        controls: vec![
+            Control::ToolButton {
+                id: "catalog.open_associate".into(),
+                icon: "gamepadSearch".into(),
+                label: t.pick("Escolher o jogo", "Choose the game").into(),
+                enabled: true,
+                active: false,
+            },
+            crate::native::controls::text(&state),
+        ],
+    }
+}
+
 pub(crate) fn associate_subpage(
     t: &UiText,
     game: &GameView,
@@ -264,10 +257,10 @@ pub(crate) fn associate_subpage(
 
     let mut controls = vec![Control::Input {
         id: "catalog.assoc_filter".into(),
-        label: t.pick("Encontrar jogo no Nexus", "Find game on Nexus").into(),
-        placeholder: t.pick("Nome ou domínio (ex.: valheim)", "Name or domain (e.g. valheim)").into(),
+        label: t.pick("Qual é este jogo no Nexus?", "Which game is this on Nexus?").into(),
+        placeholder: t.pick("Nome do jogo", "Game name").into(),
         value: filter.to_string(),
-        submit_label: t.pick("Filtrar", "Filter").into(),
+        submit_label: String::new(),
         enabled: true,
     }];
     if matches.is_empty() {
@@ -280,11 +273,11 @@ pub(crate) fn associate_subpage(
     }
 
     UiSubpage {
-        title: t.pick("Associar jogo", "Associate game").into(),
+        title: t.pick("Escolher o jogo", "Choose the game").into(),
         subtitle: format!("{} · {}", game.name, game.directory),
         breadcrumbs: vec![
             Choice { value: "catalog.back".into(), label: t.pick("Catálogo Nexus", "Nexus Catalog").into() },
-            Choice { value: String::new(), label: t.pick("Associar jogo", "Associate game").into() },
+            Choice { value: String::new(), label: t.pick("Escolher o jogo", "Choose the game").into() },
         ],
         back_id: "catalog.back".into(),
         back_label: t.pick("Voltar ao catálogo", "Back to catalog").into(),
@@ -382,12 +375,6 @@ pub(crate) fn handle_action(
         svc.state.subpage = Some(Subpage::Catalog);
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "catalog.domain" {
-        svc.rt.block_on(api::set_domain(game_id, val)).map_err(|e| rpc_err(&e))?;
-        svc.state.catalog.loaded_key = None;
-        svc.state.catalog.page = 1;
-        return Ok(Some(json!({ "ok": true })));
-    }
     if id == "catalog.open_associate" {
         let games = svc
             .rt
@@ -430,7 +417,9 @@ pub(crate) fn handle_action(
         svc.state.catalog.loaded_key = None;
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "catalog.search" {
+    // A pasted link opens the mod. A number stays a search: there are mods named after one.
+    let link = id == "catalog.search" && parse_nexus_mod_link(val).is_some();
+    if id == "catalog.search" && !link {
         let query: String = val.trim().chars().take(200).collect();
         if svc.state.catalog.search != query {
             svc.state.catalog.search = query;
@@ -459,15 +448,17 @@ pub(crate) fn handle_action(
         }
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "catalog.lookup" {
+    if id == "catalog.lookup" || link {
         let g = svc
             .rt
             .block_on(api::get_game(game_id))
             .map_err(|e| rpc_err(&e))?
-            .ok_or_else(|| rpc_err("Jogo não encontrado."))?;
+            .ok_or_else(|| rpc_err(t.pick("Jogo não encontrado.", "Game not found.")))?;
         let domain = effective_domain(&g);
         let trimmed = val.trim();
-        svc.state.catalog.lookup_ref = trimmed.to_string();
+        if !link {
+            svc.state.catalog.lookup_ref = trimmed.to_string();
+        }
         let mod_id = if let Ok(n) = trimmed.parse::<u64>() {
             n
         } else if let Some((link_dom, n)) = parse_nexus_mod_link(trimmed) {
@@ -476,10 +467,10 @@ pub(crate) fn handle_action(
             }
             n
         } else {
-            return Err(rpc_err(t.pick("Informe um ID numérico ou link do mod no Nexus.", "Enter a mod ID or Nexus mod URL.")));
+            return Err(rpc_err(t.pick("Cole o link ou o número do mod no Nexus.", "Paste the mod's link or number on Nexus.")));
         };
         if mod_id == 0 {
-            return Err(rpc_err(t.pick("ID de mod inválido.", "Invalid mod ID.")));
+            return Err(rpc_err(t.pick("Número de mod inválido.", "Invalid mod number.")));
         }
         return open_mod_detail(svc, &domain, mod_id);
     }

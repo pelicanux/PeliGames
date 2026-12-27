@@ -2,9 +2,9 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "nexus",
-  "version": "0.1.22",
+  "version": "0.2.0",
   "name": "Nexus Mods",
-  "summary": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
+  "summary": "Install, order and turn mods on or off, from Nexus Mods or from your own files.",
   "author": "PeliGames contributors",
   "license": "GPL-3.0-only",
   "repository": "https://www.nexusmods.com",
@@ -23,14 +23,18 @@
       "route": "preferences",
       "title": "Nexus Mods",
       "descriptions": {
-        "en": "Connect your Nexus Mods account, manage global mod backups, and register nxm:// links.",
-        "pt-BR": "Conecte sua conta do Nexus Mods, gerencie backups globais de mods e registre links nxm://."
+        "en": "Connect your Nexus Mods account and keep copies of your games' mods.",
+        "pt-BR": "Conecte sua conta do Nexus Mods e guarde cópias dos mods dos seus jogos."
       }
     },
     {
       "target": "game-mods",
       "route": "game", "reset_category": "management",
-      "title": "Mods, collections, load order and game recovery"
+      "title": "Mods, collections, load order and game recovery",
+      "descriptions": {
+        "en": "Add mods from Nexus or from a file and turn them on or off.",
+        "pt-BR": "Adicione mods do Nexus ou de um arquivo e ligue ou desligue cada um."
+      }
     }
   ],
   "dependencies": {},

@@ -1,171 +1,90 @@
-//! `Perfis e saves` category: user mod profiles and savegame inspection / plugin sync.
-use super::{Service, UiState, UiText, rpc_err, safe_id};
+//! `Perfis e saves` category: the profile in use and the way to its pages.
+use super::{
+    controls::{self, button, row, section, text},
+    rpc_err, Service, UiText,
+};
 use crate::commands::api::{self, GameView};
-use peligames_addon_kit::native_ui::{Category, Choice, Control, Section};
+use peligames_addon_kit::{
+    native_ui::{Category, Choice, Control},
+    protocol::RpcError,
+};
 use serde_json::{json, Value};
 
-pub(super) fn category(
-    t: &UiText,
-    state: &UiState,
-    game: &GameView,
-    profiles: Option<&Value>,
-    saves: Option<&Value>,
-) -> Category {
-    let mut sections = Vec::new();
-    let profile_items = profiles.and_then(|v| v.as_array());
-
-    if let Some(list) = profile_items {
-        let mut active_id = String::new();
-        let mut choices = Vec::new();
-        for p in list {
-            let pid = p["id"].as_str().unwrap_or("").to_string();
-            let pname = p["name"].as_str().unwrap_or("Perfil").to_string();
-            if p["active"].as_bool().unwrap_or(false) {
-                active_id = pid.clone();
-            }
-            choices.push(Choice {
-                value: pid,
-                label: pname,
-            });
-        }
-        let mut p_controls = Vec::new();
-        if !choices.is_empty() {
-            p_controls.push(Control::Select {
-                id: "profiles.switch".into(),
-                label: t.pick("Perfil ativo", "Active profile").into(),
-                value: active_id,
-                choices,
-                enabled: !game.running,
-            });
-        }
-        p_controls.push(Control::Input {
-            id: "profiles.create".into(),
-            label: t.pick("Criar novo perfil", "Create new profile").into(),
-            placeholder: t.pick("Nome do perfil...", "Profile name...").into(),
-            value: state.profile_name_draft.clone(),
-            submit_label: t.pick("Criar", "Create").into(),
-            enabled: !game.running,
-        });
-        p_controls.push(Control::Inline {
-            controls: vec![
-                Control::Button {
-                    id: "profiles.open".into(),
-                    label: t.pick("Gerenciador completo de perfis", "Open Profiles manager").into(),
+pub(super) fn category(t: &UiText, game: &GameView, profiles: Option<&Value>) -> Category {
+    let list = profiles.and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let active = list.iter().find(|profile| profile["active"] == true);
+    let mut controls = Vec::new();
+    if list.is_empty() {
+        controls.push(text(t.pick(
+            "Os perfis aparecem aqui depois do primeiro mod.",
+            "Profiles show up here after the first mod.",
+        )));
+    } else {
+        controls.push(row(
+            t.pick("Perfil em uso", "Profile in use"),
+            t.pick(
+                "Cada perfil guarda quais mods estão ligados e a ordem deles.",
+                "Each profile remembers which mods are on and their order.",
+            ),
+            vec![
+                Control::Select {
+                    id: "profiles.switch".into(),
+                    label: String::new(),
+                    value: active.and_then(|profile| profile["id"].as_str()).unwrap_or_default().into(),
+                    choices: list
+                        .iter()
+                        .map(|profile| Choice {
+                            value: profile["id"].as_str().unwrap_or_default().into(),
+                            label: profile["name"].as_str().unwrap_or(t.pick("Perfil", "Profile")).into(),
+                        })
+                        .collect(),
                     enabled: !game.running,
-                    danger: false,
-                    confirmation: None,
                 },
-                Control::Button {
-                    id: "saves.open".into(),
-                    label: t.pick("Inspecionar saves e capturas", "Open Saves inspector").into(),
-                    enabled: game.saves_supported,
-                    danger: false,
-                    confirmation: None,
-                },
+                button("profiles.open", t.pick("Gerenciar perfis", "Manage profiles"), !game.running),
             ],
-        });
-        sections.push(Section {
-            title: t.pick("Perfis de mods", "Mod profiles").into(),
-            columns: false,
-            controls: p_controls,
-        });
+        ));
     }
-
-    if let Some(sv) = saves {
-        if let Some(arr) = sv.get("saves").and_then(Value::as_array) {
-            let mut s_controls = Vec::new();
-            for s in arr.iter().take(20) {
-                let file = s["file"].as_str().unwrap_or("").to_string();
-                let char_name = s["character"].as_str().unwrap_or(&file).to_string();
-                let missing = s["missing"]
-                    .as_array()
-                    .map(|a| a.len())
-                    .unwrap_or(0);
-                s_controls.push(Control::Row {
-                    label: char_name,
-                    text: format!(
-                        "{file} · {}",
-                        if missing > 0 {
-                            format!("{missing} {}", t.pick("plugins ausentes", "missing plugins"))
-                        } else {
-                            t.pick("todos os plugins presentes", "all plugins present").into()
-                        }
-                    ),
-                    controls: vec![Control::Button {
-                        id: format!("saves.restore.{}", safe_id(&file)),
-                        label: t.pick("Sincronizar plugins", "Sync plugins").into(),
-                        enabled: true,
-                        danger: false,
-                        confirmation: None,
-                    }],
-                });
-            }
-            if !s_controls.is_empty() {
-                sections.push(Section {
-                    title: t.pick("Saves do jogo", "Game saves").into(),
-                    columns: false,
-                    controls: s_controls,
-                });
-            }
-        }
+    if game.saves_supported {
+        controls.push(row(
+            "Saves",
+            t.pick(
+                "Veja seus saves, confira se falta algum plugin e traga saves de outro perfil.",
+                "See your saves, check for missing plugins and bring saves from another profile.",
+            ),
+            vec![button("saves.open", t.pick("Ver saves", "View saves"), true)],
+        ));
     }
-
-    let enabled = !sections.is_empty();
-    if !enabled {
-        sections.push(Section {
-            title: String::new(),
-            columns: false,
-            controls: vec![Control::Text {
-                label: t.pick("Perfis", "Profiles").into(),
-                text: t.pick("Perfis disponíveis ao instalar mods.", "Profiles available once mods are configured.").into(),
-            }],
-        });
-    }
-
-    Category {
-        id: "profiles".into(),
-        label: t.pick("Perfis e saves", "Profiles & saves").into(),
-        icon: "folder".into(),
-        hint: t.pick(
-            "Alterne entre listas de mods separadas e compare plugins com saves.",
-            "Switch isolated mod profiles and match plugins with save files.",
-        )
-        .into(),
-        enabled,
-        hide_header: false,
-        sections,
-    }
+    let label = if game.saves_supported { t.pick("Perfis e saves", "Profiles & saves") } else { t.pick("Perfis", "Profiles") };
+    controls::category("profiles", label, "folder", "", vec![section("", controls)])
 }
 
-pub(super) fn handle_action(
-    svc: &mut Service,
-    game_id: &str,
-    id: &str,
-    val: &str,
-    t: &UiText,
-) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
-    if id == "profiles.switch" {
-        svc.rt
-            .block_on(api::switch_user_profile(game_id, val))
-            .map_err(|e| rpc_err(&e))?;
-        return Ok(Some(json!({ "ok": true })));
+pub(super) fn handle_action(svc: &mut Service, game_id: &str, id: &str, val: &str) -> Result<Option<Value>, RpcError> {
+    if id != "profiles.switch" {
+        return Ok(None);
     }
-    if let Some(sid) = id.strip_prefix("saves.restore.") {
-        if let Ok(sv) = svc.rt.block_on(api::saves(game_id)) {
-            if let Some(arr) = sv.get("saves").and_then(Value::as_array) {
-                if let Some(file) = arr
-                    .iter()
-                    .filter_map(|s| s["file"].as_str())
-                    .find(|f| safe_id(f) == sid)
-                {
-                    svc.rt
-                        .block_on(api::restore_save_plugins(game_id, file))
-                        .map_err(|e| rpc_err(&e))?;
-                    svc.state.note = Some(t.pick("Plugins restaurados pelo save.", "Plugins synced from save.").into());
-                }
-            }
-        }
-        return Ok(Some(json!({ "ok": true })));
+    svc.rt.block_on(api::switch_user_profile(game_id, val)).map_err(|e| rpc_err(&e))?;
+    Ok(Some(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_only_show_up_in_games_that_have_them() {
+        let page = |saves: bool| {
+            let game: GameView = serde_json::from_value(json!({
+                "id": "g", "name": "Game", "directory": "/fixture/game", "platform": "proton", "compat_data": "",
+                "proton": "", "nexus_domain": "", "adapter": "deployment", "running": true, "deploy_method": "copy",
+                "load_order_kind": "", "saves_supported": saves, "game_tools": [], "mods": [], "detected_mods": [],
+                "frameworks": [],
+            }))
+            .unwrap();
+            let profiles = json!([{ "id": "default", "name": "Padrão", "active": true }]);
+            serde_json::to_string(&category(&UiText::from_lang("pt-BR"), &game, Some(&profiles))).unwrap()
+        };
+        assert!(page(true).contains("saves.open") && page(true).contains("Perfis e saves"));
+        assert!(!page(false).contains("saves.open") && !page(false).contains("Perfis e saves"));
+        assert!(page(false).contains("profiles.open") && !page(false).contains("profiles.create"));
     }
-    Ok(None)
 }

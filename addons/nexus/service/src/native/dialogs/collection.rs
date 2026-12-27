@@ -1,10 +1,13 @@
-//! Nexus Collections dialog & inline section: link/nxm input, revision plan with required/optional mods & FOMOD replay.
+//! Nexus Collections dialog: link/nxm input, revision plan with required/optional mods & FOMOD replay.
 use crate::commands::api::{self, AccountState, GameView};
 use crate::native::{Service, UiState, UiText, rpc_err, state::Subpage};
-use peligames_addon_kit::native_ui::{Category, Choice, Control, Section, Subpage as UiSubpage};
+use peligames_addon_kit::native_ui::{Choice, Control, Section, Subpage as UiSubpage};
 use serde_json::{Value, json};
 
-pub(crate) fn section(
+/// Far above any real collection, and still a page the host accepts.
+const SHOWN: usize = 1000;
+
+fn section(
     t: &UiText,
     state: &UiState,
     game: &GameView,
@@ -22,8 +25,8 @@ pub(crate) fn section(
         Control::Text {
             label: String::new(),
             text: t.pick(
-                "Cole o link da página da coleção no Nexus (ou abra um link nxm:// de coleção). Os mods entram na fila de downloads e são instalados com as escolhas FOMOD da coleção quando correspondem ao instalador.",
-                "Paste a Nexus Collection URL or open an nxm:// collection link. Mods are queued and replayed with the curator's FOMOD choices.",
+                "Cole o link da página da coleção no Nexus. Os mods dela vão para Downloads e são instalados com as escolhas de quem montou a coleção.",
+                "Paste the link of the collection's page on Nexus. Its mods go to Downloads and are installed with the choices of whoever made it.",
             )
             .into(),
         },
@@ -45,7 +48,7 @@ pub(crate) fn section(
                 t.pick("opcionais", "optional")
             ),
         });
-        for m in plan.mods.iter().filter(|m| !m.optional).take(24) {
+        for m in plan.mods.iter().filter(|m| !m.optional).take(SHOWN) {
             controls.push(Control::Row {
                 label: m.name.clone(),
                 text: format!(
@@ -61,7 +64,7 @@ pub(crate) fn section(
                 controls: Vec::new(),
             });
         }
-        for m in plan.mods.iter().filter(|m| m.optional).take(24) {
+        for m in plan.mods.iter().filter(|m| m.optional).take(SHOWN) {
             controls.push(Control::Check {
                 id: format!("collection.opt.{}", m.file_id),
                 label: m.name.clone(),
@@ -95,13 +98,13 @@ pub(crate) fn section(
         let present = res["present"].as_u64().unwrap_or(0);
         let manifest_err = res["manifest_error"].as_str();
         controls.push(Control::Text {
-            label: t.pick("Coleção enfileirada", "Collection queued").into(),
+            label: t.pick("Coleção em Downloads", "Collection in Downloads").into(),
             text: format!(
                 "{queued} {} · {present} {}{}",
                 t.pick("na fila", "queued"),
                 t.pick("já instalados", "already present"),
                 manifest_err
-                    .map(|e| format!("\n{}: {e}", t.pick("Aviso de manifesto FOMOD", "Manifest note")))
+                    .map(|e| format!("\n{}: {e}", t.pick("As escolhas da coleção não puderam ser lidas", "The collection's choices could not be read")))
                     .unwrap_or_default()
             ),
         });
@@ -111,43 +114,6 @@ pub(crate) fn section(
         title: t.pick("Coleção Nexus", "Nexus Collection").into(),
         columns: false,
         controls,
-    }
-}
-
-pub(crate) fn category(
-    t: &UiText,
-    state: &UiState,
-    game: &GameView,
-    account: &AccountState,
-) -> Category {
-    let sections = if account.account.is_none() {
-        vec![Section {
-            title: String::new(),
-            columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Collections,
-            )],
-        }]
-    } else {
-        vec![section(t, state, game, account)]
-    };
-
-    Category {
-        id: "collections".into(),
-        label: t.pick("Coleções", "Collections").into(),
-        icon: "menu-cube".into(),
-        hint: t
-            .pick(
-                "Importe e instale coleções completas do Nexus Mods para este jogo.",
-                "Import and install complete Nexus Mods collections for this game.",
-            )
-            .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
     }
 }
 
@@ -161,12 +127,7 @@ pub(crate) fn subpage(
         vec![Section {
             title: String::new(),
             columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Collections,
-            )],
+            controls: vec![crate::native::connection::account_gate_callout(t, account)],
         }]
     } else {
         vec![section(t, state, game, account)]
@@ -180,7 +141,7 @@ pub(crate) fn subpage(
             Choice { value: String::new(), label: t.pick("Coleção", "Collection").into() },
         ],
         back_id: "dialog.close".into(),
-        back_label: t.pick("Cancelar", "Close").into(),
+        back_label: t.pick("Fechar", "Close").into(),
         fullscreen: false,
         sections,
     }
@@ -237,7 +198,7 @@ pub(crate) fn handle_action(
         svc.state.collection.last_result = Some(res);
         svc.state.note = Some(format!(
             "{queued} {}",
-            t.pick("arquivos da coleção enfileirados em Downloads.", "collection files queued in Downloads.")
+            t.pick("arquivos da coleção estão em Downloads.", "collection files are in Downloads.")
         ));
         return Ok(Some(json!({ "ok": true })));
     }

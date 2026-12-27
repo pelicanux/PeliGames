@@ -15,7 +15,7 @@ impl LogTab {
     pub(crate) fn refresh_ms(&self) -> u64 {
         match self {
             LogTab::Current | LogTab::Previous => 2500,
-            LogTab::Mods | LogTab::Crash => 6000,
+            LogTab::Mods => 6000,
         }
     }
 }
@@ -67,7 +67,7 @@ pub(crate) fn subpage(
     let tab_val = match tab {
         LogTab::Current => "current",
         LogTab::Previous => "previous",
-        LogTab::Mods | LogTab::Crash => "mods",
+        LogTab::Mods => "mods",
     };
     let shown = tail(content, limit_lines, LOG_TEXT_BYTES);
 
@@ -87,13 +87,6 @@ pub(crate) fn subpage(
                 Control::Button {
                     id: "logs.open_folder".into(),
                     label: t.pick("Abrir pasta dos logs", "Open logs folder").into(),
-                    enabled: true,
-                    danger: false,
-                    confirmation: None,
-                },
-                Control::Button {
-                    id: "logs.reload".into(),
-                    label: t.pick("Atualizar", "Refresh").into(),
                     enabled: true,
                     danger: false,
                     confirmation: None,
@@ -144,8 +137,8 @@ pub(crate) fn subpage(
             Control::Text {
                 label: String::new(),
                 text: t.pick(
-                    "Logs de loaders (BepInEx, SMAPI, SKSE, UE4SS) e relatórios recentes de crash.",
-                    "Mod loader output and recent crash logs.",
+                    "O que os carregadores de mods registraram e os travamentos recentes.",
+                    "What the mod loaders recorded and recent crashes.",
                 )
                 .into(),
             },
@@ -172,13 +165,6 @@ pub(crate) fn load_content(rt: &tokio::runtime::Runtime, game_id: &str, tab: &Lo
         LogTab::Previous => rt.block_on(api::read_game_logs(game_id, true)),
         // Already includes the recent crash reports.
         LogTab::Mods => rt.block_on(api::read_loader_logs(game_id)).map(|log| with_local_dates(&log, t.pt)),
-        LogTab::Crash => rt.block_on(api::read_crash_logs(game_id)).map(|log| {
-            if log.trim().is_empty() {
-                t.pick("Nenhum log de travamento encontrado.", "No crash logs found.").into()
-            } else {
-                with_local_dates(&log, t.pt)
-            }
-        }),
     };
     raw.unwrap_or_else(|e| format!("[ERRO] {e}"))
 }
@@ -226,10 +212,6 @@ pub(crate) fn handle_action(
             _ => LogTab::Current,
         };
         svc.state.subpage = Some(Subpage::Logs { tab, limit_lines: PAGE_LINES });
-        return Ok(Some(json!({ "ok": true })));
-    }
-    // The view that follows every action reads the log again.
-    if id == "logs.reload" {
         return Ok(Some(json!({ "ok": true })));
     }
     if matches!(id, "logs.more" | "logs.latest") {

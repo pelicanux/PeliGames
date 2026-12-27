@@ -24,7 +24,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
     }];
     for o in &others {
         let oid = o["id"].as_str();
-        let oname = o["name"].as_str().unwrap_or("Perfil");
+        let oname = o["name"].as_str().unwrap_or(t.pick("Perfil", "Profile"));
         let count = o["count"].as_u64().unwrap_or(0);
         let tid = oid.map(safe_id).unwrap_or_else(|| "shared".into());
         top_btns.push(Control::Button {
@@ -42,15 +42,12 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
         controls: vec![
             Control::Text {
                 label: String::new(),
-                text: format!(
-                    "{} {}",
-                    t.pick("Saves do perfil:", "Saves scope:"),
-                    if own {
-                        t.pick("Saves próprios deste perfil.", "Own profile saves folder.")
-                    } else {
-                        t.pick("Pasta de saves compartilhada.", "Shared saves folder.")
-                    }
-                ),
+                text: if own {
+                    t.pick("Este perfil tem saves só dele.", "This profile has its own saves.")
+                } else {
+                    t.pick("Este perfil usa os mesmos saves do jogo.", "This profile uses the game's shared saves.")
+                }
+                .into(),
             },
             Control::Inline { controls: top_btns },
         ],
@@ -66,7 +63,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
             let sid = safe_id(file);
             tr_controls.push(Control::Check {
                 id: format!("saves.transfer_pick.{sid}"),
-                label: format!("{ch} · Nível {lvl} · {loc}"),
+                label: format!("{ch} · {} {lvl} · {loc}", t.pick("Nível", "Level")),
                 hint: file.to_string(),
                 checked: tr.chosen.contains(file),
                 enabled: !game.running,
@@ -124,9 +121,9 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
         let sid = safe_id(file);
         let is_open = draft.open_save.as_deref() == Some(file);
 
-        let mut line = format!("Nível {lvl} · {loc} · {play} · #{num}");
+        let mut line = format!("{} {lvl} · {loc} · {play} · #{num}", t.pick("Nível", "Level"));
         if !missing.is_empty() {
-            line.push_str(&format!("\n⚠ {}: {}", t.pick("Plugins ausentes", "Missing plugins"), missing.join(", ")));
+            line.push_str(&format!("\n{}: {}", t.pick("Plugins ausentes", "Missing plugins"), missing.join(", ")));
         }
 
         save_controls.push(Control::Row {
@@ -134,7 +131,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
             text: line,
             controls: vec![Control::Button {
                 id: format!("saves.expand.{sid}"),
-                label: if is_open { "▴".into() } else { t.pick("Detalhes", "Inspect").into() },
+                label: if is_open { t.pick("Recolher", "Collapse") } else { t.pick("Detalhes", "Details") }.into(),
                 enabled: true,
                 danger: false,
                 confirmation: None,
@@ -163,7 +160,7 @@ pub(crate) fn subpage(t: &UiText, game: &GameView, view: &Value, draft: &SavesDr
                 controls: vec![
                     Control::Button {
                         id: format!("saves.restore.{sid}"),
-                        label: t.pick("Sincronizar plugins", "Sync plugins").into(),
+                        label: t.pick("Usar os plugins deste save", "Use this save's plugins").into(),
                         enabled: !game.running,
                         danger: false,
                         confirmation: None,
@@ -235,6 +232,16 @@ pub(crate) fn handle_action(
         }
         return Ok(Some(json!({ "ok": true })));
     }
+    if let Some(sid) = id.strip_prefix("saves.restore.") {
+        if let Some(file) = resolve_save_file(svc, game_id, sid) {
+            svc.rt.block_on(api::restore_save_plugins(game_id, &file)).map_err(|e| rpc_err(&e))?;
+            svc.state.note = Some(
+                t.pick("Pronto: os plugins ligados são os deste save.", "Done: the enabled plugins are the ones in this save.")
+                    .into(),
+            );
+        }
+        return Ok(Some(json!({ "ok": true })));
+    }
     if let Some(sid) = id.strip_prefix("saves.expand.") {
         if let Some(file) = resolve_save_file(svc, game_id, sid) {
             let shot = svc.rt.block_on(api::save_screenshot(game_id, &file)).ok().filter(|s| !s.is_empty());
@@ -257,7 +264,7 @@ pub(crate) fn handle_action(
                 .as_array()?
                 .iter()
                 .find(|o| o["id"].as_str().map(safe_id).as_deref().unwrap_or("shared") == tid)
-                .map(|o| (o["id"].as_str().map(str::to_string), o["name"].as_str().unwrap_or("Perfil").to_string()))
+                .map(|o| (o["id"].as_str().map(str::to_string), o["name"].as_str().unwrap_or(t.pick("Perfil", "Profile")).to_string()))
         });
         let (real_from, from_name) = from_id.unwrap_or((from, t.pick("Compartilhado", "Shared").into()));
         let list = svc
