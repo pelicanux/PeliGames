@@ -83,7 +83,10 @@ impl Shell {
                         .child(value),
                 )
         };
-        let mut facts = div().flex_shrink_0().flex().flex_wrap().gap(px(8.));
+        let mut facts = div()
+            .debug_selector(|| "details-facts".into())
+            .flex_shrink_0()
+            .flex().flex_wrap().gap(px(8.));
         if let Some(info) = &self.details_runtime.analysis {
             let platform = if info.platform.to_lowercase().starts_with("windows") {
                 "Windows".into()

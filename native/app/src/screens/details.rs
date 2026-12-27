@@ -525,7 +525,11 @@ impl Shell {
             .debug_selector(|| "game-details-surface".into())
             .relative()
             .flex_1()
-            .w_full()
+            // An explicit width, not `w_full`: layout first measures the dialog without a width,
+            // where percentages of it resolve to nothing. When the content happens to be as wide
+            // as the surface (one path tile in the overview), that layout is reused as the final
+            // one, with the header squeezed to its minimum width and the text one letter per line.
+            .w(px(surface_width))
             .min_h_0()
             .rounded(px(23.))
             .overflow_hidden()
@@ -1385,3 +1389,6 @@ mod corner_tests;
 #[cfg(all(test, feature = "ui-tests"))]
 #[path = "details/geometry_tests.rs"]
 mod geometry_tests;
+#[cfg(all(test, feature = "ui-tests"))]
+#[path = "details/overview_layout_tests.rs"]
+mod overview_layout_tests;
