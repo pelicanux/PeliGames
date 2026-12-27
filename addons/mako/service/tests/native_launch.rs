@@ -71,6 +71,18 @@ fn disabled_launch_does_not_require_profile_or_runtime() {
     );
 }
 #[test]
+fn a_script_of_an_older_version_opens_through_the_service() {
+    let f = Fixture::new();
+    let selection = json!({"enabled":true,"legacy_profile":f.profile(),"overlay_enabled":false});
+    let output = launch(&f, selection)
+        .args(["/bin/sh", "-c", "printf '%s' \"$VK_INSTANCE_LAYERS\""])
+        .output()
+        .unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{error}");
+    assert_eq!(output.stdout, b"VK_LAYER_MAKO_render");
+}
+#[test]
 fn conflicting_environment_and_external_profile_are_rejected_before_the_game() {
     let f = Fixture::new();
     let profile = f.profile();

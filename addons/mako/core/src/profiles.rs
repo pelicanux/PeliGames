@@ -316,6 +316,10 @@ pub fn prepare(
     write(&base.with_extension("json"), &serialized, 0o600)?;
     write(&selection_file(&profiles, key, label)?, &serialized, 0o600)?;
     snapshots::claim(&script, key)?;
+    // Profiles from before `claim` do not tell their game once their settings changed.
+    if let Some(previous) = previous.filter(|path| read(storage, path).is_ok()) {
+        snapshots::claim(previous, key)?;
+    }
     if !settings.enabled {
         snapshots::retire(&profiles, key, previous)?;
     }

@@ -1,7 +1,7 @@
 //! What each control saves, and what may be saved in each state.
 use super::{hides, shows, Host};
 use peligames_mako::Settings;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{fs, path::Path};
 
 #[test]
@@ -209,6 +209,46 @@ fn being_turned_off_by_the_host_frees_the_runtime_and_keeps_the_settings() {
     assert_eq!((saved.multiplier, saved.enabled), (4, true));
     assert_eq!(saved.mako_fg_mode, "quality");
     assert_eq!(saved.frame_generation_model, "mako-fg");
+}
+
+/// What the host sends for a game that still uses the script of an older version.
+fn legacy() -> Host {
+    let mut host = Host::downloaded();
+    let script = host.files.profile();
+    // Without the owner that is recorded today, and changed since it was named.
+    fs::remove_file(script.with_extension("game")).unwrap();
+    let path = script.with_extension("json");
+    let mut settings: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    settings["multiplier"] = 3.into();
+    fs::write(path, settings.to_string()).unwrap();
+    let data = json!({"enabled": true, "legacy_profile": script, "overlay_enabled": false});
+    host.context["launch"]["selection"] = json!({"enabled": true, "data": data});
+    host
+}
+
+#[test]
+fn an_old_script_keeps_its_settings_and_the_first_choice_replaces_it() {
+    let mut host = legacy();
+    let view = host.view();
+    shows(&view, "game", &["game.mode", "\"value\":\"3\""]);
+    host.act("game.mode", "quality").unwrap();
+    let data = &host.selection()["data"];
+    assert!(data["legacy_profile"].is_null() && data["profile"].is_string());
+    let saved = host.saved();
+    assert_eq!((saved.multiplier, saved.enabled), (3, true));
+    host.act("game.enabled", "false").unwrap();
+    shows(&host.view(), "management", &["\"runtime.remove\""]);
+}
+
+#[test]
+fn resetting_the_game_in_the_launcher_also_frees_an_old_script() {
+    let mut host = legacy();
+    hides(&host.view(), "management", &["\"runtime.remove\""]);
+    host.context["launch"]["selection"]["enabled"] = false.into();
+    host.context["launch"]["selection"]["data"]["enabled"] = false.into();
+    shows(&host.view(), "management", &["\"runtime.remove\""]);
+    host.act("game.enabled", "true").unwrap();
+    assert_eq!(host.saved().multiplier, 3);
 }
 
 #[test]
