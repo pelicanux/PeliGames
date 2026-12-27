@@ -162,8 +162,7 @@ fn the_embedded_runner_opens_the_command_and_leaves_its_diagnosis() {
         .unwrap();
     assert_eq!(status.code(), Some(7));
     let session = last_session(&[fixture.root()], &game).unwrap();
-    assert_eq!(session.level, Level::Warning);
-    assert!(session.summary.contains("foi preparado"), "{session:?}");
+    assert_eq!(session.outcome, Outcome::WithoutVulkanWindow, "{session:?}");
 }
 
 #[test]
