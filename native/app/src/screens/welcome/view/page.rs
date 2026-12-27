@@ -3,7 +3,9 @@ use super::{GAP, PADDING, columns};
 use crate::{
     i18n::Translations,
     screens::welcome::{Destination, Event, Slide, Tour, art, slides::Content},
-    widgets::{dialog::modern::Look, icons::icon, palette, typography::spaced},
+    widgets::{
+        dialog::modern::Look, icons::icon, motion::whole_pixel, palette, typography::spaced,
+    },
 };
 use gpui::{prelude::*, *};
 use std::{sync::Arc, time::Duration};
@@ -246,11 +248,7 @@ impl Tour {
         look: Look,
     ) -> Div {
         let height = art::height(slide, width);
-        let screens = div()
-            .relative()
-            .w(px(width))
-            .h(px(height))
-            .children(picture.map(|picture| img(picture).w(px(width)).h(px(height))));
+        let screens = div().relative().w(px(width)).h(px(height));
         div()
             .relative()
             .flex_shrink_0()
@@ -270,16 +268,20 @@ impl Tour {
                     }]),
             )
             .child(if still {
-                screens.into_any_element()
+                screens
+                    .children(picture.map(|picture| img(picture).w(px(width)).h(px(height))))
+                    .into_any_element()
             } else {
-                // `welcome-float`.
+                // `welcome-float`. Layout only has whole pixels, too coarse for this movement.
                 screens
                     .with_animation(
                         "welcome-float",
                         Animation::new(FLOAT).repeat().with_easing(|time| {
                             (1. - (time * std::f32::consts::TAU).cos()) / 2.
                         }),
-                        |screens, lift| screens.top(px(-5. * lift)),
+                        move |screens, lift| {
+                            screens.children(picture.clone().map(|picture| lifted(picture, lift)))
+                        },
                     )
                     .into_any_element()
             })
@@ -295,4 +297,25 @@ impl Tour {
                     )),
             )
     }
+}
+
+/// The picture in its own size, `lift` (0 to 1) of the way up. Both ends are on whole device
+/// pixels, where it is as sharp as at rest.
+fn lifted(picture: Arc<RenderImage>, lift: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let device = window.scale_factor();
+            let whole = |value| whole_pixel(value, device);
+            let mut size = picture.size(0).map(|side| px(side.0 as f32 / device));
+            // A picture made for another width is stretched until the new one is ready.
+            if (size.width - bounds.size.width).abs() > px(1.) {
+                size = bounds.size;
+            }
+            let origin = bounds.origin.map(whole) - point(px(0.), whole(px(5.)) * lift);
+            let place = Bounds::new(origin, size);
+            let _ = window.paint_image_unsnapped(place, place, Corners::default(), picture, 0, false);
+        },
+    )
+    .size_full()
 }
