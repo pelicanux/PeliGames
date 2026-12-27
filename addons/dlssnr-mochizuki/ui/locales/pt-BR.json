@@ -140,5 +140,9 @@
   "lumenite_copy_empty": "Nenhuma cópia guardada. Ela é criada na primeira instalação com LumeniteFX.",
   "delete_copy": "Apagar cópia",
   "lumenite_copy_confirm": "Apagar a cópia guardada? O LumeniteFX será baixado de novo quando for preciso.",
+  "support_logs": "Logs para suporte",
+  "support_logs_hint": "Junta os logs, as configurações e os arquivos de falha da pasta do jogo com dados do sistema, como caminhos de pastas, nome do computador e placa de vídeo. Nada é enviado; confira o arquivo antes de compartilhar.",
+  "collect_logs": "Juntar logs",
+  "logs_saved": "Logs guardados em",
   "back": "Voltar"
 }

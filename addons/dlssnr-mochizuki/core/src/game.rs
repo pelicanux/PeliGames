@@ -9,7 +9,7 @@ use crate::{
     quality::{self, OptimizedNetwork, Quality},
     runtime,
     script_runner::{self, InstallExtras},
-    settings,
+    settings, support_logs,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
@@ -29,6 +29,8 @@ pub struct State {
     pub small_optimized: bool,
     pub optimized: bool,
     pub lumenite: bool,
+    /// The backend can pack the game's logs.
+    pub logs: bool,
     pub optimized_layers: Option<u8>,
     /// Levels of the optimized networks: the installed game's, else the
     /// backend's defaults. Absent when neither has them.
@@ -107,6 +109,7 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
             }),
         optimized: networks::original_optimized(&script),
         lumenite: script_runner::supports_lumenite(&script),
+        logs: support_logs::supported(&script),
         optimized_layers: quality::read(&ini, OptimizedNetwork::Original)
             .map(|quality| quality.level),
         quality: quality(OptimizedNetwork::Original),

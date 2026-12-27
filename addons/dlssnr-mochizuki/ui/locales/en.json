@@ -140,5 +140,9 @@
   "lumenite_copy_empty": "No saved copy. It is created by the first installation with LumeniteFX.",
   "delete_copy": "Delete copy",
   "lumenite_copy_confirm": "Delete the saved copy? LumeniteFX will be downloaded again when needed.",
+  "support_logs": "Logs for support",
+  "support_logs_hint": "Packs the logs, settings and crash files of the game folder with system details such as folder paths, the computer name and the GPU. Nothing is sent; review the file before sharing it.",
+  "collect_logs": "Pack logs",
+  "logs_saved": "Logs packed in",
   "back": "Back"
 }
