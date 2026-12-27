@@ -5,11 +5,9 @@ use crate::{
     installation_records::{self, InstallationRecord, InstalledEntry},
     installation_registry,
     installation_validation::{absolute, append_windows_file, native_wine, runner_backend_with, validate_executable, validate_proton, wine_environment},
-    launch_environment, mangohud_config, paths, playtime, uninstall,
+    launch_environment, mangohud_config, paths, playtime, umu_manager, uninstall,
 };
 pub use crate::execution_registry::ExecutionStatus;
-use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs::{self, File},
@@ -48,7 +46,7 @@ impl ExecutionPaths {
             registry: execution_registry::directory_at(root),
             game_logs: paths::layout::join(root, "game-logs"),
             playtime: paths::layout::join(root, "playtime.json"),
-            mangohud: paths::layout::join(root, "mangohud"),
+            mangohud: paths::layout::join(root, "MangoHUD"),
             umu_runners: paths::layout::join(root, "runners/umu"),
             direct_log_capture: false,
         }
@@ -71,90 +69,6 @@ fn apply_custom_launch_options(command: &mut Command, value: &str) -> Result<(),
     launch_environment::apply(command, &overrides);
     command.args(parsed.args);
     Ok(())
-}
-
-fn apply_advanced_env(
-    command: &mut Command,
-    settings: &crate::advanced_settings::AdvancedSettings,
-) {
-    for spec in crate::advanced_settings::catalog()
-        .into_iter()
-        .filter(|spec| spec.kind == "env")
-    {
-        if settings.on(&spec.id) {
-            let value = if spec.id == "dll_overrides" {
-                &settings.dll_overrides
-            } else {
-                settings.option_values.get(&spec.id).unwrap_or(&spec.value)
-            };
-            command.env(&spec.key, value);
-            for (k, v) in &spec.extra_env {
-                command.env(k, v);
-            }
-        }
-    }
-    if settings.on("hdr") {
-        command.env("DXVK_HDR", "1");
-    }
-}
-
-#[derive(Deserialize)]
-struct UmuInstalled {
-    version: String,
-    sha256: String,
-}
-
-fn safe_umu_version(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() < 80
-        && ![".", ".."].contains(&value)
-        && value
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-}
-
-#[cfg(unix)]
-fn is_executable_mode(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable_mode(path: &Path) -> bool {
-    path.is_file()
-}
-
-fn cached_umu(base: &Path) -> Option<PathBuf> {
-    let installed: UmuInstalled =
-        serde_json::from_slice(&fs::read(base.join("current.json")).ok()?).ok()?;
-    if !safe_umu_version(&installed.version) {
-        return None;
-    }
-    let path = base.join(&installed.version).join("umu/umu-run");
-    let bytes = fs::read(&path).ok()?;
-    if format!("{:x}", Sha256::digest(&bytes)) != installed.sha256 {
-        return None;
-    }
-    is_executable_mode(&path).then_some(path)
-}
-
-pub fn find_umu_at(umu_dir: &Path, home: &Path) -> Result<PathBuf, String> {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("umu-run");
-            if crate::installation_validation::executable_file(&candidate) {
-                return candidate.canonicalize().map_err(|e| e.to_string());
-            }
-        }
-    }
-    let local = home.join(".local/bin/umu-run");
-    if crate::installation_validation::executable_file(&local) {
-        return Ok(local);
-    }
-    if let Some(cached) = cached_umu(umu_dir) {
-        return Ok(cached);
-    }
-    Err("Runtime UMU não encontrado para executar Proton. Instale o umu-launcher ou selecione Wine nativo.".into())
 }
 
 pub fn lock_prefix(prefix: &Path) -> Result<File, String> {
@@ -196,6 +110,22 @@ fn prepare_peligames_launch(
     executable: Option<&str>,
     extra_arguments: &[String],
 ) -> Result<PreparedLaunch, String> {
+    prepare_peligames_launch_with(
+        paths,
+        path,
+        executable,
+        extra_arguments,
+        crate::advanced_settings::executable_on_path,
+    )
+}
+
+fn prepare_peligames_launch_with(
+    paths: &ExecutionPaths,
+    path: &str,
+    executable: Option<&str>,
+    extra_arguments: &[String],
+    resolve_wrapper: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<PreparedLaunch, String> {
     let (entry, roots) = find_registered_entry(&paths.index, path)?;
     uninstall::ensure_no_copy_dependents_at::<RawSettings, ProfileKind>(
         &paths.index,
@@ -215,16 +145,23 @@ fn prepare_peligames_launch(
         .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
     let prefix = prefix.canonicalize().map_err(|e| e.to_string())?;
 
-    let backend = runner_backend_with(&entry.proton, || find_umu_at(&paths.umu_runners, &paths.home))?;
+    let backend = runner_backend_with(&entry.proton, || {
+        umu_manager::resolve(&paths.umu_runners, &paths.home, &|| false)
+    })?;
     let settings: crate::advanced_settings::AdvancedSettings = serde_json::from_value(
         serde_json::to_value(&entry.advanced).map_err(|e| e.to_string())?,
     )
     .unwrap_or_default();
 
-    let wine = native_wine(&proton_path);
-    let mut command = Command::new(wine.as_deref().unwrap_or(&backend));
+    settings.validate_runner(&proton_path)?;
+
+    let mut command = crate::advanced_settings::configured_launch_command_at(
+        &paths.mangohud,
+        &backend,
+        Some(&settings),
+        resolve_wrapper,
+    )?;
     peligames_mod_config::process::host_environment(&mut command);
-    apply_advanced_env(&mut command, &settings);
 
     append_windows_file(&mut command, &executable_path);
     command.current_dir(
@@ -242,7 +179,7 @@ fn prepare_peligames_launch(
         .env_remove("UMU_NO_PROTON")
         .env_remove("UMU_NO_RUNTIME")
         .stdin(Stdio::null());
-    if wine.is_some() {
+    if native_wine(&proton_path).is_some() {
         wine_environment(&mut command, &proton_path, &prefix);
     }
 
@@ -256,27 +193,12 @@ fn prepare_peligames_launch(
         command.args(extra_arguments);
     }
 
-    let mangohud_flag = settings.options.get("mangohud") == Some(&true)
-        || settings.options.get("mangohud_env") == Some(&true);
-    if mangohud_flag
-        || settings.mangohud_fps_limit.is_some()
-        || settings.mangohud_enabled.is_some()
-    {
-        mangohud_config::apply_with_preset_at(
-            &paths.mangohud,
-            &mut command,
-            mangohud_flag,
-            settings.mangohud_fps_limit,
-            settings.mangohud_enabled,
-            settings.mangohud_preset.as_ref(),
-        )?;
-        mangohud_config::apply_game_logs_at(
-            &paths.mangohud,
-            &mut command,
-            &entry.name,
-            settings.mangohud_preset.as_ref(),
-        )?;
-    }
+    mangohud_config::apply_game_logs_at(
+        &paths.mangohud,
+        &mut command,
+        &entry.name,
+        settings.mangohud_preset.as_ref(),
+    )?;
 
     Ok(PreparedLaunch {
         name: entry.name,
@@ -284,6 +206,39 @@ fn prepare_peligames_launch(
         prefix,
         executable: executable_path,
     })
+}
+
+/// Installs UMU when the game's Proton needs it and the system has none. Meanwhile the
+/// game is published as starting, so any launcher window can show and stop it.
+/// Returns the final status when the user cancels.
+fn prepare_umu_with(
+    paths: &ExecutionPaths,
+    path: &str,
+    resolve: impl FnOnce(&Path, &Path, umu_manager::Cancelled) -> Result<PathBuf, String>,
+) -> Result<Option<ExecutionStatus>, String> {
+    let (entry, _) = find_registered_entry(&paths.index, path)?;
+    if native_wine(&validate_proton(&entry.proton)?).is_some()
+        || umu_manager::installed(&paths.umu_runners, &paths.home)?.is_some()
+    {
+        return Ok(None);
+    }
+    let mut status = ExecutionStatus {
+        id: uuid::Uuid::new_v4().to_string(),
+        path: path.into(),
+        state: "starting".into(),
+        log: String::new(),
+        error: None,
+    };
+    execution_registry::publish(&paths.registry, &status)?;
+    let cancelled = || execution_registry::cancellation_requested(&paths.registry, &status.id);
+    let result = resolve(&paths.umu_runners, &paths.home, &cancelled);
+    let stopped = cancelled();
+    execution_registry::finish(&paths.registry, &status.id);
+    if stopped {
+        status.state = "cancelled".into();
+        return Ok(Some(status));
+    }
+    result.map(|_| None)
 }
 
 fn capture_execution_log(
@@ -498,6 +453,11 @@ impl ExecutionManager {
         executable: Option<&str>,
         arguments: &[String],
     ) -> Result<ExecutionStatus, String> {
+        // Before taking the session lock: status polling and Stop must keep working
+        // during a download.
+        if let Some(cancelled) = prepare_umu_with(paths, path, umu_manager::resolve)? {
+            return Ok(cancelled);
+        }
         let mut sessions = self.owned_sessions.lock().map_err(|e| e.to_string())?;
         let current = sessions
             .iter()
@@ -1290,6 +1250,230 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
         assert!(log_text.contains("--arg1"));
         let recorded = playtime::read_at(&paths.playtime);
         assert!(recorded.contains_key(&entry_path));
+    }
+
+    fn edit_entry(
+        paths: &ExecutionPaths,
+        game_dir: &Path,
+        edit: impl FnOnce(&mut InstalledGameEntry),
+    ) {
+        let mut record = installation_registry::read::<InstalledRecord>(&paths.index, game_dir)
+            .unwrap()
+            .unwrap();
+        edit(&mut record.entries[0]);
+        installation_registry::store(&paths.index, &record).unwrap();
+    }
+
+    fn save_options(paths: &ExecutionPaths, game_dir: &Path, advanced: serde_json::Value) {
+        edit_entry(paths, game_dir, |entry| {
+            entry.advanced = serde_json::from_value(advanced).unwrap();
+            entry.advanced.insert("schema_version".into(), 2.into());
+        });
+    }
+
+    /// Switches the fixture to a Proton runner, which needs UMU to start.
+    fn use_proton(temp: &TempDir, paths: &ExecutionPaths, game_dir: &Path) {
+        let proton = temp.0.join("GE-Proton");
+        write_exec(&proton.join("proton"), "#!/bin/sh\nexit 0\n");
+        edit_entry(paths, game_dir, |entry| {
+            entry.proton = proton.to_string_lossy().into_owned();
+        });
+    }
+
+    fn prepared_words(paths: &ExecutionPaths, path: &str, program: Option<&str>) -> Vec<String> {
+        let command = prepare_peligames_launch_with(paths, path, program, &["--extra".into()], |tool| {
+            Ok(Path::new("/tools").join(tool))
+        })
+        .unwrap()
+        .command;
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn saved_launch_tools_wrap_the_runner_in_the_original_order() {
+        let temp = TempDir::new("peligames-exec-tools");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Tools Game", "#!/bin/sh\nexit 0\n");
+        let wine = temp
+            .0
+            .canonicalize()
+            .unwrap()
+            .join("wine-runner/bin/wine")
+            .to_string_lossy()
+            .into_owned();
+        let wrapper = |enabled| {
+            serde_json::json!({"program": "/opt/my wrapper", "arguments": "--mode 'a b'", "enabled": enabled})
+        };
+        let gamescope = serde_json::json!({
+            "model_version": 2, "enable_upscaling": true, "width": 1280, "height": 720,
+            "output_width": 2560, "output_height": 1440, "filter": "fsr", "window_type": "fullscreen"
+        });
+        let scope_words = [
+            "/tools/gamescope", "-w", "1280", "-h", "720", "-W", "2560", "-H", "1440", "-F", "fsr",
+            "-f", "--",
+        ];
+        let gamemode = serde_json::json!({"gamemode": true});
+        let cases: [(serde_json::Value, Vec<&str>); 6] = [
+            (serde_json::json!({}), vec![]),
+            (serde_json::json!({"wrappers": [wrapper(false)], "options": {"gamemode": false}}), vec![]),
+            (serde_json::json!({"wrappers": [wrapper(true)]}), vec!["/opt/my wrapper", "--mode", "a b"]),
+            (serde_json::json!({"gamescope": gamescope}), scope_words.to_vec()),
+            (serde_json::json!({"options": gamemode}), vec!["/tools/gamemoderun"]),
+            (
+                serde_json::json!({"wrappers": [wrapper(true)], "gamescope": gamescope, "options": gamemode}),
+                ["/opt/my wrapper", "--mode", "a b"]
+                    .into_iter()
+                    .chain(scope_words)
+                    .chain(["/tools/gamemoderun"])
+                    .collect(),
+            ),
+        ];
+        for (options, tools) in cases {
+            save_options(&paths, &game_dir, options.clone());
+            let mut expected = tools;
+            expected.extend([wine.as_str(), path.as_str(), "--arg1"]);
+            assert_eq!(prepared_words(&paths, &path, None), expected, "{options}");
+        }
+
+        // Another program of the prefix gets the same tools and its own arguments.
+        let words = prepared_words(&paths, &path, Some(&path));
+        assert_eq!(words.first().unwrap(), "/opt/my wrapper");
+        assert_eq!(words[words.len() - 3..], [wine.as_str(), &path, "--extra"]);
+
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"options": gamemode, "launch_options": "FOO=bar %command% -dx11"}),
+        );
+        assert_eq!(
+            prepared_words(&paths, &path, None),
+            ["/tools/gamemoderun", &wine, &path, "-dx11"]
+        );
+
+        let missing = prepare_peligames_launch_with(&paths, &path, None, &[], |tool| {
+            Err(format!("{tool} ausente"))
+        });
+        assert_eq!(missing.err().unwrap(), "gamemoderun ausente");
+    }
+
+    #[test]
+    fn enabled_wrapper_really_runs_around_the_game() {
+        let temp = TempDir::new("peligames-exec-wrapper");
+        let (paths, path, game_dir) = register_fixture_game(
+            &temp,
+            "Wrapped Game",
+            "#!/bin/sh\necho \"wrapped=$PELI_WRAPPED args=$*\"\n",
+        );
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"wrappers": [
+                {"program": "/usr/bin/env", "arguments": "PELI_WRAPPED=yes", "enabled": true}
+            ]}),
+        );
+        let manager = ExecutionManager::new();
+        let initial = manager
+            .start_peligames_program(&paths, &path, None, &[])
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        while Instant::now() < deadline && manager.active(&paths) {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let log = fs::read_to_string(&initial.log).unwrap();
+        assert!(log.contains("wrapped=yes args="), "{log}");
+    }
+
+    #[test]
+    fn disabled_options_clear_inherited_variables_and_unsupported_ones_are_refused() {
+        let temp = TempDir::new("peligames-exec-env");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Env Game", "#!/bin/sh\nexit 0\n");
+        let variable = |name: &str| {
+            prepare_peligames_launch(&paths, &path, None, &[])
+                .unwrap()
+                .command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        assert_eq!(variable("DXVK_HDR"), Some(None));
+        save_options(
+            &paths,
+            &game_dir,
+            serde_json::json!({"options": {"dxvk_hdr": true, "pulse_latency": true}}),
+        );
+        assert_eq!(variable("PULSE_LATENCY_MSEC"), Some(Some("60".into())));
+        assert_eq!(variable("DXVK_HDR"), Some(Some("1".into())));
+
+        save_options(&paths, &game_dir, serde_json::json!({"options": {"wow64": true}}));
+        let error = prepare_peligames_launch(&paths, &path, None, &[]).err().unwrap();
+        assert!(error.contains("não funciona com Wine"), "{error}");
+    }
+
+    #[test]
+    fn umu_preparation_is_visible_and_can_be_stopped() {
+        let temp = TempDir::new("peligames-exec-umu-stop");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Umu Game", "#!/bin/sh\nexit 0\n");
+        use_proton(&temp, &paths, &game_dir);
+        let manager = ExecutionManager::new();
+        let outcome = std::thread::scope(|scope| {
+            let start = scope.spawn(|| {
+                prepare_umu_with(&paths, &path, |base, _, cancelled| {
+                    assert_eq!(base, paths.umu_runners);
+                    let deadline = Instant::now() + Duration::from_secs(5);
+                    while !cancelled() {
+                        assert!(Instant::now() < deadline, "Stop never reached the download");
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err("interrompido".into())
+                })
+            });
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let preparing = loop {
+                if let Some(status) = manager.statuses(&paths).unwrap().pop() {
+                    break status;
+                }
+                assert!(Instant::now() < deadline, "preparation was never published");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            assert_eq!((preparing.path.as_str(), preparing.state.as_str()), (path.as_str(), "starting"));
+            manager.cancel(&paths, &preparing.id).unwrap();
+            start.join().unwrap()
+        });
+        let status = outcome.unwrap().expect("a stopped preparation ends the launch");
+        assert_eq!(status.state, "cancelled");
+        assert_eq!(status.error, None);
+        assert!(!manager.active(&paths));
+    }
+
+    #[test]
+    fn umu_failure_releases_the_game_and_a_ready_umu_runs_it() {
+        let temp = TempDir::new("peligames-exec-umu");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Umu Game", "#!/bin/sh\nexit 0\n");
+        // Native Wine never asks for UMU.
+        let unexpected = |_: &Path, _: &Path, _: umu_manager::Cancelled| -> Result<PathBuf, String> {
+            panic!("UMU is not needed")
+        };
+        assert_eq!(prepare_umu_with(&paths, &path, unexpected), Ok(None));
+
+        use_proton(&temp, &paths, &game_dir);
+        let failed = prepare_umu_with(&paths, &path, |_, _, _| Err("sem conexão".into()));
+        assert_eq!(failed, Err("sem conexão".into()));
+        assert!(execution_registry::statuses_at(&paths.registry).is_empty());
+
+        let umu = paths.home.join(".local/bin/umu-run");
+        write_exec(&umu, "#!/bin/sh\nexit 0\n");
+        assert_eq!(prepare_umu_with(&paths, &path, unexpected), Ok(None));
+        save_options(&paths, &game_dir, serde_json::json!({"options": {"gamemode": true}}));
+        assert_eq!(
+            prepared_words(&paths, &path, None),
+            ["/tools/gamemoderun", umu.to_str().unwrap(), &path, "--arg1"]
+        );
     }
 
     #[test]

@@ -16,7 +16,8 @@ pub use peligames_core::{
     launch_profiles::Export as PeliRunExport,
 };
 use peligames_core::{
-    execution, game_settings, installation_records, installation_validation, paths, uninstall,
+    execution, game_settings, installation_records, installation_validation, paths, umu_manager,
+    uninstall,
 };
 use std::{
     collections::BTreeMap,
@@ -216,7 +217,7 @@ impl DesktopServices {
         game_settings::validate_winetricks_runner(&proton, action)?;
         let exec_paths = self.execution_paths(home);
         let umu = installation_validation::runner_backend_with(&proton.to_string_lossy(), || {
-            execution::find_umu_at(&exec_paths.umu_runners, &exec_paths.home)
+            umu_manager::resolve(&exec_paths.umu_runners, &exec_paths.home, &|| false)
         })?;
         std::fs::create_dir_all(prefix).map_err(|e| e.to_string())?;
         let join = execution::prefix_in_use(prefix);
@@ -379,6 +380,19 @@ mod tests {
         let prefix_dir = PathBuf::from(updated.prefix.as_deref().unwrap());
         fs::create_dir_all(prefix_dir.join("drive_c")).unwrap();
         services.set_direct_log_capture(true);
+        // The FPS limit is applied by a host tool that this fixture does not provide.
+        let mut advanced = services.game_advanced_settings(&sources, &updated).unwrap();
+        advanced.mangohud_fps_limit = None;
+        services
+            .update_game_settings(EntrySettings {
+                path: updated.id().to_string(),
+                name: "Updated Title".into(),
+                proton: runner.to_string_lossy().into_owned(),
+                executable: exe2.to_string_lossy().into_owned(),
+                prefix: None,
+                advanced: Some(advanced),
+            })
+            .unwrap();
         let status = services
             .run_peligames_program(&home, updated.id(), exe1.to_str().unwrap(), &[])
             .unwrap()

@@ -56,6 +56,7 @@ pub mod installation_targets;
 pub mod launch_environment;
 pub mod launch_profiles;
 pub mod mangohud_benchmarks;
+pub mod umu_manager;
 pub mod uninstall;
 
 pub mod artwork;

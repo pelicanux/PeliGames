@@ -1,7 +1,7 @@
 //! Real game installer execution, baseline executable discovery, official launcher
 //! recipes, and drag-and-drop executable inspection.
 use crate::{
-    execution::{ExecutionPaths, find_umu_at},
+    execution::ExecutionPaths,
     installation_layout,
     installation_paths::folder_name,
     installation_records::{
@@ -9,7 +9,7 @@ use crate::{
     },
     installation_registry, installation_targets,
     installation_validation::{InstallationRequest, append_windows_file, native_wine, validate_executable, validate_proton, wine_environment},
-    paths,
+    paths, umu_manager,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -535,14 +535,18 @@ fn build_install_command(
     logs: &Path,
     name: &str,
     new_prefix: bool,
+    cancel: &AtomicBool,
 ) -> Result<Command, String> {
     let extension = extension_lower(executable);
     let wine = native_wine(proton);
     let mut command = match wine.as_deref() {
         Some(bin) => Command::new(bin),
         None => {
-            let umu = find_umu_at(&paths.umu_runners, &paths.home)?;
-            Command::new(umu)
+            let umu = umu_manager::resolve(&paths.umu_runners, &paths.home, &|| {
+                cancel.load(Ordering::Relaxed)
+            });
+            check_cancelled(cancel)?;
+            Command::new(umu?)
         }
     };
     append_windows_file(&mut command, executable);
@@ -765,6 +769,7 @@ where
         &logs,
         name,
         !owned_before,
+        cancel,
     )?;
     command.stdout(Stdio::from(log)).stderr(Stdio::from(stderr));
     let mut child = command

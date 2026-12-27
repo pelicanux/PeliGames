@@ -3,7 +3,6 @@
 
 use crate::{
     advanced_settings::{AdvancedSettings, configured_launch_command, parse_custom_launch_options, wrapper_args},
-    execution::find_umu_at,
     installation_validation::validate_proton,
     mangohud_config,
 };
@@ -1446,7 +1445,7 @@ pub fn build_launch_command(
         && let Ok(valid_proton) = validate_proton(proton)
     {
         flatpak_args.push(format!("--filesystem={}:ro", valid_proton.display()));
-        if let Ok(umu) = find_umu_at(umu_dir, home)
+        if let Ok(Some(umu)) = crate::umu_manager::installed(umu_dir, home)
             && let Some(parent) = umu.parent()
         {
             flatpak_args.push(format!("--filesystem={}:ro", parent.display()));

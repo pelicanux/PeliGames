@@ -1,6 +1,6 @@
 //! Resolve registered game prefixes for the Winetricks catalog and operations.
 use crate::{DesktopServices, library::LibraryGame};
-use peligames_core::{execution, installation_validation, paths, wine_tools};
+use peligames_core::{installation_validation, paths, umu_manager, wine_tools};
 use std::path::{Path, PathBuf};
 
 pub use wine_tools::{Action, Package, Progress, cancel};
@@ -50,7 +50,7 @@ impl DesktopServices {
             progress,
             move || {
                 installation_validation::runner_backend_with(&selected, || {
-                    execution::find_umu_at(&paths.umu_runners, &paths.home)
+                    umu_manager::resolve(&paths.umu_runners, &paths.home, &|| false)
                 })
             },
         ))
