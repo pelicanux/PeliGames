@@ -54,7 +54,7 @@ impl Fixture {
         // The fixture implements the native entrypoint contract and passes literal argv on.
         fs::write(payload.join("bin/example-service"),format!("#!/bin/sh\n[ \"$1\" = --peligames-launch ] || exit 90\nprintf '%s\\n' \"$2\"\nshift 3\nexport FIXTURE_VERSION={version}\nexec \"$@\"\n")).unwrap();
         let bytes = package::pack(manifest.clone(), &payload).unwrap();
-        let entry=Entry {manifest, artifacts:BTreeMap::from([(PLATFORM.into(),Artifact {url:"https://github.com/pelicanux/PeliGames/releases/download/fixture/native.zip".into(),bytes:bytes.len() as u64,sha256:package::digest(&bytes)})])};
+        let entry=Entry {presentation:None, manifest, artifacts:BTreeMap::from([(PLATFORM.into(),Artifact {url:"https://github.com/pelicanux/PeliGames/releases/download/fixture/native.zip".into(),bytes:bytes.len() as u64,sha256:package::digest(&bytes)})])};
         let receipt = package::prepare(&self.store().packages, &entry, PLATFORM, &bytes).unwrap();
         self.store()
             .register(&[receipt.clone()], HOST, PLATFORM)
