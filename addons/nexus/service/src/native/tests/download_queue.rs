@@ -225,3 +225,17 @@ fn nxm_desktop_matches_binary_checks_exec_target_and_rejects_legacy_binary() {
     );
     assert!(api::nxm_desktop_matches_binary(&valid_spaces, &addon_bin_spaces));
 }
+
+#[test]
+fn a_finished_download_installs_from_the_queue() {
+    let fixture = Fixture::valheim("queue-install");
+    let mut svc = Service::new().unwrap();
+    let archive = fixture.archive("Alfa", "plugins/Alfa.dll");
+    call_view(&mut svc, &fixture.host, &fixture.game);
+    let game_id = svc.state.active_game_id.clone().unwrap();
+    svc.rt.block_on(api::import_archive(&game_id, &archive)).unwrap();
+    let game = svc.rt.block_on(api::get_game(&game_id)).unwrap().unwrap();
+    let id = format!("dl.install.any.{}", safe_id(&game.mods[0].id));
+    call_action(&mut svc, &fixture.host, &fixture.game, &id, None);
+    assert!(svc.state.install_sequence.is_some(), "the button starts the installation");
+}

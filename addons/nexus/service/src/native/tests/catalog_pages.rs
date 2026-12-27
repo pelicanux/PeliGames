@@ -97,7 +97,7 @@ fn mod_detail_subpage_renders_without_translation_control_or_handler() {
     assert!(!serialized.contains("Traduzir descrição"));
 
     let game_id = svc.state.active_game_id.clone().unwrap();
-    let handled = catalog::detail::handle_action(&mut svc, &game_id, "catalog.detail.translate", "")
+    let handled = catalog::detail::handle_action(&mut svc, &game_id, "catalog.detail.translate")
         .unwrap();
     assert!(handled.is_none());
 

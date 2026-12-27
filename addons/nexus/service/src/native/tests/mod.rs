@@ -122,6 +122,18 @@ impl Fixture {
     }
 }
 
+impl Fixture {
+    /// A mod archive with one file inside.
+    pub fn archive(&self, name: &str, file: &str) -> String {
+        let path = self.root.join(format!("{name}.zip"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(file, zip::write::FileOptions::default()).unwrap();
+        zip.write_all(name.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        path.to_string_lossy().into_owned()
+    }
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         paths::reset_for_test();

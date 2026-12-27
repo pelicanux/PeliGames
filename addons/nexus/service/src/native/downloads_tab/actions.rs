@@ -1,7 +1,8 @@
 //! Actions for an individual download in the live queue.
 use super::super::{
     Service, Subpage, UiText,
-    mods_tab::{self, resolve_mod_id},
+    install_sequence,
+    mods_tab::resolve_mod_id,
     rpc_err, safe_id,
 };
 use crate::commands::api;
@@ -105,13 +106,7 @@ pub(in crate::native) fn handle_action(
     }
     if let Some(rest) = id.strip_prefix("dl.install.") {
         if let Some(mid) = resolve_mod_from_download_or_segment(svc, game_id, rest) {
-            return mods_tab::handle_action(
-                svc,
-                game_id,
-                &format!("mods.install.{}", safe_id(&mid)),
-                val,
-                t,
-            );
+            install_sequence::start(svc, game_id, &mid, t).map_err(|e| rpc_err(&e))?;
         }
         return Ok(Some(json!({ "ok": true })));
     }
