@@ -171,6 +171,8 @@ fn incomplete_versions_are_reported_and_can_be_removed() {
     assert!(!state.ready && state.versions.is_empty());
     assert_eq!(state.damaged, ["1.3.1"]);
     assert_eq!(state.downloadable(), "1.3.1");
+    let refused = download::release(&f.0, Some("1.3.1")).err().unwrap();
+    assert!(refused.contains("Remove the damaged AFMF version"));
     assert!(management::remove(&f.0, "1.3.1")
         .unwrap()
         .damaged

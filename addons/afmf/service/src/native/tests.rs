@@ -217,6 +217,23 @@ fn incomplete_files_are_removed_before_a_new_download() {
 }
 
 #[test]
+fn an_update_with_incomplete_files_is_refused_before_the_download() {
+    let desk = Desk::new();
+    desk.files.runtime("1.3.1");
+    let path = desk.files.runtime("1.4.0");
+    fs::remove_file(path.join("libafmf-linux.so")).unwrap();
+    desk.catalog("1.4.0");
+    let view = desk.view();
+    assert!(management(&view).contains("A versão 1.4.0 está guardada com arquivos incompletos"));
+    assert!(offers(&view, "runtime.remove.1.4.0"));
+    assert!(!offers(&view, "runtime.update.primary"));
+    let refused = desk.act("runtime.update.primary", None).unwrap_err();
+    assert_eq!(refused, Text::new("pt-BR").get("error_damaged"));
+    desk.act("runtime.remove.1.4.0", None).unwrap();
+    assert!(offers(&desk.view(), "runtime.update.primary"));
+}
+
+#[test]
 fn a_saved_option_is_confirmed_once_and_a_refused_one_is_not() {
     let mut desk = Desk::new();
     desk.files.runtime("1.3.1");

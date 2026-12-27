@@ -12,6 +12,8 @@ use std::{
         Arc,
     },
 };
+/// Incomplete files are never replaced without the person asking for it.
+const DAMAGED: &str = "Remove the damaged AFMF version before reinstalling it";
 pub type Progress = Arc<dyn Fn(TransferProgress) + Send + Sync>;
 struct Stage(PathBuf);
 impl Drop for Stage {
@@ -58,8 +60,7 @@ pub fn install_bytes(root: &Path, release: &Release, bytes: &[u8]) -> Result<(),
     runtime::validate(&stage.0)?;
     let destination = runtime::location(root, &release.version)?;
     if destination.exists() {
-        runtime::validate(&destination)
-            .map_err(|_| "Remove the damaged AFMF version before reinstalling it")?;
+        runtime::validate(&destination).map_err(|_| DAMAGED)?;
     } else {
         fs::create_dir_all(destination.parent().ok_or("Invalid runtime path")?)
             .map_err(|e| e.to_string())?;
@@ -67,7 +68,8 @@ pub fn install_bytes(root: &Path, release: &Release, bytes: &[u8]) -> Result<(),
     }
     management::publish(root, release)
 }
-/// The official release to download: `version`, or the newest known one.
+/// The official release to download: `version`, or the newest known one. A version stored with
+/// incomplete files is refused here, before its package is downloaded.
 pub fn release(root: &Path, version: Option<&str>) -> Result<Release, String> {
     peligames_addon_kit::files::check_directory(root)?;
     let release = if version == Some(runtime::RELEASE.0) {
@@ -80,6 +82,10 @@ pub fn release(root: &Path, version: Option<&str>) -> Result<Release, String> {
     }
     if !releases::valid(&release) || !releases::compatible(&release.version) {
         return Err("Unsupported AFMF release".into());
+    }
+    let stored = runtime::location(root, &release.version)?;
+    if stored.exists() && runtime::validate(&stored).is_err() {
+        return Err(DAMAGED.into());
     }
     Ok(release)
 }

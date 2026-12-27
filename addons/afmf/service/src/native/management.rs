@@ -135,15 +135,22 @@ fn installed(
             confirmation: None,
         }],
     }];
-    // A newer version that is already stored is put in use from the list below.
     let stored = state.versions.iter().any(|own| own.version == state.latest);
-    if update && !stored {
+    if update && state.damaged.contains(&state.latest) {
+        body.push(paragraph(t.with(
+            "update_damaged",
+            "version",
+            &state.latest,
+        )));
+    } else if update && stored {
+        // It is put in use from the list below.
+    } else if update {
         body.push(row(
             t.with("new_version", "version", &state.latest),
             "",
             button(UPDATE, t.get("update"), enabled),
         ));
-    } else if state.available && !state.compatible {
+    } else if state.available {
         body.push(paragraph(t.with(
             "update_incompatible",
             "version",
