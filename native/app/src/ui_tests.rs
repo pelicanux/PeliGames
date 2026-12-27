@@ -1193,18 +1193,20 @@ fn titlebar_preferences_credits_and_notification_flows(cx: &mut TestAppContext) 
     cx.run_until_parked();
     cx.update(|_, cx| assert!(view.read(cx).chrome_ui.popup.is_none()));
     view.update(cx, |s, cx| {
-        s.chrome_ui.update = Some(peligames_desktop::launcher_updates::UpdateInfo {
-            current: "0.5.5".into(),
-            latest: Some("v99.0.0".into()),
-            available: true,
-            notes: "Fixture release".into(),
-            packages: vec![],
-            preferred: None,
-            appimage: false,
-            format: String::new(),
-            experimental: false,
+        s.launcher_updates.update(cx, |updater, cx| {
+            updater.offer_for_test(peligames_desktop::launcher_updates::UpdateInfo {
+                current: "0.5.5".into(),
+                latest: Some("v99.0.0".into()),
+                available: true,
+                notes: "Fixture release".into(),
+                packages: vec![],
+                preferred: None,
+                appimage: false,
+                format: String::new(),
+                experimental: false,
+            });
+            cx.notify();
         });
-        cx.notify();
     });
     cx.run_until_parked();
     let target = cx.debug_bounds("update").unwrap().center();
@@ -1241,8 +1243,9 @@ fn update_check_ring_turns_around_the_center_of_its_button(cx: &mut TestAppConte
         cx.add_window_view(|window, cx| Shell::new(services, root.join("home"), window, cx));
     cx.run_until_parked();
     view.update(cx, |shell, cx| {
-        shell.chrome_ui.checking = true;
-        cx.notify();
+        shell
+            .launcher_updates
+            .update(cx, |updater, cx| updater.check(true, cx));
     });
     cx.run_until_parked();
     let button = cx.debug_bounds("update").unwrap();

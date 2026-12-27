@@ -219,23 +219,18 @@ PeliGames installs Nexus Mods mods in **215 games**, with modules based on the V
 
 ## Building from source
 
-1. Install a C/C++ development environment with **Clang 21 or newer**, CMake and `pkg-config`, plus the development packages of ALSA, FreeType, Fontconfig, Wayland, XCB, xkbcommon and Vulkan.
-2. Install [Rust](https://rustup.rs). The PeliRun helper is built along and also needs `rustup target add x86_64-unknown-linux-musl` (on ARM64, use `aarch64-unknown-linux-musl`).
-3. Get the code and the dependencies:
-   ```
-   git clone https://github.com/pelicanux/PeliGames.git
-   cd PeliGames
-   cargo fetch --locked --manifest-path native/Cargo.toml
-   cargo fetch --locked --manifest-path native/launch-runtime/Cargo.toml
-   ```
-4. Build both executables. The script picks a suitable Clang:
-   ```
-   source scripts/native-voice-toolchain.sh
-   cargo build --release --locked --manifest-path native/Cargo.toml -p peligames-native --bins
-   ```
-5. The executables are in `native/target/release/`: `peligames-native` opens the launcher and `pelinstall /path/to/program.exe` opens the installer.
+Build on Ubuntu 24.04 or newer, on the system or in a container. After installing the [requirements](docs/compilation.md) (in Portuguese) and fetching the dependencies:
 
-To build the AppImage, DEB and RPM packages, follow the [build guide (Portuguese)](docs/compilation.md). The code layout is in [native/README.md](native/README.md); to create an add-on, see the [add-on kit](addons/_infra/README.md).
+```sh
+git clone https://github.com/pelicanux/PeliGames.git
+cd PeliGames
+scripts/build-release.sh none                # executables only
+scripts/build-release.sh deb,rpm,appimage    # packages too
+```
+
+The results are in `Release/`: `peligames` opens the launcher and `pelinstall /path/to/program.exe` opens the installer.
+
+The code layout is in [native/README.md](native/README.md); to create an add-on, see the [add-on kit](addons/_infra/README.md).
 
 To contribute interface translations, see the [translation guide](docs/translations.md).
 

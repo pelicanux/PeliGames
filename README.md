@@ -232,23 +232,18 @@ O PeliGames instala mods do Nexus Mods em **215 jogos**, com módulos baseados n
 
 ## Compilar a partir do código
 
-1. Instale um ambiente de desenvolvimento C/C++ com **Clang 21 ou superior**, CMake e `pkg-config`, e os pacotes de desenvolvimento de ALSA, FreeType, Fontconfig, Wayland, XCB, xkbcommon e Vulkan.
-2. Instale o [Rust](https://rustup.rs). O auxiliar PeliRun é compilado junto e exige também `rustup target add x86_64-unknown-linux-musl` (em ARM64, use `aarch64-unknown-linux-musl`).
-3. Baixe o código e as dependências:
-   ```
-   git clone https://github.com/pelicanux/PeliGames.git
-   cd PeliGames
-   cargo fetch --locked --manifest-path native/Cargo.toml
-   cargo fetch --locked --manifest-path native/launch-runtime/Cargo.toml
-   ```
-4. Compile os dois executáveis. O script escolhe um Clang compatível:
-   ```
-   source scripts/native-voice-toolchain.sh
-   cargo build --release --locked --manifest-path native/Cargo.toml -p peligames-native --bins
-   ```
-5. Os executáveis ficam em `native/target/release/`: `peligames-native` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador.
+A compilação é feita em Ubuntu 24.04 ou mais novo, no sistema ou em um contêiner. Depois de instalar os [requisitos](docs/compilation.md#o-que-o-contêiner-precisa-ter) e baixar as dependências:
 
-Para gerar os pacotes AppImage, DEB e RPM, siga o [guia de compilação](docs/compilation.md). A organização do código está em [native/README.md](native/README.md); para criar um add-on, veja o [kit de add-ons](addons/_infra/README.md).
+```sh
+git clone https://github.com/pelicanux/PeliGames.git
+cd PeliGames
+scripts/build-release.sh none                # somente os executáveis
+scripts/build-release.sh deb,rpm,appimage    # também os pacotes
+```
+
+O resultado fica em `Release/`: `peligames` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador. O [guia de compilação](docs/compilation.md) explica os requisitos, a compilação em contêiner e cada pacote.
+
+A organização do código está em [native/README.md](native/README.md); para criar um add-on, veja o [kit de add-ons](addons/_infra/README.md).
 
 Para contribuir com novos idiomas, consulte o [guia de tradução da interface](docs/translations.md).
 

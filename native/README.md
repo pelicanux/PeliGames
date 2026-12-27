@@ -26,7 +26,7 @@ checks run before GPUI starts its threads. Tests use temporary directories and t
 
 ## Development
 
-Install the prerequisites listed in the [main README](../README.en.md#building-from-source).
+Install the prerequisites listed in the [build guide](../docs/compilation.md) (in Portuguese).
 From the repository root:
 
 ```sh

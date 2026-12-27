@@ -2,6 +2,7 @@
 mod instance;
 mod request;
 
+pub(crate) use instance::start_updated;
 pub use instance::{OpenRequests, restart};
 pub use peligames_core::pelinstall::LaunchReport;
 pub use request::OpenRequest;
@@ -232,6 +233,8 @@ fn load(root: PathBuf, requests: OpenRequests, notes: Notes) -> Opening {
     match open_services(true) {
         Ok((profile, services)) => {
             services.update_pelirun_in_background();
+            let updated = services.clone();
+            std::thread::spawn(move || updated.finish_launcher_update());
             Opening::Launcher(Box::new(Launcher {
                 profile,
                 services,

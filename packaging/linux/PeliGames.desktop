@@ -1,10 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name={{name}}
+Name=PeliGames
 Comment=Instalando jogos na base da humilhação
-Exec={{exec}} %u
-Icon={{icon}}
+Exec=peligames
+Icon=peligames
 Terminal=false
-Categories={{categories}}
-MimeType=x-scheme-handler/nxm;
+Categories=Game;
