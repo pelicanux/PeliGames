@@ -1,7 +1,11 @@
 use super::{selection::Verified, Error, ErrorKind, Limits, Result};
 use crate::protocol::{Request, Response, LAUNCHER_ENV, MAX_MESSAGE_BYTES};
 use serde_json::Value;
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
@@ -11,7 +15,7 @@ pub(super) struct Session {
     pub child: Child,
     input: Option<ChildStdin>,
     output: BufReader<ChildStdout>,
-    stderr: tokio::task::JoinHandle<()>,
+    stderr: Option<tokio::task::JoinHandle<()>>,
     next_id: u64,
     #[cfg(unix)]
     group: Option<i32>,
@@ -66,6 +70,12 @@ pub(super) fn command(verified: &Verified, launcher: Option<&Path>) -> Command {
     command.process_group(0);
     command
 }
+/// What the launcher, or a development tool, adds to every service it starts.
+#[derive(Clone, Default)]
+pub(super) struct Environment {
+    pub launcher: Option<PathBuf>,
+    pub show_diagnostics: bool,
+}
 /// Retries while the executable just installed is still open for writing elsewhere.
 pub(super) async fn start(command: &mut Command) -> Result<Child> {
     let mut attempts = 0;
@@ -86,20 +96,25 @@ pub(super) async fn start(command: &mut Command) -> Result<Child> {
     }
 }
 impl Session {
-    pub async fn spawn(verified: Verified, launcher: Option<&Path>) -> Result<Self> {
-        let mut child = start(&mut command(&verified, launcher)).await?;
+    pub async fn spawn(verified: Verified, environment: &Environment) -> Result<Self> {
+        let mut command = command(&verified, environment.launcher.as_deref());
+        if environment.show_diagnostics {
+            command.stderr(Stdio::inherit());
+        }
+        let mut child = start(&mut command).await?;
         let input = child.stdin.take().expect("piped stdin");
         let output = BufReader::new(child.stdout.take().expect("piped stdout"));
-        let mut stderr = child.stderr.take().expect("piped stderr");
         // Continuously drain diagnostics with bounded buffers; never copy raw
         // service output or request parameters into launcher reports.
-        let stderr = tokio::spawn(async move {
-            let mut buffer = [0_u8; 4096];
-            while let Ok(n) = stderr.read(&mut buffer).await {
-                if n == 0 {
-                    break;
+        let stderr = child.stderr.take().map(|mut stderr| {
+            tokio::spawn(async move {
+                let mut buffer = [0_u8; 4096];
+                while let Ok(n) = stderr.read(&mut buffer).await {
+                    if n == 0 {
+                        break;
+                    }
                 }
-            }
+            })
         });
         #[cfg(unix)]
         let group = child.id().and_then(|pid| i32::try_from(pid).ok());
@@ -196,6 +211,11 @@ impl Session {
             ))
         })
     }
+    fn discard_diagnostics(&self) {
+        if let Some(stderr) = &self.stderr {
+            stderr.abort();
+        }
+    }
     fn kill(&mut self) {
         #[cfg(unix)]
         if let Some(group) = self.group.take() {
@@ -221,12 +241,12 @@ impl Session {
         self.input.take();
         self.kill();
         let _ = tokio::time::timeout(limits.reap, self.child.wait()).await;
-        self.stderr.abort();
+        self.discard_diagnostics();
     }
 }
 impl Drop for Session {
     fn drop(&mut self) {
         self.kill();
-        self.stderr.abort();
+        self.discard_diagnostics();
     }
 }
