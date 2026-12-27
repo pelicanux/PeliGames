@@ -3,5 +3,6 @@
   "could_not_run": "Falha ao executar",
   "unsupported_request": "O PeliGames não reconhece este pedido de abertura: {value}",
   "game_not_found": "O jogo deste pedido não foi encontrado na biblioteca. Atualize o atalho pelo PeliGames.",
+  "game_waiting": "O jogo pedido será mostrado assim que a operação ou a tela atual terminar.",
   "link_not_delivered": "O add-on {addon} não recebeu o link. Confira no Add-on Hub se ele está instalado e ativado."
 }

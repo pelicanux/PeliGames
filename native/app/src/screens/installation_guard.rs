@@ -16,6 +16,20 @@ pub(crate) struct State {
     material: crate::widgets::dialog::Material,
 }
 impl Shell {
+    /// Whether leaving now would discard what the user typed or interrupt the panel.
+    pub(crate) fn installation_holds_page(&self, cx: &App) -> bool {
+        self.installation_guard.pending.is_some()
+            || self.installation_panel_closing()
+            || (self.route == Route::Install
+                && (self.installation_busy || self.installation_unfinished(cx)))
+    }
+    fn installation_unfinished(&self, cx: &App) -> bool {
+        !self.game_name.read(cx).content.trim().is_empty()
+            || !self.game_path.read(cx).content.trim().is_empty()
+            || !self.game_directory.read(cx).content.trim().is_empty()
+            || !self.installation_proton.is_empty()
+            || self.installation_reserved.is_some()
+    }
     pub(crate) fn guard_installation_exit(
         &mut self,
         target: NavDestination,
@@ -30,12 +44,7 @@ impl Shell {
         if self.installation_busy {
             return true;
         }
-        let unfinished = !self.game_name.read(cx).content.trim().is_empty()
-            || !self.game_path.read(cx).content.trim().is_empty()
-            || !self.game_directory.read(cx).content.trim().is_empty()
-            || !self.installation_proton.is_empty()
-            || self.installation_reserved.is_some();
-        if !unfinished {
+        if !self.installation_unfinished(cx) {
             return false;
         }
         self.installation_guard.pending = Some(target);

@@ -78,10 +78,19 @@ impl Shell {
             self.rescan_library(cx);
         }
         self.open_requests.showing = Some(cx.spawn(async move |this, cx| {
+            let mut told = false;
             loop {
                 let done = this.update(cx, |shell, cx| {
                     // Positions change while the library is scanned.
                     if shell.library_scanning || shell.launch_teleport.is_some() {
+                        return false;
+                    }
+                    // The page in use is not taken away; the game opens as soon as it is left.
+                    if shell.navigation_blocked(cx) || shell.installation_holds_page(cx) {
+                        if !std::mem::replace(&mut told, true) {
+                            let message = shell.startup_text("game_waiting");
+                            shell.push_notice("info", None, message, None, cx);
+                        }
                         return false;
                     }
                     shell.show_game(&id, cx);
