@@ -64,6 +64,7 @@ fn present(opening: Opening, cx: &mut App) {
             let services = launcher.services.clone();
             (Some(services), open_launcher(*launcher, cx))
         }
+        Opening::Installer(installer) => (None, crate::pelinstall::open(*installer, cx)),
         Opening::Blocked(blocked) => (None, open_notice(blocked, cx)),
     };
     match result {

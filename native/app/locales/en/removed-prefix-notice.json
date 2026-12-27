@@ -1,0 +1,12 @@
+{
+  "title": "Prefix already exists",
+  "cancel": "Cancel",
+  "reuse": "Reuse prefix",
+  "recreate": "Delete and recreate",
+  "recreating": "Recreating…",
+  "removed": "{name} was removed from the library, but its files and prefix are still in this location. Continuing will reuse the existing prefix; it will not create an independent copy.",
+  "prefix": "Existing prefix",
+  "explanation": "To start over, use Delete and recreate. Every file in the folder below will be removed, including games, saves and local settings. You will then continue this operation with a new folder in the same location.",
+  "acknowledge": "I understand that the files in this folder will be permanently deleted.",
+  "executable_inside": "The selected executable is in this folder and would be deleted. To recreate it, first choose an executable or installer outside of it."
+}

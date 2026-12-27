@@ -3,6 +3,8 @@ name = "peligames-native"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+# `pelinstall` only starts the program beside it.
+default-run = "peligames-native"
 
 [dependencies]
 gpui = {version = "=0.2.2", default-features = false, features = ["wayland", "x11", "font-kit", "modifier-key-events"]}

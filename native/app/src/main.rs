@@ -2,6 +2,7 @@ mod addon_nav;
 mod i18n;
 mod navigation;
 mod open_requests;
+mod pelinstall;
 mod scene_bridge;
 mod screens;
 mod startup;
