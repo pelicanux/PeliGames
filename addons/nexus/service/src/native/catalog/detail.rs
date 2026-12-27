@@ -1,6 +1,7 @@
 //! Mod details view (fullscreen subpage): hero thumbnail, requirements & grouped files.
 use super::browse::{effective_domain, open_mod_detail};
-use super::queue_graph::{build_queue, parse_nexus_mod_link, plain_text};
+use super::plain_text::plain_text;
+use super::queue_graph::{build_queue, parse_nexus_mod_link};
 use crate::commands::api::{self, GameView};
 use crate::native::{
     rpc_err,

@@ -357,7 +357,11 @@ impl Panel {
                     s.metric_drop = None;
                 }
                 let model_setup = s.mochi_setup_working().is_some();
-                if let Some(id) = s.request.take().and_then(|request| request.id) {
+                let request = s.request.take();
+                // A failed job may already have applied part of its work.
+                let failed = result.is_err();
+                let refresh_failed_job = !model_setup && failed && request.as_ref().is_some_and(|request| request.job);
+                if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
                 }
                 s.cancel_mangohud_download = false;
@@ -402,6 +406,10 @@ impl Panel {
                     Err(error) if !silent => s.error = Some(error),
                     Err(_) => {}
                 }
+                // One failure does not end the periodic refresh of the view.
+                if failed && let Some(ms) = s.view.as_ref().and_then(|view| view.refresh_ms) {
+                    s.schedule_refresh(ms, cx);
+                }
                 let current_page = s.view.as_deref().and_then(subpage_key);
                 while let Some(queued) = s.queued_actions.pop_front() {
                     if queued.subpage == current_page {
@@ -414,6 +422,9 @@ impl Panel {
                     } else {
                         "The page changed before this action could be applied.".into()
                     });
+                }
+                if refresh_failed_job && s.request.is_none() {
+                    s.load_inner(None, true, cx);
                 }
                 cx.notify();
             });

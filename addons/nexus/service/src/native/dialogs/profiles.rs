@@ -189,7 +189,7 @@ pub(crate) fn handle_action(
         svc.state.profile_copy_current = val == "true";
         return Ok(Some(json!({ "ok": true })));
     }
-    if id == "profiles.create_submit" {
+    if matches!(id, "profiles.create" | "profiles.create_submit") {
         let name = val.trim();
         if name.is_empty() {
             return Err(rpc_err(t.pick("Informe o nome do perfil.", "Enter profile name.")));

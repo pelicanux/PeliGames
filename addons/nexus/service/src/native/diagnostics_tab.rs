@@ -267,31 +267,9 @@ pub(super) fn handle_action(
                 .map_err(|e| rpc_err(&e))?;
             Ok(Some(json!({ "ok": true })))
         }
-        "diag.read_loader" => {
-            let content = dialogs::logs::load_content(svc, game_id, &LogTab::Mods);
-            svc.state.subpage = Some(Subpage::Logs {
-                tab: LogTab::Mods,
-                limit_lines: 1000,
-                content,
-            });
-            Ok(Some(json!({ "ok": true })))
-        }
-        "diag.read_crash" => {
-            let log = svc
-                .rt
-                .block_on(api::read_crash_logs(game_id))
-                .map_err(|e| rpc_err(&e))?;
-            let content = if log.trim().is_empty() {
-                t.pick("Nenhum log de travamento encontrado.", "No crash logs found.")
-                    .into()
-            } else {
-                log
-            };
-            svc.state.subpage = Some(Subpage::Logs {
-                tab: LogTab::Mods,
-                limit_lines: 1000,
-                content,
-            });
+        "diag.read_loader" | "diag.read_crash" => {
+            let tab = if id == "diag.read_crash" { LogTab::Crash } else { LogTab::Mods };
+            svc.state.subpage = Some(Subpage::Logs { tab, limit_lines: dialogs::logs::PAGE_LINES });
             Ok(Some(json!({ "ok": true })))
         }
         "diag.export_report" => {

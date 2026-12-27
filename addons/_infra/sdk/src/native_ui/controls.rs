@@ -2,6 +2,10 @@
 use super::{Choice, StatusItem, SwitchStyle};
 use serde::{Deserialize, Serialize};
 
+/// Sortable element. `action` receives, as its value, `source:target` when a
+/// setting row or pill is dropped on another. An `Item` is more precise: it sends
+/// `source:target:before` or `source:target:after` when dropped, and `source:up`
+/// or `source:down` for Alt+arrow. `value` identifies the element (no `:`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReorderItem {
@@ -523,6 +527,8 @@ pub enum Control {
         accent: Option<bool>,
         #[serde(default)]
         actions: Vec<Control>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reorder: Option<ReorderItem>,
     },
     Toolbar {
         #[serde(default)]
@@ -562,6 +568,8 @@ pub enum Control {
         choices: Vec<RadioChoice>,
         enabled: bool,
     },
+    /// Follows the end of `text` while the view refreshes, unless the reader scrolled
+    /// up. `text` holds at most `LOG_TEXT_BYTES`: a longer log sends its end.
     LogViewer {
         text: String,
         copy_label: String,
@@ -571,6 +579,9 @@ pub enum Control {
         more_label: Option<String>,
         #[serde(default)]
         empty_text: String,
+        /// Extra buttons beside the copy button.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        actions: Vec<Control>,
     },
     Pagination {
         page: u32,

@@ -164,6 +164,11 @@ pub fn clear_last_error() {
     }
 }
 
+/// A collection link still waiting for the page of a game.
+pub fn collection_requested() -> bool {
+    LAST_COLLECTION_REQUEST.lock().is_ok_and(|request| request.is_some())
+}
+
 pub fn take_collection_request() -> Option<String> {
     LAST_COLLECTION_REQUEST.lock().ok()?.take()
 }

@@ -26,13 +26,6 @@ pub(crate) fn is_obsolete_file(file: &Value) -> bool {
     matches!(nexus_file_category(file), 4 | 6 | 7)
 }
 
-pub(crate) fn supported_archive_file(file_name: &str) -> bool {
-    let lower = file_name.trim().to_ascii_lowercase();
-    [".zip", ".7z", ".rar", ".tar", ".tar.gz", ".tgz", ".fbmod", ".pak", ".dll", ".asi"]
-        .iter()
-        .any(|ext| lower.ends_with(ext))
-}
-
 /// Exclusive main files (category 1 or fallback non-optional) vs independent additional files.
 pub(crate) fn partition_queue_files(
     files: &[Value],
@@ -43,7 +36,7 @@ pub(crate) fn partition_queue_files(
         .filter(|f| {
             let fname = f["file_name"].as_str().unwrap_or("");
             let fid = f["file_id"].as_u64();
-            supported_archive_file(fname) && (!is_obsolete_file(f) || fid == selected)
+            api::supported_archive_file(fname) && (!is_obsolete_file(f) || fid == selected)
         })
         .cloned()
         .collect();
@@ -83,50 +76,6 @@ pub(crate) fn parse_nexus_mod_link(url: &str) -> Option<(String, u64)> {
         return Some((parts[0].to_ascii_lowercase(), id));
     }
     None
-}
-
-pub(crate) fn plain_text(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut in_tag = false;
-    let mut chars = raw.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '<' {
-            in_tag = true;
-            continue;
-        }
-        if c == '>' && in_tag {
-            in_tag = false;
-            out.push(' ');
-            continue;
-        }
-        if !in_tag {
-            if c == '[' {
-                // strip basic BBCode like [b], [/b], [size=3], [img]...
-                let mut tag = String::new();
-                while let Some(&n) = chars.peek() {
-                    chars.next();
-                    if n == ']' {
-                        break;
-                    }
-                    tag.push(n);
-                    if tag.len() > 64 {
-                        out.push('[');
-                        out.push_str(&tag);
-                        break;
-                    }
-                }
-                continue;
-            }
-            out.push(c);
-        }
-    }
-    out.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .trim()
-        .to_string()
 }
 
 fn is_optional_note(notes: &str) -> bool {
@@ -376,5 +325,13 @@ mod tests {
         let (main_sel, add_sel) = partition_queue_files(&files, Some(3));
         assert_eq!(main_sel.len(), 2); // MAIN (1) + selected OLD_VERSION (4)
         assert_eq!(add_sel.len(), 2);
+
+        // Only what the installer opens is offered.
+        for name in ["a.ZIP", "b.package", "c.ts4script", "d.fbpack", "0123456789abcdef.patch_0"] {
+            assert!(api::supported_archive_file(name), "{name}");
+        }
+        for name in ["a.tar.gz", "b.asi", "readme.txt"] {
+            assert!(!api::supported_archive_file(name), "{name}");
+        }
     }
 }

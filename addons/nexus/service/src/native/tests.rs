@@ -128,6 +128,230 @@ fn hub_and_game_views_place_connection_inside_gerenciar_and_validate() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// Runs an action whose work continues in the background and returns its outcome.
+fn finish_job(svc: &mut Service, host: &Value, ctx: &Value, id: &str, val: &str) -> Value {
+    let started = svc
+        .handle(
+            "native.action",
+            json!({ "host": host, "request": { "context": ctx, "action": { "id": id, "value": val } } }),
+        )
+        .unwrap();
+    let job = started["job"].as_u64().expect("background job");
+    loop {
+        let status = svc.handle("job.inspect", json!({ "id": job })).unwrap();
+        if status["done"] == true {
+            return status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn installed_rows(view: &View) -> Vec<(String, String, Option<ui::ReorderItem>)> {
+    let Some(ui::Control::Split { left, .. }) = view.categories[0].sections[0].controls.first() else {
+        panic!("mods dashboard expected");
+    };
+    left.iter()
+        .find_map(|control| match control {
+            ui::Control::ScrollList { items, .. } => Some(items),
+            _ => None,
+        })
+        .unwrap()
+        .iter()
+        .filter_map(|item| match item {
+            ui::Control::Item { badge, title, reorder, .. } => {
+                Some((badge.clone().unwrap(), title.clone(), reorder.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn installed_mods_are_reordered_by_dropping_and_by_keyboard() {
+    let root = fixture_root("reorder");
+    let comp = root.join("components/addons/nexus");
+    fs::create_dir_all(&comp).unwrap();
+    let game_dir = root.join("FakeValheim");
+    fs::create_dir_all(game_dir.join("valheim_Data")).unwrap();
+    fs::write(game_dir.join("valheim.x86_64"), b"\x7fELFfixture").unwrap();
+    fs::write(game_dir.join("valheim_Data/globalgamemanagers"), b"fixture").unwrap();
+    let mut svc = Service::new().unwrap();
+    let host = json!({ "component_directory": comp });
+    let ctx = json!({
+        "language": "pt-BR", "directory": game_dir, "native_game": true, "game_name": "Valheim"
+    });
+    call_view(&mut svc, &host, &ctx);
+    for name in ["Alfa", "Beta", "Gama"] {
+        let path = root.join(format!("{name}.zip"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        zip.start_file(format!("plugins/{name}.dll"), zip::write::FileOptions::default()).unwrap();
+        zip.write_all(name.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        call_action(&mut svc, &host, &ctx, "mods.import", path.to_str());
+    }
+    let names = |view: &View| installed_rows(view).into_iter().map(|row| row.1).collect::<Vec<_>>();
+    let view = call_view(&mut svc, &host, &ctx);
+    let start = names(&view);
+    assert_eq!(start.len(), 3);
+    let id = |view: &View, index: usize| installed_rows(view)[index].2.clone().expect("sortable row").value;
+
+    let (first, last) = (id(&view, 0), id(&view, 2));
+    let status = finish_job(&mut svc, &host, &ctx, "mods.reorder", &format!("{first}:{last}:after"));
+    assert!(status["error"].is_null(), "{status}");
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(names(&view), [&start[1], &start[2], &start[0]].map(String::clone));
+
+    finish_job(&mut svc, &host, &ctx, "mods.reorder", &format!("{first}:up"));
+    // A filtered list keeps the positions of the complete one.
+    call_action(&mut svc, &host, &ctx, "mods.filter", Some(&start[0]));
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(installed_rows(&view).iter().map(|row| row.0.as_str()).collect::<Vec<_>>(), ["2"]);
+    call_action(&mut svc, &host, &ctx, "mods.filter", Some(""));
+
+    // Closing the search only clears the search.
+    call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
+    call_view(&mut svc, &host, &ctx);
+    svc.state.order_tab = order_tab::Tab::Tools;
+    call_action(&mut svc, &host, &ctx, "mods.search.toggle", None);
+    assert!(!svc.state.mod_search_open && svc.state.order_tab == order_tab::Tab::Tools);
+
+    // A new profile copies the current one; the active profile offers no removal.
+    call_action(&mut svc, &host, &ctx, "profiles.create", Some("  Segundo  "));
+    let view = call_view(&mut svc, &host, &ctx);
+    let profiles = serde_json::to_string(view.categories.iter().find(|c| c.id == "profiles").unwrap()).unwrap();
+    assert!(profiles.contains("\"Segundo\"") && !profiles.contains("profiles.delete"), "{profiles}");
+
+    call_action(&mut svc, &host, &ctx, "mods.batch.toggle", None);
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(names(&view), [&start[1], &start[0], &start[2]].map(String::clone));
+    assert!(installed_rows(&view).iter().all(|row| row.2.is_none()), "selecting blocks ordering");
+
+    paths::reset_for_test();
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn backups_are_listed_by_game_name() {
+    let mut state = UiState::default();
+    state.hub_subtab = "backup".into();
+    let account = api::AccountState {
+        account: None,
+        pending: false,
+        temporary: false,
+        in_use: false,
+        keyring_error: None,
+    };
+    let list = json!([{ "game_id": "0a1b", "name": "Valheim", "enabled": true, "updating": false }]);
+    let hub = management::hub_category(&UiText::from_lang("pt-BR"), &state, &account, &Value::Null, &list);
+    let labels: Vec<_> = hub
+        .sections
+        .iter()
+        .flat_map(|section| &section.controls)
+        .filter_map(|control| match control {
+            ui::Control::Row { label, .. } => Some(label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(labels.contains(&"Valheim") && !labels.contains(&"0a1b"), "{labels:?}");
+}
+
+#[test]
+fn only_another_game_discards_the_choices_of_the_page() {
+    let mut svc = Service::new().unwrap();
+    svc.sync_active_game("first");
+    svc.state.order_tab = order_tab::Tab::Tools;
+    svc.state.plugins.query = "sky".into();
+    svc.state.collection.optional.insert(7);
+    svc.state.mod_filter = "ui".into();
+    svc.sync_active_game("first");
+    assert!(svc.state.order_tab == order_tab::Tab::Tools);
+    assert_eq!(svc.state.plugins.query, "sky");
+
+    svc.state.collection.reference = "collections/first".into();
+    svc.sync_active_game("second");
+    assert!(svc.state.order_tab == order_tab::Tab::Plugins);
+    assert!(svc.state.plugins.query.is_empty() && svc.state.mod_filter.is_empty());
+    assert!(svc.state.collection.optional.is_empty() && svc.state.collection.reference.is_empty());
+}
+
+#[test]
+fn an_open_log_follows_the_file_and_keeps_its_end() {
+    let root = fixture_root("logs");
+    let comp = root.join("components/addons/nexus");
+    fs::create_dir_all(&comp).unwrap();
+    let game_dir = root.join("FakeValheim");
+    fs::create_dir_all(game_dir.join("valheim_Data")).unwrap();
+    fs::write(game_dir.join("valheim.x86_64"), b"\x7fELFfixture").unwrap();
+    fs::write(game_dir.join("valheim_Data/globalgamemanagers"), b"fixture").unwrap();
+    let mut svc = Service::new().unwrap();
+    let host = json!({ "component_directory": comp });
+    let ctx = json!({
+        "language": "pt-BR", "directory": game_dir, "native_game": true, "game_name": "Valheim"
+    });
+    assert_eq!(call_view(&mut svc, &host, &ctx).refresh_ms, None);
+    let game_id = svc.state.active_game_id.clone().unwrap();
+    let folder = svc.rt.block_on(api::logs_folder(&game_id)).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap();
+    fs::write(folder.join("session-started-ms.txt"), (now.as_millis() - 1000).to_string()).unwrap();
+    let write = |lines: usize| {
+        // Long lines: far beyond the general limit for one text of the interface.
+        let text = (1..=lines).map(|n| format!("{n} {}\n", "x".repeat(120))).collect::<String>();
+        fs::write(folder.join("current.log"), text).unwrap();
+    };
+    let shown = |view: &View| {
+        let page = view.subpage.as_ref().expect("log page");
+        page.sections[0]
+            .controls
+            .iter()
+            .find_map(|control| match control {
+                ui::Control::LogViewer { text, more_id, actions, .. } => {
+                    Some((text.clone(), more_id.is_some(), actions.len()))
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let last = |text: &str| text.lines().last().unwrap().split(' ').next().unwrap().to_owned();
+
+    write(1200);
+    call_action(&mut svc, &host, &ctx, "logs.open", None);
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(view.refresh_ms, Some(2500));
+    let (text, more, latest) = shown(&view);
+    assert_eq!((text.lines().count(), last(&text).as_str(), more, latest), (1000, "1200", true, 0));
+
+    // A plain refresh, without any action, brings the new lines.
+    write(1300);
+    assert!(svc.state.cached_log_view.is_some());
+    let view = call_view(&mut svc, &host, &ctx);
+    assert_eq!(last(&shown(&view).0), "1300");
+    assert_eq!(view.categories.len(), 9);
+
+    call_action(&mut svc, &host, &ctx, "logs.more", None);
+    let (text, more, latest) = shown(&call_view(&mut svc, &host, &ctx));
+    assert_eq!((text.lines().count(), more, latest), (1300, false, 1));
+    call_action(&mut svc, &host, &ctx, "logs.latest", None);
+    assert_eq!(shown(&call_view(&mut svc, &host, &ctx)).0.lines().count(), 1000);
+
+    // The settings page never receives the log of a game.
+    let settings = json!({ "language": "pt-BR", "directory": null, "native_game": false });
+    assert!(call_view(&mut svc, &host, &settings).subpage.is_none());
+
+    call_action(&mut svc, &host, &ctx, "logs.tab", Some("mods"));
+    assert_eq!(call_view(&mut svc, &host, &ctx).refresh_ms, Some(6000));
+    // A collection link opens even while a log is on screen.
+    use tauri_shim::Emitter;
+    tauri_shim::app_handle().emit("nexus-collection-request", "collections/linked").unwrap();
+    call_view(&mut svc, &host, &ctx);
+    assert!(matches!(svc.state.subpage, Some(Subpage::Collection)));
+    assert_eq!(svc.state.collection.reference, "collections/linked");
+    call_action(&mut svc, &host, &ctx, "dialog.close", None);
+    assert_eq!(call_view(&mut svc, &host, &ctx).refresh_ms, None);
+
+    paths::reset_for_test();
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn subpages_and_local_mod_lifecycle_validate() {
     let root = fixture_root("subpages");

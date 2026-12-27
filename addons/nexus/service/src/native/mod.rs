@@ -7,6 +7,9 @@ mod deployment_job;
 mod downloads_tab;
 mod management;
 pub(crate) mod install_sequence;
+mod label_refresh;
+mod local_time;
+mod log_refresh;
 mod mod_dialogs;
 mod mods_tab;
 mod order_tab;
@@ -70,10 +73,6 @@ impl Service {
                 compat::paths::set_component_directory(&host.component_directory);
                 nxm_ipc::ensure_listener();
                 nxm_ipc::drain_pending();
-                if let Some(col_req) = tauri_shim::take_collection_request() {
-                    self.state.collection.reference = col_req;
-                    self.state.subpage = Some(Subpage::Collection);
-                }
                 self.build_view(req)
             }
             "native.action" => {
@@ -106,6 +105,7 @@ impl Service {
         let fast_filter = self.state.filter_fast_refresh;
         self.state.filter_fast_refresh = false;
         if fast_filter
+            && !tauri_shim::collection_requested()
             && self.state.subpage.is_none()
             && self.state.pending_select_category.is_none()
         {
@@ -129,6 +129,10 @@ impl Service {
                 }
             }
         }
+        if let Some(view) = self.refreshed_log_view(&t, &req.context) {
+            ui::validate(&view).map_err(|e| rpc_err(&e))?;
+            return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
+        }
         let account = self
             .rt
             .block_on(api::account_state())
@@ -139,7 +143,7 @@ impl Service {
         let mut subpage = None;
         let mut notice = None;
         let mut select_category = None;
-        let refresh_ms;
+        let mut refresh_ms;
 
         if is_settings {
             let (_downloads, r_ms) = collect_downloads_and_refresh(&account);
@@ -197,11 +201,18 @@ impl Service {
                     .rt
                     .block_on(api::ensure_game(&req.context))
                     .map_err(|e| rpc_err(&e))?;
-                let game = game_id
-                    .as_deref()
-                    .and_then(|id| self.rt.block_on(api::get_game(id)).ok().flatten());
+                let read_game =
+                    |svc: &Self| game_id.as_deref().and_then(|id| svc.rt.block_on(api::get_game(id)).ok().flatten());
+                let mut game = read_game(self);
+                if game.as_ref().is_some_and(|game| self.refresh_labels(game)) {
+                    game = read_game(self);
+                }
                 if let Some(ref g) = game {
                     self.sync_active_game(&g.id);
+                    if let Some(reference) = tauri_shim::take_collection_request() {
+                        self.state.collection.reference = reference;
+                        self.state.subpage = Some(Subpage::Collection);
+                    }
                     if self.state.launch_synced_game.as_deref() != Some(&g.id) {
                         self.state.launch_draft = g.launch_options.clone().unwrap_or_default();
                         self.state.launch_synced_game = Some(g.id.clone());
@@ -211,7 +222,7 @@ impl Service {
                     api::claim_waiting_downloads(&g.id, &effective_dom);
                     let (downloads, r_ms) =
                         collect_downloads_and_refresh(&account);
-                    refresh_ms = r_ms;
+                    refresh_ms = r_ms.or(self.state.labels.working().then_some(900));
 
                     select_category = self
                         .state
@@ -373,11 +384,12 @@ impl Service {
                         &editing_name,
                         removing_id.as_deref(),
                     )),
-                    Some(Subpage::Logs {
-                        tab,
-                        limit_lines,
-                        content,
-                    }) => Some(dialogs::logs::subpage(&t, g, &tab, limit_lines, &content)),
+                    Some(Subpage::Logs { tab, limit_lines }) => {
+                        self.cache_log_view(&req.context, g, &categories, refresh_ms);
+                        refresh_ms = refresh_ms.or(Some(tab.refresh_ms()));
+                        let content = dialogs::logs::load_content(&self.rt, &g.id, &tab, &t);
+                        Some(dialogs::logs::subpage(&t, g, &tab, limit_lines, &content))
+                    }
                     Some(Subpage::Collection) => {
                         Some(dialogs::collection::subpage(&t, &self.state, g, &account))
                     }
@@ -493,9 +505,7 @@ impl Service {
                     } else {
                         self.state.mod_search_open = !self.state.mod_search_open;
                         if !self.state.mod_search_open {
-                            self.state.order_tab = Default::default();
-            self.state.plugins = Default::default();
-            self.state.mod_filter.clear();
+                            self.state.mod_filter.clear();
                         }
                     }
                     self.state.filter_fast_refresh = true;
@@ -505,6 +515,7 @@ impl Service {
         }
         self.state.filter_fast_refresh = false;
         self.state.cached_filter_view = None;
+        self.state.cached_log_view = None;
 
         if id == "dialog.close" {
             self.state.subpage = None;
@@ -608,7 +619,10 @@ impl Service {
             self.state.active_game_id = Some(gid.to_string());
             self.state.install_sequence = None;
             self.state.subpage = None;
+            self.state.order_tab = Default::default();
+            self.state.plugins = Default::default();
             self.state.catalog = CatalogDraft::default();
+            self.state.collection = Default::default();
             self.state.mod_filter.clear();
             self.state.mod_search_open = false;
             self.state.selecting_mods = false;

@@ -18,6 +18,17 @@ fn large_text(s: &str) -> crate::Result<()> {
     }
 }
 
+/// Largest log in one view: half of a whole protocol message.
+pub const LOG_TEXT_BYTES: usize = crate::protocol::MAX_MESSAGE_BYTES / 2;
+
+fn log_text(s: &str) -> crate::Result<()> {
+    if s.len() > LOG_TEXT_BYTES || s.contains('\0') {
+        Err("Invalid native log".into())
+    } else {
+        Ok(())
+    }
+}
+
 fn safe_https_url(url: &str) -> crate::Result<()> {
     if !url.starts_with("https://") || url.len() > 2048 || url.chars().any(char::is_control) {
         return Err("Invalid project link".into());
@@ -585,8 +596,10 @@ fn validate_controls(
                 title,
                 subtitle,
                 actions,
+                reorder,
                 ..
             } => {
+                validate_reorder(reorder.as_ref())?;
                 if let Some(b) = badge {
                     text(b)?;
                 }
@@ -677,8 +690,10 @@ fn validate_controls(
                 more_id,
                 more_label,
                 empty_text,
+                actions,
             } => {
-                large_text(body)?;
+                log_text(body)?;
+                validate_controls(actions, depth + 1, count, ids)?;
                 text(copy_label)?;
                 text(empty_text)?;
                 if let Some(ml) = more_label {

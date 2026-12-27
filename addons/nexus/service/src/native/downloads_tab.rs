@@ -250,14 +250,7 @@ pub(super) fn category(
                     id: bounded_action_id("dl.import_manual", &sid, None),
                     label: t.pick("Importar arquivo", "Import archive").into(),
                     hint: String::new(),
-                    extensions: vec![
-                        "zip".into(),
-                        "7z".into(),
-                        "rar".into(),
-                        "fbmod".into(),
-                        "pak".into(),
-                        "dll".into(),
-                    ],
+                    extensions: api::archive_formats(),
                     directory: false,
                     enabled: true,
                 });

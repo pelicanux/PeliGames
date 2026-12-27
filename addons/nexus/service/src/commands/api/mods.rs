@@ -1,5 +1,14 @@
 //! Mod archive library, installation plan, FOMOD/manual root, deployment & per-game settings.
 
+/// Extensions offered when choosing a mod file.
+pub fn archive_formats() -> Vec<String> {
+    super::super::nexus_archive::FORMATS.iter().map(|format| format.to_string()).collect()
+}
+
+pub fn supported_archive_file(name: &str) -> bool {
+    super::super::nexus_archive::supported_filename(name.trim())
+}
+
 pub async fn import_archive(game_id: &str, path: &str) -> Result<(), String> {
     super::super::nexus_local::import_nexus_archive(game_id.to_string(), path.to_string())
         .await?;
@@ -41,9 +50,9 @@ pub async fn remove_mod(game_id: &str, mod_id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn refresh_mod_labels(game_id: &str) -> Result<serde_json::Value, String> {
-    let mods = super::super::nexus_local::refresh_nexus_mod_labels(game_id.to_string()).await?;
-    serde_json::to_value(mods).map_err(|e| e.to_string())
+pub async fn refresh_mod_labels(game_id: &str) -> Result<(), String> {
+    super::super::nexus_local::refresh_nexus_mod_labels(game_id.to_string()).await?;
+    Ok(())
 }
 
 pub async fn mod_overrides(game_id: &str) -> Result<Vec<(String, String, Vec<String>)>, String> {

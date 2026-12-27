@@ -7,13 +7,14 @@ mod forms;
 mod file_row;
 mod form_card;
 mod layout;
-mod log_viewer;
+pub(super) mod log_viewer;
 mod media;
 mod media_loading;
 pub(super) mod metric_rails;
 mod preview;
 mod progress;
 pub(super) mod range;
+pub(super) mod reorder;
 mod status_card;
 mod panel_details;
 #[cfg(all(test, feature = "ui-tests"))]
@@ -136,7 +137,8 @@ impl Panel {
                 subtitle,
                 accent,
                 actions,
-            } => self.render_item(badge, leading, title, subtitle, accent, actions, cx),
+                reorder,
+            } => self.render_item(badge, leading, title, subtitle, accent, actions, reorder, cx),
             Control::Toolbar { text, controls } => self.render_toolbar(text, controls, cx),
             Control::MediaGrid { items } => self.render_media_grid(items, cx),
             Control::MediaHero {
@@ -172,7 +174,8 @@ impl Panel {
                 more_id,
                 more_label,
                 empty_text,
-            } => self.render_log_viewer(text, copy_label, more_id, more_label, empty_text, cx),
+                actions,
+            } => self.render_log_viewer(text, copy_label, more_id, more_label, empty_text, actions, cx),
             Control::ScrollList {
                 id,
                 max_height,
