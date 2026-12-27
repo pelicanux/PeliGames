@@ -71,7 +71,7 @@ pub(super) fn category(
         sections.extend(tools);
     } else if game.load_order_kind == "bethesda" {
         if let Some(plugins) = plugins {
-            sections.extend(dialogs::order::plugin_sections(
+            sections.extend(dialogs::plugins::plugin_sections(
                 t,
                 game,
                 plugins,

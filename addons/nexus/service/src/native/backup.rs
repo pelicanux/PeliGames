@@ -1,180 +1,10 @@
-//! `Gerenciar` category for both Hub Settings (`Target::Settings`) and Game Details (`Target::GameMods`).
-//! Contains the `Conexão` sub-panel alongside Backup/Recovery and System/Game management.
-use super::{connection, safe_id, Service, UiState, UiText, rpc_err};
-use crate::commands::api::{self, AccountState, GameView};
-use crate::compat::paths;
-use peligames_addon_kit::native_ui::{Category, Choice, Control, Section, SwitchStyle};
+//! Copies of the managed mods: automatic per game, on disk and as a `.zip`.
+use super::{rpc_err, safe_id, Service, UiText};
+use crate::commands::api::{self, GameView};
+use peligames_addon_kit::native_ui::{Category, Control, Section, SwitchStyle};
 use serde_json::{json, Value};
 
-fn subtab_bar(active: &str, tabs: &[(&str, &str)], id: &str) -> Section {
-    Section {
-        title: String::new(),
-        columns: false,
-        controls: vec![Control::PillTabs {
-            id: id.into(),
-            value: active.into(),
-            choices: tabs
-                .iter()
-                .map(|(tid, label)| Choice {
-                    value: (*tid).to_string(),
-                    label: (*label).to_string(),
-                })
-                .collect(),
-            enabled: true,
-        }],
-    }
-}
-
-pub(super) fn hub_category(
-    t: &UiText,
-    state: &UiState,
-    account: &AccountState,
-    backup_settings: &Value,
-    backup_list: &Value,
-) -> Category {
-    let active = state.hub_subtab.as_str();
-    let mut sections = vec![subtab_bar(
-        active,
-        &[
-            ("connection", t.pick("Conexão", "Connection")),
-            ("backup", t.pick("Backup e recuperação", "Backup & recovery")),
-            ("system", t.pick("Sistema e links NXM", "System & NXM links")),
-            ("reset", t.pick("Redefinir", "Reset")),
-        ],
-        "hub.subtab",
-    )];
-
-    match active {
-        "backup" => sections.extend(backup_sections(t, None, backup_settings, backup_list)),
-        "system" => sections.extend(system_sections(t)),
-        "reset" => sections.push(Section {
-            title: t.pick("Preferências globais", "Global preferences").into(),
-            columns: false,
-            controls: vec![Control::Row {
-                label: t.pick("Backup dos mods", "Mod backups").into(),
-                text: t.pick("Restaura a preferência global de backup e mantém as cópias e escolhas por jogo.",
-                    "Restores the global backup preference and keeps existing backups and per-game choices.").into(),
-                controls: vec![Control::Button {
-                    id: "hub.restore-backup-preference".into(),
-                    label: t.pick("Redefinir preferência de backup", "Reset backup preference").into(),
-                    enabled: backup_settings["per_game"].as_bool().unwrap_or(false),
-                    danger: false,
-                    confirmation: Some(t.pick("Restaurar a preferência global de backup?", "Restore the global backup preference?").into()),
-                }],
-            }],
-        }),
-        _ => sections.extend(connection::sections(t, account)),
-    }
-
-    Category {
-        id: "management".into(),
-        label: t.pick("Gerenciar", "Manage").into(),
-        icon: "settings".into(),
-        hint: t.pick(
-            "Conexão com o Nexus Mods, backups de mods e associação de links nxm://.",
-            "Nexus Mods connection, mod backups, and nxm:// protocol association.",
-        )
-        .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
-    }
-}
-
-pub(super) fn game_category(
-    t: &UiText,
-    state: &UiState,
-    account: &AccountState,
-    game: &GameView,
-) -> Category {
-    let active = if state.game_mgmt_subtab == "game" {
-        "game"
-    } else {
-        "connection"
-    };
-    let mut sections = vec![subtab_bar(
-        active,
-        &[
-            ("connection", t.pick("Conexão", "Connection")),
-            ("game", t.pick("Jogo e restauração", "Game & reset")),
-        ],
-        "mgmt.subtab",
-    )];
-
-    match active {
-        "game" => {
-            sections.push(Section {
-                title: t.pick("Identificação do jogo", "Game details").into(),
-                columns: false,
-                controls: vec![
-                    Control::Path {
-                        label: t.pick("Pasta do jogo", "Game folder").into(),
-                        path: game.directory.clone().into(),
-                    },
-                    Control::Text {
-                        label: t.pick("Módulo / Domínio Nexus", "Module / Nexus domain").into(),
-                        text: format!(
-                            "{} · {} ({})",
-                            if game.nexus_domain.is_empty() {
-                                t.pick("Não vinculado (modo genérico)", "Unlinked")
-                            } else {
-                                &game.nexus_domain
-                            },
-                            if game.adapter.is_empty() {
-                                "padrão"
-                            } else {
-                                &game.adapter
-                            },
-                            game.platform
-                        ),
-                    },
-                ],
-            });
-            sections.push(Section {
-                title: t.pick("Manutenção e limpeza", "Maintenance & reset").into(),
-                columns: false,
-                controls: vec![Control::Row {
-                    label: t.pick("Restaurar jogo ao original", "Reset game mods").into(),
-                    text: t.pick(
-                        "Remove todos os mods implantados, restaura arquivos originais e descarta os arquivos gerenciados deste jogo. Saves do jogador são preservados.",
-                        "Removes deployed mods, restores original files, and discards managed archives for this game. Player saves remain untouched.",
-                    )
-                    .into(),
-                    controls: vec![Control::Button {
-                        id: "mgmt.reset_game".into(),
-                        label: t.pick("Resetar mods deste jogo", "Reset mods for game").into(),
-                        enabled: !game.running,
-                        danger: true,
-                        confirmation: Some(
-                            t.pick(
-                                "Restaurar os arquivos originais e apagar os mods gerenciados deste jogo?",
-                                "Restore original files and remove all managed mods for this game?",
-                            )
-                            .into(),
-                        ),
-                    }],
-                }],
-            });
-        }
-        _ => sections.extend(connection::sections(t, account)),
-    }
-
-    Category {
-        id: "management".into(),
-        label: t.pick("Gerenciar", "Manage").into(),
-        icon: "settings".into(),
-        hint: t.pick(
-            "Conexão com o Nexus Mods e restauração do jogo.",
-            "Nexus Mods connection and game reset.",
-        )
-        .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
-    }
-}
-
-pub(super) fn game_backup_category(
+pub(super) fn category(
     t: &UiText,
     game: &GameView,
     backup_settings: &Value,
@@ -191,11 +21,11 @@ pub(super) fn game_backup_category(
         .into(),
         enabled: true,
         hide_header: false,
-        sections: backup_sections(t, Some(game), backup_settings, backup_list),
+        sections: sections(t, Some(game), backup_settings, backup_list),
     }
 }
 
-fn backup_sections(
+pub(super) fn sections(
     t: &UiText,
     game: Option<&GameView>,
     backup_settings: &Value,
@@ -347,46 +177,8 @@ fn backup_sections(
     }]
 }
 
-fn system_sections(t: &UiText) -> Vec<Section> {
-    let mut controls = Vec::new();
-    let registered = api::nxm_handler_registered();
-    controls.push(Control::Text {
-        label: t.pick("Manipulador nxm://", "nxm:// link handler").into(),
-        text: if registered {
-            t.pick(
-                "Registrado no sistema (botão Download with Manager no navegador abrirá neste add-on).",
-                "Registered on system (Download with Manager opens in this add-on).",
-            )
-            .into()
-        } else {
-            t.pick(
-                "Ainda não registrado — clique abaixo para associar links nxm://.",
-                "Not registered yet — click below to associate nxm:// links.",
-            )
-            .into()
-        },
-    });
-    controls.push(Control::Button {
-        id: "system.register_nxm".into(),
-        label: t.pick("Registrar manipulador nxm:// agora", "Register nxm:// handler now").into(),
-        enabled: true,
-        danger: false,
-        confirmation: None,
-    });
-    if let Ok(root) = paths::addon_root() {
-        controls.push(Control::Path {
-            label: t.pick("Pasta de dados Nexus Mods", "Nexus Mods storage folder").into(),
-            path: root,
-        });
-    }
-    vec![Section {
-        title: t.pick("Sistema e armazenamento", "System & storage").into(),
-        columns: false,
-        controls,
-    }]
-}
-
-pub(super) fn handle_hub_action(
+/// Actions that apply to every game, available without a game in the context.
+pub(super) fn handle_action(
     svc: &mut Service,
     id: &str,
     val: &str,
@@ -426,16 +218,6 @@ pub(super) fn handle_hub_action(
             );
             Ok(Some(json!({ "ok": true })))
         }
-        "system.register_nxm" => {
-            svc.rt
-                .block_on(api::register_nxm_handler())
-                .map_err(|e| rpc_err(&e))?;
-            svc.state.note = Some(
-                t.pick("Associação nxm:// registrada com sucesso!", "nxm:// handler registered!")
-                    .into(),
-            );
-            Ok(Some(json!({ "ok": true })))
-        }
         "backup.per_game" => {
             svc.rt
                 .block_on(api::set_backup_settings(val == "true"))
@@ -467,10 +249,8 @@ pub(super) fn handle_game_action(
     game_id: &str,
     id: &str,
     val: &str,
-    t: &UiText,
 ) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
-    if let Some(target) = id.strip_prefix("backup.game.") {
-        let _ = target;
+    if id.starts_with("backup.game.") {
         svc.rt
             .block_on(api::set_game_backup(game_id, val == "true"))
             .map_err(|e| rpc_err(&e))?;
@@ -485,16 +265,6 @@ pub(super) fn handle_game_action(
                     .map_err(|e| rpc_err(&e))?;
                 svc.state.note = Some(msg);
             }
-            Ok(Some(json!({ "ok": true })))
-        }
-        "mgmt.reset_game" => {
-            svc.rt
-                .block_on(api::reset_game(game_id))
-                .map_err(|e| rpc_err(&e))?;
-            svc.state.note = Some(
-                t.pick("Mods removidos e arquivos originais restaurados.", "Mods removed and originals restored.")
-                    .into(),
-            );
             Ok(Some(json!({ "ok": true })))
         }
         _ => Ok(None),
