@@ -1,13 +1,13 @@
-//! Command parts that this builder cannot rebuild: the add-on chain and the overlay runner.
+//! Command parts that this builder cannot rebuild: the add-on chain and, in a build that does not
+//! carry the overlay, its runner.
 //! Refreshing a profile keeps them while the game still selects them, instead of dropping what
 //! already worked.
 use super::profile::{MARKER, Profile};
-use crate::advanced_settings::AdvancedSettings;
+use crate::{advanced_settings::AdvancedSettings, game_overlay::RUNNER};
 use std::{collections::BTreeMap, path::Path};
 
 /// `<pelirun> --addon <id> <root> <host version> <context> --`
 const ADDON_WORDS: usize = 7;
-const OVERLAY_RUNNER: &str = "peligames-overlay-run";
 const OVERLAY_ROOT: &str = "PELI_OVERLAY_CONFIG_ROOT";
 type Environment = BTreeMap<String, Option<String>>;
 
@@ -43,7 +43,14 @@ fn legacy_script(context: &serde_json::Value) -> Option<&str> {
 }
 
 /// Finds the parts worth keeping and removes from `settings` what they already cover.
-pub(super) fn take(previous: Option<&Profile>, settings: &mut AdvancedSettings) -> Retained {
+/// `inherited` is `game_overlay::inherited` and `rebuilt` tells that this build installs the
+/// overlay itself.
+pub(super) fn take(
+    previous: Option<&Profile>,
+    settings: &mut AdvancedSettings,
+    inherited: bool,
+    rebuilt: bool,
+) -> Retained {
     let mut retained = Retained::default();
     let Some(previous) = previous else {
         return retained;
@@ -60,19 +67,22 @@ pub(super) fn take(previous: Option<&Profile>, settings: &mut AdvancedSettings) 
         }
         retained.addons.extend_from_slice(call);
         scripts.extend(legacy_script(&context).map(str::to_owned));
-        if overlay.is_none() && context["settings"]["overlay_enabled"] == true {
-            overlay = Some(true);
-        }
+    }
+    // A script that stays in the command loads the overlay by itself.
+    if inherited && !scripts.is_empty() {
+        overlay = Some(true);
     }
     settings
         .wrappers
         .retain(|wrapper| !scripts.contains(&wrapper.program));
-    if overlay == Some(true) {
+    if overlay == Some(true) && rebuilt {
+        settings.overlay_enabled = overlay;
+    } else if overlay == Some(true) {
         retained.overlay = words
             .iter()
             .find(|word| {
                 let path = Path::new(word.as_str());
-                path.file_name().is_some_and(|name| name == OVERLAY_RUNNER) && path.is_file()
+                path.file_name().is_some_and(|name| name == RUNNER) && path.is_file()
             })
             .map(|runner| Overlay {
                 runner: runner.clone(),
@@ -126,7 +136,7 @@ mod tests {
         command: &[&str],
     ) -> Vec<String> {
         let mut command = command.iter().map(|word| word.to_string()).collect();
-        take(Some(profile), settings).restore(&mut command, &mut Default::default());
+        take(Some(profile), settings, false, false).restore(&mut command, &mut Default::default());
         command
     }
 
@@ -142,7 +152,7 @@ mod tests {
         let base =
             std::env::temp_dir().join(format!("peligames-retained-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&base).unwrap();
-        let runner = base.join(OVERLAY_RUNNER);
+        let runner = base.join(RUNNER);
         std::fs::write(&runner, b"#!/bin/sh\n").unwrap();
         let runner = runner.to_string_lossy().into_owned();
         let command = [
@@ -174,6 +184,25 @@ mod tests {
         settings.addon_launch.clear();
         let next = restored(&profile, &mut settings, &[MARKER]);
         assert_eq!(next, [MARKER]);
+    }
+
+    #[test]
+    fn a_build_with_the_overlay_replaces_the_runner_and_keeps_the_old_choice() {
+        let script = "/config/components/FrameGeneration/profiles/example.sh";
+        let command = [
+            call("first", json!({"legacy_profile": script})),
+            vec!["/old/peligames-overlay-run".into(), "--".into(), MARKER.into()],
+        ]
+        .concat();
+        let mut settings: AdvancedSettings = serde_json::from_value(json!({
+            "schema_version": 2,
+            "wrappers": [{"program": script, "arguments": "", "enabled": true}],
+        }))
+        .unwrap();
+        let retained = take(Some(&previous(command)), &mut settings, true, true);
+        assert_eq!(settings.overlay_enabled, Some(true));
+        assert!(retained.overlay.is_none());
+        assert_eq!(retained.addons.len(), ADDON_WORDS);
     }
 
     #[test]

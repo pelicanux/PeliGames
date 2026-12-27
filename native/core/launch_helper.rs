@@ -15,7 +15,8 @@ pub fn build() {
         PathBuf::from(path)
     } else {
         let artifacts = out.join("launch-runtime-target");
-        let status = Command::new(env::var_os("CARGO").unwrap())
+        let mut command = Command::new(env::var_os("CARGO").unwrap());
+        command
             .args([
                 "build",
                 "--release",
@@ -28,15 +29,9 @@ pub fn build() {
             .arg(source.join("Cargo.toml"))
             .arg("--target-dir")
             .arg(&artifacts)
-            .args(["-j", "1"])
-            .env_remove("RUSTFLAGS")
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .env_remove("CARGO_MAKEFLAGS")
-            .env_remove("MAKEFLAGS")
-            .env_remove("MFLAGS")
-            .env("CARGO_ENCODED_RUSTFLAGS", remapped_rustflags())
-            .status()
-            .expect("iniciar compilação do PeliRun");
+            .args(["-j", "1"]);
+        isolate(&mut command);
+        let status = command.status().expect("iniciar compilação do PeliRun");
         assert!(
             status.success(),
             "Falha ao compilar o PeliRun para {target}"
@@ -90,6 +85,14 @@ fn static_elf(bytes: &[u8], architecture: &str) -> bool {
         // PT_INTERP would require the host/Steam runtime's dynamic loader.
         u32::from_le_bytes(header[..4].try_into().unwrap()) != 3
     })
+}
+
+/// A payload is its own Cargo build: flags and the job server of the launcher stay out of it.
+pub(crate) fn isolate(command: &mut Command) {
+    for key in ["RUSTFLAGS", "CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"] {
+        command.env_remove(key);
+    }
+    command.env("CARGO_ENCODED_RUSTFLAGS", remapped_rustflags());
 }
 
 /// Embedded payloads must not carry build-machine paths (panic locations).

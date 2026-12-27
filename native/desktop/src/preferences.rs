@@ -20,6 +20,10 @@ pub struct Preferences {
     pub scan_steam_protons: bool,
     #[serde(default)]
     pub custom_folders: Vec<String>,
+    /// The welcome tour was seen or skipped once.
+    pub welcome_completed: bool,
+    /// "Don't ask again" about installing the AppImage.
+    pub appimage_prompt_dismissed: bool,
     pub interface: crate::interface::Preferences,
     pub connections: crate::connections::Preferences,
     pub matrix: crate::matrix::Preferences,
@@ -41,6 +45,8 @@ impl Default for Preferences {
             frame_rate_meter: false,
             scan_steam_protons: false,
             custom_folders: Vec::new(),
+            welcome_completed: false,
+            appimage_prompt_dismissed: false,
             interface: Default::default(),
             connections: Default::default(),
             matrix: Default::default(),

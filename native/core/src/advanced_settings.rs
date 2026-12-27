@@ -1,6 +1,12 @@
 //! Per-entry launch options. Environment values and wrapper arguments never use a shell.
 
-use crate::{mangohud_config, mangohud_presets::Preset, paths};
+use crate::{
+    game_overlay::{self, Overlay},
+    mangohud_config,
+    mangohud_presets::Preset,
+    paths,
+    release_features,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -715,20 +721,26 @@ pub fn configured_launch_command(
     umu: &Path,
     settings: Option<&AdvancedSettings>,
 ) -> Result<std::process::Command, String> {
+    let overlay = match settings {
+        Some(settings) => game_overlay::prepare(settings, &paths::app_root()?)?,
+        None => None,
+    };
     configured_launch_command_at(
         &mangohud_config::directory()?,
         umu,
         settings,
+        overlay.as_ref(),
         executable_on_path,
     )
 }
 
-/// `mangohud` is the profile folder in use; `resolve` locates each program placed
-/// before the runner.
+/// `mangohud` is the profile folder in use, `overlay` is the one installed for this game and
+/// `resolve` locates each program placed before the runner.
 pub fn configured_launch_command_at(
     mangohud: &Path,
     umu: &Path,
     settings: Option<&AdvancedSettings>,
+    overlay: Option<&Overlay>,
     resolve: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<std::process::Command, String> {
     let global = mangohud_config::global_enabled_at(mangohud).unwrap_or(false);
@@ -757,7 +769,11 @@ pub fn configured_launch_command_at(
         );
     }
     let mut wrappers: Vec<(PathBuf, Vec<String>)> = Vec::new();
+    let published = release_features::enabled();
     for wrapper in effective.wrappers.iter().filter(|w| w.enabled) {
+        if !published && release_features::experimental_program(wrapper.program.trim()) {
+            continue;
+        }
         wrappers.push((
             resolve(wrapper.program.trim())?,
             wrapper_args(&wrapper.arguments)?,
@@ -772,6 +788,10 @@ pub fn configured_launch_command_at(
         if effective.on(&spec.id) {
             wrappers.push((resolve(&spec.key)?, Vec::new()));
         }
+    }
+    // Last, so its libraries reach the game and not the tools that come before it.
+    if let Some(overlay) = overlay {
+        wrappers.push((overlay.runner.clone(), vec!["--".into()]));
     }
     let mut command = if let Some((first, args)) = wrappers.first() {
         let mut cmd = std::process::Command::new(first);
@@ -806,8 +826,8 @@ pub fn configured_launch_command_at(
         command
             .env("PELI_OVERLAY_GENERAL", if enabled { "1" } else { "0" })
             .env("PELI_OVERLAY_DISABLED", if enabled { "0" } else { "1" });
-        if enabled && let Ok(root) = paths::app_root() {
-            command.env("PELI_OVERLAY_CONFIG_ROOT", root);
+        if let Some(overlay) = overlay {
+            command.env("PELI_OVERLAY_CONFIG_ROOT", &overlay.root);
         }
     }
     command.env_remove("PELI_OVERLAY_BACKGROUND_FPS");
@@ -831,7 +851,30 @@ pub fn configured_launch_command_at(
     if effective.on("dxvk_limit") {
         command.env("MANGOHUD_CONFIG", "read_cfg,fps_limit=0");
     }
-    Ok(command)
+    Ok(if published { command } else { restricted(&command) })
+}
+
+/// What PeliRun would drop from the same command while the publication switch is off.
+fn restricted(command: &std::process::Command) -> std::process::Command {
+    let text = |value: &std::ffi::OsStr| value.to_string_lossy().into_owned();
+    let mut words: Vec<String> = std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(text)
+        .collect();
+    let mut environment = command
+        .get_envs()
+        .map(|(key, value)| (text(key), value.map(text)))
+        .collect();
+    release_features::restrict(&mut words, &mut environment, false);
+    let mut result = std::process::Command::new(&words[0]);
+    result.args(&words[1..]);
+    for (key, value) in environment {
+        match value {
+            Some(value) => result.env(key, value),
+            None => result.env_remove(key),
+        };
+    }
+    result
 }
 
 fn managed_program<'de, D: serde::Deserializer<'de>>(
@@ -914,5 +957,76 @@ mod tests {
         let parsed = parse_custom_launch_options("FOO=bar %command% --windowed").unwrap();
         assert_eq!(parsed.env.get("FOO").map(String::as_str), Some("bar"));
         assert_eq!(parsed.args, vec!["--windowed"]);
+    }
+
+    fn words(command: &std::process::Command) -> Vec<String> {
+        std::iter::once(command.get_program())
+            .chain(command.get_args())
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_overlay_is_the_last_tool_before_the_game() {
+        let mangohud = std::env::temp_dir()
+            .join(format!("peligames-command-order-{}", uuid::Uuid::new_v4()));
+        let overlay = Overlay {
+            runner: "/c/peligames-overlay-run".into(),
+            root: "/c".into(),
+        };
+        // Gamescope and MangoHud refuse each other, and the unfocused limit brings MangoHud.
+        let gamescope = serde_json::json!({
+            "launch_backend": "gamescope",
+            "gamescope": {"model_version": 2, "adaptive_sync": true},
+        });
+        let limiter = serde_json::json!({"background_fps": 30});
+        for (mut settings, tools) in [
+            (gamescope, ["/tools/gamescope", "/tools/gamemoderun"]),
+            (limiter, ["/tools/mangohud", "/tools/gamemoderun"]),
+        ] {
+            settings["schema_version"] = 2.into();
+            settings["overlay_enabled"] = true.into();
+            settings["options"] = serde_json::json!({"gamemode": true});
+            settings["wrappers"] = serde_json::json!([
+                {"program": "own-tool", "arguments": "--flag", "enabled": true},
+            ]);
+            let command = configured_launch_command_at(
+                &mangohud,
+                Path::new("/usr/bin/umu-run"),
+                Some(&serde_json::from_value(settings).unwrap()),
+                Some(&overlay),
+                |tool| Ok(Path::new("/tools").join(tool)),
+            );
+            let words = words(&command.unwrap());
+            assert_eq!(words[..2], ["/tools/own-tool", "--flag"]);
+            let end = words.len() - 3;
+            let found: Vec<_> = words[2..end]
+                .iter()
+                .filter(|word| word.starts_with("/tools/"))
+                .collect();
+            assert_eq!(found, tools);
+            assert_eq!(words[end..], ["/c/peligames-overlay-run", "--", "/usr/bin/umu-run"]);
+        }
+        let _ = std::fs::remove_dir_all(&mangohud);
+    }
+
+    #[test]
+    fn an_unpublished_overlay_leaves_the_command_of_the_other_tools() {
+        let mut command = std::process::Command::new("/usr/bin/gamemoderun");
+        command
+            .args(["/c/peligames-overlay-run", "--", "/usr/bin/umu-run", "--"])
+            .env("PELI_OVERLAY_GENERAL", "1")
+            .env("DXVK_HDR", "1")
+            .env_remove("MANGOHUD_CONFIG");
+        let command = restricted(&command);
+        assert_eq!(words(&command), ["/usr/bin/gamemoderun", "/usr/bin/umu-run", "--"]);
+        let environment: Vec<_> = command.get_envs().collect();
+        assert_eq!(
+            environment,
+            [
+                ("DXVK_HDR".as_ref(), Some("1".as_ref())),
+                ("MANGOHUD_CONFIG".as_ref(), None),
+            ]
+        );
     }
 }

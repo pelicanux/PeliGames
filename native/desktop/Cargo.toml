@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+game-overlay = ["peligames-core/game-overlay"]
+
 [dependencies]
 peligames-core = {path = "../core"}
 peligames-addon-kit = {path = "../../addons/_infra/sdk"}

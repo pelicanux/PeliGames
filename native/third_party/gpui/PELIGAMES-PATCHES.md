@@ -117,3 +117,9 @@ Blade implements it. Other renderers return `false`.
 `RenderImage`, for transitions between two states of the interface. It waits for
 the GPU, so use it once per transition and not in animations. It returns `None`
 when the platform does not support it, as in tests.
+
+With `test-support` on Linux, `TestAppContext::rendering` opens windows with real
+text and an offscreen Blade renderer, so `Window::capture` also works in tests that
+have a GPU and no display server. Other test contexts keep the text and the atlas
+that draw nothing. `BladeRenderer` holds an optional surface for this; windows on
+the screen always have one.

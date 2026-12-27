@@ -16,6 +16,10 @@ the services directly; JSON is used for files, external APIs and the add-on prot
   `core/launch_helper.rs`.
 - `third_party/gpui`: the GPUI version in use, with its license.
 
+`../tools/game-overlay` is the in-game overlay, with its own lock files. `core/game_overlay.rs`
+builds and embeds it when the `game-overlay` feature is on; `app` turns it on, while add-on
+services and the `core` tests leave it out. The first `check` therefore takes longer.
+
 `../tools/storage_layout.rs` is the map of managed files, shared by the launcher and
 PeliRun. Integrations with third-party mods live in [`../addons`](../addons/_infra/README.md)
 and have no code here: the launcher draws the screens their services describe.

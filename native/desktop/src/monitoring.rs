@@ -305,10 +305,24 @@ impl DesktopServices {
         peligames_core::mangohud_config::safe_directory(&dir)?;
         Ok(dir)
     }
+    /// Both would answer to the same key inside the game.
+    fn check_overlay_shortcut(&self, settings: &Settings) -> Result<(), String> {
+        use peligames_core::{game_overlay, release_features};
+        let taken = settings
+            .iter()
+            .filter(|(key, _)| key.starts_with("toggle_") || *key == "reset_fps_metrics")
+            .filter_map(|(_, value)| value.as_str())
+            .any(|shortcut| game_overlay::shortcut_taken(self.root(), shortcut));
+        if release_features::enabled() && taken {
+            return Err("Essa combinação está reservada ao mini painel do PeliGames. Escolha outro atalho.".into());
+        }
+        Ok(())
+    }
     pub fn monitoring_profile(&self) -> Result<Profile, String> {
         peligames_core::mangohud_config::load_from(&self.monitoring_directory()?)
     }
     pub fn monitoring_save(&self, settings: &Settings) -> Result<String, String> {
+        self.check_overlay_shortcut(settings)?;
         let dir = self.monitoring_directory()?;
         let system = self
             .root()
@@ -485,6 +499,12 @@ mod tests {
                 .unwrap()
                 .contains("gpu_color=112233")
         );
+        // The overlay answers to F8 until the person chooses another key.
+        let mut reserved = settings.clone();
+        reserved.insert("toggle_hud".into(), "F8".into());
+        let error = host.monitoring_save(&reserved).unwrap_err();
+        assert!(error.contains("mini painel"), "{error}");
+        assert_eq!(host.monitoring_profile().unwrap().settings, settings);
         host.monitoring_save_preset("Meu perfil".into(), settings.clone())
             .unwrap();
         let snapshot = host.monitoring_presets().unwrap();
