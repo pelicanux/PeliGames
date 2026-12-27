@@ -242,3 +242,80 @@ fn check_rounded_image(expanded: bool, backdrop_shade: u32) {
     gpu.destroy_command_encoder(&mut encoder);
     pipelines.destroy(&gpu);
 }
+
+/// Four rows of gray, 16 pixels wide.
+const ROWS: [u8; 4] = [200, 100, 40, 240];
+/// Of the test window: a device pixel is half a logical pixel.
+const SCALE: f32 = 2.;
+
+/// Paints the rows from `y = 10.25` in three columns: snapped, unsnapped, and white through the
+/// same viewport with a plane that covers its antialiased edge.
+struct FractionalImages;
+
+impl crate::Render for FractionalImages {
+    fn render(
+        &mut self,
+        _: &mut crate::Window,
+        _: &mut crate::Context<Self>,
+    ) -> impl crate::IntoElement {
+        use crate::{ParentElement, Styled, black, canvas, div, px};
+        let image = |row: fn(usize) -> u8| {
+            let pixels = image::RgbaImage::from_fn(16, 4, |_, y| {
+                let gray = row(y as usize);
+                image::Rgba([gray, gray, gray, 255])
+            });
+            std::sync::Arc::new(crate::RenderImage::new(smallvec::smallvec![
+                image::Frame::new(pixels)
+            ]))
+        };
+        let (rows, white) = (image(|y| ROWS[y]), image(|_| 255));
+        div().size_full().bg(black()).child(
+            canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    assert_eq!(window.scale_factor(), SCALE);
+                    let column = |x: f32| {
+                        Bounds::new(point(x, 10.25), size(16., 4.)).map(|value| px(value / SCALE))
+                    };
+                    let square = Corners::default();
+                    let (first, second, third) = (column(8.), column(32.), column(56.));
+                    window
+                        .paint_image(first, square, rows.clone(), 0, false)
+                        .unwrap();
+                    window
+                        .paint_image_unsnapped(second, second, square, rows, 0, false)
+                        .unwrap();
+                    let plane = third.dilate(px(0.5 / SCALE));
+                    window
+                        .paint_image_unsnapped(plane, third, square, white, 0, false)
+                        .unwrap();
+                },
+            )
+            .size_full(),
+        )
+    }
+}
+
+#[test]
+fn an_unsnapped_image_keeps_its_fraction_of_a_pixel_on_gpu() {
+    let mut app = crate::TestAppContext::rendering(());
+    let window = app.add_window(|_, _| FractionalImages);
+    app.run_until_parked();
+    let picture = window
+        .update(&mut app, |_, window, _| window.capture())
+        .unwrap()
+        .expect("a GPU to draw with");
+    let width = picture.size(0).width.0 as usize;
+    let bytes = picture.as_bytes(0).unwrap();
+    let check = |name: &str, x: usize, expected: [u8; 6]| {
+        let drawn: [u8; 6] = std::array::from_fn(|row| bytes[((9 + row) * width + x) * 4]);
+        assert!(
+            drawn.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 3),
+            "{name}: {drawn:?} instead of {expected:?}"
+        );
+    };
+    // From row 9 to 14. The viewport covers three quarters of row 10 in every case.
+    check("snapped rows are intact", 16, [0, 150, 100, 40, 240, 0]);
+    check("unsnapped rows are blended", 40, [0, 150, 125, 55, 190, 0]);
+    check("the plane covers both edges", 64, [0, 191, 255, 255, 255, 64]);
+}

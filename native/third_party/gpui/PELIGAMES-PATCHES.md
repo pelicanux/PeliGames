@@ -41,6 +41,17 @@ retain their previous behavior. Sprite layout and clipping agree across Blade,
 Metal and DirectX; the Vulkan pixel regression is in
 `src/platform/blade/rounded_image_tests.rs`.
 
+## Images at fractional positions
+
+`paint_image` moves the image to whole device pixels, which keeps still and
+scrolled images sharp but makes a slow movement advance in steps.
+`Window::paint_image_unsnapped` paints the plane and its rounded viewport exactly
+where they are given, with linear filtering. The other image functions still move
+to whole pixels, and shaders, sampler and sprite layout are unchanged. The edge is
+antialiased only where the plane covers it, so an opaque image needs a plane half
+a device pixel larger than its viewport on every side. The pixel regression is
+also in `src/platform/blade/rounded_image_tests.rs`.
+
 ## Test selector bounds
 
 With `test-support`, frame reset clears selector bounds together with the scene.
