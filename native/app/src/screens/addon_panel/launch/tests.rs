@@ -1,7 +1,8 @@
 use super::*;
 use gpui::{AppContext, TestAppContext};
 use peligames_addon_kit::{
-    manifest::{Capability, Category, Contribution, Manifest, Target},
+    fixture,
+    manifest::{Capability, Category, Contribution, Target},
     package,
 };
 use peligames_desktop::{GameInfo, addons::Operation};
@@ -56,26 +57,18 @@ impl Fixture {
     }
     /// The declarations of a frame generator that never touches the game's folder.
     fn install(&self) {
-        let mut manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../../../../addons/_infra/template/manifest.json"
-        ))
-        .unwrap();
-        manifest.id = "frames".into();
+        let mut manifest = fixture::manifest("frames");
         manifest.category = Some(Category::FrameGeneration);
         manifest.capabilities = vec![Capability::NativeLaunch];
+        manifest.entrypoints.ui = Some("ui/index.native.json".into());
         manifest.contributions = vec![Contribution {
             target: Target::GameFrameGeneration,
             route: "game".into(),
-            ..manifest.contributions[0].clone()
+            title: "Frames".into(),
+            descriptions: Default::default(),
+            reset_category: None,
         }];
-        let payload = self.root.join("payload");
-        fs::create_dir_all(payload.join("bin")).unwrap();
-        fs::create_dir_all(payload.join("ui")).unwrap();
-        fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
-        fs::write(payload.join("ui/index.native.json"), r#"{"schema_version":1}"#).unwrap();
-        let service = SERVICE.replace("LOG", self.log().to_str().unwrap());
-        fs::write(payload.join("bin/example-service"), service).unwrap();
-        let bytes = package::pack(manifest, &payload).unwrap();
+        let bytes = fixture::pack(manifest, &SERVICE.replace("LOG", self.log().to_str().unwrap()));
         let file = self.root.join("frames.pg");
         fs::write(&file, &bytes).unwrap();
         for operation in [

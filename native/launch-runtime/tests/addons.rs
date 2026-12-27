@@ -1,6 +1,7 @@
 use peligames_addon_kit::{
     catalog::{Artifact, Entry},
-    manifest::{Capability, Manifest},
+    fixture,
+    manifest::Capability,
     package,
     protocol::LaunchContext,
     registry::{self, Store},
@@ -9,8 +10,9 @@ use std::{
     collections::BTreeMap,
     fs,
     path::PathBuf,
-    process::Command,
+    process::{Command, Output},
     sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
 };
 #[allow(dead_code)]
 #[path = "../../../tools/storage_layout.rs"]
@@ -36,24 +38,15 @@ impl Fixture {
         }
     }
     fn install(&self, version: &str, native: bool) -> PathBuf {
-        let mut manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../addons/_infra/template/manifest.json"
-        ))
-        .unwrap();
-        manifest.id = "fixture-native".into();
+        let mut manifest = fixture::manifest("fixture-native");
         manifest.version = version.into();
-        manifest.contributions.clear();
-        manifest.entrypoints.ui = None;
         manifest.component_directory = Some("components/Fixture".into());
         if native {
             manifest.capabilities.push(Capability::NativeLaunch);
         }
-        let payload = self.0.join(format!("payload-{version}"));
-        fs::create_dir_all(payload.join("bin")).unwrap();
-        fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
         // The fixture implements the native entrypoint contract and passes literal argv on.
-        fs::write(payload.join("bin/example-service"),format!("#!/bin/sh\n[ \"$1\" = --peligames-launch ] || exit 90\nprintf '%s\\n' \"$2\"\nshift 3\nexport FIXTURE_VERSION={version}\nexec \"$@\"\n")).unwrap();
-        let bytes = package::pack(manifest.clone(), &payload).unwrap();
+        let service = format!("#!/bin/sh\n[ \"$1\" = --peligames-launch ] || exit 90\nprintf '%s\\n' \"$2\"\nshift 3\nexport FIXTURE_VERSION={version}\nexec \"$@\"\n");
+        let bytes = fixture::pack(manifest.clone(), &service);
         let entry=Entry {presentation:None, manifest, artifacts:BTreeMap::from([(PLATFORM.into(),Artifact {url:"https://github.com/pelicanux/PeliGames/releases/download/fixture/native.zip".into(),bytes:bytes.len() as u64,sha256:package::digest(&bytes)})])};
         let receipt = package::prepare(&self.store().packages, &entry, PLATFORM, &bytes).unwrap();
         self.store()
@@ -89,6 +82,26 @@ impl Drop for Fixture {
     }
 }
 
+/// Runs a program written by the test. A process that another test is starting may still hold the
+/// new file open for writing, and until then neither the test nor PeliRun can execute it.
+trait Retrying {
+    fn output_retrying(&mut self) -> Output;
+}
+impl Retrying for Command {
+    fn output_retrying(&mut self) -> Output {
+        for _ in 0..100 {
+            match self.output() {
+                Err(error) if error.raw_os_error() == Some(libc::ETXTBSY) => {}
+                Ok(output)
+                    if String::from_utf8_lossy(&output.stderr).contains("Text file busy") => {}
+                result => return result.unwrap(),
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("the program stayed open for writing")
+    }
+}
+
 #[test]
 fn verified_native_package_receives_host_path_and_preserves_argv_exit_and_environment() {
     let f = Fixture::new();
@@ -109,8 +122,7 @@ fn verified_native_package_receives_host_path_and_preserves_argv_exit_and_enviro
             "space arg",
             "ç",
         ])
-        .output()
-        .unwrap();
+        .output_retrying();
     assert_eq!(
         output.status.code(),
         Some(23),
@@ -135,7 +147,7 @@ fn verified_native_package_receives_host_path_and_preserves_argv_exit_and_enviro
     f.store()
         .select("fixture-native", "0.1.0", HOST, PLATFORM)
         .unwrap();
-    let output = f.command().arg("/usr/bin/env").output().unwrap();
+    let output = f.command().arg("/usr/bin/env").output_retrying();
     assert!(String::from_utf8(output.stdout)
         .unwrap()
         .contains("FIXTURE_VERSION=0.1.0"));
@@ -161,8 +173,7 @@ fn disabled_and_removed_packages_bypass_stale_launch_commands() {
                 "fixture",
                 "literal ; command",
             ])
-            .output()
-            .unwrap();
+            .output_retrying();
         assert_eq!(output.status.code(), Some(19));
         assert_eq!(output.stdout, b"literal ; command");
     }
@@ -178,8 +189,7 @@ fn a_version_that_vanished_from_disk_opens_the_game_without_the_integration() {
     let output = f
         .command()
         .args(["/bin/sh", "-c", "printf '%s' \"$1\"; exit 19", "fixture", "literal ; command"])
-        .output()
-        .unwrap();
+        .output_retrying();
     assert_eq!(output.status.code(), Some(19), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(output.stdout, b"literal ; command");
 }
@@ -214,8 +224,7 @@ fn a_profile_opens_the_game_when_the_integration_and_the_overlay_are_both_gone()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &f.0)
             .args(["--profile", "fixture-game", "--", "/bin/sh", "-c", script, "game", "first arg"])
-            .output()
-            .unwrap();
+            .output_retrying();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         // The service prints its context first.
         let text = String::from_utf8(output.stdout).unwrap();
@@ -261,8 +270,7 @@ fn an_epic_game_opens_through_the_integration_and_without_it_once_disabled() {
             .arg("--")
             .arg(&proton)
             .args(["run", "game.exe"])
-            .output()
-            .unwrap();
+            .output_retrying();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         // The service prints its context first.
         let text = String::from_utf8(output.stdout).unwrap();
@@ -285,8 +293,7 @@ fn a_sandbox_that_cannot_see_the_launcher_folder_opens_the_game_without_the_inte
         .args(words)
         .args(["/bin/sh", "-c", "printf '%s|%s' \"${FIXTURE_VERSION-none}\" \"$1\"; exit 19", "game", "an arg"])
         .env_remove("FIXTURE_VERSION")
-        .output()
-        .unwrap();
+        .output_retrying();
     assert_eq!(output.status.code(), Some(19), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(output.stdout, b"none|an arg");
     assert!(!hidden.exists());
@@ -305,8 +312,7 @@ fn tampered_payload_or_missing_capability_never_starts_a_game() {
             .command()
             .arg("/usr/bin/touch")
             .arg(&marker)
-            .output()
-            .unwrap();
+            .output_retrying();
         assert!(!output.status.success());
         assert!(!marker.exists());
     }
@@ -353,7 +359,7 @@ fn exported_legacy_profile_uses_registry_and_bypasses_a_disabled_package() {
                 ";literal",
                 "space arg",
             ]);
-        command.output().unwrap()
+        command.output_retrying()
     };
     let output = run();
     assert_eq!(

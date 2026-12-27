@@ -42,5 +42,8 @@ semver = "1"
 
 peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["runtime"]}
 
+[dev-dependencies]
+peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["fixture"]}
+
 [build-dependencies]
 serde_json = "1"

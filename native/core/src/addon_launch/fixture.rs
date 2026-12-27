@@ -6,7 +6,8 @@ use crate::{
     paths::{self, layout},
 };
 use peligames_addon_kit::{
-    manifest::{Capability, Category, Manifest},
+    fixture,
+    manifest::{Capability, Category},
     package,
 };
 use std::{
@@ -20,25 +21,12 @@ fn platform() -> String {
 }
 
 pub(crate) fn install(root: &Path, id: &str, category: Option<Category>, launches: bool) {
-    let mut manifest: Manifest = serde_json::from_str(include_str!(
-        "../../../../addons/_infra/template/manifest.json"
-    ))
-    .unwrap();
-    manifest.id = id.into();
-    manifest.name = format!("{id} name");
+    let mut manifest = fixture::manifest(id);
     manifest.category = category;
-    manifest.platforms = vec![platform()];
-    manifest.contributions.clear();
-    manifest.entrypoints.ui = None;
     if launches {
         manifest.capabilities.push(Capability::NativeLaunch);
     }
-    let payload = std::env::temp_dir().join(format!("peligames-payload-{}", uuid::Uuid::new_v4()));
-    fs::create_dir_all(payload.join("bin")).unwrap();
-    fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
-    fs::write(payload.join("bin/example-service"), "#!/bin/sh\n").unwrap();
-    let bytes = package::pack(manifest, &payload).unwrap();
-    fs::remove_dir_all(payload).unwrap();
+    let bytes = fixture::pack(manifest, "#!/bin/sh\n");
     let store = store(root);
     let digest = package::digest(&bytes);
     let receipt =

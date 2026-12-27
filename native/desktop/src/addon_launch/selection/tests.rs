@@ -1,7 +1,8 @@
 use super::*;
 use crate::{details_settings::EntrySettings, installation::InstallationRequest};
 use peligames_addon_kit::{
-    manifest::{Capability, Manifest},
+    fixture,
+    manifest::{Capability, Category},
     package,
 };
 use peligames_core::{
@@ -69,23 +70,12 @@ impl Fixture {
         self.host.addon_operation(operation, Arc::new(|_| {})).unwrap();
     }
     fn install(&self, id: &str, launches: bool) {
-        let mut manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../../../addons/_infra/template/manifest.json"
-        ))
-        .unwrap();
-        manifest.id = id.into();
-        manifest.name = format!("{id} name");
-        manifest.category = Some(peligames_addon_kit::manifest::Category::FrameGeneration);
-        manifest.contributions.clear();
-        manifest.entrypoints.ui = None;
+        let mut manifest = fixture::manifest(id);
+        manifest.category = Some(Category::FrameGeneration);
         if launches {
             manifest.capabilities.push(Capability::NativeLaunch);
         }
-        let payload = self.base.path().join(format!("payload-{id}"));
-        fs::create_dir_all(payload.join("bin")).unwrap();
-        fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
-        fs::write(payload.join("bin/example-service"), "#!/bin/sh\n").unwrap();
-        let bytes = package::pack(manifest, &payload).unwrap();
+        let bytes = fixture::pack(manifest, "#!/bin/sh\n");
         let file = self.base.path().join(format!("{id}.pg"));
         fs::write(&file, &bytes).unwrap();
         self.run(Operation::Import(file, package::digest(&bytes)));
