@@ -19,6 +19,9 @@ impl OverlayStatus {
     pub(super) fn limiter_missing(&self) -> Option<&str> {
         self.status.as_ref()?.limiter_missing.as_deref()
     }
+    pub(super) fn limiter_supported(&self) -> bool {
+        self.status.as_ref().is_none_or(|status| status.limiter_supported)
+    }
     /// Unknown until the check ends.
     pub(super) fn can_turn_on(&self) -> bool {
         self.status

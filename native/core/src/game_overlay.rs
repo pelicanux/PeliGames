@@ -3,7 +3,7 @@
 mod session;
 mod support;
 pub use session::{Level, Session, last_session};
-pub use support::check_game;
+pub use support::{check_game, limits_unfocused_fps, reaches_launcher};
 
 pub(crate) use crate::release_features::OVERLAY_RUNNER as RUNNER;
 use crate::{advanced_settings::AdvancedSettings, paths, release_features};

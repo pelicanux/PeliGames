@@ -45,6 +45,10 @@ impl Shell {
         // A game that no longer supports it can still have it turned off.
         let overlay_blocked = blocked || (!overlay_on && !s.overlay.can_turn_on());
 
+        let limiter_on = draft.background_fps.is_some();
+        let limiter_supported = s.overlay.limiter_supported();
+        let limiter_blocked = blocked || !overlay_on || (!limiter_on && !limiter_supported);
+
         details_card(cx)
             .w_full()
             .child(
@@ -152,7 +156,11 @@ impl Shell {
                                             .text_color(rgb(colors.muted))
                                             .child(self.i18n.section(
                                                 "ui-game-performance-panel",
-                                                "uses_mangohud_while_the_overlay_is_loaded_even_with_both_panels_hidden",
+                                                if limiter_supported {
+                                                    "uses_mangohud_while_the_overlay_is_loaded_even_with_both_panels_hidden"
+                                                } else {
+                                                    "unfocused_fps_limit_is_not_available_on_flatpak"
+                                                },
                                             )),
                                     ),
                             )
@@ -160,11 +168,11 @@ impl Shell {
                                 neural_switch(
                                     cx,
                                     "overlay-bg-fps-switch",
-                                    draft.background_fps.is_some(),
-                                    blocked || !overlay_on,
+                                    limiter_on,
+                                    limiter_blocked,
                                 )
                                 .debug_selector(|| "overlay-bg-fps-switch".into())
-                                .when(!blocked && overlay_on, |d| {
+                                .when(!limiter_blocked, |d| {
                                     d.on_click(cx.listener(|shell, _, _, cx| {
                                         let settings = &mut shell.details_runtime.settings;
                                         let mut next = settings.draft.clone();
@@ -190,7 +198,7 @@ impl Shell {
                                 }),
                             ),
                     )
-                    .when(draft.background_fps.is_some(), |d| {
+                    .when(limiter_on, |d| {
                         d.child(
                             div()
                                 .flex()

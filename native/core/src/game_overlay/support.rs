@@ -9,6 +9,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Flatpak Steam runs its own copy of the overlay; the other sandboxes cannot read one.
+pub fn reaches_launcher(launcher: &str, flatpak: bool) -> bool {
+    !flatpak || launcher == "Steam"
+}
+
+/// MangoHud applies the unfocused FPS limit, and a command names the program of this computer,
+/// which a sandbox may not have: the game would not open.
+pub fn limits_unfocused_fps(flatpak: bool) -> bool {
+    !flatpak
+}
+
 /// `sandboxed` is a game of a Flatpak launcher that cannot read the overlay.
 pub fn check_game(
     directory: &Path,

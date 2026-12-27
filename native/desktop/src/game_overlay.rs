@@ -12,6 +12,8 @@ use std::path::Path;
 pub struct Status {
     /// Why the overlay cannot be turned on in this game.
     pub unavailable: Option<String>,
+    /// Whether this game can have an unfocused FPS limit at all.
+    pub limiter_supported: bool,
     /// Why the unfocused FPS limit, which MangoHud applies, cannot be turned on.
     pub limiter_missing: Option<String>,
     pub shortcut: String,
@@ -27,7 +29,7 @@ impl DesktopServices {
         let unavailable = if game.flatpak && game.info.launcher == "Steam" && steam.is_none() {
             Some("Abra a Steam Flatpak uma vez antes de ativar o overlay.".into())
         } else {
-            let sandboxed = game.flatpak && game.info.launcher != "Steam";
+            let sandboxed = !game_overlay::reaches_launcher(&game.info.launcher, game.flatpak);
             game_overlay::check_game(directory, metadata.executable.as_deref(), sandboxed).err()
         };
         let roots: Vec<_> = std::iter::once(self.root().to_path_buf())
@@ -35,6 +37,7 @@ impl DesktopServices {
             .collect();
         Status {
             unavailable,
+            limiter_supported: game_overlay::limits_unfocused_fps(game.flatpak),
             limiter_missing: executable_on_path("mangohud").err(),
             shortcut: game_overlay::shortcut_label(self.root()),
             last_session: game_overlay::last_session(&roots, directory),

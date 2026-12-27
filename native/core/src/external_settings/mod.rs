@@ -13,7 +13,7 @@ mod vdf;
 
 use crate::{
     advanced_settings::AdvancedSettings, external_launchers::DiscoveredExternalGame,
-    installation_validation, paths,
+    game_overlay, installation_validation, paths,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -151,9 +151,13 @@ fn configure_with(
     resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
 ) -> Result<SavedExternalSettings, String> {
     advanced.validate()?;
-    // Flatpak Steam runs its own copy of the overlay; the other sandboxes cannot read one.
-    if game.flatpak && game.launcher != "Steam" && advanced.overlay_enabled == Some(true) {
+    if advanced.overlay_enabled == Some(true)
+        && !game_overlay::reaches_launcher(&game.launcher, game.flatpak)
+    {
         return Err("O overlay interno ainda não está disponível no Flatpak.".into());
+    }
+    if advanced.background_fps.is_some() && !game_overlay::limits_unfocused_fps(game.flatpak) {
+        return Err("O limite de FPS sem foco ainda não está disponível no Flatpak.".into());
     }
     if game.native_linux && proton_patch.is_some() {
         return Err(

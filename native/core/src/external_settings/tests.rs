@@ -501,6 +501,15 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
         folder.to_str()
     );
 
+    // MangoHud would come from this computer, where that Steam cannot run it.
+    let limited = AdvancedSettings {
+        background_fps: Some(0),
+        ..overlay.clone()
+    };
+    assert!(f.configure(limited, None).unwrap_err().contains("Flatpak"));
+    let saved = load_from(&f.root, &f.root, &f.game.external_id).unwrap().unwrap();
+    assert_eq!(saved.advanced.background_fps, None);
+
     // Every other sandbox still refuses it.
     f.game.launcher = "Heroic".into();
     f.game.external_id = "Heroic:flatpak:42".into();
