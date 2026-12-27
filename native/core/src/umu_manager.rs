@@ -14,6 +14,8 @@ use std::{
 
 const REPO: &str = "Open-Wine-Components/umu-launcher";
 const MAX_PACKAGE: u64 = 16 * 1024 * 1024;
+/// Release metadata; the real answer has a few tens of KiB.
+const MAX_RELEASE: u64 = 4 * 1024 * 1024;
 const STAGING: &str = ".download-";
 const MANIFEST: &str = ".current-";
 const CANCELLED: &str = "Preparação do UMU cancelada.";
@@ -197,6 +199,17 @@ fn verify(bytes: &[u8], size: u64, sha256: &str) -> Result<(), String> {
     Ok(())
 }
 
+async fn read_limited(mut response: reqwest::Response, limit: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if (bytes.len() + chunk.len()) as u64 > limit {
+            return Err("Download UMU excede o limite.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 async fn download() -> Result<Package, String> {
     let client = reqwest::Client::builder()
         .https_only(true)
@@ -205,7 +218,7 @@ async fn download() -> Result<Package, String> {
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| e.to_string())?;
-    let release: Release = client
+    let response = client
         .get(format!(
             "https://api.github.com/repos/{REPO}/releases/latest"
         ))
@@ -213,25 +226,18 @@ async fn download() -> Result<Package, String> {
         .await
         .map_err(|e| format!("Não foi possível consultar o UMU: {e}"))?
         .error_for_status()
-        .map_err(|e| e.to_string())?
-        .json()
-        .await
         .map_err(|e| e.to_string())?;
+    let release: Release = serde_json::from_slice(&read_limited(response, MAX_RELEASE).await?)
+        .map_err(|e| format!("Resposta inválida ao consultar o UMU: {e}"))?;
     let (asset, expected) = portable_asset(&release)?;
-    let mut response = client
+    let response = client
         .get(&asset.browser_download_url)
         .send()
         .await
         .map_err(|e| format!("Falha ao baixar UMU: {e}"))?
         .error_for_status()
         .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len() + chunk.len() > MAX_PACKAGE as usize {
-            return Err("Download UMU excede o limite.".into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = read_limited(response, MAX_PACKAGE).await?;
     verify(&bytes, asset.size, expected)?;
     Ok(Package {
         source: asset.browser_download_url.clone(),
