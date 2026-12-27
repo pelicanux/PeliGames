@@ -24,10 +24,11 @@ pub(super) fn bits(executable: &Path) -> Option<&'static str> {
 }
 
 pub(super) fn options(output: &str, route: &str) -> String {
+    // Backends up to 0.1.1 also print a line that keeps every network's int4
+    // layers available in game. The sentence before it names different networks
+    // in each version.
     let mut lines = output.lines().map(str::trim);
-    let alternative = lines.find(|line| {
-        line.starts_with("To use CC_SILVER_AARDWOLD_INT4_MIXED in game, use this line instead (")
-    });
+    let alternative = lines.find(|line| line.contains(", use this line instead ("));
     if alternative.is_some() {
         if let Some(line) = lines.next().filter(|line| {
             line.ends_with("%command%")
@@ -52,4 +53,38 @@ pub(super) fn options(output: &str, route: &str) -> String {
         _ => "dxgi=n,b",
     };
     format!("WINEDLLOVERRIDES=\"{overrides}\" %command%")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PRINTED: &str = "WINEDLLOVERRIDES=\"dxgi=n,b\" %command%";
+    const INT4: &str =
+        "VK_INSTANCE_LAYERS=VK_LAYER_DLSSNR_int4 WINEDLLOVERRIDES=\"dxgi=n,b\" %command%";
+
+    #[test]
+    fn the_int4_line_is_found_in_every_generation() {
+        for header in [
+            "To use CC_SILVER_AARDWOLD_INT4_MIXED in game",
+            "For CC_SILVER_AARDWOLD_OPTIMIZED with its int4 layers in game",
+            "For CC_SILVER_AARDWOLD_OPTIMIZED's int4 levels and CC_SMALL_FP8_OPTIMIZED's Ultra Performance in game",
+        ] {
+            let output = |line| {
+                format!("Steam launch options:  {PRINTED}\n{header}, use this line instead (every network can be switched to):\n                 {line}\n")
+            };
+            assert_eq!(options(&output(INT4), "reshade"), INT4, "{header}");
+            assert_eq!(options(&output("rm -rf %command%"), "reshade"), PRINTED);
+        }
+    }
+
+    #[test]
+    fn the_chosen_loader_name_reaches_the_launch_line() {
+        let line = "WINEDLLOVERRIDES=\"winmm=n,b;vulkan-1=n,b\" %command%";
+        assert_eq!(
+            options(&format!("Steam launch options:  {line}\n"), "optiscaler"),
+            line
+        );
+        assert_eq!(options("", "optiscaler"), PRINTED);
+    }
 }
