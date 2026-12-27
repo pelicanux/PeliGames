@@ -92,7 +92,7 @@
   "end_conflict": "End opens NR Control. Choose another key for the menu.",
   "motion_vectors": "Motion vectors",
   "bundled_vectors": "Included in the backend.",
-  "extra_download": "Requires an additional download during installation or repair.",
+  "extra_download": "Downloaded on the first installation and reused afterwards.",
   "startup_hint": "The NR checkbox starts checked when the game opens.",
   "renodx_hint": "Image style from the DLSS 5 add-on.",
   "nr_menu_renodx": "End opens NR Control. With RenoDX enabled, NR settings move to that panel.",
@@ -135,5 +135,10 @@
   "setup_open_first": "Open the model setup in Manage.",
   "installed_version": "Installed version",
   "update_available": "Update available",
+  "lumenite_copy": "Saved LumeniteFX",
+  "lumenite_copy_hint": "Reused when installing or repairing. Games already installed do not depend on it.",
+  "lumenite_copy_empty": "No saved copy. It is created by the first installation with LumeniteFX.",
+  "delete_copy": "Delete copy",
+  "lumenite_copy_confirm": "Delete the saved copy? LumeniteFX will be downloaded again when needed.",
   "back": "Back"
 }

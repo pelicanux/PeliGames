@@ -92,7 +92,7 @@
   "end_conflict": "End abre o NR Control. Escolha outra tecla para o menu.",
   "motion_vectors": "Vetores de movimento",
   "bundled_vectors": "Incluído no backend.",
-  "extra_download": "Requer um download adicional na instalação ou no reparo.",
+  "extra_download": "Baixado na primeira instalação e reaproveitado depois.",
   "startup_hint": "A caixa de NR já vem marcada ao abrir o jogo.",
   "renodx_hint": "Estilo de imagem do add-on DLSS 5.",
   "nr_menu_renodx": "End abre o NR Control. Com RenoDX ativado, os ajustes de NR ficam nesse painel.",
@@ -135,5 +135,10 @@
   "setup_open_first": "Abra a configuração do modelo em Gerenciar.",
   "installed_version": "Versão instalada",
   "update_available": "Atualização disponível",
+  "lumenite_copy": "LumeniteFX guardado",
+  "lumenite_copy_hint": "Reaproveitado ao instalar ou reparar. Os jogos já instalados não dependem dele.",
+  "lumenite_copy_empty": "Nenhuma cópia guardada. Ela é criada na primeira instalação com LumeniteFX.",
+  "delete_copy": "Apagar cópia",
+  "lumenite_copy_confirm": "Apagar a cópia guardada? O LumeniteFX será baixado de novo quando for preciso.",
   "back": "Voltar"
 }

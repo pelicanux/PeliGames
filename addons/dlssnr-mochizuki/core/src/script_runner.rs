@@ -1,11 +1,11 @@
 use crate::{
+    installer_package::{self, InstallerPackage},
+    lumenite_cache::LumeniteCache,
     networks::{self, NeuralModel},
-    optiscaler_loader,
+    neural_models, optiscaler_loader,
 };
-use std::env;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 /// Route names of the backend's install.sh. Newer backends renamed the ReShade
 /// routes (reshade → reshade-feeder, vulkan → reshade-feeder-vulkan,
@@ -30,12 +30,14 @@ fn backend_route(script: &str, route: &str) -> String {
 /// Optional installation parts. `None` leaves the backend's own default.
 /// LumeniteFX is ReShade only; the loader name is OptiScaler only.
 #[derive(Clone, Copy, Default)]
-pub struct InstallExtras {
+pub struct InstallExtras<'a> {
     pub int4: Option<bool>,
     pub renodx: Option<bool>,
     pub model: Option<NeuralModel>,
     pub lumenite: Option<bool>,
     pub optiscaler_dll: Option<&'static str>,
+    /// Where a LumeniteFX download is kept for the next installations.
+    pub lumenite_cache: Option<&'a LumeniteCache>,
 }
 pub fn nr_plugin(script: &str) -> bool {
     script.contains("plugins/dlssnr-amd.asi")
@@ -49,7 +51,7 @@ pub fn supports_lumenite(script: &str) -> bool {
 fn extra_arguments(
     script: &str,
     route: &str,
-    extras: InstallExtras,
+    extras: InstallExtras<'_>,
 ) -> Result<(String, Vec<&'static str>), String> {
     let mut route = route.to_string();
     let mut arguments = Vec::new();
@@ -102,177 +104,79 @@ pub fn execute_standalone_install(
     dll_path: Option<&String>,
     bin_path: Option<&String>,
     shortcut_key: &str,
-    extras: InstallExtras,
+    extras: InstallExtras<'_>,
 ) -> Result<String, String> {
     if route != "remove" && dll_path.is_some_and(|path| !Path::new(path).is_file()) {
         return Err("MODEL_BIN_NOT_FOUND".into());
     }
 
-    // 1. Create a unique temporary directory
-    let temp_dir = env::temp_dir().join(format!("dlssnr-installer-{}", uuid::Uuid::new_v4()));
-    if let Err(e) = fs::create_dir_all(&temp_dir) {
-        return Err(format!("Failed to create temporary directory: {}", e));
+    let package = InstallerPackage::copy(resource_path)?;
+    let script = &package.script;
+    let installing = route != "remove";
+    if installing {
+        package.prepare_models(bin_path.map(Path::new))?;
+        package.show_extraction_errors();
     }
-
-    // 2. Copy the bundled resources recursively to the temp directory
-    let mut cp_cmd = Command::new("cp");
-    cp_cmd.arg("-r");
-    // Ensure we copy the contents, not the folder itself if we want it to be the base
-    cp_cmd.arg(format!("{}/.", resource_path.display()));
-    cp_cmd.arg(&temp_dir);
-
-    if let Ok(output) = cp_cmd.output() {
-        if !output.status.success() {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(format!(
-                "Failed to extract bundled resources: {}",
-                String::from_utf8_lossy(&output.stderr)
-            ));
-        }
-    } else {
-        let _ = fs::remove_dir_all(&temp_dir);
-        return Err("Failed to execute cp command for extraction".to_string());
-    }
-
-    // Stage both model identities; keep the same pair for every game architecture.
-    if let Some(bin) = bin_path.filter(|_| route != "remove") {
-        if let Err(error) =
-            super::neural_models::stage(Path::new(bin), &temp_dir.join("dlssnr-amd"))
-        {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(error);
-        }
-    }
-
-    let script = fs::read_to_string(temp_dir.join("install.sh")).unwrap_or_default();
-    if route != "remove" {
-        if let Err(error) =
-            super::neural_models::prepare_for_backend(&temp_dir.join("dlssnr-amd"), &script)
-        {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(error);
-        }
-    }
-
-    // 4. Patch extract_model.sh to print python errors if it fails
-    let extract_script = temp_dir.join("model-tools/extract_model.sh");
-    if extract_script.exists() {
-        if let Ok(content) = fs::read_to_string(&extract_script) {
-            let patched = content.replace(
-                "echo \"Cannot read nvngx_dlssnr weights",
-                "cat \"$work/inspect.err\" >&2\n    echo \"Cannot read nvngx_dlssnr weights",
-            );
-            let _ = fs::write(&extract_script, patched);
-        }
-    }
-
-    // 5. Execute `install.sh` from the temporary directory
-    let mut cmd = Command::new("bash");
-
-    // Fix for AppImage: Strip environment variables that break PyInstaller binaries like dlssnr-amd
-    if let Ok(orig_ld) = std::env::var("ORIG_LD_LIBRARY_PATH") {
-        cmd.env("LD_LIBRARY_PATH", orig_ld);
-    } else {
-        cmd.env_remove("LD_LIBRARY_PATH");
-    }
-    cmd.env_remove("APPDIR");
-    cmd.env_remove("APPIMAGE");
-    cmd.env_remove("PYTHONHOME");
-    cmd.env_remove("PYTHONPATH");
-
-    let (route, extra) = match extra_arguments(&script, &backend_route(&script, route), extras) {
-        Ok(value) => value,
-        Err(error) => {
-            let _ = fs::remove_dir_all(&temp_dir);
-            return Err(error);
-        }
-    };
-    cmd.current_dir(&temp_dir);
-    cmd.arg("install.sh");
-    cmd.arg(game_dir);
-    cmd.arg(&route);
+    let (route, extra) = extra_arguments(script, &backend_route(script, route), extras)?;
+    let mut cmd = installer_package::command(package.directory(), game_dir, &route);
     cmd.args(extra);
-    if route != "remove" {
-        let has_small =
-            super::neural_models::find(&temp_dir.join("dlssnr-amd"), super::neural_models::SMALL)
-                .is_some()
-                || dll_path.is_some();
-        match networks::arguments(
-            &script,
+    if installing {
+        let has = |identity| {
+            neural_models::find(&package.models(), identity).is_some() || dll_path.is_some()
+        };
+        cmd.args(networks::arguments(
+            script,
             extras.model,
             extras.int4 == Some(true),
-            has_small,
-            super::neural_models::find(
-                &temp_dir.join("dlssnr-amd"),
-                super::neural_models::ORIGINAL,
-            )
-            .is_some()
-                || dll_path.is_some(),
-        ) {
-            Ok(arguments) => {
-                cmd.args(arguments);
-            }
-            Err(error) => {
-                let _ = fs::remove_dir_all(&temp_dir);
-                return Err(error);
-            }
-        }
+            has(neural_models::SMALL),
+            has(neural_models::ORIGINAL),
+        )?);
     }
+    let lumenite = extras
+        .lumenite_cache
+        .filter(|_| extras.lumenite == Some(true));
+    let reused = lumenite.is_some_and(|cache| cache.offer(package.directory(), script));
 
     if let Some(dll) = dll_path {
         cmd.arg("--dll");
         cmd.arg(dll);
     }
 
-    let output = cmd
+    let out = cmd
         .output()
-        .map_err(|e| format!("Failed to execute bash process: {}", e));
-
-    // 5. Handle the output and copy back the .bin if generated
-    let result = match output {
-        Ok(out) => {
-            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-            let combined = format!("{}\n{}", stdout, stderr);
-
-            let combined_lower = combined.to_lowercase();
-
-            // Check for known backend warnings that should be treated as fatal errors
-            if combined_lower.contains("will not load") || combined_lower.contains("incompatible") {
-                Err(format!("Aviso do Backend (Instalação Incompatível):\nO mod detectou um problema de compatibilidade (provavelmente você selecionou 64 bits para um jogo 32 bits, ou a rota selecionada não é suportada por este jogo).\n\nLog completo:\n{}", combined))
-            } else if out.status.success() {
-                // Persist both validated models before deleting the temporary package.
-                if dll_path.is_some() {
-                    if let Err(error) = super::neural_models::cache(
-                        &temp_dir.join("dlssnr-amd"),
-                        &resource_path.join("dlssnr-amd"),
-                    ) {
-                        let _ = fs::remove_dir_all(&temp_dir);
-                        return Err(error);
-                    }
-                }
-                Ok(format!("Success:\n{}", combined))
-            } else {
-                Err(format!(
-                    "Script Error (code: {:?}):\n{}",
-                    out.status.code(),
-                    combined
-                ))
-            }
-        }
-        Err(e) => Err(e),
-    };
-
-    // 6. Cleanup the temporary directory
-    let _ = fs::remove_dir_all(&temp_dir);
-
-    if result.is_ok() {
-        if route != "remove" {
-            let _ = inject_shortcut_key(game_dir, shortcut_key, &route);
+        .map_err(|e| format!("Failed to execute bash process: {}", e))?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Known backend warnings that should be treated as fatal errors
+    let combined_lower = combined.to_lowercase();
+    if combined_lower.contains("will not load") || combined_lower.contains("incompatible") {
+        return Err(format!("Aviso do Backend (Instalação Incompatível):\nO mod detectou um problema de compatibilidade (provavelmente você selecionou 64 bits para um jogo 32 bits, ou a rota selecionada não é suportada por este jogo).\n\nLog completo:\n{}", combined));
+    }
+    if !out.status.success() {
+        return Err(format!(
+            "Script Error (code: {:?}):\n{}",
+            out.status.code(),
+            combined
+        ));
+    }
+    // Persist both validated models before the temporary package is deleted.
+    if dll_path.is_some() {
+        neural_models::cache(&package.models(), &resource_path.join("dlssnr-amd"))?;
+    }
+    let mut result = format!("Success:\n{combined}");
+    if let Some(cache) = lumenite.filter(|_| !reused) {
+        // The game is installed; a copy that cannot be saved only costs a download.
+        if let Err(error) = cache.keep(package.directory(), script) {
+            result.push_str(&format!("\nLumeniteFX: {error}"));
         }
     }
-
-    result
+    if installing {
+        let _ = inject_shortcut_key(game_dir, shortcut_key, &route);
+    }
+    Ok(result)
 }
 
 pub fn inject_shortcut_key_pub(

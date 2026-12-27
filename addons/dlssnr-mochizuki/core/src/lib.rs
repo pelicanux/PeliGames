@@ -6,6 +6,8 @@ pub mod backend_source;
 pub mod detection;
 pub mod game;
 pub mod install_record;
+pub mod installer_package;
+pub mod lumenite_cache;
 pub mod networks;
 pub mod neural_config;
 pub mod neural_models;

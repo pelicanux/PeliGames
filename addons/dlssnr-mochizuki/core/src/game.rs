@@ -1,6 +1,7 @@
 use crate::{
     detection,
     install_record::InstallRecord,
+    lumenite_cache::LumeniteCache,
     networks::{self, NeuralModel},
     neural_config,
     neural_models::{self, ORIGINAL, SMALL},
@@ -235,6 +236,7 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
                     renodx: Some(renodx),
                     lumenite: Some(lumenite),
                     optiscaler_dll,
+                    lumenite_cache: Some(&LumeniteCache::new(root)),
                 },
             )?;
             // Settings edits acquire their own lock. Release the install lock first.
