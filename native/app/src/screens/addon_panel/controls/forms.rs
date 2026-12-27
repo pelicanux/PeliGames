@@ -98,13 +98,13 @@ impl Panel {
                     super::range::decimal(value), String::new(), true, false, Some(65.), false, cx);
                 self.render_number(id, Some(value), min, max, step, field, false, cx)
             }
-            Control::OptionalNumberField { id, value, min, max, placeholder } => {
+            Control::OptionalNumberField { id, value, min, max, step, placeholder } => {
                 let field = self.render_input(
                     id.clone(), String::new(), placeholder,
                     value.map(|value| value.to_string()).unwrap_or_default(),
                     String::new(), true, false, Some(76.), true, cx,
                 );
-                self.render_number(id, value.map(f64::from), f64::from(min), f64::from(max), 1., field, true, cx)
+                self.render_number(id, value.map(f64::from), f64::from(min), f64::from(max), f64::from(step), field, true, cx)
             }
             Control::PlainField { id, value, placeholder } => {
                 self.render_input(id, String::new(), placeholder, value, String::new(), true, false, None, false, cx)
@@ -502,9 +502,26 @@ impl Panel {
             .into_any_element()
     }
 
+    /// Puts the saved number back after a refusal, so that leaving the field does not send
+    /// the refused one again. What the person typed meanwhile stays.
+    pub(in super::super) fn restore_refused_number(&self, refused: &Action, cx: &mut Context<Self>) {
+        if let Some(input) = self.inputs.get(&refused.id)
+            && let Some(saved) = self.input_synced.get(&refused.id)
+        {
+            input.update(cx, |input, cx| {
+                if input.emit_blur && refused.value.as_deref() == Some(input.content.trim()) {
+                    input.set_content(saved.clone(), cx);
+                }
+            });
+        }
+    }
+
     fn commit_numeric_input(&mut self, id: &str, cx: &mut Context<Self>) {
+        // A field also loses the focus when a refresh takes it off the screen; nobody asked
+        // to save what was in it.
         if let Some(input) = self.inputs.get(id)
             && self.action_enabled(id)
+            && self.view_input_ids().contains(id)
         {
             let value = input.read(cx).content.trim().to_owned();
             if self.input_synced.get(id) != Some(&value) {

@@ -48,7 +48,7 @@ impl MediaCache {
             let decoded = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = if let Some(b64) = key.strip_prefix("data:image/png;base64,") {
+                    let bytes = if let Some(b64) = peligames_addon_kit::native_ui::embedded_image(&key) {
                         decode_base64(b64)?
                     } else {
                         host.addon_media_memory(&key)?
