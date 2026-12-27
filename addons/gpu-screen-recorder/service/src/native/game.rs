@@ -1,5 +1,5 @@
 //! Capture settings of the game that the launcher has open.
-use super::{capture as capture_tab, refusal::refuse, Text};
+use super::{refusal::refuse, Text};
 use crate::service::Service;
 use peligames_addon_kit::{native_ui::Context, protocol::RpcError};
 use peligames_gpu_screen_recorder::capture::{self, selection::Selection, CaptureOptions};
@@ -87,18 +87,19 @@ impl Game {
         };
     }
 
-    /// Saves one change. The next capture uses it.
+    /// Saves one change made in this tab or page. The next capture uses it.
     pub(super) fn change(
         &self,
         service: &Service,
         t: &Text,
+        place: &'static str,
         change: impl FnOnce(&mut CaptureOptions),
     ) -> Result<CaptureOptions, RpcError> {
         let mut options = self.options();
         change(&mut options);
         service
             .prepare(&options)
-            .map_err(|detail| refuse(service, t, capture_tab::ID, "settings_failed", detail))?;
+            .map_err(|detail| refuse(service, t, Some(self), place, "settings_failed", detail))?;
         service.native.start.dismiss(service);
         Ok(options)
     }

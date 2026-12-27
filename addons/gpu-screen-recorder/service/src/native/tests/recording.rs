@@ -27,7 +27,7 @@ fn simple_choices_save_at_once_and_reveal_only_what_matters() {
     assert!(!saved().desktop_audio);
     fixture
         .game()
-        .change(&fixture.service, &Text::new("en"), |options| {
+        .change(&fixture.service, &Text::new("en"), capture::ID, |options| {
             options.selection.fps = 144
         })
         .unwrap();
@@ -190,15 +190,41 @@ fn notices_use_the_catalogs_and_keep_the_technical_sentence_behind_an_icon() {
         fixture.job_error("capture.stop.primary"),
         "A gravação já tinha terminado."
     );
+    // A refusal in "More settings" is explained in that page, which hides the tabs.
+    fixture.act("more.open", None).unwrap();
     let refused = fixture
         .act("more.frame-rate", Some("fast"))
         .unwrap_err()
         .message;
     assert_eq!(refused, "Não consegui salvar esse ajuste.");
-    let capture = || json(find(&fixture.view(), "capture"));
-    assert!(capture().contains("\"capture.detail\"") && capture().contains("FPS"));
-    fixture.act("capture.quality", Some("high")).unwrap();
-    assert!(!capture().contains("capture.detail"));
+    let page = json(&fixture.view().subpage.unwrap());
+    assert!(page.contains("\"more.technical-detail\"") && page.contains("FPS"));
+    assert!(!json(&fixture.view().categories).contains("technical-detail"));
+    fixture.act("more.frame-rate", Some("144")).unwrap();
+    assert!(!json(&fixture.view()).contains("Detalhe técnico"));
+}
+
+#[test]
+fn the_technical_detail_belongs_to_one_game_and_does_not_outlive_the_visit() {
+    let mut fixture = Fixture::new();
+    let explained = |fixture: &Fixture| json(&fixture.view()).contains("Detalhe técnico");
+    let refuse = |fixture: &Fixture| {
+        fixture.view();
+        let game = fixture.game();
+        let refusal = &fixture.service.native.refusal;
+        refusal.note(Some(game.key), capture::ID, "disk is full");
+        assert!(explained(fixture) && explained(fixture));
+    };
+    refuse(&fixture);
+    fixture.service.native.leave();
+    assert!(!explained(&fixture));
+    refuse(&fixture);
+    let first = fixture.context.clone();
+    fixture.context.game_id = Some("/games/Celeste".into());
+    fixture.context.app_id = Some("Steam:native::504230".into());
+    assert!(!explained(&fixture));
+    fixture.context = first;
+    assert!(!explained(&fixture));
 }
 
 #[test]

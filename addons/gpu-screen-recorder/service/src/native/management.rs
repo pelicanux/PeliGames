@@ -183,7 +183,7 @@ pub(super) fn action(
                 .filter(|_| !Recorder::find(service).ready())
                 .map(|game| game.key.clone());
             let state = service.native.clone();
-            let failed = t.get("download_failed");
+            let (failed, owner) = (t.get("download_failed"), game.map(|game| game.key.clone()));
             service.download_runtime(move |outcome| {
                 state.recorder_changed();
                 match outcome {
@@ -192,7 +192,7 @@ pub(super) fn action(
                         Ok(value)
                     }
                     Err(detail) => {
-                        state.refusal.note(ID, detail);
+                        state.refusal.note(owner, ID, detail);
                         Err(failed)
                     }
                 }
@@ -204,7 +204,7 @@ pub(super) fn action(
             service.native.recorder_changed();
             removed
                 .map(|_| Value::Null)
-                .map_err(|detail| refuse(service, t, ID, "remove_failed", detail))
+                .map_err(|detail| refuse(service, t, game, ID, "remove_failed", detail))
         }
         _ => Err(error("Unknown recorder action")),
     }

@@ -1,5 +1,5 @@
 //! Tab "Shortcuts and folder": what applies to every game.
-use super::{button, note, refusal::refuse, row, Screen, Text};
+use super::{button, game::Game, note, refusal::refuse, row, Screen, Text};
 use crate::{
     service::{error, Service},
     shortcuts::{self, Refusal},
@@ -120,6 +120,7 @@ fn keys(t: &Text) -> Vec<Control> {
 pub(super) fn action(
     service: &Service,
     t: &Text,
+    game: Option<&Game>,
     id: &str,
     value: String,
 ) -> Result<Value, RpcError> {
@@ -127,7 +128,7 @@ pub(super) fn action(
         "general.folder.pick" if value.is_empty() => return Err(error("Missing folder")),
         "general.folder.pick" => Some(value),
         "general.folder.default" => None,
-        _ => return set_key(service, t, id, value),
+        _ => return set_key(service, t, game, id, value),
     };
     if service.native.start.pending().is_some() {
         return Err(error(t.get("folder_locked")));
@@ -140,11 +141,17 @@ pub(super) fn action(
             if failure.kind == FailureKind::Busy {
                 return error(t.get("folder_locked"));
             }
-            refuse(service, t, ID, "folder_refused", failure.message)
+            refuse(service, t, game, ID, "folder_refused", failure.message)
         })
 }
 
-fn set_key(service: &Service, t: &Text, id: &str, value: String) -> Result<Value, RpcError> {
+fn set_key(
+    service: &Service,
+    t: &Text,
+    game: Option<&Game>,
+    id: &str,
+    value: String,
+) -> Result<Value, RpcError> {
     let (id, value) = match id.strip_suffix(CLEAR) {
         Some(id) => (id, String::new()),
         None => (id, value),
@@ -166,6 +173,6 @@ fn set_key(service: &Service, t: &Text, id: &str, value: String) -> Result<Value
         }))
     })?;
     shortcuts::save(&preferences)
-        .map_err(|detail| refuse(service, t, ID, "settings_failed", detail))?;
+        .map_err(|detail| refuse(service, t, game, ID, "settings_failed", detail))?;
     Ok(Value::Null)
 }

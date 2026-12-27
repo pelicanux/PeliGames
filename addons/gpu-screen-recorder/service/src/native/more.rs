@@ -7,6 +7,7 @@ use peligames_gpu_screen_recorder::capture::{
 };
 use std::ops::RangeInclusive;
 
+pub(super) const ID: &str = "more";
 pub(super) const REPLAY_FIELD: &str = "more.replay-seconds";
 pub(super) const BITRATE_FIELD: &str = "more.bitrate";
 pub(super) const REPLAY_SECONDS: RangeInclusive<u32> = 1..=900;
@@ -61,6 +62,7 @@ pub(super) fn page(screen: &Screen, game: &Game, level: Level) -> Subpage {
         Level::Common => sections.extend(common(screen, &options)),
         Level::Advanced => sections.push(advanced(screen, &options.selection)),
     }
+    screen.service.native.refusal.show(t, ID, &mut sections);
     Subpage {
         title: t.get("more"),
         subtitle: game.name.clone(),

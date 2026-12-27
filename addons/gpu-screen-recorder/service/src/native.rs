@@ -81,6 +81,7 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         game.sync(service);
         service.native.arrive(game);
     }
+    service.native.refusal.arrive(game);
     let screen = Screen::new(service, t, game);
     let management = management::category(&screen);
     let general = general::category(&screen);
@@ -105,8 +106,9 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         ],
         None => vec![management, general, usage],
     };
-    for category in &mut categories {
-        service.native.refusal.show(t, category);
+    for category in categories.iter_mut().filter(|category| category.enabled) {
+        let refusal = &service.native.refusal;
+        refusal.show(t, &category.id, &mut category.sections);
     }
     let subpage = game
         .filter(|_| screen.recorder.ready())
@@ -147,7 +149,7 @@ fn action(
     let domain = id.split('.').next().unwrap_or_default();
     match (domain, game) {
         ("runtime", _) => management::action(service, t, game, id),
-        ("general", _) => general::action(service, t, id, value),
+        ("general", _) => general::action(service, t, game, id, value),
         ("more", Some(game)) => more_actions::action(service, t, game, id, &value),
         ("library", Some(game)) => library::action(service, t, game, id, &value),
         ("capture", Some(game)) => capture::action(service, t, game, id, &value),

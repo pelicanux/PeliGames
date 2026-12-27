@@ -232,7 +232,7 @@ pub(super) fn action(
         "library.close" => return go(&|place| place.clip = None),
         "library.open.primary" => {
             let folder = capture::output_folder(&game.key, &game.name)
-                .map_err(|detail| refuse(service, t, ID, "clips_unreadable", detail))?;
+                .map_err(|detail| refuse(service, t, Some(game), ID, "clips_unreadable", detail))?;
             let file = library::validate_file(&folder, &selected(service, t, game)?)
                 .map_err(|_| error(t.get("clip_missing")))?;
             return Ok(json!({"open_file": file}));
@@ -241,7 +241,7 @@ pub(super) fn action(
     }
     if let Some(chosen) = id.strip_prefix("library.clip.") {
         let clip = capture::clips(&game.key, &game.name)
-            .map_err(|detail| refuse(service, t, ID, "clips_unreadable", detail))?
+            .map_err(|detail| refuse(service, t, Some(game), ID, "clips_unreadable", detail))?
             .into_iter()
             .find(|clip| identity(clip) == chosen)
             .ok_or_else(|| error(t.get("clip_missing")))?;
@@ -262,7 +262,7 @@ pub(super) fn action(
             FailureKind::NameTaken => error(t.get("rename_taken")),
             FailureKind::Busy => error(t.get("clips_capturing")),
             _ if !file.exists() => error(t.get("clip_missing")),
-            _ => refuse(service, t, ID, "rename_failed", failure.message),
+            _ => refuse(service, t, Some(game), ID, "rename_failed", failure.message),
         })?;
     // Stays open with the new name, ready to be watched.
     go(&|place| place.clip = Some(renamed.path.clone()))

@@ -17,7 +17,7 @@ const RECORDER_AGE: Duration = Duration::from_secs(30);
 const ENCODERS_AGE: Duration = Duration::from_secs(600);
 const AUDIO_AGE: Duration = Duration::from_secs(5);
 /// Longer than any wait between two views of an open panel.
-const PANEL_CLOSED: Duration = Duration::from_secs(20);
+pub(super) const PANEL_CLOSED: Duration = Duration::from_secs(20);
 
 /// Where the person is inside the screens of one game.
 #[derive(Clone, Default)]
@@ -111,6 +111,7 @@ impl State {
         if let Some(visit) = self.visit.lock().unwrap().as_mut() {
             visit.seen = Instant::now().checked_sub(PANEL_CLOSED).unwrap();
         }
+        self.refusal.leave();
     }
 
     pub(super) fn recorder_changed(&self) {

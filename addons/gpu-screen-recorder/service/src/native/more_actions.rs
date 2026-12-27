@@ -1,7 +1,7 @@
 //! Changes made in the page "More settings".
 use super::{
     game::Game,
-    more::{web_codec, Level, BITRATE_FIELD, BITRATE_KBPS, REPLAY_FIELD, REPLAY_SECONDS},
+    more::{web_codec, Level, BITRATE_FIELD, BITRATE_KBPS, ID, REPLAY_FIELD, REPLAY_SECONDS},
     Text,
 };
 use crate::service::{error, Service};
@@ -43,18 +43,18 @@ pub(super) fn action(
     match id {
         REPLAY_FIELD => {
             let seconds = number(REPLAY_SECONDS)? as u16;
-            game.change(service, t, |options| options.replay_seconds = seconds)?;
+            game.change(service, t, ID, |options| options.replay_seconds = seconds)?;
         }
         BITRATE_FIELD => {
             let bitrate = number(BITRATE_KBPS)?;
-            game.change(service, t, |options| {
+            game.change(service, t, ID, |options| {
                 options.selection.bitrate_kbps = bitrate
             })?;
         }
         _ => {
             let fps = value.parse().unwrap_or_default();
             let known = set(id, value, fps).ok_or_else(|| error("Unknown capture setting"))?;
-            game.change(service, t, |options| known(&mut options.selection))?;
+            game.change(service, t, ID, |options| known(&mut options.selection))?;
         }
     }
     Ok(Value::Null)

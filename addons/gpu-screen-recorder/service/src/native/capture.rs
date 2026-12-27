@@ -253,12 +253,13 @@ pub(super) fn action(
     let session = |action: &str| {
         let (failed, over) = (t.get("capture_action_failed"), t.get("capture_over"));
         let (refusal, manager) = (service.native.refusal.clone(), service.manager.clone());
+        let owner = Some(game.key.clone());
         service.session_action(action, move |detail| {
             // The game may have closed since the button was drawn.
             if manager.status().phase == "idle" {
                 return over;
             }
-            refusal.note(ID, detail);
+            refusal.note(owner, ID, detail);
             failed
         })
     };
@@ -282,23 +283,25 @@ pub(super) fn action(
     let replay = service.native.start.replay();
     let checked = value == "true";
     match id {
-        "capture.record.primary" => return start(service, t, game.options(), false),
-        "capture.replay.start" => return start(service, t, game.options(), true),
-        "capture.quality" => game.change(service, t, |o| {
+        "capture.record.primary" => return start(service, t, game, game.options(), false),
+        "capture.replay.start" => return start(service, t, game, game.options(), true),
+        "capture.quality" => game.change(service, t, ID, |o| {
             presets::set_quality(&mut o.selection, value)
         })?,
-        "capture.sound" => {
-            game.change(service, t, |o| presets::set_sound(&mut o.selection, value))?
+        "capture.sound" => game.change(service, t, ID, |o| {
+            presets::set_sound(&mut o.selection, value)
+        })?,
+        "capture.microphone" => {
+            game.change(service, t, ID, |o| o.selection.microphone = checked)?
         }
-        "capture.microphone" => game.change(service, t, |o| o.selection.microphone = checked)?,
-        "capture.noise" => game.change(service, t, |o| {
+        "capture.noise" => game.change(service, t, ID, |o| {
             o.selection.microphone_noise_reduction = checked
         })?,
         id => {
             // Every button of an error card changes what failed, if anything, and tries again.
             let fix = capture_errors::fix(id).ok_or_else(|| error("Unknown capture action"))?;
-            let options = game.change(service, t, |o| fix(&mut o.selection))?;
-            return start(service, t, options, replay);
+            let options = game.change(service, t, ID, |o| fix(&mut o.selection))?;
+            return start(service, t, game, options, replay);
         }
     };
     Ok(Value::Null)
@@ -307,12 +310,13 @@ pub(super) fn action(
 fn start(
     service: &Service,
     t: &Text,
+    game: &Game,
     options: CaptureOptions,
     replay: bool,
 ) -> Result<Value, RpcError> {
     service
         .prepare(&options)
-        .map_err(|detail| refuse(service, t, ID, "settings_failed", detail))?;
+        .map_err(|detail| refuse(service, t, Some(game), ID, "settings_failed", detail))?;
     // Recording one monitor directly is not offered here, so the desktop always asks; the
     // saved choice stays for the day it is.
     let options = CaptureOptions {
