@@ -8,7 +8,10 @@ pub(crate) mod tests;
 use crate::{i18n::Translations, state::Shell, widgets::dialog};
 use dialog::modern::Controls;
 use gpui::*;
-use peligames_desktop::{DesktopServices, appimage::AppImageStatus};
+use peligames_desktop::{
+    DesktopServices,
+    appimage::{AppImageStatus, WORK_IN_PROGRESS},
+};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -55,6 +58,8 @@ pub(crate) enum Event {
     /// The installed copy will open in place of this one.
     Installing,
     Failed(Operation, String),
+    /// The removal was confirmed; only the owner knows whether the launcher may close now.
+    Removing,
     /// "Don't ask again" about installing.
     Dismissed,
     /// The installed copy, or the removal, waits for this process to end.
@@ -199,8 +204,18 @@ fn connect(
 ) -> Entity<Integration> {
     let integration = cx.new(|cx| Integration::new(backend, cx));
     cx.observe(&integration, |_, _, cx| cx.notify()).detach();
-    cx.subscribe_in(&integration, window, |shell, _, event, window, cx| match event {
+    cx.subscribe_in(&integration, window, |shell, integration, event, window, cx| match event {
         Event::Installing => shell.complete_welcome(cx),
+        Event::Removing => {
+            let working = shell.work_in_progress(cx);
+            integration.update(cx, |integration, cx| {
+                if working {
+                    integration.refuse_removal(WORK_IN_PROGRESS.into(), cx);
+                } else {
+                    integration.remove(cx);
+                }
+            });
+        }
         Event::Dismissed => {
             shell.preferences.appimage_prompt_dismissed = true;
             shell.save_preferences(cx);
@@ -219,6 +234,16 @@ fn connect(
 }
 
 impl Shell {
+    /// Whether closing now would interrupt an installation or a download of the launcher.
+    fn work_in_progress(&self, cx: &App) -> bool {
+        self.installation_busy
+            || self.launcher_wizard.as_ref().is_some_and(|wizard| wizard.busy)
+            || self.library_mutation_busy()
+            || self.services.game_copy_busy()
+            || self.protons.read(cx).busy()
+            || self.launcher_updates.read(cx).busy()
+    }
+
     /// The welcome goes first, and what is already over the page is answered before.
     pub(crate) fn appimage_layer(
         &self,

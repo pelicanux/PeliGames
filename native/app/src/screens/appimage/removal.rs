@@ -47,13 +47,24 @@ impl Integration {
         }
     }
 
-    fn remove(&mut self, cx: &mut Context<Self>) {
+    fn confirm_removal(&mut self, cx: &mut Context<Self>) {
+        if !self.busy() && self.removal.as_ref().is_some_and(|removal| removal.accepted) {
+            cx.emit(Event::Removing);
+        }
+    }
+
+    pub(super) fn refuse_removal(&mut self, error: String, cx: &mut Context<Self>) {
+        if let Some(removal) = &mut self.removal {
+            removal.error = Some(error.clone());
+        }
+        cx.emit(Event::Failed(Operation::Removing, error));
+        cx.notify();
+    }
+
+    pub(super) fn remove(&mut self, cx: &mut Context<Self>) {
         let Some(removal) = &mut self.removal else {
             return;
         };
-        if self.operation.is_some() || !removal.accepted {
-            return;
-        }
         removal.error = None;
         let paths = removal.paths.clone();
         self.run(
@@ -62,12 +73,7 @@ impl Integration {
             move |backend| backend.remove(&paths),
             |this, result, cx| match result {
                 Ok(()) => this.finish(cx),
-                Err(error) => {
-                    if let Some(removal) = &mut this.removal {
-                        removal.error = Some(error.clone());
-                    }
-                    cx.emit(Event::Failed(Operation::Removing, error));
-                }
+                Err(error) => this.refuse_removal(error, cx),
             },
         );
     }
@@ -195,7 +201,7 @@ impl Integration {
                 .bg(rgba(0xf8717126))
                 .child(icon(cx, "library-trash").size(px(15.)))
                 .child(text(if busy { "please_wait" } else { "uninstall_and_close" }))
-                .on_click(cx.listener(|this, _, _, cx| this.remove(cx))),
+                .on_click(cx.listener(|this, _, _, cx| this.confirm_removal(cx))),
             );
         form::modal_with_width(
             cx,

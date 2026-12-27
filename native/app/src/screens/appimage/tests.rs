@@ -214,6 +214,17 @@ fn the_removal_shows_its_folders_and_waits_for_the_confirmation(cx: &mut TestApp
 
     click(cx, "maintenance-appimage-remove");
     click(cx, "appimage-removal-accept");
+    shell.update(cx, |shell, _| shell.installation_busy = true);
+    click(cx, "appimage-removal-confirm");
+    assert!(computer.calls().is_empty(), "an installation is running");
+    assert!(cx.debug_bounds("appimage-removal").is_some());
+    shell.update(cx, |shell, _| {
+        let refusal = shell.chrome_ui.store.items.iter().any(|notice| {
+            notice.message.as_deref() == Some(peligames_desktop::appimage::WORK_IN_PROGRESS)
+        });
+        assert!(refusal);
+        shell.installation_busy = false;
+    });
     click(cx, "appimage-removal-confirm");
     assert_eq!(computer.calls(), ["remove 2"]);
     assert!(cx.windows().is_empty());

@@ -12,6 +12,10 @@ use std::{
 
 const ICON: &[u8] = include_bytes!("../../app/assets/shell/peligames.svg");
 
+/// Why the launcher is not removed while games, installations or downloads need it.
+pub const WORK_IN_PROGRESS: &str =
+    "Encerre os jogos e aguarde as instalações e downloads antes de continuar.";
+
 impl DesktopServices {
     pub fn appimage_status(&self) -> Result<AppImageStatus, String> {
         pelinstall::appimage_status()
@@ -49,10 +53,7 @@ impl DesktopServices {
     /// Removes the paths the person confirmed as soon as this process ends.
     pub fn remove_appimage(&self, home: &Path, confirmed: &[PathBuf]) -> Result<(), String> {
         let result = (|| {
-            self.refuse_while_playing(
-                home,
-                "Encerre os jogos e aguarde as instalações e downloads antes de continuar.",
-            )?;
+            self.refuse_while_playing(home, WORK_IN_PROGRESS)?;
             if appimage::other_instance_running()? {
                 return Err("Feche as outras janelas e instâncias do PeliGames/Pelinstall antes de continuar.".into());
             }
