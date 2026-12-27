@@ -1,4 +1,5 @@
 //! Video filenames, cached thumbnails and metadata. Renaming preserves video contents.
+use crate::failure::{Failure, FailureKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::os::unix::{fs::OpenOptionsExt, process::CommandExt};
@@ -23,6 +24,16 @@ pub struct Details {
     #[serde(default)]
     pub pending: bool,
     pub warning: Option<String>,
+    /// FFmpeg is not installed, so neither the data nor the thumbnail can be read.
+    #[serde(skip)]
+    pub missing_tools: bool,
+}
+const MISSING_TOOLS: &str =
+    "Instale FFmpeg (ffmpeg e ffprobe) para gerar miniaturas e informações dos vídeos.";
+fn unavailable(mut details: Details, warning: String) -> Details {
+    details.missing_tools = warning == MISSING_TOOLS;
+    details.warning = Some(warning);
+    details
 }
 fn digest(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
@@ -116,7 +127,7 @@ pub struct Renamed {
     pub name: String,
     pub path: String,
 }
-fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, String> {
+fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Failure> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
     let file = validate_file(folder, path)?;
     let title = title.trim();
@@ -129,10 +140,10 @@ fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Strin
         || title == ".."
         || title.ends_with('.')
     {
-        return Err(
-            "Use um nome de 1 a 120 caracteres, sem barras ou caracteres inválidos para arquivos."
-                .into(),
-        );
+        return Err(Failure::new(
+            FailureKind::InvalidName,
+            "Use um nome de 1 a 120 caracteres, sem barras ou caracteres inválidos para arquivos.",
+        ));
     }
     let extension = file
         .extension()
@@ -140,7 +151,10 @@ fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Strin
         .ok_or("Extensão do vídeo indisponível.")?;
     let name = format!("{title}.{extension}");
     if name.len() > 255 {
-        return Err("O nome do arquivo ficou muito longo. Use um título menor.".into());
+        return Err(Failure::new(
+            FailureKind::InvalidName,
+            "O nome do arquivo ficou muito longo. Use um título menor.",
+        ));
     }
     let destination = file.with_file_name(&name);
     if destination != file {
@@ -159,9 +173,12 @@ fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Strin
         {
             let error = std::io::Error::last_os_error();
             return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
-                "Já existe um vídeo com esse nome nesta pasta. Escolha outro título.".into()
+                Failure::new(
+                    FailureKind::NameTaken,
+                    "Já existe um vídeo com esse nome nesta pasta. Escolha outro título.",
+                )
             } else {
-                format!("Não foi possível renomear o vídeo: {error}")
+                format!("Não foi possível renomear o vídeo: {error}").into()
             });
         }
     }
@@ -171,7 +188,7 @@ fn rename_file(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Strin
         path: destination.to_string_lossy().into_owned(),
     })
 }
-pub fn rename(folder: &Path, path: &Path, title: &str) -> Result<Renamed, String> {
+pub fn rename(folder: &Path, path: &Path, title: &str) -> Result<Renamed, Failure> {
     let file = validate_file(folder, path)?;
     let old_key = fingerprint(&file).ok();
     let renamed = rename_file(folder, &file, title)?;
@@ -218,10 +235,7 @@ fn run(program: &str, args: &[String], timeout: Duration) -> Result<Vec<u8>, Str
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| {
-            "Instale FFmpeg (ffmpeg e ffprobe) para gerar miniaturas e informações dos vídeos."
-                .to_string()
-        })?;
+        .map_err(|_| MISSING_TOOLS.to_string())?;
     let stdout = child.stdout.take().ok_or("Saída de vídeo indisponível.")?;
     let reader = thread::spawn(move || {
         let mut bytes = Vec::new();
@@ -332,10 +346,7 @@ fn details_at(root: &Path, folder: &Path, path: &Path, generate: bool) -> Result
     {
         Ok(v) => v,
         Err(e) => {
-            return Ok(Details {
-                warning: Some(e),
-                ..Default::default()
-            })
+            return Ok(unavailable(Default::default(), e))
         }
     };
     let thumbnail = root.join(format!("{key}.jpg"));
@@ -360,9 +371,10 @@ fn details_at(root: &Path, folder: &Path, path: &Path, generate: bool) -> Result
             "-threads".into(),
             "1".into(),
             "-vf".into(),
-            "scale=480:270:force_original_aspect_ratio=decrease".into(),
+            // The interface draws at most 400 pixels, and a page of thumbnails travels together.
+            "scale=400:240:force_original_aspect_ratio=decrease".into(),
             "-q:v".into(),
-            "5".into(),
+            "6".into(),
             temporary.to_string_lossy().into_owned(),
         ],
         Duration::from_secs(12),
@@ -372,7 +384,7 @@ fn details_at(root: &Path, folder: &Path, path: &Path, generate: bool) -> Result
             metadata.thumbnail = Some(thumbnail.to_string_lossy().into_owned());
         }
         Ok(_) => metadata.warning = Some("Miniatura indisponível para este vídeo.".into()),
-        Err(e) => metadata.warning = Some(e),
+        Err(e) => metadata = unavailable(metadata, e),
     }
     let _ = fs::remove_file(temporary);
     // A recording still being written must not get cached as a completed clip.
@@ -419,8 +431,7 @@ mod tests {
         let occupied = folder.join("Ocupado.mkv");
         fs::write(&occupied, b"another recording").unwrap();
         assert!(rename_file(&folder, &renamed, "Ocupado")
-            .unwrap_err()
-            .contains("Já existe"));
+            .is_err_and(|failure| failure.kind == FailureKind::NameTaken));
         assert_eq!(fs::read(&occupied).unwrap(), b"another recording");
         for invalid in [
             "",
@@ -432,7 +443,8 @@ mod tests {
             "novo\ntitulo",
             "nome.",
         ] {
-            assert!(rename_file(&folder, &renamed, invalid).is_err());
+            assert!(rename_file(&folder, &renamed, invalid)
+                .is_err_and(|failure| failure.kind == FailureKind::InvalidName));
             assert_eq!(fs::read(&renamed).unwrap(), b"original");
         }
         let outside = root.join("outside.mkv");

@@ -6,12 +6,14 @@ pub mod context;
 pub mod library;
 #[path = "capture_storage.rs"]
 pub mod storage;
+pub use peligames_capture_contract::key;
 pub use peligames_capture_contract::selection;
 pub use peligames_capture_contract::shortcuts;
 #[path = "capture_game_audio.rs"]
 mod capture_game_audio;
 #[path = "capture_microphone.rs"]
 mod capture_microphone;
+use crate::failure::{Failure, FailureKind};
 // Optional native GPU Screen Recorder integration. The launcher never elevates itself.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -294,6 +296,24 @@ fn parse_encoder_info(text: &str) -> Result<selection::EncoderSupport, String> {
         info.gpu = format!("{} · {}", info.gpu, info.card_path);
     }
     Ok(info)
+}
+/// Only a codec the user chose can be blamed on that choice.
+fn resolve_codec(
+    support: &Result<selection::EncoderSupport, String>,
+    selection: &selection::Selection,
+) -> Result<String, Failure> {
+    let support = support
+        .as_ref()
+        .map_err(|error| Failure::new(FailureKind::Encoder, error.clone()))?;
+    support.resolve(selection).map_err(|error| {
+        let container = support.containers.contains(&selection.format);
+        let kind = match (container, selection.codec.as_str()) {
+            (false, _) => FailureKind::Other,
+            (true, "auto") => FailureKind::Encoder,
+            (true, _) => FailureKind::Codec,
+        };
+        Failure::new(kind, error)
+    })
 }
 pub fn audio_sources() -> Result<selection::AudioSources, String> {
     let exe = executable().ok_or("Instale o componente de captura.")?;
@@ -740,13 +760,18 @@ impl CaptureManager {
         name: &str,
         path: &Path,
         title: &str,
-    ) -> Result<library::Renamed, String> {
-        let _operation = self
-            .operation
-            .try_lock()
-            .map_err(|_| "Aguarde a operação de captura antes de renomear o vídeo.".to_string())?;
+    ) -> Result<library::Renamed, Failure> {
+        let _operation = self.operation.try_lock().map_err(|_| {
+            Failure::new(
+                FailureKind::Busy,
+                "Aguarde a operação de captura antes de renomear o vídeo.",
+            )
+        })?;
         if self.status().phase != "idle" {
-            return Err("Encerre a captura ou o replay antes de renomear vídeos.".into());
+            return Err(Failure::new(
+                FailureKind::Busy,
+                "Encerre a captura ou o replay antes de renomear vídeos.",
+            ));
         }
         let result = library::rename(&output_folder(key, name)?, path, title)?;
         if let Ok(mut state) = self.inner.lock() {
@@ -759,24 +784,27 @@ impl CaptureManager {
     pub fn configure_storage(
         &self,
         directory: Option<String>,
-    ) -> Result<storage::StorageInfo, String> {
-        let _operation = self
-            .operation
-            .try_lock()
-            .map_err(|_| "Aguarde a operação de captura antes de alterar a pasta.".to_string())?;
+    ) -> Result<storage::StorageInfo, Failure> {
+        let _operation = self.operation.try_lock().map_err(|_| {
+            Failure::new(
+                FailureKind::Busy,
+                "Aguarde a operação de captura antes de alterar a pasta.",
+            )
+        })?;
         if self.status().phase != "idle" {
-            return Err(
-                "Encerre a captura ou o replay antes de alterar a pasta de gravações.".into(),
-            );
+            return Err(Failure::new(
+                FailureKind::Busy,
+                "Encerre a captura ou o replay antes de alterar a pasta de gravações.",
+            ));
         }
-        storage::configure(directory)
+        storage::configure(directory).map_err(|error| Failure::new(FailureKind::Folder, error))
     }
     pub fn start(
         &self,
         options: CaptureOptions,
         replay: bool,
         notify: Notify,
-    ) -> Result<CaptureStatus, String> {
+    ) -> Result<CaptureStatus, Failure> {
         self.start_owned(options, replay, notify, None)
     }
     pub fn start_from_overlay(
@@ -787,6 +815,7 @@ impl CaptureManager {
         peer: u32,
     ) -> Result<CaptureStatus, String> {
         self.start_owned(options, replay, notify, Some(peer))
+            .map_err(String::from)
     }
     fn start_owned(
         &self,
@@ -794,17 +823,20 @@ impl CaptureManager {
         replay: bool,
         notify: Notify,
         peer: Option<u32>,
-    ) -> Result<CaptureStatus, String> {
+    ) -> Result<CaptureStatus, Failure> {
         let _operation = self.operation.lock().unwrap();
-        let _runtime = super::capture_runtime::OPERATION
-            .try_lock()
-            .map_err(|_| "Aguarde a instalação do componente de captura.")?;
+        let _runtime = super::capture_runtime::OPERATION.try_lock().map_err(|_| {
+            Failure::new(
+                FailureKind::Busy,
+                "Aguarde a instalação do componente de captura.",
+            )
+        })?;
         validate(&options)?;
         if self.inner.lock().unwrap().session.is_some() {
-            return Err(
-                "Já existe uma captura do PeliGames. Encerre-a antes de trocar de fonte ou jogo."
-                    .into(),
-            );
+            return Err(Failure::new(
+                FailureKind::Busy,
+                "Já existe uma captura do PeliGames. Encerre-a antes de trocar de fonte ou jogo.",
+            ));
         }
         let mut game = capture_lifetime::Game::new(
             &options.game_directory,
@@ -814,13 +846,17 @@ impl CaptureManager {
         );
         let supported = support()?;
         if !supported.installed || !supported.ipc {
-            return Err(
-                "Instale ou repare o componente de captura pela aba Capturas. O backend precisa oferecer controle IPC.".into(),
-            );
+            return Err(Failure::new(
+                FailureKind::Recorder,
+                "Instale ou repare o componente de captura pela aba Capturas. O backend precisa oferecer controle IPC.",
+            ));
         }
-        options.selection.codec = encoder_support()?.resolve(&options.selection)?;
+        options.selection.codec = resolve_codec(&encoder_support(), &options.selection)?;
         if options.method == "portal" && !supported.portal {
-            return Err("O portal não está disponível nesta sessão. Verifique PipeWire/xdg-desktop-portal e use uma sessão Wayland.".into());
+            return Err(Failure::new(
+                FailureKind::Portal,
+                "O portal não está disponível nesta sessão. Verifique PipeWire/xdg-desktop-portal e use uma sessão Wayland.",
+            ));
         }
         if options.method == "direct" && !supported.monitors.contains(&options.monitor) {
             return Err("Selecione um monitor disponível para a captura direta.".into());
@@ -838,18 +874,21 @@ impl CaptureManager {
                     steam_app_id: options.steam_app_id.clone(),
                 },
                 &available,
-            )?;
+            )
+            .map_err(|error| Failure::new(FailureKind::GameAudio, error))?;
         }
         let microphone =
             if options.selection.microphone && options.selection.microphone_noise_reduction {
                 let filter =
-                    capture_microphone::MicrophoneFilter::start(&options.selection.input_source)?;
+                    capture_microphone::MicrophoneFilter::start(&options.selection.input_source)
+                        .map_err(|error| Failure::new(FailureKind::NoiseReduction, error))?;
                 options.selection.input_source = filter.source().into();
                 Some(filter)
             } else {
                 None
             };
         let microphone_failure = microphone.as_ref().map(|filter| filter.failure());
+        let filter_failure = microphone_failure.clone();
         let folder = output_folder(&options.game_key, &options.game_name)?;
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
         let id = uuid::Uuid::new_v4().to_string();
@@ -864,7 +903,10 @@ impl CaptureManager {
         super::env_utils::host_environment(&mut command);
         if game.ended() {
             let _ = fs::remove_dir(&directory);
-            return Err("O jogo foi encerrado antes de iniciar a captura.".into());
+            return Err(Failure::new(
+                FailureKind::Canceled,
+                "O jogo foi encerrado antes de iniciar a captura.",
+            ));
         }
         let mut child = match command
             .args(args(&options, replay, &folder, &socket, &id))
@@ -876,7 +918,7 @@ impl CaptureManager {
             Ok(c) => c,
             Err(e) => {
                 let _ = fs::remove_dir(&directory);
-                return Err(e.to_string());
+                return Err(e.to_string().into());
             }
         };
         let log = Arc::new(Mutex::new(VecDeque::new()));
@@ -930,7 +972,15 @@ impl CaptureManager {
                 .as_ref()
                 .is_some_and(|s| s.id == id)
             {
-                return Err(self.status().error.unwrap_or("Captura cancelada.".into()));
+                let filter_failed = filter_failure
+                    .is_some_and(|failure| failure.lock().is_ok_and(|error| error.is_some()));
+                return Err(match self.status().error {
+                    Some(error) if filter_failed => {
+                        Failure::new(FailureKind::NoiseReduction, error)
+                    }
+                    Some(error) => error.into(),
+                    None => Failure::new(FailureKind::Canceled, "Captura cancelada."),
+                });
             }
             if socket.exists() && recorder_ready(&socket) {
                 break;
@@ -938,7 +988,7 @@ impl CaptureManager {
             if Instant::now() > deadline {
                 let reason="O gravador não confirmou a inicialização da captura no prazo. Selecione a fonte e tente novamente.";
                 self.abort_start(Some(reason.into()), notify.clone());
-                return Err(reason.into());
+                return Err(Failure::new(FailureKind::Timeout, reason));
             }
             thread::sleep(Duration::from_millis(150));
         }
@@ -1189,6 +1239,25 @@ mod tests {
             .any(|v| v == ["-fallback-cpu-encoding", "no"]));
     }
     #[test]
+    fn codec_failures_tell_the_choice_apart_from_the_graphics_driver() {
+        let support = Ok(selection::EncoderSupport {
+            codecs: vec!["h264".into()],
+            containers: vec!["mkv".into(), "webm".into()],
+            ..Default::default()
+        });
+        let mut settings = selection::Selection::default();
+        assert_eq!(resolve_codec(&support, &settings).unwrap(), "h264");
+        let kind = |support: &_, settings: &_| resolve_codec(support, settings).unwrap_err().kind;
+        settings.codec = "av1".into();
+        assert_eq!(kind(&support, &settings), FailureKind::Codec);
+        settings.codec = "auto".into();
+        settings.format = "webm".into();
+        assert_eq!(kind(&support, &settings), FailureKind::Encoder);
+        settings.format = "mp4".into();
+        assert_eq!(kind(&support, &settings), FailureKind::Other);
+        assert_eq!(kind(&Err("driver".into()), &settings), FailureKind::Encoder);
+    }
+    #[test]
     fn quality_resolution_and_frame_rate_reach_the_encoder() {
         let mut settings = options();
         let legacy:CaptureOptions=serde_json::from_value(serde_json::json!({"game_key":"game","game_name":"Game","method":"portal","monitor":"","replay_seconds":60,"fps":30,"desktop_audio":true,"microphone":false})).unwrap();
@@ -1265,18 +1334,20 @@ mod tests {
             assert!(manager
                 .configure_storage(Some("/unused-fixture".into()))
                 .unwrap_err()
+                .message
                 .contains("Encerre"));
             assert!(manager
                 .rename_clip("unused", "Unused", Path::new("/unused-fixture"), "Nome")
                 .unwrap_err()
+                .message
                 .contains("Encerre"));
         }
         manager.inner.lock().unwrap().status.phase = "idle".into();
         let _operation = manager.operation.lock().unwrap();
         assert!(manager
             .configure_storage(None)
-            .unwrap_err()
-            .contains("Aguarde"));
+            .is_err_and(|failure| failure.kind == FailureKind::Busy
+                && failure.message.contains("Aguarde")));
     }
     #[test]
     fn custom_replay_duration_is_validated_and_does_not_limit_manual_recording() {
