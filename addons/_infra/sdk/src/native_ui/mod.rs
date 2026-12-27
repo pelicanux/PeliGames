@@ -4,7 +4,7 @@ mod controls;
 mod validate;
 
 pub use controls::{ActionTile, CalloutItem, ChoiceFile, Comparison, ComparisonMetric, Control, DisclosureCard, MediaCard, PaletteChoice, PreviewFrame, PreviewLine, PreviewStyle, RadioChoice, RangePreview, RangeUnit, ReorderItem, StatusTone};
-pub use validate::{validate, LOG_TEXT_BYTES};
+pub use validate::{embedded_image, validate, LOG_TEXT_BYTES};
 
 use serde::{Deserialize, Serialize};
 
@@ -408,5 +408,52 @@ mod tests {
         assert!(validate(&selected).is_err());
         v.refresh_ms = Some(50);
         assert!(validate(&v).is_err());
+    }
+
+    #[test]
+    fn optional_numbers_step_by_one_unless_the_service_says_otherwise() {
+        let field = |extra: &str| {
+            let json = format!(r#"{{"kind":"optional-number-field","id":"rate","value":5000,"min":1000,"max":9000{extra},"placeholder":""}}"#);
+            let mut view = sample();
+            view.categories[0].sections[0].controls = vec![serde_json::from_str(&json).unwrap()];
+            (validate(&view).is_ok(), serde_json::to_string(&view).unwrap())
+        };
+        let (valid, json) = field("");
+        assert!(valid && !json.contains("\"step\""));
+        let (valid, json) = field(r#","step":1000"#);
+        assert!(valid && json.contains("\"step\":1000"));
+        assert!(!field(r#","step":0"#).0);
+        assert!(!field(r#","step":8001"#).0);
+    }
+
+    #[test]
+    fn embedded_images_accept_only_png_and_jpeg_within_the_limit() {
+        let check = |url: &str| {
+            let mut view = sample();
+            view.categories[0].sections[0].controls = vec![Control::MediaHero {
+                title: "Clip".into(),
+                subtitle: String::new(),
+                hint: String::new(),
+                image_url: Some(url.into()),
+                actions: Vec::new(),
+            }];
+            validate(&view)
+        };
+        for accepted in [
+            "https://example.com/a.jpg",
+            "data:image/png;base64,AAAA",
+            "data:image/jpeg;base64,AAAA",
+        ] {
+            check(accepted).unwrap();
+        }
+        for refused in [
+            "data:image/svg+xml;base64,AAAA",
+            "data:text/html;base64,AAAA",
+            "file:///tmp/a.jpg",
+        ] {
+            assert!(check(refused).is_err(), "{refused}");
+        }
+        let oversized = format!("data:image/jpeg;base64,{}", "A".repeat(512 * 1024));
+        assert!(check(&oversized).is_err());
     }
 }

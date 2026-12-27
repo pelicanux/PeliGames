@@ -91,6 +91,7 @@ impl Panel {
             self.context.clone(),
         );
         let current = self.session.clone();
+        let submitted = action.clone();
         let mutated = action.is_some();
         let changed_settings = mutated && !preview_request;
         let mochi = id == "dlssnr-mochizuki";
@@ -240,6 +241,10 @@ impl Panel {
                     {
                         let _ = this.update(cx, |_, cx| cx.open_url(&url));
                     }
+                    if let Some(path) = result.get("open_file").and_then(serde_json::Value::as_str) {
+                        let path = path.to_owned();
+                        let _ = this.update(cx, |s, cx| s.open_local_file(path, cx));
+                    }
                     if let Some(job) = result.get("job").and_then(serde_json::Value::as_u64) {
                         let _ = this.update(cx, |s, cx| s.mark_job(cx));
                         let poll_ms = if id == "nexus" { 120 } else { 250 };
@@ -360,6 +365,9 @@ impl Panel {
                 let request = s.request.take();
                 // A failed job may already have applied part of its work.
                 let failed = result.is_err();
+                if failed && let Some(action) = &submitted {
+                    s.restore_refused_number(action, cx);
+                }
                 let refresh_failed_job = !model_setup && failed && request.as_ref().is_some_and(|request| request.job);
                 if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
@@ -454,6 +462,25 @@ impl Panel {
                 s.load_inner(Some(Action { id, value: Some(latest) }), true, cx);
             });
         }));
+    }
+
+    /// The desktop may take long to answer, so the panel does not wait for it.
+    pub(super) fn open_local_file(&self, path: String, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let failed = self.label(
+            "Não consegui abrir o arquivo. Confira se ele ainda existe e se há um programa instalado para esse tipo de arquivo.",
+            "The file could not be opened. Check that it still exists and that a program for this type of file is installed.",
+        );
+        cx.spawn(async move |this, cx| {
+            let opened = cx
+                .background_executor()
+                .spawn(async move { host.open_local_file(&path).await })
+                .await;
+            if opened.is_err() {
+                let _ = this.update(cx, |_, cx| cx.emit(Event::ActionFailed(failed)));
+            }
+        })
+        .detach();
     }
 
     fn mark_job(&mut self, cx: &mut Context<Self>) {
@@ -586,7 +613,8 @@ impl Panel {
         cx.notify();
     }
 
-    pub(super) fn retain_view_inputs(&mut self) {
+    /// Text fields of the current view, in every tab and in the open page.
+    pub(super) fn view_input_ids(&self) -> std::collections::BTreeSet<String> {
         let mut keep = std::collections::BTreeSet::new();
         if let Some(view) = &self.view {
             for cat in &view.categories {
@@ -604,6 +632,11 @@ impl Panel {
                 }
             }
         }
+        keep
+    }
+
+    pub(super) fn retain_view_inputs(&mut self) {
+        let keep = self.view_input_ids();
         self.inputs.retain(|id, _| keep.contains(id));
         self.input_seed.retain(|id, _| keep.contains(id));
         self.input_synced.retain(|id, _| keep.contains(id));
@@ -743,7 +776,11 @@ pub(super) fn should_resolve_executable_directory(
     native_game: bool,
 ) -> bool {
     use peligames_addon_kit::manifest::Target;
-    !native_game && !matches!(target, Target::GameMods | Target::GameMonitoring)
+    !native_game
+        && !matches!(
+            target,
+            Target::GameMods | Target::GameMonitoring | Target::GameCaptures
+        )
 }
 
 #[cfg(test)]
@@ -752,7 +789,7 @@ mod tests {
     use peligames_addon_kit::manifest::Target;
 
     #[test]
-    fn resolves_executable_directory_only_for_non_native_non_game_mods_targets() {
+    fn resolves_executable_directory_only_for_targets_that_patch_the_executable() {
         assert!(!should_resolve_executable_directory(&Target::GameMods, false));
         assert!(!should_resolve_executable_directory(&Target::GameMods, true));
         assert!(should_resolve_executable_directory(
@@ -763,7 +800,7 @@ mod tests {
             &Target::GameFrameGeneration,
             true
         ));
-        assert!(should_resolve_executable_directory(
+        assert!(!should_resolve_executable_directory(
             &Target::GameCaptures,
             false
         ));

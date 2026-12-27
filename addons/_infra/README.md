@@ -271,6 +271,21 @@ The launcher draws add-on screens itself. Declare `ui/index.native.json`, contai
 
 The data types live in `peligames_addon_kit::native_ui`
 ([contract](sdk/src/native_ui/mod.rs), [controls](sdk/src/native_ui/controls.rs)).
+The result of `native.action` can also ask the launcher to open something:
+
+| Result | What the launcher does |
+|---|---|
+| `{"open_url": "https://…"}` | Opens the page in the browser. Other schemes are ignored. |
+| `{"open_file": "/absolute/path/video.mkv"}` | Opens an existing local file with the desktop's default program. Only media, plain text and PDF files are accepted; links are resolved first, and programs, scripts and desktop entries are refused. When no program opens the file, the launcher shows a notice. |
+
+Images in a view are `https` addresses or embedded `data:image/png;base64,` and
+`data:image/jpeg;base64,` data of up to 512 KiB each.
+
+For `game-mods`, `game-monitoring` and `game-captures`, `context.directory` is the
+game's root folder, or the executable's folder when the root is unknown. It can be
+absent, and a missing executable does not block the panel. Other game targets
+receive the executable's folder. Declare the `game-files` capability to receive a folder.
+
 Texts come from the add-on's own catalogs, such as `ui/locales/en.json` and
 `ui/locales/pt-BR.json`. The [ANR integration](../anr/service/src/native.rs) is a complete example.
 Build the `.pg` packages of the integrations in this repository with

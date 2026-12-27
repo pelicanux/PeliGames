@@ -262,6 +262,98 @@ fn a_save_leaves_other_controls_interactive(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_refused_number_is_sent_only_once(cx: &mut TestAppContext) {
+    let number = |id: &str| Control::OptionalNumberField {
+        id: id.into(),
+        value: Some(30),
+        min: 1,
+        max: 900,
+        step: 1,
+        placeholder: String::new(),
+    };
+    let show = |panel: &mut Panel, control| {
+        let mut view = panel.view.as_deref().unwrap().clone();
+        view.categories[0].sections[0].controls = vec![control];
+        panel.view = Some(view.into());
+    };
+    let mut root = None;
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (path, mut panel) = fixture(cx);
+        root = Some(path);
+        show(&mut panel, number("seconds"));
+        panel
+    });
+    let refusals = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = refusals.clone();
+    cx.update(|window, cx| {
+        window.activate_window();
+        cx.subscribe(&view, move |_, event, _| {
+            if matches!(event, super::Event::ActionFailed(_)) {
+                count.set(count.get() + 1);
+            }
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    let content = |cx: &mut gpui::VisualTestContext| {
+        view.read_with(cx, |panel, cx| panel.inputs["seconds"].read(cx).content.to_string())
+    };
+    // The add-on does not exist, so every action is refused.
+    let field = cx.debug_bounds("native-input-box-seconds").unwrap();
+    cx.simulate_click(field.center(), Modifiers::default());
+    cx.simulate_input("5000");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!((refusals.get(), content(cx).as_str()), (1, "30"));
+    // A correction in progress survives, and is not sent when a refresh takes the field away.
+    cx.simulate_input("1");
+    let typed = content(cx);
+    assert_ne!(typed, "30");
+    view.update(cx, |panel, cx| {
+        show(panel, number("seconds"));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(content(cx), typed);
+    view.update(cx, |panel, cx| {
+        show(panel, number("another"));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(refusals.get(), 1);
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+
+#[gpui::test]
+fn a_file_that_does_not_open_is_reported_without_holding_the_panel(cx: &mut TestAppContext) {
+    let mut root = None;
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (path, panel) = fixture(cx);
+        root = Some(path);
+        panel
+    });
+    let notice = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let shown = notice.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event, _| {
+            if let super::Event::ActionFailed(message) = event {
+                *shown.borrow_mut() = message.clone();
+            }
+        })
+        .detach();
+    });
+    // Refused before any program of the desktop is started.
+    let missing = root.as_ref().unwrap().join("missing.mkv");
+    view.update(cx, |panel, cx| {
+        panel.open_local_file(missing.to_string_lossy().into_owned(), cx);
+        assert!(!panel.busy() && panel.request.is_none());
+    });
+    cx.run_until_parked();
+    assert!(notice.borrow().starts_with("Não consegui abrir o arquivo."));
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+
+#[gpui::test]
 fn selecting_proxy_does_not_start_a_service_or_write_game_files(cx: &mut TestAppContext) {
     let mut root = None;
     let (view, cx) = cx.add_window_view(|_, cx| {
