@@ -70,8 +70,14 @@ impl crate::DesktopServices {
             Operation::Complete => "Conclusão de configuração de add-ons".into(),
         };
         self.log_launcher("INFO", &format!("{label}: iniciada"));
+        let before = self.launch_integrations();
         let result = crate::proton::runtime()?.block_on(self.addon_manager.run(operation, progress));
         self.log_result(&label, &result);
+        // A failed removal may already have disabled the package.
+        if self.launch_integrations() != before {
+            let refreshed = self.refresh_pelirun_profiles();
+            self.log_result("Atualização dos perfis PeliRun", &refreshed);
+        }
         result
     }
     pub fn addon_media_cached(&self, url: &str) -> Option<Vec<u8>> {

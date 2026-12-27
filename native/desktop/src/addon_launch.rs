@@ -1,10 +1,13 @@
 //! Apply service-owned launch requirements using the same game identity as the details screen.
+mod selection;
+
 use crate::{
     DesktopServices,
     details_settings::EntrySettings,
+    game_details::Metadata,
     library::{LibraryGame, Sources},
 };
-use peligames_core::{launch_profiles, paths};
+use peligames_core::{advanced_settings::AdvancedSettings, launch_profiles, paths};
 use std::{collections::BTreeMap, fs, path::Path, sync::Mutex};
 static LOCK: Mutex<()> = Mutex::new(());
 fn record_path(root: &Path, addon_id: &str) -> Result<std::path::PathBuf, String> {
@@ -71,26 +74,7 @@ impl DesktopServices {
             records.get(&key).map(String::as_str).or(legacy_line.as_deref()),
             if steam { None } else { line },
         )?;
-        let updated = if game.external_id.is_some() {
-            self.configure_external_details(sources, game, advanced, None, None)?
-        } else {
-            self.configure_details(
-                sources,
-                game,
-                EntrySettings {
-                    path: game.id().into(),
-                    name: game.info.name.clone(),
-                    proton: meta.proton.unwrap_or_default(),
-                    executable: meta
-                        .executable
-                        .or_else(|| game.executable.clone())
-                        .ok_or("Game executable unavailable")?,
-                    prefix: meta.prefix,
-                    advanced: Some(advanced),
-                },
-                None,
-            )?
-        };
+        let updated = self.save_launch_settings(sources, game, meta, advanced)?;
         if steam {
             peligames_core::external_settings::steam::set_mod_options(
                 &sources.home,
@@ -113,6 +97,35 @@ impl DesktopServices {
             &record_path,
             &serde_json::to_vec_pretty(&records).map_err(|e| e.to_string())?,
             0o600,
+        )
+    }
+
+    /// Saves only the launch settings, keeping everything else the game has.
+    fn save_launch_settings(
+        &self,
+        sources: &Sources,
+        game: &LibraryGame,
+        meta: Metadata,
+        advanced: AdvancedSettings,
+    ) -> Result<LibraryGame, String> {
+        if game.external_id.is_some() {
+            return self.configure_external_details(sources, game, advanced, None, None);
+        }
+        self.configure_details(
+            sources,
+            game,
+            EntrySettings {
+                path: game.id().into(),
+                name: game.info.name.clone(),
+                proton: meta.proton.unwrap_or_default(),
+                executable: meta
+                    .executable
+                    .or_else(|| game.executable.clone())
+                    .ok_or("Game executable unavailable")?,
+                prefix: meta.prefix,
+                advanced: Some(advanced),
+            },
+            None,
         )
     }
 }
