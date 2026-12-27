@@ -1063,6 +1063,12 @@ fn cover_float(landed_secs: f32) -> f32 {
     -6.0 * cubic_bezier(0.42, 0.0, 0.58, 1.0, rise)
 }
 
+/// Where the artwork of a cover at `rect` is painted: half a device pixel past every side, for its
+/// edge to be antialiased.
+fn artwork_plane(rect: Bounds<Pixels>, device: f32) -> Bounds<Pixels> {
+    rect.dilate(px(0.5 / device))
+}
+
 /// The cover glides with its shadow and border, so it is not moved to whole pixels.
 fn paint_cover_artwork(
     window: &mut Window,
@@ -1076,7 +1082,7 @@ fn paint_cover_artwork(
     }
     let corners = Corners::all(px(radius));
     if let Some(img) = image {
-        let plane = rect.dilate(px(0.5 / window.scale_factor()));
+        let plane = artwork_plane(rect, window.scale_factor());
         let _ = window.paint_image_unsnapped(plane, rect, corners, img.clone(), 0, false);
     } else {
         window.paint_quad(
@@ -1924,19 +1930,24 @@ impl Shell {
                                                 ),
                                                 size: size(px(tw * 4.0), px(th * 6.0)),
                                             };
+                                            // The nearest whole pixels: neighbours stay together
+                                            // and end exactly on the cover that replaces them.
+                                            let plane = artwork_plane(
+                                                full_bounds.map(|side| whole_pixel(side, device)),
+                                                device,
+                                            );
                                             window.with_content_mask(
                                                 Some(ContentMask { bounds: tile_rect }),
                                                 |window| {
                                                     if let Some(ref img) = cover_image {
-                                                        let _ = window
-                                                            .paint_image_in_rounded_viewport(
-                                                                full_bounds,
-                                                                tile_rect,
-                                                                Corners::all(px(3.0)),
-                                                                img.clone(),
-                                                                0,
-                                                                false,
-                                                            );
+                                                        let _ = window.paint_image_unsnapped(
+                                                            plane,
+                                                            tile_rect,
+                                                            Corners::all(px(3.0)),
+                                                            img.clone(),
+                                                            0,
+                                                            false,
+                                                        );
                                                     } else {
                                                         window.paint_quad(fill(
                                                             tile_rect,
