@@ -13,6 +13,8 @@ serde = {version = "1", features = ["derive"]}
 serde_json = "1"
 dirs = "5"
 sha2 = "0.10"
+ico = "0.5.0"
+png = "0.17.16"
 walkdir = "2"
 libc = "0.2"
 peligames-mod-config = {path = "../../addons/_infra/shared/config"}

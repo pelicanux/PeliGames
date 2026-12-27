@@ -43,6 +43,7 @@ pub mod mangohud_runtime;
 pub mod pelinstall;
 
 pub mod advanced_settings;
+pub mod executable_icon;
 pub mod execution;
 pub mod execution_registry;
 pub mod game_activity;

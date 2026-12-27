@@ -3232,6 +3232,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ico"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e795dff5605e0f04bff85ca41b51a96b83e80b281e96231bcaaf1ac35103371"
+dependencies = [
+ "byteorder",
+ "png 0.17.16",
+]
+
+[[package]]
 name = "icu_collator"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5136,11 +5146,13 @@ dependencies = [
  "cpal",
  "dirs 5.0.1",
  "flate2",
+ "ico",
  "libc",
  "livekit",
  "peligames-addon-kit",
  "peligames-audio-processing",
  "peligames-mod-config",
+ "png 0.17.16",
  "reqwest 0.13.5",
  "ring",
  "rusqlite",

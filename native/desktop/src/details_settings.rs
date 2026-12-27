@@ -16,7 +16,7 @@ pub use peligames_core::{
     launch_profiles::Export as PeliRunExport,
 };
 use peligames_core::{
-    execution, game_settings, installation_records, installation_validation, paths, umu_manager,
+    executable_icon, execution, game_settings, installation_records, installation_validation, paths, umu_manager,
     uninstall,
 };
 use std::{
@@ -238,12 +238,18 @@ impl DesktopServices {
             .or_else(|| dirs::home_dir().map(|home| home.join("Desktop")))
             .ok_or("Área de trabalho indisponível.")?;
         let launcher = crate::launch_request::shortcut_launcher()?;
+        let icon = executable_icon::shortcut_icon_at(
+            Path::new(&entry.executable),
+            &paths::layout::join(self.root(), "icons/executables"),
+        )
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "applications-games".into());
         game_settings::write_desktop_shortcut_at(
             &desktop,
             &entry.name,
             &entry.path,
             &launcher,
-            "applications-games",
+            &icon,
         )
     }
 
@@ -371,6 +377,16 @@ mod tests {
             .create_desktop_shortcut(updated.id(), Some(&desktop_dir))
             .unwrap();
         assert!(shortcut.is_file());
+        // The fixture executable has no icon resource, so the shortcut shows the PeliGames logo
+        // stored in the profile under test, never the generic theme icon.
+        let icon_line = fs::read_to_string(&shortcut)
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("Icon=").map(str::to_owned))
+            .unwrap();
+        let icon = PathBuf::from(icon_line);
+        assert!(icon.starts_with(services.root()), "{icon:?}");
+        assert!(icon.is_file());
 
         let tool_err = services
             .run_peligames_program(&home, updated.id(), exe1.to_str().unwrap(), &[])
