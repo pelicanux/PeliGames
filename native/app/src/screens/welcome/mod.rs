@@ -96,10 +96,17 @@ impl Tour {
         if self.appimage.read(cx).installing() {
             return;
         }
-        self.open = false;
+        self.dismiss(cx);
+        cx.emit(event);
+    }
+
+    /// Gives way to a game asked for by a shortcut. The tour was not seen: it opens again next time.
+    pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.open) {
+            return;
+        }
         self.art.clear();
         self.appimage.update(cx, |appimage, _| appimage.forget_error());
-        cx.emit(event);
         cx.notify();
     }
 
