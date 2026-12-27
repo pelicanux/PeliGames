@@ -34,6 +34,7 @@ pub struct Shell {
     pub covers: crate::screens::covers::State,
     pub disks: crate::screens::disks::State,
     pub protons: Entity<crate::screens::protons::Manager>,
+    pub(crate) launcher_updates: Entity<crate::screens::chrome::updates::Updater>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
     pub interface_tab: crate::screens::interface::InterfaceTab,
@@ -215,6 +216,7 @@ impl Shell {
         let i18n = Translations::new(&preferences.language);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
         let protons = crate::screens::protons::attach(&services, cx);
+        let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
         let mut shell = Self {
             services,
             isolated_home,
@@ -244,6 +246,7 @@ impl Shell {
             community,
             covers,
             protons,
+            launcher_updates,
             disks: crate::screens::disks::State::new(cx),
             interface_runtime: crate::screens::interface::backend::Runtime::new(cx),
             interface_samples: Default::default(),

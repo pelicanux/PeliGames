@@ -17,25 +17,15 @@ fn chrome(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let close = id == "close";
-    let disabled = id != "notifications" && shell.chrome_blocked(cx)
-        || id == "update" && shell.chrome_ui.checking;
+    let updater = shell.launcher_updates.read(cx);
+    let checking = id == "update" && updater.checking();
+    let download = updater.downloading().filter(|_| id == "update");
+    let update_available = updater.available();
+    let disabled =
+        id != "notifications" && shell.chrome_blocked(cx) || id == "update" && updater.busy();
+    let update_tip = updater.tip(&shell.i18n, &shell.preferences.language);
     let labels = |s: &Shell| match id {
-        "update" => s.i18n.section(
-            "launcherUpdate",
-            if s.chrome_ui.checking {
-                "checking"
-            } else if s.chrome_ui.update_error.is_some() {
-                "checkFailed"
-            } else if s.chrome_ui.update.as_ref().is_some_and(|i| i.available) {
-                "updateNotification"
-            } else {
-                if s.chrome_ui.update.is_some() {
-                    "noneAvailable"
-                } else {
-                    "notChecked"
-                }
-            },
-        ),
+        "update" => update_tip.clone(),
         "credits" => s.i18n.section("credits", "button"),
         "quick-settings" => s.i18n.section("settings", "title"),
         "notifications" => s.i18n.section("ui-notification-center", "notifications"),
@@ -46,9 +36,8 @@ fn chrome(
     let indicator = if id == "notifications" {
         shell.chrome_ui.store.items.iter().any(|n| n.unread)
     } else {
-        id == "update" && shell.chrome_ui.update.as_ref().is_some_and(|i| i.available)
+        id == "update" && update_available && download.is_none()
     };
-    let checking = id == "update" && shell.chrome_ui.checking;
     let selected = match id {
         "quick-settings" => shell.titlebar_settings_selected(),
         "notifications" => shell.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell),
@@ -110,7 +99,9 @@ fn chrome(
         .debug_selector(move || id.into())
         .when(!disabled, |d| d.track_focus(&handle).tab_index(0))
         .relative()
-        .when(disabled && !checking, |d| d.opacity(0.3))
+        .when(disabled && !checking && download.is_none(), |d| {
+            d.opacity(0.3)
+        })
         .child(crate::widgets::hint::anchor(anchor))
         .when(indicator, |d| {
             d.child(
@@ -151,6 +142,43 @@ fn chrome(
                                     ),
                             ),
                     ),
+            )
+        })
+        .when_some(download, |d, progress| {
+            // .launcher-download-ring and .launcher-download-speed.
+            d.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .debug_selector(|| "launcher-download-ring".into())
+                            .child(progress_ring::progress_ring(
+                                progress.percent,
+                                28.,
+                                rgb(colors.text),
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(-16.))
+                    .right(px(-16.))
+                    .bottom(px(-7.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(8.))
+                    .line_height(px(10.))
+                    .text_color(rgb(colors.text))
+                    .whitespace_nowrap()
+                    .child(crate::screens::chrome::updates::speed(
+                        progress.bytes_per_second,
+                        &shell.preferences.language,
+                    )),
             )
         })
         .w(px(if control { 28. } else { 34. }))

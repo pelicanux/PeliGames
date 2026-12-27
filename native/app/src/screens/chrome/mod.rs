@@ -4,17 +4,14 @@ mod credits;
 mod notice_motion;
 mod notifications;
 mod settings;
-mod updates;
+pub(crate) mod updates;
 use crate::{
     navigation::{NavDestination, Route, SettingsPage},
     state::Shell,
     widgets::{icons::icon, *},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::{
-    launcher_updates::UpdateInfo,
-    notifications::{Notice, Store},
-};
+use peligames_desktop::notifications::{Notice, Store};
 use std::{
     cell::RefCell,
     collections::BTreeMap,
@@ -44,9 +41,6 @@ pub struct State {
     submenu_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     settings_material: crate::widgets::dialog::Material,
     pub store: Store,
-    pub checking: bool,
-    pub update: Option<UpdateInfo>,
-    pub update_error: Option<String>,
     license: bool,
     pages: Option<Vec<String>>,
     page: usize,
@@ -153,11 +147,11 @@ impl Shell {
             }
             "update" => {
                 self.chrome_ui.popup = None;
-                if self.chrome_ui.update.as_ref().is_some_and(|i| i.available) {
-                    self.chrome_ui.modal = Some(Modal::Update);
-                    w.focus(&self.chrome_focus("chrome-close", cx));
+                if self.launcher_updates.read(cx).available() {
+                    self.open_update_dialog(w, cx);
                 } else {
-                    self.check_chrome_update(true, cx);
+                    self.launcher_updates
+                        .update(cx, |updater, cx| updater.check(true, cx));
                 }
             }
             _ => {}
@@ -167,6 +161,9 @@ impl Shell {
     fn chrome_action(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
         match id {
             "chrome-close" | "credits-dismiss" | "license-back" | "update-dismiss" => {
+                if self.chrome_ui.modal == Some(Modal::Update) && !self.leave_update_dialog(cx) {
+                    return;
+                }
                 if self.chrome_ui.license {
                     self.chrome_ui.license = false;
                     w.focus(&self.chrome_focus("credits-licenses", cx));
@@ -252,7 +249,9 @@ impl Shell {
                     .as_ref()
                     .map_or(0, |p| p.len().saturating_sub(1))
             }
-            "update-check" => self.check_chrome_update(true, cx),
+            _ if id.starts_with("update-") && id != "update-releases" => {
+                self.update_action(id, w, cx);
+            }
             _ if id.starts_with("notice:") => {
                 self.open_notice(id.trim_start_matches("notice:"), w, cx);
             }
@@ -320,13 +319,8 @@ impl Shell {
         if !self.chrome_ui.loaded {
             self.chrome_ui.loaded = true;
             self.chrome_ui.store = Store::read(self.services.root()).unwrap_or_default();
-            self.chrome_ui.update = self.services.recent_launcher_update();
-            if let Some(update) = self.chrome_ui.update.as_ref() {
-                let version = update.latest.clone().filter(|_| update.available);
-                self.notify_component_update("launcher", version.as_deref(), cx);
-            } else if !cfg!(feature = "ui-tests") {
-                self.check_chrome_update(false, cx);
-            }
+            self.launcher_updates
+                .update(cx, |updater, cx| updater.start(cx));
         }
         if self.message != self.chrome_ui.last_feedback {
             self.chrome_ui.last_feedback = self.message.clone();
@@ -478,7 +472,11 @@ impl Shell {
         }
         .size(px(27.))
         .rounded_full()
-        .flex_shrink_0();
+        .flex_shrink_0()
+        .when(
+            !is_credits && self.launcher_updates.read(cx).holds_dialog(),
+            |d| d.opacity(0.45),
+        );
         let header = div()
             .flex_shrink_0()
             .px(px(20.))
@@ -565,7 +563,7 @@ impl Shell {
                         if e.keystroke.key == "escape" {
                             if s.chrome_ui.popup.is_some() {
                                 s.chrome_ui.popup = None;
-                            } else {
+                            } else if !s.leave_update_confirmation(cx) {
                                 s.chrome_action("chrome-close", w, cx);
                             }
                             cx.stop_propagation();
