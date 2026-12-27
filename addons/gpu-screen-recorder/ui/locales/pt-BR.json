@@ -177,7 +177,7 @@
   "clip_open": "Abrir vídeo",
   "close": "Fechar",
   "clip_missing": "Esse vídeo não está mais na pasta do jogo.",
-  "rename_invalid": "Use um nome de 1 a 120 caracteres, sem barras nem os sinais : * ? \" < > |.",
+  "rename_invalid": "Use um nome de 1 a 120 caracteres, sem ponto no final, sem barras e sem os sinais : * ? \" < > |.",
   "rename_taken": "Já existe um vídeo com esse nome. Escolha outro.",
   "rename_failed": "Não consegui renomear o vídeo."
 }

@@ -44,6 +44,7 @@ fn a_video_is_opened_and_renamed_from_its_card() {
     let refusal = |name: &str| fixture.act(&rename, Some(name)).unwrap_err().message;
     assert!(refusal("Taken").contains("Já existe"));
     assert!(refusal("a/b").contains("1 a 120"));
+    assert!(refusal("GG.").contains("sem ponto no final"));
     fixture.act(&rename, Some("Chefe final")).unwrap();
     assert!(!recorded.exists() && folder.join("Chefe final.mkv").is_file());
     let shown = library(&fixture);
