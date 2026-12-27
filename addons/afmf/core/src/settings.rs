@@ -30,6 +30,17 @@ impl Default for Settings {
     }
 }
 impl Settings {
+    /// Settings kept by the launcher. Values this version cannot use become the defaults, so
+    /// that the screens and the game always agree on them.
+    pub fn from_saved(data: &serde_json::Value) -> Self {
+        Self::deserialize(data)
+            .ok()
+            .filter(|saved| saved.validate().is_ok())
+            .unwrap_or_else(|| Self {
+                enabled: data["enabled"] == true,
+                ..Default::default()
+            })
+    }
     pub fn validate(&self) -> Result<(), String> {
         if !["auto", "quality", "performance"].contains(&self.performance_mode.as_str())
             || !["auto", "standard", "high"].contains(&self.search_mode.as_str())
@@ -66,6 +77,37 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    #[test]
+    fn saved_values_that_cannot_be_used_become_the_defaults() {
+        let on = Settings {
+            enabled: true,
+            ..Default::default()
+        };
+        for data in [
+            json!({"enabled": true}),
+            json!({"enabled": true, "performance_mode": "balanced"}),
+            json!({"enabled": true, "min_fps": 300}),
+            json!({"enabled": true, "min_fps": "45"}),
+        ] {
+            assert_eq!(Settings::from_saved(&data), on, "{data}");
+        }
+        for data in [
+            json!(null),
+            json!([]),
+            json!("on"),
+            json!({"enabled": "yes"}),
+        ] {
+            assert_eq!(Settings::from_saved(&data), Settings::default(), "{data}");
+        }
+        let saved = Settings {
+            min_fps: 45,
+            pacing: false,
+            ..on
+        };
+        let data = serde_json::to_value(&saved).unwrap();
+        assert_eq!(Settings::from_saved(&data), saved);
+    }
     #[test]
     fn afmf_variables_follow_the_game_settings() {
         let afmf = Settings {

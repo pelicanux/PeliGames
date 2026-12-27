@@ -2,6 +2,9 @@ use peligames_addon_kit::protocol::LaunchContext;
 use peligames_afmf::{management, Settings};
 use std::{ffi::OsString, os::unix::process::CommandExt, process::Command};
 
+/// Launch options that already generate frames; AFMF refuses to stack on them.
+pub(crate) const CONFLICTING_OPTIONS: [&str; 2] = ["mlfg", "optiscaler"];
+
 pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Command, String> {
     if original.first().is_none_or(|word| word.is_empty()) {
         return Err("Missing game command".into());
@@ -9,9 +12,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     if !context.component_directory.is_absolute() {
         return Err("Invalid component directory".into());
     }
-    let mut settings: Settings =
-        serde_json::from_value(context.settings).map_err(|error| error.to_string())?;
-    settings.validate()?;
+    let mut settings = Settings::from_saved(&context.settings);
     if settings.enabled && !management::state(&context.component_directory)?.ready {
         eprintln!("AFMF: runtime unavailable; starting the game without frame generation");
         settings.enabled = false;
@@ -20,7 +21,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
         && context
             .options
             .iter()
-            .any(|option| ["mlfg", "optiscaler"].contains(&option.as_str()))
+            .any(|option| CONFLICTING_OPTIONS.contains(&option.as_str()))
     {
         return Err("Disable the conflicting advanced frame generator first".into());
     }
