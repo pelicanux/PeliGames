@@ -9,6 +9,7 @@ pub mod icons;
 pub mod input;
 pub mod motion;
 pub mod nav_subtitle;
+pub mod neon;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
@@ -40,6 +41,7 @@ pub fn button_frame(cx: &App, id: impl Into<ElementId>) -> Stateful<Div> {
         .border_color(rgb(palette(cx).border))
         .text_color(rgb(palette(cx).text))
         .text_size(px(12.))
+        .when(neon::active(cx), |b| b.font_family(typography::WAVE))
         .cursor_pointer()
 }
 pub fn heading(cx: &App, title: impl IntoElement, description: impl IntoElement) -> Div {

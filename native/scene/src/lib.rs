@@ -2,7 +2,7 @@
 pub mod digital_rain;
 pub mod neon_wave;
 mod renderer;
-pub use renderer::{CoverAppearance, CoverArt, CoverOverlay, CoverPlatform, CoverRenderer, Frame, GENERIC_COVER_ART};
+pub use renderer::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverRenderer, Frame, GENERIC_COVER_ART};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},

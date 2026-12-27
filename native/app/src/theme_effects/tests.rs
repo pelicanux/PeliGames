@@ -8,9 +8,10 @@ use crate::{
 };
 use gpui::{Entity, Modifiers, RenderImage, TestAppContext, VisualTestContext, px, size};
 use peligames_desktop::{
-    DesktopServices,
+    DesktopServices, GameInfo,
     connections::Service,
     interface::{Accent, InterfaceTheme},
+    library::LibraryGame,
 };
 use std::{path::PathBuf, sync::Arc};
 
@@ -46,6 +47,29 @@ impl Profile {
 impl Drop for Profile {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// One game that can be played and one that can only be shown.
+fn add_games(services: &DesktopServices, profile: &Profile) {
+    for (name, launchable) in [("Alpha", true), ("Beta", false)] {
+        let directory = profile.0.join("home/Games").join(name);
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut game = LibraryGame::from_info(GameInfo {
+            name: name.into(),
+            path: directory.to_string_lossy().into_owned(),
+            app_id: None,
+            cover_url: None,
+            launcher: "PeliGames".into(),
+        });
+        game.last_played = 1;
+        game.platform = Some("proton".into());
+        if launchable {
+            let executable = directory.join("game.exe");
+            std::fs::write(&executable, b"MZ").unwrap();
+            game.executable = Some(executable.to_string_lossy().into_owned());
+        }
+        services.add_library_entry(game).unwrap();
     }
 }
 
@@ -229,4 +253,39 @@ fn neon_wave_adds_its_background_and_saves_its_preferences(cx: &mut TestAppConte
     });
     cx.run_until_parked();
     assert_eq!(audio(cx), Audio::Paused);
+}
+
+#[gpui::test]
+fn themes_change_the_finish_of_the_library_and_not_its_layout(cx: &mut TestAppContext) {
+    let profile = Profile::new("themed-library");
+    let services = profile.services();
+    add_games(&services, &profile);
+    let (view, cx) = profile.open(&services, cx);
+    grant(&view, cx);
+    view.update(cx, |shell, cx| {
+        shell.library_runtime.loaded = true;
+        shell.preferences.cover_tilt = false;
+        shell.navigate(Route::Library, cx);
+    });
+    let targets = ["game-0", "game-1", "recent-0", "library-cover-0", "library-toolbar"];
+    let mut standard = None;
+    for theme in [InterfaceTheme::Standard, InterfaceTheme::NeonWave] {
+        view.update(cx, |shell, cx| {
+            shell.preferences.interface.theme = theme;
+            shell.apply_interface_palette(cx);
+        });
+        for list in [true, false] {
+            view.update(cx, |shell, cx| {
+                shell.preferences.library_list = list;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let cover = cx.debug_bounds("library-cover-0").unwrap();
+            cx.simulate_mouse_move(cover.center(), None, Modifiers::default());
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("library-play-0").is_some(), "{theme:?}");
+        }
+        let layout = targets.map(|target| cx.debug_bounds(target).unwrap());
+        assert_eq!(*standard.get_or_insert(layout), layout, "{theme:?}");
+    }
 }

@@ -2,7 +2,7 @@
 use crate::{
     navigation::Route,
     state::Shell,
-    widgets::{icons::icon, palette},
+    widgets::{icons::icon, neon, palette},
 };
 use gpui::{prelude::*, *};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,7 +42,7 @@ fn control(cx: &App, id: &str, drawing: &str, label: Option<String>, small: bool
             b.backdrop_blur(px(palette(cx).panel_blur))
         })
         .text_color(rgb(palette(cx).text))
-        .font_family(crate::widgets::typography::BODY)
+        .font_family(crate::widgets::typography::display(cx))
         .line_height(px(19.5))
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -53,6 +53,7 @@ fn control(cx: &App, id: &str, drawing: &str, label: Option<String>, small: bool
         .hover(move |b| b.bg(hover_background))
         .child(icon(cx, drawing).size(px(if drawing == "plusCircle" { 20. } else { 17. })))
         .children(label.map(|label| div().text_ellipsis().child(label)))
+        .when(neon::active(cx), neon::toolbar)
 }
 impl Shell {
     pub(crate) fn toolbar_popup_open_for(&self, id: &str) -> bool {
@@ -292,6 +293,7 @@ impl Shell {
                             .when(!palette(cx).opaque, |b| {
                                 b.backdrop_blur(px(palette(cx).panel_blur))
                             })
+                            .when(neon::active(cx), neon::toolbar)
                     })
                     .flex()
                     .items_center()
@@ -382,6 +384,7 @@ impl Shell {
                             .when(!palette(cx).opaque, |b| {
                                 b.backdrop_blur(px(palette(cx).panel_blur))
                             })
+                            .when(neon::active(cx), neon::toolbar)
                             .child(
                                 self.toolbar_control(
                                     "library-grid",
@@ -395,6 +398,7 @@ impl Shell {
                                 .h(px(32.))
                                 .border_0()
                                 .rounded(px(9.))
+                                .when(neon::active(cx), |d| d.bg(transparent_black()))
                                 .backdrop_blur(px(0.))
                                 .when(!self.preferences.library_list, |d| d.bg(palette(cx).line))
                                 .on_click(cx.listener(
@@ -418,6 +422,7 @@ impl Shell {
                                 .h(px(32.))
                                 .border_0()
                                 .rounded(px(9.))
+                                .when(neon::active(cx), |d| d.bg(transparent_black()))
                                 .backdrop_blur(px(0.))
                                 .when(self.preferences.library_list, |d| d.bg(palette(cx).card2))
                                 .on_click(cx.listener(
@@ -451,7 +456,6 @@ impl Shell {
                             small,
                             cx,
                         )
-                        .font_family(crate::widgets::typography::BODY)
                         .text_size(px(13.5 * self.preferences.scale))
                         .font_weight(FontWeight::BOLD)
                         .gap(px(if labeled { 8. } else { 0. }))
@@ -459,6 +463,7 @@ impl Shell {
                         .backdrop_blur(px(0.))
                         .bg(add_surface.blend(add_accent.opacity(0.13)))
                         .border_color(add_accent.opacity(0.3))
+                        .when(neon::active(cx), neon::primary)
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::Install, cx))),
                     ),
             )

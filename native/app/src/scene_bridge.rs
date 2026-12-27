@@ -1,8 +1,11 @@
 //! Experimental GPUI image adapter. Replace only this boundary when upstream
 //! exposes Linux texture composition; the cover scene and application stay intact.
-use crate::{state::Shell, widgets::palette};
+use crate::{
+    state::Shell,
+    widgets::{neon, palette},
+};
 use gpui::*;
-use peligames_scene::{CoverAppearance, CoverArt, CoverOverlay, CoverPlatform, CoverPose, CoverRenderer};
+use peligames_scene::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverPose, CoverRenderer};
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex},
@@ -141,12 +144,27 @@ impl Shell {
             CoverSurface::Library => CoverPlatform::from_kind(game.platform.as_deref()),
             CoverSurface::Details => CoverPlatform::None,
         };
+        // Neon Wave shapes the library cards; the details cover is the same in every theme.
+        let wave = surface == CoverSurface::Library && neon::active(cx);
+        let corners = match surface {
+            CoverSurface::Library if wave => neon::corners(0.),
+            CoverSurface::Library => (16. * self.preferences.scale).max(0.).into(),
+            CoverSurface::Details => {
+                crate::screens::details::cover::details_cover_radius(card_width).into()
+            }
+        };
         let appearance = CoverAppearance {
-            corner_fraction: match surface {
-                CoverSurface::Library => (16. * self.preferences.scale).max(0.) / card_width,
-                CoverSurface::Details => {
-                    crate::screens::details::cover::details_cover_radius(card_width) / card_width
-                }
+            corner_fractions: [
+                corners.top_left,
+                corners.top_right,
+                corners.bottom_right,
+                corners.bottom_left,
+            ]
+            .map(|radius| f32::from(radius) / card_width),
+            finish: if wave {
+                CoverFinish::NeonWave
+            } else {
+                CoverFinish::Standard
             },
             card_width,
             accent: [
@@ -157,7 +175,7 @@ impl Shell {
             ui_scale: self.preferences.scale,
             platform,
             overlay: if surface == CoverSurface::Library {
-                self.library_cover_overlay(index)
+                self.library_cover_overlay(index, cx)
             } else {
                 CoverOverlay::default()
             },
@@ -217,20 +235,25 @@ impl Shell {
         self.scene.pending = Some((index, art, self.scene.current_pose, appearance));
         self.render_pending_cover(cx);
     }
-    fn library_cover_overlay(&self, index: usize) -> CoverOverlay {
+    fn library_cover_overlay(&self, index: usize, cx: &App) -> CoverOverlay {
         let Some(game) = self.games.get(index) else {
             return CoverOverlay::default();
         };
         let hovered = self.library_runtime.hovered == Some(index);
         let running = self.library_execution.is_active(game.id());
-        CoverOverlay::library(
+        let overlay = CoverOverlay::library(
             &game.info.launcher,
             hovered || game.favorite,
             game.favorite,
             game.is_launchable() && (hovered || running),
             running,
             self.library_execution.is_stopping(game.id()),
-        )
+        );
+        if neon::active(cx) {
+            overlay.without_launcher()
+        } else {
+            overlay
+        }
     }
 
     pub(crate) fn sync_library_cover_overlay(&mut self, cx: &mut Context<Self>) {
@@ -240,7 +263,7 @@ impl Shell {
         let (Some(index), Some(art)) = (self.scene.active, self.scene.active_art.clone()) else {
             return;
         };
-        let overlay = self.library_cover_overlay(index);
+        let overlay = self.library_cover_overlay(index, cx);
         if self.scene.active_appearance.overlay != overlay {
             self.scene.active_appearance.overlay = overlay;
             self.scene.pending = Some((index, art, self.scene.current_pose, self.scene.active_appearance));
