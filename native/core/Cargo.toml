@@ -6,6 +6,8 @@ license.workspace = true
 
 [features]
 test-profile = []
+# Builds and embeds tools/game-overlay. Only the launcher asks for it.
+game-overlay = []
 
 [dependencies]
 saphyr = "=0.0.6"

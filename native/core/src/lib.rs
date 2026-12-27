@@ -25,6 +25,8 @@ pub mod connections;
 pub mod matrix;
 
 pub mod discord_presence;
+#[path = "../../launch-runtime/src/release_features.rs"]
+pub mod release_features;
 #[path = "../../launch-runtime/src/discord_socket.rs"]
 pub mod discord_socket;
 
@@ -34,6 +36,7 @@ pub mod maintenance;
 
 pub mod update_channel;
 
+pub mod appimage;
 pub mod bounded_logs;
 pub mod gpu;
 pub mod mangohud_config;
@@ -54,6 +57,7 @@ pub mod game_installation;
 pub mod installer_verifier;
 mod launcher_download;
 pub mod game_logs;
+pub mod game_overlay;
 pub mod game_profiles;
 pub mod game_reset;
 pub mod game_settings;

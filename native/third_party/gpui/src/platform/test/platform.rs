@@ -38,6 +38,8 @@ pub(crate) struct TestPlatform {
     pub text_system: Arc<dyn PlatformTextSystem>,
     #[cfg(target_os = "windows")]
     bitmap_factory: std::mem::ManuallyDrop<IWICImagingFactory>,
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    renders: bool,
     weak: Weak<Self>,
 }
 
@@ -92,6 +94,25 @@ pub(crate) struct TestPrompts {
 
 impl TestPlatform {
     pub fn new(executor: BackgroundExecutor, foreground_executor: ForegroundExecutor) -> Rc<Self> {
+        Self::with_text_system(executor, foreground_executor, Arc::new(NoopTextSystem), false)
+    }
+
+    /// Lays out real text and lets `Window::capture` draw the windows, without a display server.
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    pub fn rendering(
+        executor: BackgroundExecutor,
+        foreground_executor: ForegroundExecutor,
+    ) -> Rc<Self> {
+        let text_system = Arc::new(crate::CosmicTextSystem::new());
+        Self::with_text_system(executor, foreground_executor, text_system, true)
+    }
+
+    fn with_text_system(
+        executor: BackgroundExecutor,
+        foreground_executor: ForegroundExecutor,
+        text_system: Arc<dyn PlatformTextSystem>,
+        _renders: bool,
+    ) -> Rc<Self> {
         #[cfg(target_os = "windows")]
         let bitmap_factory = unsafe {
             windows::Win32::System::Ole::OleInitialize(None)
@@ -101,8 +122,6 @@ impl TestPlatform {
                     .expect("Error creating bitmap factory."),
             )
         };
-
-        let text_system = Arc::new(NoopTextSystem);
 
         Rc::new_cyclic(|weak| TestPlatform {
             background_executor: executor,
@@ -115,6 +134,8 @@ impl TestPlatform {
             current_clipboard_item: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             current_primary_item: Mutex::new(None),
+            #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+            renders: _renders,
             weak: weak.clone(),
             opened_url: Default::default(),
             #[cfg(target_os = "windows")]
@@ -316,6 +337,10 @@ impl Platform for TestPlatform {
             self.weak.clone(),
             self.active_display.clone(),
         );
+        #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+        if self.renders {
+            window.render_offscreen()?;
+        }
         Ok(Box::new(window))
     }
 

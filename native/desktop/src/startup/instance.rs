@@ -52,6 +52,10 @@ impl OpenRequests {
             None => self.receive.recv().await,
         }
     }
+    /// Whether the launcher was opened to show a game, which nothing may cover.
+    pub fn starts_with_game(&self) -> bool {
+        matches!(self.waiting.front(), Some(OpenRequest::ShowGame(_)))
+    }
     /// Whether requests arrived since the last call. They stay waiting.
     pub fn received(&mut self) -> bool {
         let before = self.waiting.len();
@@ -243,9 +247,7 @@ pub(super) fn launcher_command() -> Result<Command, String> {
 fn command_of(launcher: &Path) -> Command {
     let mut command = Command::new(launcher);
     if std::env::var_os("APPDIR").is_some() {
-        for key in ["LD_LIBRARY_PATH", "LD_PRELOAD", "APPDIR", "APPIMAGE"] {
-            command.env_remove(key);
-        }
+        peligames_core::appimage::outside_appimage(&mut command);
     }
     command.stdin(Stdio::null());
     command
@@ -340,7 +342,7 @@ mod tests {
         let root = profile();
         let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
         let mut requests = owner.serve([game("own")]).unwrap();
-        assert!(!requests.received());
+        assert!(!requests.received() && requests.starts_with_game());
         let link = OpenRequest::AddonLink {
             addon_id: "example-service".into(),
             link: "scheme://host/path".into(),

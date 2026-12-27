@@ -1,5 +1,5 @@
 //! Native preference switch; dimensions from preferences.css.
-use super::palette;
+use super::{icons::icon_colored, palette};
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub fn row(cx: &App, id: &'static str, title: String, hint: String, on: bool) -> Stateful<Div> {
@@ -119,4 +119,23 @@ pub fn rail(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> Sta
                     0xbec5d3
                 })),
         )
+}
+
+/// The square of an `input[type=checkbox]`; its label belongs to the caller.
+pub fn checkbox(cx: &App, on: bool) -> Div {
+    let colors = palette(cx);
+    div()
+        .size(px(17.))
+        .flex_shrink_0()
+        .rounded(px(3.))
+        .border_1()
+        .border_color(if on { rgb(colors.accent) } else { rgb(colors.muted) })
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(on, |square| {
+            square.bg(rgb(colors.accent)).child(
+                icon_colored("interface-check", rgb(colors.tones.foreground)).size(px(13.)),
+            )
+        })
 }

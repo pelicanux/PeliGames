@@ -3,7 +3,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF), overlay, captura de gameplay e a instalação do AppImage no usuário ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
+> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF) e captura de gameplay ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
 
 <p align="center"><strong>Português</strong> · <a href="README.en.md">English</a></p>
 
@@ -21,7 +21,7 @@ Para compartilhar um tópico, clique no link e copie o endereço da página, ou 
 
 - [Como funciona](#como-funciona)
 - [Instalação](#instala%C3%A7%C3%A3o)
-  - [Remover o AppImage instalado pela 0.5](#remover-o-appimage-instalado-pela-05)
+  - [Remover o AppImage](#remover-o-appimage)
 - [Mods locais do Nexus](#mods-locais-do-nexus)
 - [Biblioteca unificada e geração de quadros](#biblioteca-unificada-e-gera%C3%A7%C3%A3o-de-quadros)
 - [DLSS 5 Neural Rendering em placas AMD (DLSSNR)](#dlss-5-neural-rendering-em-placas-amd-dlssnr)
@@ -55,13 +55,15 @@ Para compartilhar um tópico, clique no link e copie o endereço da página, ou 
 Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases).
 
 - RPM e DEB instalam os binários `peligames` e `pelinstall` em `/opt/PeliGames`, com comandos em `/usr/bin` e atalhos nos diretórios de aplicativos do sistema. Pelo terminal, use `peligames` ou `pelinstall /caminho/programa.exe`.
-- AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Para tê-lo no menu de aplicativos, use um gerenciador como o Gear Lever ou o AppManager.
+- AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Ele funciona direto, ou clique em **Instalar agora** quando o PeliGames perguntar: os atalhos aparecem no menu de aplicativos e o comando `peligames` no terminal, sem senha. O arquivo baixado é removido depois. A opção também fica em **Configurações → Manutenção**.
 - O AppImage precisa de glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite. Os pacotes DEB e RPM têm o mesmo requisito.
 - Para abrir um executável Windows no instalador: `./PeliGames.AppImage --install /caminho/programa.exe` (com DEB ou RPM, `peligames --install /caminho/programa.exe`).
 
-### Remover o AppImage instalado pela 0.5
+### Remover o AppImage
 
-As versões 0.5 podiam extrair o AppImage no seu usuário. Para remover essa cópia, apague `~/.local/share/PeliGames`, o link `~/.local/bin/peligames` e os atalhos `peligames-*.desktop` e `pelinstall-appimage.desktop` em `~/.local/share/applications`. Os dados do launcher ficam à parte, em `~/.config/PeliGames`.
+Em **Configurações → Manutenção**, use **Desinstalar AppImage**. O PeliGames mostra o que será apagado e fecha para terminar. Seus jogos, contas e configurações permanecem.
+
+Se ele não abrir mais, apague `~/.local/share/PeliGames`, o link `~/.local/bin/peligames` e os atalhos `peligames-*.desktop` e `pelinstall-appimage.desktop` em `~/.local/share/applications`. Os dados do launcher ficam à parte, em `~/.config/PeliGames`.
 
 Proton, UMU e Winetricks são baixados conforme necessário. Configurações, ferramentas, mods e dados da interface ficam em `~/.config/PeliGames`; para começar do zero, use **Configurações → Ferramentas → Redefinir PeliGames**, revisando as opções de preservar contas, jogos do Pelinstall e mods. O backend e os arquivos do mod ficam em `~/.config/PeliGames/components/Mods/DLSSNR`. O setup do mod, as teclas por jogo e os diretórios personalizados ficam em `~/.config/PeliGames/components/Mods/DLSSNR/config.json`; as preferências de inicialização do Neural Rendering ficam em `neural-startup.json` nessa mesma pasta. As preferências de capas e Proton permanecem em `~/.config/PeliGames/settings/config.json`. A pasta é organizada em `settings` (preferências), `profiles` (perfis), `library` (registros), `components`, `cache`, `logs`, `runtime` e `webview`. Atualizações migram o layout antigo automaticamente; os textos alterados ficam preservados em `migration-backup`. Prefixos e jogos permanecem nos diretórios escolhidos pelo usuário. Capas do SteamGridDB exigem uma chave pessoal opcional, configurada em Preferências.
 
@@ -81,13 +83,13 @@ Em **Configurações → Ferramentas**, crie um backup ZIP dos jogos com mods Ne
 
 ## Biblioteca unificada e geração de quadros
 
-> A geração de quadros e o overlay descritos nesta seção estão disponíveis no PeliGames 0.5.5 e ainda não na interface nativa da 0.6.
+> A geração de quadros descrita nesta seção está disponível no PeliGames 0.5.5 e ainda não na interface nativa da 0.6. O overlay está nas duas.
 
 Nexus Mods, DLSSNR e geração de quadros ficam nas abas dos **detalhes de cada jogo**, acessíveis pela biblioteca principal. A Visão geral distingue a raiz da instalação, o prefixo e o destino específico do DLSSNR. Escolher o destino do mod não altera a pasta usada para identificar o jogo. Pastas manuais continuam permitindo adicionar uma coleção com várias subpastas de jogos.
 
 Instale o add-on **MAKO** pela loja para disponibilizar seus controles em **Geração de quadros**. Em **Gerenciar**, prepare o MAKO Renderer; em **Preparar**, selecione a DLL e a versão para este jogo; em **Ajustes**, configure o multiplicador fixo ou adaptativo. O botão de instalação baixa o pacote oficial, valida a estrutura e confere o SHA-256 quando há um checksum de referência; a ativação e as configurações são específicas de cada instalação e valem na próxima execução. Componentes e perfis ficam em `~/.config/PeliGames/components/FrameGeneration`, sem arquivos novos nas pastas dos jogos ou ativação Vulkan global. A busca de lançamentos estáveis usa cache de seis horas e também pode ser solicitada na interface. Atualizações preservam os runtimes anteriores: em **Versão do runtime**, selecione a versão para este jogo; as alterações são salvas automaticamente. A lixeira só remove backups sem vínculo com perfis. Versões maiores que precisem de adaptação da integração não são instaladas automaticamente.
 
-O overlay é opcional, começa oculto e usa **F8** (configurável) para abrir e fechar dentro do jogo. Ele não registra atalho global no desktop e Esc continua reservado ao jogo. Multiplicador, modo adaptativo, FPS alvo, escala de movimento e modelo leve podem ser ajustados pelo launcher durante a partida, com salvamento automático; a ativação e o carregamento do overlay exigem reabrir o jogo. Os detalhes e limites estão no [guia do overlay](docs/overlay.md).
+O overlay é opcional, começa oculto e usa **F8** para abrir e fechar dentro do jogo. Ele não registra atalho global no desktop e Esc continua reservado ao jogo. Multiplicador, modo adaptativo, FPS alvo, escala de movimento e modelo leve podem ser ajustados pelo launcher durante a partida, com salvamento automático; a ativação e o carregamento do overlay exigem reabrir o jogo. Os detalhes e limites estão no [guia do overlay](docs/overlay.md).
 
 > **O overlay foi feito para jogos offline.** Ele funciona do lado Linux, sem DLL injetada no jogo, mas carrega bibliotecas no processo e intercepta teclado e mouse para o painel interativo. Em jogos online com anti-cheat ou proteção própria, isso pode ser interpretado como trapaça e levar a bloqueio ou banimento da conta. **O uso em jogos online é por conta e risco de quem joga**; o PeliGames não se responsabiliza por punições aplicadas por jogos ou servidores.
 

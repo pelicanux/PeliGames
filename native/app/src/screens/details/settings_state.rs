@@ -32,6 +32,12 @@ impl OptionsCategory {
         Self::Advanced,
     ];
 
+    pub fn available() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().filter(|category| {
+            *category != Self::Overlay || peligames_desktop::game_overlay::published()
+        })
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Self::Execution => "execution",
@@ -121,6 +127,7 @@ pub struct DetailsSettingsState {
     pub options_hovered_category: Option<OptionsCategory>,
     pub options_nav_motion: RefCell<NavHover>,
     pub options_nav_initialized: bool,
+    pub(super) overlay: super::overlay_status::OverlayStatus,
 }
 
 impl Default for DetailsSettingsState {
@@ -183,6 +190,7 @@ impl Default for DetailsSettingsState {
             options_hovered_category: None,
             options_nav_motion: RefCell::new(NavHover::default()),
             options_nav_initialized: false,
+            overlay: Default::default(),
         }
     }
 }
