@@ -206,12 +206,23 @@ impl DesktopServices {
 }
 
 fn open_with_desktop(path: &Path) -> std::io::Result<()> {
-    std::process::Command::new("xdg-open")
+    open_with("xdg-open", path).map(|_| ())
+}
+
+/// Collects the program in the background when it ends, so it does not stay as a zombie.
+/// Fails when the program does not exist.
+fn open_with(program: &str, path: &Path) -> std::io::Result<OpenedProgram> {
+    let mut child = std::process::Command::new(program)
         .arg(path)
         .env_remove("LD_LIBRARY_PATH")
         .spawn()
-        .map(|_| ())
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{program}: {e}")))?;
+    std::thread::Builder::new()
+        .name("desktop-opener".into())
+        .spawn(move || child.wait())
 }
+
+type OpenedProgram = std::thread::JoinHandle<std::io::Result<std::process::ExitStatus>>;
 
 /// File types that a viewer opens. Programs, scripts and desktop entries stay out, because
 /// the associated program would run them.
@@ -242,6 +253,15 @@ fn viewable_file(path: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opener_is_collected_and_a_missing_one_is_an_error() {
+        let path = std::env::temp_dir();
+        let ended = open_with("true", &path).unwrap().join().unwrap();
+        assert!(ended.unwrap().success());
+        let missing = open_with("peligames-no-such-opener", &path).unwrap_err();
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        assert!(missing.to_string().contains("peligames-no-such-opener"));
+    }
     fn fixture(name: &str) -> (PathBuf, DesktopServices, DesktopServices, LibraryGame) {
         use std::os::unix::fs::PermissionsExt;
         let root =
