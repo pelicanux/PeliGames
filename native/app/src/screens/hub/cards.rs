@@ -65,7 +65,6 @@ impl Shell {
             .map(|overview| overview.status(entry))
             .unwrap_or_default();
         let switching = self.hub.switching.as_ref().filter(|(id, _)| *id == m.id);
-        let steady = switching.is_none();
         if let Some((_, enabled)) = switching {
             status.enabled = *enabled;
         }
@@ -96,8 +95,11 @@ impl Shell {
         let version = status.installed.as_ref().unwrap_or(&m.version);
         let details = div()
             .flex()
+            // A narrow card has no room for the three of a local package.
+            .flex_wrap()
             .items_center()
-            .gap(px(6.))
+            .gap_x(px(6.))
+            .gap_y(px(3.))
             .mt(px(4.))
             .text_size(px(10.5))
             .text_color(rgb(p.muted))
@@ -109,7 +111,8 @@ impl Shell {
                 _ => div().child(format!("v{version}")),
             }.flex_shrink_0())
             .when(status.local, |d| {
-                d.child(tag(self.ht("local_package"), tint).min_w_0().truncate())
+                let selector = format!("hub-card-local-{}", m.id);
+                d.child(tag(self.ht("local_package"), tint).debug_selector(move || selector))
             });
         let head = div()
             .relative()
@@ -156,8 +159,7 @@ impl Shell {
             format!("hub-card-{}", m.id),
             String::new(),
             Action::Details(m.id.clone()),
-            // Its own progress has to stay readable.
-            work.is_none() && steady,
+            self.hub.fades(&m.id),
             cx,
         )
         .relative()

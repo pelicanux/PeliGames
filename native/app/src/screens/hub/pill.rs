@@ -66,6 +66,11 @@ enum Fill {
 }
 
 impl State {
+    /// Whether the card fades while an operation runs. The one of the operation has to stay legible.
+    pub(super) fn fades(&self, id: &str) -> bool {
+        self.busy_id.as_deref() != Some(id)
+    }
+
     /// Turning an add-on on or off is shown by its switch, not as work.
     pub(super) fn work(&self, id: &str) -> Option<Work> {
         (self.busy_id.as_deref() == Some(id) && self.switching.is_none())

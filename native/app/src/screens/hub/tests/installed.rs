@@ -32,21 +32,35 @@ fn the_switch_moves_at_once_and_returns_when_it_fails(cx: &mut TestAppContext) {
     change(&shell, cx, |shell| {
         install_current(shell, "nexus");
         shell.hub.installed = true;
+        // Registered as disabled, but without its package.
+        let state = &mut shell.hub.overview.as_mut().unwrap().state;
+        state.addons.get_mut("nexus").unwrap().enabled = false;
+        let file = shell.services.root().join("settings/addons.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, serde_json::to_vec(state).unwrap()).unwrap();
     });
+    let knob = |cx: &mut VisualTestContext| {
+        let switch = cx.debug_bounds("hub-card-enable-nexus").unwrap();
+        cx.debug_bounds("hub-card-rail-nexus-knob").unwrap().left() - switch.left()
+    };
+    let off = knob(cx);
     click(cx, "hub-card-enable-nexus");
+    assert_eq!(knob(cx) - off, px(25.), "on before the service answers");
     shell.read_with(cx, |shell, _| {
-        assert_eq!(shell.hub.switching, Some(("nexus".into(), false)));
+        assert_eq!(shell.hub.switching, Some(("nexus".into(), true)));
         assert!(shell.hub.busy && shell.hub.details.selected.is_none());
     });
     assert!(cx.debug_bounds("hub-card-enable-nexus").is_some());
     assert!(cx.debug_bounds("hub-card-progress-nexus").is_none());
-    // Nothing is installed in the profile of the test, so the service refuses.
+    // There is nothing to run, so the service refuses.
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         assert!(shell.hub.error.is_some() && !shell.hub.busy);
         assert_eq!(shell.hub.switching, None);
+        assert!(!shell.hub.overview.as_ref().unwrap().state.addons["nexus"].enabled);
     });
+    assert_eq!(knob(cx), off, "off again");
     assert!(cx.debug_bounds("hub-messages").is_some());
 }
 

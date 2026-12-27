@@ -92,6 +92,8 @@ pub fn moving_rail(
 ) -> Stateful<Div> {
     let p = palette(cx);
     let on = progress >= 0.5;
+    let id = id.into();
+    let knob = id.clone();
     div()
         .id(id)
         .relative()
@@ -117,6 +119,7 @@ pub fn moving_rail(
         .child(
             div()
                 .absolute()
+                .debug_selector(move || format!("{knob}-knob"))
                 .left(px(25. * progress))
                 .top(px(5.))
                 .w(px(15.))
