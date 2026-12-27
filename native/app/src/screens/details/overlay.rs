@@ -34,6 +34,7 @@ impl Shell {
 
     pub(super) fn game_overlay_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.details_runtime.settings.ensure_inputs(cx);
+        self.refresh_overlay_status(cx);
         let scale = self.preferences.scale;
         let colors = palette(cx);
         let s = &self.details_runtime.settings;
@@ -41,6 +42,8 @@ impl Shell {
         let blocked = s.busy;
         let bg_fps_input = s.bg_fps_input.clone().unwrap();
         let overlay_on = draft.overlay_enabled == Some(true);
+        // A game that no longer supports it can still have it turned off.
+        let overlay_blocked = blocked || (!overlay_on && !s.overlay.can_turn_on());
 
         details_card(cx)
             .w_full()
@@ -71,16 +74,20 @@ impl Shell {
                                         div()
                                             .text_size(px(12. * scale))
                                             .text_color(rgb(colors.muted))
-                                            .child(if self.preferences.language.starts_with("pt") {
-                                                "Controles do MAKO e do FPS sem foco dentro do jogo. O painel começa oculto."
-                                            } else {
-                                                "In-game MAKO and unfocused FPS controls. The panel starts hidden."
-                                            }),
+                                            .child(
+                                                self.i18n
+                                                    .section(
+                                                        "ui-game-performance-panel",
+                                                        "in_game_controls_open_with_shortcut",
+                                                    )
+                                                    .replace("{shortcut}", s.overlay.shortcut()),
+                                            ),
                                     ),
                             )
                             .child(
-                                neural_switch(cx, "overlay-enabled", overlay_on, blocked)
-                                    .when(!blocked, |d| {
+                                neural_switch(cx, "overlay-enabled", overlay_on, overlay_blocked)
+                                    .debug_selector(|| "overlay-enabled".into())
+                                    .when(!overlay_blocked, |d| {
                                         d.on_click(cx.listener(|shell, _, _, cx| {
                                             let mut next =
                                                 shell.details_runtime.settings.draft.clone();
@@ -100,14 +107,19 @@ impl Shell {
                     )
                     .child(
                         div()
+                            .debug_selector(|| "overlay-support".into())
                             .text_size(px(12. * scale))
                             .text_color(rgb(colors.muted))
-                            .child(self.i18n.section(
-                                "ui-game-performance-panel",
-                                "experimental_requires_64_bit_vulkan_native_linux_input_requires_wayland_32_bit_windows_g",
-                            )),
+                            .child(match s.overlay.unavailable() {
+                                Some(reason) => reason.to_owned(),
+                                None => self.i18n.section(
+                                    "ui-game-performance-panel",
+                                    "experimental_requires_64_bit_vulkan_native_linux_input_requires_wayland_32_bit_windows_g",
+                                ),
+                            }),
                     ),
             )
+            .when(overlay_on, |d| d.children(self.overlay_last_session(cx)))
             .child(
                 div()
                     .w_full()
@@ -151,9 +163,18 @@ impl Shell {
                                     draft.background_fps.is_some(),
                                     blocked || !overlay_on,
                                 )
+                                .debug_selector(|| "overlay-bg-fps-switch".into())
                                 .when(!blocked && overlay_on, |d| {
                                     d.on_click(cx.listener(|shell, _, _, cx| {
-                                        let mut next = shell.details_runtime.settings.draft.clone();
+                                        let settings = &mut shell.details_runtime.settings;
+                                        let mut next = settings.draft.clone();
+                                        if next.background_fps.is_none()
+                                            && let Some(error) = settings.overlay.limiter_missing()
+                                        {
+                                            settings.error = Some(error.to_owned());
+                                            cx.notify();
+                                            return;
+                                        }
                                         next.overlay_enabled = Some(true);
                                         next.background_fps = if next.background_fps.is_some() {
                                             None

@@ -121,6 +121,7 @@ pub struct DetailsSettingsState {
     pub options_hovered_category: Option<OptionsCategory>,
     pub options_nav_motion: RefCell<NavHover>,
     pub options_nav_initialized: bool,
+    pub(super) overlay: super::overlay_status::OverlayStatus,
 }
 
 impl Default for DetailsSettingsState {
@@ -183,6 +184,7 @@ impl Default for DetailsSettingsState {
             options_hovered_category: None,
             options_nav_motion: RefCell::new(NavHover::default()),
             options_nav_initialized: false,
+            overlay: Default::default(),
         }
     }
 }

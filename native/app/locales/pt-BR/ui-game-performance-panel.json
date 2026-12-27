@@ -33,5 +33,6 @@
   "on_flatpak_steam_the_overlay_is_prepared_inside_the_sandbox": " Na Steam Flatpak, o overlay é preparado dentro do sandbox.",
   "last_launch": "Última execução",
   "recorded_steps": "Etapas registradas",
-  "with_frame_generation_mangohud_measures_and_limits_total": "Com geração de quadros, o MangoHUD mede e limita os FPS totais, incluindo os quadros gerados."
+  "with_frame_generation_mangohud_measures_and_limits_total": "Com geração de quadros, o MangoHUD mede e limita os FPS totais, incluindo os quadros gerados.",
+  "in_game_controls_open_with_shortcut": "Controles do MAKO e do FPS sem foco dentro do jogo. O painel começa oculto: abra com {shortcut}."
 }

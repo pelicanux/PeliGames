@@ -179,6 +179,8 @@ pub mod library_recovery;
 
 pub mod game_details;
 
+pub mod game_overlay;
+
 pub mod credits;
 pub mod launcher_updates;
 pub mod matrix;

@@ -425,6 +425,7 @@ impl Shell {
                     }))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.details_runtime.settings.options_category = category;
+                        s.details_runtime.settings.overlay = Default::default();
                         s.details_runtime.settings.group = None;
                         s.set_details_save_status(None, cx);
                         s.details_runtime.dismiss_dropdown();

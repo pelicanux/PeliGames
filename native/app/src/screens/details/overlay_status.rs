@@ -1,0 +1,155 @@
+//! Whether the overlay works in this game and what happened the last time it was opened.
+use super::*;
+use peligames_desktop::game_overlay::{Level, Session, Status, started_at};
+
+const TEXTS: &str = "ui-game-performance-panel";
+
+#[derive(Default)]
+pub struct OverlayStatus {
+    /// The game and whether it was running when `status` was requested.
+    key: Option<(String, bool)>,
+    status: Option<Status>,
+    steps_open: bool,
+}
+
+impl OverlayStatus {
+    pub(super) fn unavailable(&self) -> Option<&str> {
+        self.status.as_ref()?.unavailable.as_deref()
+    }
+    pub(super) fn limiter_missing(&self) -> Option<&str> {
+        self.status.as_ref()?.limiter_missing.as_deref()
+    }
+    /// Unknown until the check ends.
+    pub(super) fn can_turn_on(&self) -> bool {
+        self.status
+            .as_ref()
+            .is_some_and(|status| status.unavailable.is_none())
+    }
+    pub(super) fn shortcut(&self) -> &str {
+        self.status
+            .as_ref()
+            .map_or("F8", |status| status.shortcut.as_str())
+    }
+}
+
+impl Shell {
+    /// Reads it again when the game opens or closes, because that is when the answer changes.
+    pub(super) fn refresh_overlay_status(&mut self, cx: &mut Context<Self>) {
+        let Some(game) = self.details_runtime.selected.clone() else {
+            return;
+        };
+        let key = (
+            crate::screens::library::model::identity(&game),
+            self.library_execution.is_running(game.id()),
+        );
+        let current = &mut self.details_runtime.settings.overlay;
+        if current.key.as_ref() == Some(&key) {
+            return;
+        }
+        if current.key.as_ref().is_none_or(|(id, _)| *id != key.0) {
+            *current = OverlayStatus::default();
+        }
+        current.key = Some(key.clone());
+        let host = self.services.clone();
+        let sources = self.library_sources.clone();
+        cx.spawn(async move |this, cx| {
+            let status = cx
+                .background_executor()
+                .spawn(async move { host.overlay_status(&sources, &game) })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                let current = &mut s.details_runtime.settings.overlay;
+                if current.key.as_ref() == Some(&key) {
+                    current.status = Some(status);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn overlay_last_session(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let overlay = &self.details_runtime.settings.overlay;
+        let session: &Session = overlay.status.as_ref()?.last_session.as_ref()?;
+        let scale = self.preferences.scale;
+        let colors = palette(cx);
+        let tone = match session.level {
+            Level::Working => 0x4ade80,
+            Level::Warning => 0xfbbf24,
+            Level::Error => 0xf87171,
+        };
+        let open = overlay.steps_open;
+        Some(
+            div()
+                .id("overlay-last-session")
+                .debug_selector(|| "overlay-last-session".into())
+                .w_full()
+                .py(px(10.))
+                .border_t_1()
+                .border_color(colors.line)
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(rgb(tone)))
+                        .child(div().text_size(px(14. * scale)).child(format!(
+                            "{} · {}",
+                            self.i18n.section(TEXTS, "last_launch"),
+                            started_at(session, &self.preferences.language)
+                        ))),
+                )
+                .child(
+                    div()
+                        .text_size(px(12. * scale))
+                        .text_color(rgb(colors.muted))
+                        .child(session.summary.clone()),
+                )
+                .when(!session.steps.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .id("overlay-steps-toggle")
+                            .debug_selector(|| "overlay-steps-toggle".into())
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(12. * scale))
+                            .text_color(rgb(colors.accent))
+                            .cursor_pointer()
+                            .child(
+                                icon(cx, "chevronDown")
+                                    .size(px(10.))
+                                    .text_color(rgb(colors.accent))
+                                    .when(!open, |chevron| {
+                                        chevron.with_transformation(Transformation::rotate(
+                                            percentage(0.75),
+                                        ))
+                                    }),
+                            )
+                            .child(self.i18n.section(TEXTS, "recorded_steps"))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let overlay = &mut s.details_runtime.settings.overlay;
+                                overlay.steps_open = !overlay.steps_open;
+                                cx.notify();
+                            })),
+                    )
+                })
+                .when(open, |d| {
+                    d.child(
+                        div()
+                            .debug_selector(|| "overlay-steps".into())
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .text_size(px(12. * scale))
+                            .text_color(rgb(colors.muted))
+                            .children(session.steps.iter().cloned().map(|step| div().child(step))),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+}
