@@ -9,6 +9,7 @@ description = "Package contracts and transactional storage for PeliGames add-ons
 default = ["packages"]
 packages = ["dep:sha2", "dep:zip"]
 jobs = ["dep:tokio"]
+fixture = ["packages"]
 runtime = ["packages", "dep:tokio", "dep:libc"]
 
 [dependencies]

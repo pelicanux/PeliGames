@@ -48,6 +48,7 @@ fn normalized(advanced: &AdvancedSettings) -> serde_json::Value {
     advanced.legacy_extensions.clear();
     advanced.options.retain(|_, enabled| *enabled);
     advanced.wrappers.retain(|wrapper| wrapper.enabled);
+    advanced.addon_launch.retain(|_, own| own.enabled);
     if advanced.options.get("dll_overrides") != Some(&true) {
         advanced.dll_overrides.clear();
     }
@@ -243,4 +244,22 @@ pub fn restart(
     };
     applied?;
     reopened.map_err(|error| format!("Configuração aplicada. {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_integration_turned_off_does_not_ask_steam_for_a_profile() {
+        let with = |enabled: bool| -> AdvancedSettings {
+            serde_json::from_value(serde_json::json!({"schema_version": 2, "addon_launch": {
+                "frames": {"enabled": enabled, "group": "frame-generation", "data": {}}
+            }}))
+            .unwrap()
+        };
+        let default = normalized(&AdvancedSettings::default());
+        assert_eq!(normalized(&with(false)), default);
+        assert_ne!(normalized(&with(true)), default);
+    }
 }

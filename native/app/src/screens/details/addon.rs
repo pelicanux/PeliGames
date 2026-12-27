@@ -1,7 +1,7 @@
 //! Mount native contributions through the generic host, retaining the per-game identity.
 use super::*;
 use crate::screens::addon_panel::{Event, Panel};
-use peligames_addon_kit::native_ui;
+use peligames_addon_kit::{manifest::Capability, native_ui};
 pub(crate) struct Mounted {
     key: String,
     pub(crate) panel: Entity<Panel>,
@@ -49,18 +49,20 @@ impl Shell {
         } else {
             &contribution.target
         };
-        let directory = resolve_addon_directory(
+        let declares = |capability| manifest.capabilities.contains(&capability);
+        let game_files = declares(Capability::GameFiles);
+        let directory = game_files.then(|| resolve_addon_directory(
             target,
             metadata.directory.as_deref().or(game.directory.as_deref()),
             game.platform.as_deref(),
             executable.as_deref(),
-        );
+        )).flatten();
         let running = self.library_execution.is_running(game.id());
         let optiscaler_recommended = mochi && self.details_runtime.analysis.as_ref().is_some_and(|analysis| {
             analysis.upscalers.iter().flatten().any(|name| ["DLSS", "FSR", "XeSS"].iter().any(|family| name.starts_with(family)))
         });
         let key = format!(
-            "{}:{}:{}:{}:{}:{}:{}:{}",
+            "{}:{}:{}:{}:{}:{}:{}",
             game.id(),
             id,
             directory
@@ -70,7 +72,6 @@ impl Shell {
             metadata.prefix.as_deref().unwrap_or_default(),
             metadata.proton.as_deref().unwrap_or_default(),
             self.preferences.language,
-            mochi && running,
             optiscaler_recommended,
         );
         if self
@@ -83,7 +84,7 @@ impl Shell {
                 language: self.preferences.language.clone(),
                 directory,
                 native_game: game.platform.as_deref() == Some("native"),
-                running: mochi && running,
+                running,
                 overview: false,
                 optiscaler_recommended,
                 menu_shortcuts: Default::default(),
@@ -103,6 +104,7 @@ impl Shell {
                     .filter(|s| !s.is_empty())
                     .map(std::path::PathBuf::from),
                 executable,
+                launch: declares(Capability::NativeLaunch).then(Default::default),
             };
             let initial_category = self
                 .details_runtime
@@ -122,6 +124,7 @@ impl Shell {
                     route,
                     context,
                     (sources, game),
+                    game_files,
                     initial_category,
                     cx,
                 );
@@ -210,6 +213,7 @@ impl Shell {
                 p.refresh_silent(cx);
             });
         }
+        panel.update(cx, |p, cx| p.set_running(running, cx));
         if panel.read(cx).reduce_motion() != reduce_motion {
             panel.update(cx, |p, _| p.set_reduce_motion(reduce_motion));
         }

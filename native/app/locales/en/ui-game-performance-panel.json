@@ -19,6 +19,7 @@
   "background_fps": "Background FPS",
   "automatic": "Automatic",
   "custom_fps": "Custom FPS",
+  "background_fps_out_of_range": "Enter a background FPS between 1 and 1000.",
   "custom_background_fps": "Custom background FPS",
   "automatic_uses_mangohud_s_lowest_positive_limit_or_30_fps_if_none_restores_the_configure": "Automatic uses MangoHUD’s lowest positive limit (or 30 FPS if none). Restores the configured limit when returning. Each process has its own temporary profile. Experimental: requires compatible focus detection and Vulkan. Saves automatically; relaunch the game to apply.",
   "configure_mangohud": "Configure MangoHUD",

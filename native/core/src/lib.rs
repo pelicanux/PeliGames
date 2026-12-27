@@ -62,6 +62,7 @@ pub mod game_profiles;
 pub mod game_reset;
 pub mod game_settings;
 pub mod installation_targets;
+pub mod launch_command;
 pub mod launch_environment;
 pub mod launch_profiles;
 pub mod mangohud_benchmarks;
@@ -82,6 +83,7 @@ pub mod release_date;
 
 pub mod launcher_updates;
 
+pub mod addon_launch;
 pub mod addon_store;
 
 pub mod reports;

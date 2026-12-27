@@ -75,6 +75,7 @@ impl Panel {
         let action_id = action.as_ref().map(|action| action.id.clone());
         let preview_request = self.id == "mangohud" && action_id.as_deref() == Some("preview.toggle");
         self.request = Some(Request { id: action_id, job: false, started: std::time::Instant::now() });
+        self.stale = false;
         self.busy = self.view.is_none();
         if !silent || action.is_some() {
             self.progress = None;
@@ -95,8 +96,9 @@ impl Panel {
         let mutated = action.is_some();
         let changed_settings = mutated && !preview_request;
         let mochi = id == "dlssnr-mochizuki";
-        let resolve_exe_dir = should_resolve_executable_directory(&target, context.native_game)
-            || (mochi && !context.native_game);
+        let resolve_exe_dir = self.game_files
+            && (should_resolve_executable_directory(&target, context.native_game)
+                || (mochi && !context.native_game));
         let binding = self.game.clone();
         // Keep submitted edits alive if their tab closes while a save is in flight.
         let keep_alive = cx.entity();
@@ -164,13 +166,15 @@ impl Panel {
                     let mochi_shortcut = mochi && action.id == "game.shortcut";
                     let mochi_setup_open = mochi && action.id == "model.setup.open";
                     let mochi_cache_clear = mochi && action.id == "runtime.cache.clear";
-                    let request = json!({"context":context,"action":action});
                     let mut result =
                             cx.background_executor()
                                 .spawn({
                                     let host = host.clone();
                                     let session = session.clone();
+                                    let (id, binding, mut context) = (id.clone(), binding.clone(), context.clone());
                                     async move {
+                                        super::launch::describe(&host, &id, binding.as_ref(), &mut context)?;
+                                        let request = json!({"context":context,"action":action});
                                         host.native_addon_call(&session, "native.action", request)
                                     }
                                 })
@@ -308,28 +312,15 @@ impl Panel {
                         let shortcuts = context.menu_shortcuts.clone();
                         let _ = this.update(cx, |s, _| s.context.menu_shortcuts = shortcuts);
                     }
-                    if let Some(launch) = result.get("launch") {
-                        let (sources, game) = binding.clone().ok_or("Game context unavailable")?;
-                        let directory = context
-                            .directory
-                            .clone()
-                            .ok_or("Game directory unavailable")?;
-                        let line = launch
-                            .get("line")
-                            .and_then(serde_json::Value::as_str)
-                            .map(str::to_owned);
+                    if let Some(launch) = result.get("launch").cloned() {
+                        let binding = binding.clone().ok_or("Game context unavailable")?;
+                        let directory = context.directory.clone();
                         cx.background_executor()
                             .spawn({
                                 let host = host.clone();
-                                let addon_id = id.clone();
+                                let id = id.clone();
                                 async move {
-                                    host.synchronize_addon_launch(
-                                        &addon_id,
-                                        &sources,
-                                        &game,
-                                        &directory,
-                                        line.as_deref(),
-                                    )
+                                    super::launch::apply(&host, &id, &binding, directory.as_deref(), &launch)
                                 }
                             })
                             .await?;
@@ -341,6 +332,7 @@ impl Panel {
                         let host = host.clone();
                         let session = session.clone();
                         async move {
+                            super::launch::describe(&host, &id, binding.as_ref(), &mut context)?;
                             host.native_addon_call(
                                 &session,
                                 "native.view",
@@ -434,6 +426,7 @@ impl Panel {
                 if refresh_failed_job && s.request.is_none() {
                     s.load_inner(None, true, cx);
                 }
+                s.refresh_stale(cx);
                 cx.notify();
             });
         }));
@@ -602,7 +595,10 @@ impl Panel {
                         s.context.directory = Some(path);
                         s.load(None, cx);
                     }
-                    Ok(None) => cx.notify(),
+                    Ok(None) => {
+                        s.refresh_stale(cx);
+                        cx.notify();
+                    }
                     Err(error) => {
                         s.error = Some(error);
                         cx.notify();

@@ -2,7 +2,8 @@
 //! (Heroic, Epic Games EGLv2, Lutris, Faugus, and Bottles).
 
 use crate::{
-    advanced_settings::{AdvancedSettings, configured_launch_command, parse_custom_launch_options, wrapper_args},
+    advanced_settings::{AdvancedSettings, parse_custom_launch_options, wrapper_args},
+    launch_command,
     installation_validation::validate_proton,
     mangohud_config,
 };
@@ -16,6 +17,8 @@ use std::{
 
 mod epic;
 mod running;
+#[cfg(any(test, feature = "test-profile"))]
+pub mod lutris_fixture;
 pub use running::check_launcher_closed;
 pub(crate) use epic::epic_native_root_for;
 pub use epic::{
@@ -1185,7 +1188,7 @@ pub fn build_launch_command(
         let mut command = if target.launcher == "Epic Games" {
             Command::new(&program)
         } else {
-            configured_launch_command(Path::new(&program), Some(&advanced))?
+            launch_command::installed_at(root, Path::new(&program), &advanced)?
         };
         command
             .args(args)
@@ -1236,14 +1239,9 @@ pub fn build_launch_command(
         }
     }
 
-    if let Ok(probe) = configured_launch_command(Path::new("true"), Some(&advanced)) {
-        for (key, value) in probe.get_envs() {
-            if let Some(val) = value {
-                let key = key.to_string_lossy().into_owned();
-                if !env_pairs.iter().any(|(existing, _)| *existing == key) {
-                    env_pairs.push((key, val.to_string_lossy().into_owned()));
-                }
-            }
+    for (key, value) in launch_command::environment_at(root, &advanced).unwrap_or_default() {
+        if !env_pairs.iter().any(|(existing, _)| *existing == key) {
+            env_pairs.push((key, value));
         }
     }
 

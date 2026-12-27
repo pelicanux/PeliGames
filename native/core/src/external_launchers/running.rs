@@ -1,7 +1,7 @@
 //! A launcher that is already open starts the game in its own environment, so nothing set in the
 //! command of this one reaches it.
 use super::{LaunchTarget, has_command_wrapper, read_saved_external_settings};
-use crate::{advanced_settings::AdvancedSettings, mangohud_config};
+use crate::{addon_launch, advanced_settings::AdvancedSettings, mangohud_config};
 use std::{
     fs,
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
@@ -31,13 +31,20 @@ fn check_at(
         return Ok(());
     }
     let saved = read_saved_external_settings(root, config_root, target.external_id);
-    let chosen_proton =
-        !target.native_linux && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
-    let advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
+    // Bottles owns the runner of its bottles, so a version saved here was never chosen here.
+    let chosen_proton = !target.native_linux
+        && target.launcher != "Bottles"
+        && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
+    let mut advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
+    // Judged as the command will be: an old script is worth what its add-on is worth now.
+    addon_launch::migrate(&mut advanced, root);
+    // A sandboxed launcher never receives the add-ons, open or closed.
+    let integrated = !target.flatpak && addon_launch::takes_part(&advanced, root)?;
     let monitored = advanced.mangohud_enabled != Some(false)
         && mangohud_config::global_enabled_at(mangohud)?;
     let config = mangohud.join("MangoHud.conf");
-    if ((chosen_proton || has_local_adjustments(&advanced)) && open(proc, programs, None))
+    let adjusted = chosen_proton || integrated || has_local_adjustments(&advanced);
+    if (adjusted && open(proc, programs, None))
         || (monitored && open(proc, programs, Some(&config)))
     {
         return Err(format!(
@@ -121,6 +128,8 @@ fn monitored_with(process: &Path, config: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::addon_launch::fixture;
+    use peligames_addon_kit::manifest::Category;
     use serde_json::json;
     use std::path::PathBuf;
 
@@ -144,12 +153,24 @@ mod tests {
         fn mangohud(&self) -> PathBuf {
             self.0.join("MangoHUD")
         }
-        fn check(&self, launcher: &str, mut saved: serde_json::Value) -> Result<(), String> {
+        fn check(&self, launcher: &str, saved: serde_json::Value) -> Result<(), String> {
+            self.check_in(launcher, saved, false)
+        }
+        fn check_sandboxed(&self, launcher: &str, saved: serde_json::Value) -> Result<(), String> {
+            self.check_in(launcher, saved, true)
+        }
+        fn check_in(
+            &self,
+            launcher: &str,
+            mut saved: serde_json::Value,
+            flatpak: bool,
+        ) -> Result<(), String> {
             saved["schema_version"] = 2.into();
             let path = crate::paths::layout::join(&self.0, "external-game-settings.json");
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, json!({"game": saved}).to_string()).unwrap();
-            let target = LaunchTarget { launcher, external_id: Some("game"), ..Default::default() };
+            let target =
+                LaunchTarget { launcher, external_id: Some("game"), flatpak, ..Default::default() };
             check_at(&self.0.join("proc"), &self.0, &self.0, &self.mangohud(), &target)
         }
     }
@@ -183,6 +204,10 @@ mod tests {
             assert!(fixture.check("Heroic", adjusted.clone()).is_err(), "{adjusted}");
         }
 
+        fixture.process("35", &["/usr/bin/python3", "/usr/bin/bottles"], "");
+        fixture.check("Bottles", json!({"proton": "/runners/Proton"})).unwrap();
+        assert!(fixture.check("Bottles", overlay.clone()).is_err());
+
         let untouched = json!({
             "overlay_enabled": false,
             "options": {"gamemode": false, "dll_overrides": true},
@@ -194,6 +219,31 @@ mod tests {
         fixture.check("Steam", overlay.clone()).unwrap();
         fixture.close("20");
         fixture.check("Heroic", overlay).unwrap();
+    }
+
+    #[test]
+    fn a_selected_addon_counts_only_while_it_would_really_open_with_the_game() {
+        let f = Fixture::new();
+        f.process("20", &["/usr/bin/lutris"], "");
+        let selected = json!({"addon_launch": {
+            "frames": {"enabled": true, "group": "frame-generation", "data": {"enabled": true}},
+        }});
+        f.check("Lutris", selected.clone()).unwrap();
+        fixture::install(&f.0, "frames", Some(Category::FrameGeneration), true);
+        assert!(f.check("Lutris", selected.clone()).is_err());
+        f.check_sandboxed("Lutris", selected.clone()).unwrap();
+        fixture::enable(&f.0, "frames", false);
+        f.check("Lutris", selected).unwrap();
+
+        // An old script is worth its add-on, plus the overlay it used to load.
+        let mut script = json!({"wrappers": [
+            {"program": fixture::old_script(&f.0, "frames"), "arguments": "", "enabled": true},
+        ]});
+        assert!(f.check("Lutris", script.clone()).is_err());
+        script["overlay_enabled"] = false.into();
+        f.check("Lutris", script.clone()).unwrap();
+        fixture::enable(&f.0, "frames", true);
+        assert!(f.check("Lutris", script).is_err());
     }
 
     #[test]

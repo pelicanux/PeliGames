@@ -1,7 +1,7 @@
 //! Per-entry launch options. Environment values and wrapper arguments never use a shell.
 
 use crate::{
-    game_overlay::{self, Overlay},
+    game_overlay::Overlay,
     mangohud_config,
     mangohud_presets::Preset,
     paths,
@@ -717,51 +717,18 @@ pub fn executable_on_path(name: &str) -> Result<PathBuf, String> {
 }
 
 /// Builds the launcher command prefix (wrappers, Gamescope, MangoHUD, env flags).
-pub fn configured_launch_command(
-    umu: &Path,
-    settings: Option<&AdvancedSettings>,
-) -> Result<std::process::Command, String> {
-    let overlay = match settings {
-        Some(settings) => game_overlay::prepare(settings, &paths::app_root()?)?,
-        None => None,
-    };
-    configured_launch_command_at(
-        &mangohud_config::directory()?,
-        umu,
-        settings,
-        overlay.as_ref(),
-        executable_on_path,
-    )
-}
-
 /// `mangohud` is the profile folder in use, `overlay` is the one installed for this game and
 /// `resolve` locates each program placed before the runner.
 pub fn configured_launch_command_at(
     mangohud: &Path,
     umu: &Path,
-    settings: Option<&AdvancedSettings>,
+    settings: &AdvancedSettings,
     overlay: Option<&Overlay>,
     resolve: impl Fn(&str) -> Result<PathBuf, String>,
 ) -> Result<std::process::Command, String> {
     let global = mangohud_config::global_enabled_at(mangohud).unwrap_or(false);
-    let Some(settings) = settings else {
-        return Ok(std::process::Command::new(umu));
-    };
     settings.validate()?;
-    let mut effective = settings.clone();
-    if effective.mangohud_enabled == Some(false) {
-        effective.options.insert("mangohud".into(), false);
-        effective.options.insert("mangohud_env".into(), false);
-    }
-    let display = effective.mangohud_enabled.unwrap_or(global);
-    if (display
-        || effective.mangohud_fps_limit.unwrap_or(0) > 0
-        || effective.background_fps.is_some())
-        && !effective.on("mangohud")
-        && !effective.on("mangohud_env")
-    {
-        effective.options.insert("mangohud".into(), true);
-    }
+    let effective = with_monitoring(settings, global);
     if global && effective.mangohud_enabled != Some(false) && effective.gamescope.enabled() {
         return Err(
             "O MangoHUD global não é compatível com este modo de Gamescope. Desative a chave global de MangoHUD para executar com Gamescope."
@@ -852,6 +819,26 @@ pub fn configured_launch_command_at(
         command.env("MANGOHUD_CONFIG", "read_cfg,fps_limit=0");
     }
     Ok(if published { command } else { restricted(&command) })
+}
+
+/// The settings with the MangoHud options that this game really opens with. `global` is the
+/// switch for all games, which each game can override.
+pub fn with_monitoring(settings: &AdvancedSettings, global: bool) -> AdvancedSettings {
+    let mut effective = settings.clone();
+    if effective.mangohud_enabled == Some(false) {
+        effective.options.insert("mangohud".into(), false);
+        effective.options.insert("mangohud_env".into(), false);
+    }
+    let display = effective.mangohud_enabled.unwrap_or(global);
+    if (display
+        || effective.mangohud_fps_limit.unwrap_or(0) > 0
+        || effective.background_fps.is_some())
+        && !effective.on("mangohud")
+        && !effective.on("mangohud_env")
+    {
+        effective.options.insert("mangohud".into(), true);
+    }
+    effective
 }
 
 /// What PeliRun would drop from the same command while the publication switch is off.
@@ -993,7 +980,7 @@ mod tests {
             let command = configured_launch_command_at(
                 &mangohud,
                 Path::new("/usr/bin/umu-run"),
-                Some(&serde_json::from_value(settings).unwrap()),
+                &serde_json::from_value(settings).unwrap(),
                 Some(&overlay),
                 |tool| Ok(Path::new("/tools").join(tool)),
             );

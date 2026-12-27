@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    external_launchers::{self, LaunchTarget},
+    addon_launch::fixture::{self, SharedLauncher},
+    external_launchers::{self, LaunchTarget, lutris_fixture},
     launch_profiles::profile_io,
 };
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
@@ -46,6 +47,16 @@ impl Fixture {
         advanced: AdvancedSettings,
         proton: Option<&str>,
     ) -> Result<SavedExternalSettings, String> {
+        self.configure_with(advanced, proton, |_, _| panic!("no UMU is needed"))
+    }
+    fn configure_with(
+        &self,
+        advanced: AdvancedSettings,
+        proton: Option<&str>,
+        resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+    ) -> Result<SavedExternalSettings, String> {
+        let runner =
+            prepare_runner(&self.root, &self.home, &self.game, &advanced, proton, resolve_umu)?;
         configure(
             &self.root,
             &self.root,
@@ -54,7 +65,7 @@ impl Fixture {
             Some(b"#!/bin/sh\nexit 0\n"),
             &self.game,
             advanced,
-            proton,
+            runner,
             None,
         )
     }
@@ -128,39 +139,18 @@ fn dxvk_hdr_reaches_external_games_only_when_enabled() {
 #[test]
 fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
     let f = Fixture::new("Lutris");
-    let data = f.home.join(".local/share/lutris");
-    let config = f.home.join(".config/lutris/games/fixture.yml");
-    fs::create_dir_all(&data).unwrap();
-    rusqlite::Connection::open(data.join("pga.db"))
-        .unwrap()
-        .execute_batch(
-            "CREATE TABLE games (id INTEGER, name TEXT, configpath TEXT, installed INTEGER);
-             INSERT INTO games VALUES (42, 'Fixture Game', 'fixture', 1);",
-        )
-        .unwrap();
+    let config = lutris_fixture::register(&f.home);
     let proton = f.runner("GE-Proton").to_string_lossy().into_owned();
     let change = |resolve: &dyn Fn(&Path, &Path) -> Result<PathBuf, String>| {
-        configure_with(
-            &f.root,
-            &f.root,
-            &f.home,
-            &f.profiles,
-            None,
-            &f.game,
-            AdvancedSettings::default(),
-            Some(&proton),
-            None,
-            resolve,
-        )
+        f.configure_with(AdvancedSettings::default(), Some(&proton), resolve)
     };
 
     // A game that cannot be configured downloads nothing.
     let error = change(&|_, _| panic!("nothing to download")).unwrap_err();
     assert!(error.contains("Configuração Lutris ausente"), "{error}");
 
-    fs::create_dir_all(config.parent().unwrap()).unwrap();
-    let before = "game:\n  exe: /fixture.exe\nwine:\n  version: old\n";
-    fs::write(&config, before).unwrap();
+    lutris_fixture::configure(&config);
+    let before = fs::read_to_string(&config).unwrap();
     change(&|_, _| Err("sem conexão".into())).unwrap_err();
     assert_eq!(fs::read_to_string(&config).unwrap(), before);
     assert!(load_from(&f.root, &f.root, &f.game.external_id).unwrap().is_none());
@@ -530,6 +520,104 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
     assert!(f.configure(overlay, None).unwrap_err().contains("Flatpak"));
 }
 
+fn with_addon(enabled: bool) -> AdvancedSettings {
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 2,
+        "addon_launch": {"frames": {
+            "enabled": enabled, "group": "frame-generation", "data": {"enabled": enabled},
+        }},
+    }))
+    .unwrap()
+}
+
+#[test]
+fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
+    let launcher = SharedLauncher::lock();
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    f.profiles = f.home.join("Peli Run");
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher.root, "frames", Some(category), true);
+    let configured = |enabled: bool| {
+        let saved = f.configure(with_addon(enabled), None).unwrap();
+        let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+        let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
+        (export.line, profile.unwrap().unwrap().command)
+    };
+    let (line, plain) = configured(false);
+    let (line_with_addon, chain) = configured(true);
+    let (_, off) = configured(false);
+    assert!(line.contains("/Peli Run/pelirun' --profile "), "{line}");
+    assert_eq!(line_with_addon, line);
+    assert_eq!(Path::new(&chain[0]), f.profiles.join("pelirun"));
+    assert_eq!(chain[1..3], ["--addon", "frames"]);
+    assert_eq!(chain[7..], plain);
+    assert_eq!(off, plain);
+}
+
+#[test]
+fn flatpak_steam_calls_the_pelirun_that_it_can_reach() {
+    let launcher = SharedLauncher::lock();
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    let sandbox = f.home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::rename(f.home.join(".local/share/Steam"), &sandbox).unwrap();
+    f.game.flatpak = true;
+    f.game.external_id = "Steam:flatpak:42".into();
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher.root, "frames", Some(category), true);
+    let saved = f.configure(with_addon(true), None).unwrap();
+    let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+    let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
+    let command = profile.unwrap().unwrap().command;
+    // Outside its data the sandbox sees nothing; PeliRun then opens the game without the add-on.
+    let helper = steam::flatpak_directory(&f.home).unwrap().join("pelirun");
+    assert_eq!(Path::new(&command[0]), helper);
+    assert!(helper.is_file());
+    assert_eq!(command[1..3], ["--addon", "frames"]);
+    assert_eq!(command[7..], [crate::launch_profiles::profile::MARKER]);
+}
+
+#[test]
+fn an_epic_game_follows_the_selected_addon() {
+    let launcher = SharedLauncher::lock();
+    let mut f = Fixture::new("Epic Games");
+    f.game.app_id = Some("space:item:game".into());
+    f.game.external_id = "Epic Games:native:epic:space:item:game".into();
+    let root = f.home.join(".local/share/com.epicgames.eglv2");
+    let runtime = root.join("compat/runtime/GE-Proton1");
+    fs::create_dir_all(&runtime).unwrap();
+    fs::create_dir_all(root.join("compat/compatdata/game/pfx")).unwrap();
+    fs::write(runtime.join("proton"), "#!/bin/sh\nexit 0\n").unwrap();
+    let installed = serde_json::json!({
+        "installationId": "one", "namespace": "space", "itemId": "item", "artifactId": "game",
+        "platform": "Windows", "complete": true, "dir": f.game.path, "launchExecutable": "game.exe",
+    });
+    let header = r#"{"version":1,"entries":1,"writtenAt":"2026-11-16T00:00:00Z"}"#;
+    fs::write(root.join("installations.jsonl"), format!("{header}\n{installed}\n")).unwrap();
+    let route = |enabled: bool| {
+        f.configure(with_addon(enabled), None).unwrap();
+        let routes = fs::read(root.join(".peligames-runtime/routes.json")).unwrap();
+        let routes: serde_json::Value = serde_json::from_slice(&routes).unwrap();
+        let command = routes["space:item:game"]["command"].clone();
+        serde_json::from_value::<Vec<String>>(command).unwrap()
+    };
+    let before = route(true);
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher.root, "frames", Some(category), true);
+    let plain = route(false);
+    let chain = route(true);
+    let off = route(false);
+    assert_eq!(plain, ["__PELIGAMES_EPIC_PROTON__"]);
+    assert_eq!(before, plain);
+    let helper = crate::launch_profiles::default_root().unwrap().join("pelirun");
+    assert_eq!(Path::new(&chain[0]), helper);
+    assert_eq!(chain[1..3], ["--addon", "frames"]);
+    assert_eq!(chain[7..], plain);
+    assert_eq!(off, plain);
+}
+
 #[test]
 fn epic_flatpak_refuses_what_it_cannot_apply_and_keeps_its_files() {
     let mut f = Fixture::new("Epic Games");
@@ -560,7 +648,7 @@ fn epic_flatpak_refuses_what_it_cannot_apply_and_keeps_its_files() {
         None,
         &f.game,
         AdvancedSettings::default(),
-        None,
+        RunnerChange::default(),
         folder.to_str(),
     )
     .unwrap();

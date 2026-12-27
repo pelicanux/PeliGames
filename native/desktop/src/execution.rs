@@ -37,6 +37,7 @@ impl DesktopServices {
                 game.id()
             ),
         );
+        self.log_unreadable_scripts(home, game);
         let paths = self.execution_paths(home);
         let result = (|| -> Result<Option<ExecutionStatus>, String> {
             match game.info.launcher.as_str() {

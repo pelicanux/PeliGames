@@ -12,7 +12,7 @@ pub mod profile_io;
 
 use crate::{
     advanced_settings::{AdvancedSettings, parse_custom_launch_options},
-    game_overlay, launch_environment, mangohud_config, paths,
+    game_overlay, launch_command, launch_environment, mangohud_config, paths,
 };
 use profile::{MARKER, MAX_BYTES, Profile, UNIVERSAL_VERSION, hashed_profile_id, profile_id};
 use serde::Serialize;
@@ -63,6 +63,21 @@ pub fn default_root() -> Result<PathBuf, String> {
             .or_else(dirs::data_dir)
             .ok_or("Pasta de dados indisponível.")?;
         Ok(base.join("pelirun"))
+    }
+}
+
+/// Whether `root` is the launcher folder of the user, and not one opened somewhere else.
+pub fn is_user_folder(root: &Path) -> Result<bool, String> {
+    Ok(root == paths::launcher_root()?)
+}
+
+/// Commands pasted in other launchers point at one folder of the user. Any other launcher folder
+/// keeps its own profiles and never touches those.
+pub fn root_for(root: &Path) -> Result<PathBuf, String> {
+    if is_user_folder(root)? {
+        default_root()
+    } else {
+        Ok(root.join("pelirun"))
     }
 }
 
@@ -296,20 +311,18 @@ fn build_profile(
     let mut effective = advanced.clone();
     effective.launch_options = mod_options::merge(advanced.launch_options.as_deref(), None, mods)?;
     let launcher = paths::app_root()?;
-    let inherited = game_overlay::inherited(&effective, &launcher);
-    let retained =
-        retained::take(previous, &mut effective, inherited, game_overlay::bundled());
-    let overlay = if origin.flatpak {
-        game_overlay::prepare_sandboxed(&effective, &launcher, origin.root)?
-    } else {
-        game_overlay::prepare(&effective, &launcher)?
+    let places = launch_command::Places {
+        launcher: &launcher,
+        mangohud: &mangohud_config::directory()?,
+        sandbox: origin.flatpak.then_some(origin.root),
     };
-    let mut command = crate::advanced_settings::configured_launch_command_at(
-        &mangohud_config::directory()?,
+    // Whoever publishes the profile installs the PeliRun beside it.
+    let mut command = launch_command::build(
+        &places,
         Path::new(MARKER),
-        Some(&effective),
-        overlay.as_ref(),
+        &effective,
         crate::advanced_settings::executable_on_path,
+        || Ok(origin.root.join("pelirun")),
     )?;
     mangohud_config::apply_game_logs(
         &mut command,
@@ -338,8 +351,15 @@ fn build_profile(
     let mut words = std::iter::once(command.get_program())
         .chain(command.get_args())
         .map(|w| w.to_string_lossy().into_owned())
-        .collect();
-    retained.restore(&mut words, &mut environment);
+        .collect::<Vec<_>>();
+    let overlay =
+        effective.overlay_enabled == Some(true) || game_overlay::inherited(&effective, &launcher);
+    if overlay
+        && !game_overlay::bundled()
+        && let Some(previous) = previous
+    {
+        retained::keep_overlay(previous, &mut words, &mut environment);
+    }
     let mut source = serde_json::to_value(SourceMetadata {
         kind: SOURCE_KIND,
         name: origin.name,

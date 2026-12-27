@@ -1006,6 +1006,9 @@ impl Shell {
                         s.details_runtime.settings.sync_from_draft(&updated, cx);
                         let note = s.i18n.section("native-maintenance", "game_reset_done");
                         s.details_runtime.settings.reset_report = Some((vec![note], vec![]));
+                        if let Some(mounted) = &s.details_runtime.addon_panel {
+                            mounted.panel.update(cx, |panel, cx| panel.launch_changed(cx));
+                        }
                     }
                     Err(error) => {
                         s.details_runtime.settings.error = Some(error);
