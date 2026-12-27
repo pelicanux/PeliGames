@@ -124,15 +124,32 @@ fn chrome(
             )
         })
         .when(checking, |d| {
+            // .launcher-update-ring: centered on the button, which is wider than the ring.
             d.child(
-                crate::widgets::icons::icon(cx, "launcher-check-ring")
-                    .size(px(28.))
+                div()
                     .absolute()
                     .inset_0()
-                    .with_animation(
-                        "launcher-ring",
-                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
-                        |svg, t| svg.with_transformation(Transformation::rotate(percentage(t))),
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .debug_selector(|| "launcher-update-ring".into())
+                            .size(px(28.))
+                            .flex_shrink_0()
+                            .child(
+                                crate::widgets::icons::icon(cx, "launcher-check-ring")
+                                    .size(px(28.))
+                                    .with_animation(
+                                        "launcher-ring",
+                                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
+                                        |svg, t| {
+                                            svg.with_transformation(Transformation::rotate(
+                                                percentage(t),
+                                            ))
+                                        },
+                                    ),
+                            ),
                     ),
             )
         })

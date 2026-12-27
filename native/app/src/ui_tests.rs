@@ -1227,6 +1227,31 @@ fn titlebar_preferences_credits_and_notification_flows(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn update_check_ring_turns_around_the_center_of_its_button(cx: &mut TestAppContext) {
+    let root = std::env::temp_dir().join(format!("peligames-ring-ui-test-{}", std::process::id()));
+    struct Fixture(std::path::PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _fixture = Fixture(root.clone());
+    let services = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
+    let (view, cx) =
+        cx.add_window_view(|window, cx| Shell::new(services, root.join("home"), window, cx));
+    cx.run_until_parked();
+    view.update(cx, |shell, cx| {
+        shell.chrome_ui.checking = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let button = cx.debug_bounds("update").unwrap();
+    let ring = cx.debug_bounds("launcher-update-ring").unwrap();
+    assert_eq!(ring.size, size(px(28.), px(28.)));
+    assert_eq!(ring.center(), button.center());
+}
+
+#[gpui::test]
 fn titlebar_repeated_clicks_preserve_pointer_capture_and_settings_accent(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!(
         "peligames-titlebar-events-test-{}",
