@@ -1,5 +1,7 @@
 //! AFMF service and its explicit native game-launch entrypoint.
 pub mod launcher;
+#[cfg(feature = "native-ui")]
+mod native;
 use peligames_addon_kit::protocol::{RpcError, ServiceCall};
 use peligames_afmf::{compatibility, runtime, Settings};
 use serde::Deserialize;
@@ -160,6 +162,8 @@ mod tests;
 pub struct Service {
     runtime: tokio::runtime::Runtime,
     jobs: peligames_addon_kit::jobs::Jobs,
+    #[cfg(feature = "native-ui")]
+    native: native::State,
 }
 impl Service {
     pub fn new() -> std::io::Result<Self> {
@@ -169,10 +173,15 @@ impl Service {
                 .enable_all()
                 .build()?,
             jobs: Default::default(),
+            #[cfg(feature = "native-ui")]
+            native: Default::default(),
         })
     }
     pub fn handle(&self, method: &str, params: Value) -> Result<Value, RpcError> {
-        if !method.starts_with("runtime.") && method != "job.inspect" {
+        let own = method.starts_with("runtime.") || method == "job.inspect";
+        #[cfg(feature = "native-ui")]
+        let own = own || method.starts_with("native.");
+        if !own {
             return call(method, params);
         }
         let call: ServiceCall<Value> =
@@ -183,6 +192,10 @@ impl Service {
         }
         let encode = |result: Result<Value, String>| result.map_err(error);
         match method {
+            #[cfg(feature = "native-ui")]
+            "native.view" => native::view(self, &root, decode(call.request)?),
+            #[cfg(feature = "native-ui")]
+            "native.action" => native::action(self, root, decode(call.request)?),
             "runtime.inspect" if call.request.is_null() => {
                 serde_json::to_value(peligames_afmf::management::state(&root).map_err(error)?)
                     .map_err(|e| error(e.to_string()))

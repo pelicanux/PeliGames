@@ -12,6 +12,8 @@ use std::{
         Arc,
     },
 };
+/// Incomplete files are never replaced without the person asking for it.
+const DAMAGED: &str = "Remove the damaged AFMF version before reinstalling it";
 pub type Progress = Arc<dyn Fn(TransferProgress) + Send + Sync>;
 struct Stage(PathBuf);
 impl Drop for Stage {
@@ -58,8 +60,7 @@ pub fn install_bytes(root: &Path, release: &Release, bytes: &[u8]) -> Result<(),
     runtime::validate(&stage.0)?;
     let destination = runtime::location(root, &release.version)?;
     if destination.exists() {
-        runtime::validate(&destination)
-            .map_err(|_| "Remove the damaged AFMF version before reinstalling it")?;
+        runtime::validate(&destination).map_err(|_| DAMAGED)?;
     } else {
         fs::create_dir_all(destination.parent().ok_or("Invalid runtime path")?)
             .map_err(|e| e.to_string())?;
@@ -67,27 +68,29 @@ pub fn install_bytes(root: &Path, release: &Release, bytes: &[u8]) -> Result<(),
     }
     management::publish(root, release)
 }
-pub async fn install(
-    root: PathBuf,
-    version: Option<String>,
-    progress: Progress,
-) -> Result<management::State, String> {
-    peligames_addon_kit::files::check_directory(&root)?;
-    let latest = releases::latest(&root);
-    let release = if version.as_deref() == Some(runtime::RELEASE.0) {
+/// The official release to download: `version`, or the newest known one. A version stored with
+/// incomplete files is refused here, before its package is downloaded.
+pub fn release(root: &Path, version: Option<&str>) -> Result<Release, String> {
+    peligames_addon_kit::files::check_directory(root)?;
+    let release = if version == Some(runtime::RELEASE.0) {
         releases::builtin()
     } else {
-        latest
+        releases::latest(root)
     };
-    if version
-        .as_ref()
-        .is_some_and(|version| *version != release.version)
-    {
+    if version.is_some_and(|version| version != release.version) {
         return Err("Refresh the AFMF release catalog before downloading this version".into());
     }
     if !releases::valid(&release) || !releases::compatible(&release.version) {
         return Err("Unsupported AFMF release".into());
     }
+    let stored = runtime::location(root, &release.version)?;
+    if stored.exists() && runtime::validate(&stored).is_err() {
+        return Err(DAMAGED.into());
+    }
+    Ok(release)
+}
+/// Receives the package without checking or keeping it.
+pub async fn fetch(release: &Release, progress: &Progress) -> Result<Vec<u8>, String> {
     progress(TransferProgress {
         phase: "connecting",
         downloaded: 0,
@@ -119,20 +122,36 @@ pub async fn install(
             total,
         });
     }
-    progress(TransferProgress {
-        phase: "verifying",
-        downloaded: bytes.len() as u64,
-        total,
-    });
+    Ok(bytes)
+}
+/// Verifies the received package and puts it in use.
+pub async fn store(
+    root: PathBuf,
+    release: Release,
+    bytes: Vec<u8>,
+    progress: &Progress,
+) -> Result<(), String> {
+    let report = |phase| {
+        progress(TransferProgress {
+            phase,
+            downloaded: bytes.len() as u64,
+            total: Some(bytes.len() as u64),
+        })
+    };
+    report("verifying");
     releases::verify(&release, &bytes)?;
-    let own = root.clone();
-    progress(TransferProgress {
-        phase: "extracting",
-        downloaded: bytes.len() as u64,
-        total,
-    });
-    tokio::task::spawn_blocking(move || install_bytes(&own, &release, &bytes))
+    report("extracting");
+    tokio::task::spawn_blocking(move || install_bytes(&root, &release, &bytes))
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| e.to_string())?
+}
+pub async fn install(
+    root: PathBuf,
+    version: Option<String>,
+    progress: Progress,
+) -> Result<management::State, String> {
+    let release = release(&root, version.as_deref())?;
+    let bytes = fetch(&release, &progress).await?;
+    store(root.clone(), release, bytes, &progress).await?;
     management::state(&root)
 }

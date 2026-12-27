@@ -7,7 +7,7 @@ if(!targetDir||!outputDir||!tag||!/^[a-zA-Z0-9._-]+$/.test(tag))throw new Error(
 const root=resolve(import.meta.dir,"../../..");
 const output=resolve(outputDir);
 const kit=join(resolve(targetDir),"release/peligames-addon");
-const recipes=["optiscaler","anr","nexus","mangohud","dlssnr-mochizuki","gpu-screen-recorder","mako"];
+const recipes=["optiscaler","anr","nexus","mangohud","dlssnr-mochizuki","gpu-screen-recorder","afmf","mako"];
 const entries=[];
 await mkdir(join(output,"packages"),{recursive:true});
 for(const id of recipes){

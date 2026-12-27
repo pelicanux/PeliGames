@@ -21,6 +21,18 @@ pub struct State {
     pub ready: bool,
     pub directory: String,
     pub versions: Vec<Version>,
+    /// Stored versions whose files are incomplete; they can only be removed.
+    pub damaged: Vec<String>,
+}
+impl State {
+    /// The newest known version this integration accepts.
+    pub fn downloadable(&self) -> &str {
+        if self.compatible {
+            &self.latest
+        } else {
+            runtime::RELEASE.0
+        }
+    }
 }
 pub fn current(root: &Path) -> String {
     if peligames_addon_kit::files::check_directory(root).is_err() {
@@ -52,6 +64,7 @@ pub fn state(root: &Path) -> Result<State, String> {
     }
     names.insert(runtime::RELEASE.0.into());
     let mut versions = Vec::new();
+    let mut damaged = Vec::new();
     for version in names {
         let path = runtime::location(root, &version)?;
         if runtime::validate(&path).is_ok() {
@@ -61,6 +74,8 @@ pub fn state(root: &Path) -> Result<State, String> {
                 directory: path.to_string_lossy().into(),
                 version,
             });
+        } else if path.exists() {
+            damaged.push(version);
         }
     }
     versions.sort_by_key(|v| std::cmp::Reverse(releases::version(&v.version)));
@@ -76,6 +91,7 @@ pub fn state(root: &Path) -> Result<State, String> {
         ready,
         directory,
         versions,
+        damaged,
     })
 }
 pub fn publish(root: &Path, release: &Release) -> Result<(), String> {

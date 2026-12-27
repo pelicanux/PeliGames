@@ -1,21 +1,26 @@
 {
   "summary": {
-    "en": "Vulkan 2× frame generation, with motion settings and HUD detection.",
-    "pt-BR": "Geração de quadros 2× via Vulkan, com ajustes de movimento e detecção de HUD."
+    "en": "Makes the game smoother by creating one extra frame between every two (2×).",
+    "pt-BR": "Deixa o jogo mais fluido criando um quadro extra entre cada dois (2×)."
   },
   "description": {
     "pt-BR": [
-      "Geração de quadros 2× via Vulkan, com ajustes de movimento e detecção do HUD.",
-      "Prepare o componente e habilite o recurso individualmente nos jogos compatíveis."
+      "Cria um quadro extra entre cada dois quadros do jogo, pelo Vulkan.",
+      "Baixe uma vez, ligue em cada jogo e jogue. As opções são poucas e nenhuma é obrigatória."
     ],
     "en": [
-      "Per-game frame generation and presentation compatibility for afmf-linux."
+      "Creates one extra frame between every two frames of the game, through Vulkan.",
+      "Download it once, turn it on in each game and play. The few options are all optional."
     ]
   },
   "requirements": {
     "pt-BR": [
-      "Ambiente Vulkan compatível com o componente AFMF.",
+      "Jogo de 64 bits com Vulkan, nativo ou pelo Proton.",
       "Use somente um gerador de quadros por vez."
+    ],
+    "en": [
+      "64-bit game with Vulkan, native or through Proton.",
+      "Use only one frame generator at a time."
     ]
   },
   "icon": "asset:addons/afmf.svg",

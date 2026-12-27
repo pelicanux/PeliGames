@@ -1,17 +1,25 @@
 # AFMF add-on
 
 This independent add-on provides per-game controls for [afmf-linux](https://github.com/serialexperimentslainnnn/afmf-linux).
-Its Rust service and interface are loaded from an installed package; the launcher
-does not link the AFMF core or bundle its interface. The host supplies shared
-controls, translations, game persistence and PeliRun facilities through the SDK.
+Its Rust service is loaded from an installed package and describes its own screens;
+the launcher does not link the AFMF core. The host draws the shared controls and
+supplies game persistence and PeliRun facilities through the SDK.
 
 ## Use
 
-Enable the AFMF add-on in the store, then open a game → Frame generation → AFMF.
-Download the runtime in **Manage**, enable it in **Prepare**, and choose settings
-in **Adjustments**. Settings save automatically for the next game launch. **How
-to use** provides the PeliRun command for launching through another launcher.
-The settings page also manages the shared runtime and installed versions.
+Import the `.pg` package in the Add-on Hub, or use a published catalog package when
+available, and enable it. Then open a game → Frame generation → AFMF.
+The first time it opens in **Manage**: choose **Download** once for every game. The
+page then changes to **In this game**, where one switch turns AFMF on. Open the game
+through PeliGames as usual; there is no command or variable to copy.
+
+- **In this game** shows whether AFMF is on and, when something prevents it, what to do.
+- **Options** has the mode and the minimum FPS, with motion search, fast motion, HUD
+  detection and frame pacing under **Advanced**. All of them are optional, are saved
+  as they change and apply the next time the game opens.
+- **How to use** also provides the PeliRun command for another launcher.
+- **Manage** updates, selects and removes the downloaded versions and opens their
+  folder. It is also available in the Add-on Hub, without a game.
 
 AFMF generates one intermediate frame per real frame (2×). It requires a 64-bit
 Vulkan graphics process, directly or through DXVK/VKD3D. A 32-bit Windows game
@@ -32,6 +40,14 @@ settings are read through the generic host migration port and saved under the
 integration's identifier. The original runtime manifest remains unchanged;
 launch preparation creates a private manifest with an absolute library path.
 
+A version with incomplete files is listed apart and has to be removed before it is
+downloaded again. The first download uses the newest compatible release, or 1.3.1 when
+the catalog does not answer. An update downloads the version that the page offered and
+never replaces the one in use with an older one.
+
+Saved settings that this version cannot use become the defaults, on the screens and at
+launch alike.
+
 ## Service contract
 
 Each stdio request uses `protocol::ServiceCall<T>` with the managed component
@@ -49,6 +65,13 @@ directory assigned by the host.
 | `runtime.select` | `version` | Updated runtime state |
 | `runtime.remove` | `version` | Updated runtime state |
 | `job.inspect` | `id` | Progress, completion result or error |
+| `native.view` | Context | Screens to draw (`native-ui` builds) |
+| `native.action` | Context and the control used | Settings to save for the game, a job ID or null |
+
+The screens keep no draft: the settings of a game come from the `launch` block of the
+context and return in `launch.selection`, as described in the
+[launch contract](../_infra/README.md#native-launch-integrations). The launch
+entrypoint receives the same data.
 
 Downloads verify SHA-256, enforce archive limits and publish validated runtime
 files through a staging directory. Catalog entries require official release URLs
@@ -65,20 +88,27 @@ it does not execute a shell or require the launcher's UI process.
 ## Develop and package
 
 `core/` owns configuration, compatibility, version management and downloads.
-`service/` owns stdio dispatch and native launch. `ui/` owns its controls,
-English/Portuguese catalogs and styles. Dependencies shared with other add-ons
-live under `_infra/`; no module source imports the launcher's application code.
+`service/` owns stdio dispatch and native launch; `service/src/native/` describes the
+screens, one module per page. `ui/` holds the interface descriptor and the
+English/Portuguese catalogs, which contain every visible text. Dependencies shared
+with other add-ons live under `_infra/`; no module source imports the launcher's
+application code.
 The archive dependency enables static XZ support without libarchive conversion.
 
 ```sh
 CARGO_BUILD_JOBS=8 cargo test --manifest-path addons/afmf/core/Cargo.toml
-CARGO_BUILD_JOBS=8 cargo test --manifest-path addons/afmf/service/Cargo.toml
+CARGO_BUILD_JOBS=8 cargo test --manifest-path addons/afmf/service/Cargo.toml --features native-ui
 ```
 
-The current launcher draws add-on interfaces natively, and this integration does not
-have a native interface yet; until then it cannot be packaged for use. Only add a catalog artifact after
-publishing and verifying the actual archive. No AFMF package is currently
-published in the bundled catalog.
+Package the service built with the `native-ui` feature and `manifest.native.json`:
+
+```sh
+cargo build --release --locked --manifest-path addons/afmf/service/Cargo.toml --features native-ui
+```
+
+`peligames-afmf-service --package-info` prints the manifest that the binary was built
+for. See the [package kit](../_infra/README.md) for packaging. Add the catalog entry
+only with a published artifact and its verified size and SHA-256.
 
 The afmf-linux runtime retains its own license and notices. The integration's
 source uses the repository license.
