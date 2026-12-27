@@ -40,7 +40,7 @@ pub struct OptionSpec {
     pub runner_probe: bool,
 }
 
-/// Bundled catalog of per-game advanced options from `src/config/advancedOptions.json`.
+/// Bundled catalog of per-game advanced options from `config/advancedOptions.json`.
 pub fn catalog() -> Vec<OptionSpec> {
     serde_json::from_str(include_str!("../config/advancedOptions.json"))
         .expect("invalid bundled advanced options")

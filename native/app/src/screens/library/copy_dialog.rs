@@ -15,6 +15,10 @@ impl State {
     pub fn busy(&self) -> bool {
         self.modal.as_ref().is_some_and(|m| m.busy)
     }
+
+    pub fn is_open(&self) -> bool {
+        self.modal.is_some()
+    }
 }
 
 pub struct Modal {
