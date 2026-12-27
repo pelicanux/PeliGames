@@ -90,6 +90,22 @@ impl Fixture {
         self.profile.call(&self.service, "native.action", request)
     }
 
+    /// Error of an action that runs as a job, as the launcher receives it.
+    pub(super) fn job_error(&self, id: &str) -> String {
+        let job = json!({"id": self.act(id, None).unwrap()["job"]});
+        loop {
+            let state = self
+                .profile
+                .call(&self.service, "job.inspect", job.clone())
+                .unwrap();
+            if let Some(error) = state["error"].as_str() {
+                return error.into();
+            }
+            assert_ne!(state["done"], true, "{state}");
+            std::thread::yield_now();
+        }
+    }
+
     /// Clicks a switch: the launcher answers with the value that the view itself declares.
     pub(super) fn toggle(&self, id: &str) {
         let view = serde_json::to_value(self.view()).unwrap();

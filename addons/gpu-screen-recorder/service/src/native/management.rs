@@ -1,5 +1,5 @@
 //! Tab "Manage": only the recorder itself.
-use super::{game::Game, link, note, row, Screen, Text, PROJECT};
+use super::{game::Game, link, note, refusal::refuse, row, Screen, Text, PROJECT};
 use crate::service::{error, Service};
 use peligames_addon_kit::{
     native_ui::{Category, Control, StatusTone},
@@ -8,6 +8,7 @@ use peligames_addon_kit::{
 use peligames_gpu_screen_recorder::capture_runtime::{self, RuntimeStatus};
 use serde_json::Value;
 
+const ID: &str = "management";
 const ICON: &str = "settings";
 const PORTABLE: &str = "https://github.com/pkgforge-dev/gpu-screen-recorder-AppImage";
 
@@ -75,7 +76,7 @@ pub(super) fn category(screen: &Screen) -> Category {
             ],
         });
     }
-    super::category(t, "management", ICON, "", controls)
+    super::category(t, ID, ICON, "", controls)
 }
 
 fn download_card(t: &Text, key: &str, enabled: bool) -> Control {
@@ -190,7 +191,10 @@ pub(super) fn action(
                         state.announce_download(next);
                         Ok(value)
                     }
-                    Err(detail) => Err(format!("{failed} {detail}")),
+                    Err(detail) => {
+                        state.refusal.note(ID, detail);
+                        Err(failed)
+                    }
                 }
             })
         }
@@ -200,7 +204,7 @@ pub(super) fn action(
             service.native.recorder_changed();
             removed
                 .map(|_| Value::Null)
-                .map_err(|detail| error(format!("{} {detail}", t.get("remove_failed"))))
+                .map_err(|detail| refuse(service, t, ID, "remove_failed", detail))
         }
         _ => Err(error("Unknown recorder action")),
     }

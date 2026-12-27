@@ -1,5 +1,5 @@
 //! What the screens remember between two views.
-use super::{clips::Clips, game::Game, more::Level, probe::Probe, start::Start};
+use super::{clips::Clips, game::Game, more::Level, probe::Probe, refusal::Refusal, start::Start};
 use peligames_gpu_screen_recorder::{
     capture::{
         self,
@@ -42,6 +42,7 @@ pub(crate) struct State {
     pub(super) runtime: Probe<RuntimeStatus>,
     pub(crate) start: Start,
     pub(super) clips: Clips,
+    pub(super) refusal: Refusal,
     /// Game whose recorder download just ended; its next view opens the capture tab.
     downloaded: Arc<Mutex<Option<String>>>,
     pub(super) encoders: Probe<EncoderSupport>,

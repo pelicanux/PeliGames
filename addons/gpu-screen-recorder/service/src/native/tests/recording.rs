@@ -27,7 +27,9 @@ fn simple_choices_save_at_once_and_reveal_only_what_matters() {
     assert!(!saved().desktop_audio);
     fixture
         .game()
-        .change(&fixture.service, |options| options.selection.fps = 144)
+        .change(&fixture.service, &Text::new("en"), |options| {
+            options.selection.fps = 144
+        })
         .unwrap();
     assert!(capture().contains("Personalizada"));
 }
@@ -177,4 +179,24 @@ fn a_capture_started_inside_the_game_replaces_what_the_panel_remembers() {
     notify(status("idle", false));
     assert!(start.replay());
     assert!(capture().contains("Pronto para gravar"));
+}
+
+#[test]
+fn notices_use_the_catalogs_and_keep_the_technical_sentence_behind_an_icon() {
+    let fixture = Fixture::new();
+    fixture.view();
+    // The recording ended by itself just before the click.
+    assert_eq!(
+        fixture.job_error("capture.stop.primary"),
+        "A gravação já tinha terminado."
+    );
+    let refused = fixture
+        .act("more.frame-rate", Some("fast"))
+        .unwrap_err()
+        .message;
+    assert_eq!(refused, "Não consegui salvar esse ajuste.");
+    let capture = || json(find(&fixture.view(), "capture"));
+    assert!(capture().contains("\"capture.detail\"") && capture().contains("FPS"));
+    fixture.act("capture.quality", Some("high")).unwrap();
+    assert!(!capture().contains("capture.detail"));
 }

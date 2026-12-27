@@ -1,5 +1,5 @@
 //! Tab "Shortcuts and folder": what applies to every game.
-use super::{button, note, row, Screen, Text};
+use super::{button, note, refusal::refuse, row, Screen, Text};
 use crate::{
     service::{error, Service},
     shortcuts::{self, Refusal},
@@ -14,6 +14,8 @@ use peligames_gpu_screen_recorder::{
 };
 use serde_json::Value;
 
+const ID: &str = "general";
+
 type Field = fn(&mut Preferences) -> &mut String;
 
 /// Action id, catalog key and stored field of each in-game shortcut.
@@ -26,7 +28,7 @@ const CLEAR: &str = ".clear";
 
 pub(super) fn category(screen: &Screen) -> Category {
     let t = screen.t;
-    let mut category = super::category(t, "general", "folder", "general_hint", Vec::new());
+    let mut category = super::category(t, ID, "folder", "general_hint", Vec::new());
     category.sections = vec![
         Section {
             title: t.get("videos_folder"),
@@ -125,7 +127,7 @@ pub(super) fn action(
         "general.folder.pick" if value.is_empty() => return Err(error("Missing folder")),
         "general.folder.pick" => Some(value),
         "general.folder.default" => None,
-        _ => return set_key(t, id, value),
+        _ => return set_key(service, t, id, value),
     };
     if service.native.start.pending().is_some() {
         return Err(error(t.get("folder_locked")));
@@ -135,14 +137,14 @@ pub(super) fn action(
         .configure_storage(directory)
         .map(|_| Value::Null)
         .map_err(|failure| {
-            error(t.get(match failure.kind {
-                FailureKind::Busy => "folder_locked",
-                _ => "folder_refused",
-            }))
+            if failure.kind == FailureKind::Busy {
+                return error(t.get("folder_locked"));
+            }
+            refuse(service, t, ID, "folder_refused", failure.message)
         })
 }
 
-fn set_key(t: &Text, id: &str, value: String) -> Result<Value, RpcError> {
+fn set_key(service: &Service, t: &Text, id: &str, value: String) -> Result<Value, RpcError> {
     let (id, value) = match id.strip_suffix(CLEAR) {
         Some(id) => (id, String::new()),
         None => (id, value),
@@ -163,6 +165,7 @@ fn set_key(t: &Text, id: &str, value: String) -> Result<Value, RpcError> {
             Refusal::Unreadable => "key_unreadable",
         }))
     })?;
-    shortcuts::save(&preferences).map_err(error)?;
+    shortcuts::save(&preferences)
+        .map_err(|detail| refuse(service, t, ID, "settings_failed", detail))?;
     Ok(Value::Null)
 }

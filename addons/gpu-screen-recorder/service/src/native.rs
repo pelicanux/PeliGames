@@ -10,6 +10,7 @@ mod more;
 mod more_actions;
 mod presets;
 mod probe;
+mod refusal;
 mod start;
 mod state;
 #[cfg(test)]
@@ -84,7 +85,7 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
     let management = management::category(&screen);
     let general = general::category(&screen);
     let usage = usage(t);
-    let categories = match game {
+    let mut categories = match game {
         Some(game) if screen.recorder.ready() => {
             vec![
                 capture::category(&screen, game),
@@ -104,6 +105,9 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         ],
         None => vec![management, general, usage],
     };
+    for category in &mut categories {
+        service.native.refusal.show(t, category);
+    }
     let subpage = game
         .filter(|_| screen.recorder.ready())
         .and_then(|game| Some((game, service.native.place(game).more?)))
@@ -139,6 +143,7 @@ fn action(
     id: &str,
     value: String,
 ) -> Result<Value, RpcError> {
+    service.native.refusal.forget();
     let domain = id.split('.').next().unwrap_or_default();
     match (domain, game) {
         ("runtime", _) => management::action(service, t, game, id),

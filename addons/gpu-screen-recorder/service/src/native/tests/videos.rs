@@ -51,6 +51,7 @@ fn a_video_is_opened_and_renamed_from_its_card() {
     assert!(shown.contains("Chefe final") && shown.contains("library.open.primary"));
 
     std::fs::remove_file(folder.join("Chefe final.mkv")).unwrap();
+    assert!(refusal("Outro nome").contains("não está mais na pasta"));
     assert!(fixture.act("library.open.primary", None).is_err());
     assert!(!library(&fixture).contains("library.open.primary"));
     assert!(fixture.act(&card, None).is_err());

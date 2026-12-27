@@ -1,5 +1,5 @@
 //! Tab "Videos": find, open and rename what was recorded of this game.
-use super::{clips::Known, game::Game, note, Screen, Text};
+use super::{clips::Known, game::Game, note, refusal::refuse, Screen, Text};
 use crate::service::{error, Service};
 use peligames_addon_kit::{
     native_ui::{Category, Control, MediaCard},
@@ -19,6 +19,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const ID: &str = "library";
 const PAGE: usize = 12;
 /// Thumbnails that fit in one answer to the launcher, together with everything else.
 const PREVIEWS_BYTES: usize = 700 * 1024;
@@ -26,7 +27,7 @@ const PREVIEWS_BYTES: usize = 700 * 1024;
 pub(super) fn category(screen: &Screen, game: &Game) -> Category {
     super::category(
         screen.t,
-        "library",
+        ID,
         "library-play",
         "",
         controls(screen, game).unwrap_or_else(|_| vec![empty(screen.t, "clips_unreadable")]),
@@ -230,7 +231,8 @@ pub(super) fn action(
         "library.next" => return go(&|place| place.page += 1),
         "library.close" => return go(&|place| place.clip = None),
         "library.open.primary" => {
-            let folder = capture::output_folder(&game.key, &game.name).map_err(error)?;
+            let folder = capture::output_folder(&game.key, &game.name)
+                .map_err(|detail| refuse(service, t, ID, "clips_unreadable", detail))?;
             let file = library::validate_file(&folder, &selected(service, t, game)?)
                 .map_err(|_| error(t.get("clip_missing")))?;
             return Ok(json!({"open_file": file}));
@@ -239,7 +241,7 @@ pub(super) fn action(
     }
     if let Some(chosen) = id.strip_prefix("library.clip.") {
         let clip = capture::clips(&game.key, &game.name)
-            .map_err(error)?
+            .map_err(|detail| refuse(service, t, ID, "clips_unreadable", detail))?
             .into_iter()
             .find(|clip| identity(clip) == chosen)
             .ok_or_else(|| error(t.get("clip_missing")))?;
@@ -251,16 +253,16 @@ pub(super) fn action(
     if service.native.start.pending().is_some() {
         return Err(error(t.get("clips_capturing")));
     }
+    let file = selected(service, t, game)?;
     let renamed = service
         .manager
-        .rename_clip(&game.key, &game.name, &selected(service, t, game)?, value)
-        .map_err(|failure| {
-            error(match failure.kind {
-                FailureKind::InvalidName => t.get("rename_invalid"),
-                FailureKind::NameTaken => t.get("rename_taken"),
-                FailureKind::Busy => t.get("clips_capturing"),
-                _ => format!("{} {}", t.get("rename_failed"), failure.message),
-            })
+        .rename_clip(&game.key, &game.name, &file, value)
+        .map_err(|failure| match failure.kind {
+            FailureKind::InvalidName => error(t.get("rename_invalid")),
+            FailureKind::NameTaken => error(t.get("rename_taken")),
+            FailureKind::Busy => error(t.get("clips_capturing")),
+            _ if !file.exists() => error(t.get("clip_missing")),
+            _ => refuse(service, t, ID, "rename_failed", failure.message),
         })?;
     // Stays open with the new name, ready to be watched.
     go(&|place| place.clip = Some(renamed.path.clone()))

@@ -50,7 +50,7 @@ fn problem(t: &Text, key: &str, detail: Option<&str>, fix: Option<(&str, &str)>)
     }
 }
 
-fn tail(detail: &str) -> String {
+pub(super) fn tail(detail: &str) -> String {
     let detail = detail.trim();
     let skipped = detail.chars().count().saturating_sub(DETAIL_CHARS);
     detail.chars().skip(skipped).collect()

@@ -179,5 +179,8 @@
   "clip_missing": "Esse vídeo não está mais na pasta do jogo.",
   "rename_invalid": "Use um nome de 1 a 120 caracteres, sem ponto no final, sem barras e sem os sinais : * ? \" < > |.",
   "rename_taken": "Já existe um vídeo com esse nome. Escolha outro.",
-  "rename_failed": "Não consegui renomear o vídeo."
+  "rename_failed": "Não consegui renomear o vídeo.",
+  "technical_detail": "Detalhe técnico do último aviso",
+  "settings_failed": "Não consegui salvar esse ajuste.",
+  "capture_over": "A gravação já tinha terminado."
 }

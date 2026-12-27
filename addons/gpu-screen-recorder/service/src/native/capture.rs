@@ -1,6 +1,7 @@
 //! Tab "Record": what is happening now, the button that fits, and the three simple choices.
 use super::{
-    button, capture_errors, game::Game, more, presets, row, start::Problem, switch, Screen, Text,
+    button, capture_errors, game::Game, more, presets, refusal::refuse, row, start::Problem,
+    switch, Screen, Text,
 };
 use crate::service::{error, Service};
 use peligames_addon_kit::{
@@ -250,8 +251,16 @@ pub(super) fn action(
     value: &str,
 ) -> Result<Value, RpcError> {
     let session = |action: &str| {
-        let failed = t.get("capture_action_failed");
-        service.session_action(action, move |detail| format!("{failed} {detail}"))
+        let (failed, over) = (t.get("capture_action_failed"), t.get("capture_over"));
+        let (refusal, manager) = (service.native.refusal.clone(), service.manager.clone());
+        service.session_action(action, move |detail| {
+            // The game may have closed since the button was drawn.
+            if manager.status().phase == "idle" {
+                return over;
+            }
+            refusal.note(ID, detail);
+            failed
+        })
     };
     match id {
         "capture.cancel" => {
@@ -275,18 +284,20 @@ pub(super) fn action(
     match id {
         "capture.record.primary" => return start(service, t, game.options(), false),
         "capture.replay.start" => return start(service, t, game.options(), true),
-        "capture.quality" => {
-            game.change(service, |o| presets::set_quality(&mut o.selection, value))?
+        "capture.quality" => game.change(service, t, |o| {
+            presets::set_quality(&mut o.selection, value)
+        })?,
+        "capture.sound" => {
+            game.change(service, t, |o| presets::set_sound(&mut o.selection, value))?
         }
-        "capture.sound" => game.change(service, |o| presets::set_sound(&mut o.selection, value))?,
-        "capture.microphone" => game.change(service, |o| o.selection.microphone = checked)?,
-        "capture.noise" => game.change(service, |o| {
+        "capture.microphone" => game.change(service, t, |o| o.selection.microphone = checked)?,
+        "capture.noise" => game.change(service, t, |o| {
             o.selection.microphone_noise_reduction = checked
         })?,
         id => {
             // Every button of an error card changes what failed, if anything, and tries again.
             let fix = capture_errors::fix(id).ok_or_else(|| error("Unknown capture action"))?;
-            let options = game.change(service, |o| fix(&mut o.selection))?;
+            let options = game.change(service, t, |o| fix(&mut o.selection))?;
             return start(service, t, options, replay);
         }
     };
@@ -299,7 +310,9 @@ fn start(
     options: CaptureOptions,
     replay: bool,
 ) -> Result<Value, RpcError> {
-    service.prepare(&options).map_err(error)?;
+    service
+        .prepare(&options)
+        .map_err(|detail| refuse(service, t, ID, "settings_failed", detail))?;
     // Recording one monitor directly is not offered here, so the desktop always asks; the
     // saved choice stays for the day it is.
     let options = CaptureOptions {

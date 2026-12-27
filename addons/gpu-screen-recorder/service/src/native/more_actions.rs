@@ -45,12 +45,14 @@ pub(super) fn action(
     match id {
         "more.replay-seconds" => {
             if let Some(seconds) = typed(REPLAY_SECONDS) {
-                game.change(service, |options| options.replay_seconds = seconds as u16)?;
+                game.change(service, t, |options| {
+                    options.replay_seconds = seconds as u16
+                })?;
             }
         }
         "more.bitrate" => {
             if let Some(bitrate) = typed(BITRATE_KBPS) {
-                game.change(service, |options| {
+                game.change(service, t, |options| {
                     options.selection.bitrate_kbps = bitrate as u32
                 })?;
             }
@@ -58,7 +60,7 @@ pub(super) fn action(
         _ => {
             let fps = value.parse().unwrap_or_default();
             let known = set(id, value, fps).ok_or_else(|| error("Unknown capture setting"))?;
-            game.change(service, |options| known(&mut options.selection))?;
+            game.change(service, t, |options| known(&mut options.selection))?;
         }
     }
     Ok(Value::Null)
