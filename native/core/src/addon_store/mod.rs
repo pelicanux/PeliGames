@@ -6,10 +6,12 @@ mod host_version;
 mod install;
 pub mod local;
 mod native;
+mod status;
 use crate::paths::layout;
 pub use download::{Progress, download};
 pub use host_version::ADDON_HOST_VERSION;
 pub use install::install;
+pub use status::Status;
 use peligames_addon_kit::{
     catalog::{Catalog, Entry},
     manifest::Manifest,

@@ -1,5 +1,13 @@
+//! The community banner above the featured add-ons.
 use super::*;
-const BANNERS: [(&str, &str, u32); 4] = [
+use std::time::Duration;
+
+/// How long each banner stays.
+pub(super) const ROTATION: Duration = Duration::from_secs(7);
+const HEIGHT: f32 = 160.;
+const RADIUS: f32 = 18.;
+
+pub(super) const BANNERS: [(&str, &str, u32); 4] = [
     ("discord", "hub-discord", 0xaaa4ff),
     ("matrix", "matrix", 0x78dfb9),
     ("support", "hub-heart", 0xffc17a),
@@ -28,7 +36,7 @@ impl Shell {
                 .spawn(async move {
                     let images = BANNERS
                         .iter()
-                        .map(|(id, _, _)| banner_image(id, width as f32))
+                        .map(|(id, _, _)| banner_image(id, width as f32, HEIGHT))
                         .collect();
                     (images, needs_logos.then(logos))
                 })
@@ -48,15 +56,14 @@ impl Shell {
 
     pub(super) fn hub_banner(&mut self, width: f32, cx: &mut Context<Self>) -> AnyElement {
         self.prepare_hub_banner_media(width, cx);
-        let (index, scale) = (self.hub.banner, 1.);
+        let index = self.hub.banner;
         let (id, mark, tint) = BANNERS[index];
         let accent = Hsla::from(rgb(tint));
         let mut copy = div()
             .relative()
             .w(relative(if width < 760. { 0.75 } else { 0.58 }))
             .px(px(if width < 760. { 16. } else { 26. }))
-            .pt(px(if width < 760. { 16. } else { 24. }))
-            .pb(px(42.))
+            .py(px(13.))
             .child(
                 div()
                     .flex()
@@ -70,8 +77,8 @@ impl Shell {
             )
             .child(
                 div()
-                    .mt(px(9.))
-                    .text_size(px((width * 0.022).clamp(19.2, 28.8) * scale))
+                    .mt(px(6.))
+                    .text_size(px((width * 0.022).clamp(17., 24.)))
                     .line_height(relative(1.15))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(0xffffff))
@@ -79,8 +86,10 @@ impl Shell {
             )
             .child(
                 div()
-                    .mt(px(9.))
-                    .mb(px(14.))
+                    .mt(px(5.))
+                    .mb(px(10.))
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .text_size(px(11.68))
                     .line_height(relative(1.5))
                     .text_color(rgb(0xd1d5e2))
@@ -93,10 +102,8 @@ impl Shell {
                 Action::Visit(index),
                 cx,
             )
-            .h_auto()
-            .min_h(px(32.))
+            .h(px(30.))
             .px(px(12.))
-            .py(px(8.))
             .rounded(px(9.))
             .text_size(px(11.2))
             .font_weight(FontWeight::SEMIBOLD)
@@ -111,22 +118,19 @@ impl Shell {
                     Action::Boost,
                     cx,
                 )
-                .h_auto()
-                .min_h(px(32.))
+                .h(px(30.))
                 .px(px(12.))
-                .py(px(8.))
+                .rounded(px(9.))
                 .text_size(px(11.2))
                 .bg(accent.opacity(0.18)),
             );
         }
         copy = copy.child(actions);
         let pages = div()
-            .absolute()
-            .left(px(24.))
-            .bottom(px(10.))
+            .mr(px(2.))
             .flex()
             .gap(px(2.))
-            .children((0..4).map(|i| {
+            .children((0..BANNERS.len()).map(|i| {
                 self.hub_control(
                     format!("hub-banner-page-{i}"),
                     String::new(),
@@ -157,6 +161,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(6.))
+            .child(pages)
             .child(
                 self.hub_icon(
                     "hub-banner-previous".into(),
@@ -200,10 +205,9 @@ impl Shell {
             .id("addon-hub-banner")
             .debug_selector(|| "addon-hub-banner".into())
             .relative()
-            .min_h(px(215.))
+            .min_h(px(HEIGHT))
             .flex_shrink_0()
-            .mb(px(20.))
-            .rounded(px(16.))
+            .rounded(px(RADIUS))
             .overflow_hidden()
             .border_1()
             .border_color(palette(cx).line)
@@ -226,10 +230,10 @@ impl Shell {
                             .inset_0()
                             .size_full()
                             .object_fit(ObjectFit::Fill)
-                            .rounded(px(16.))
+                            .rounded(px(RADIUS))
                             .with_animation(
                                 ("hub-banner-art", self.hub.banner_transition),
-                                Animation::new(std::time::Duration::from_millis(300)),
+                                Animation::new(Duration::from_millis(300)),
                                 {
                                     let reduced = self.preferences.reduce_motion;
                                     move |art, t| {
@@ -249,11 +253,11 @@ impl Shell {
                             .absolute()
                             .inset_0()
                             .size_full()
-                            .rounded(px(16.))
+                            .rounded(px(RADIUS))
                             .object_fit(ObjectFit::Fill)
                             .with_animation(
                                 ("hub-previous-art", self.hub.banner_transition),
-                                Animation::new(std::time::Duration::from_millis(300)),
+                                Animation::new(Duration::from_millis(300)),
                                 |art, t| art.opacity(1. - t),
                             )
                     }),
@@ -262,7 +266,7 @@ impl Shell {
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded(px(16.))
+                    .rounded(px(RADIUS))
                     .border_1()
                     .border_color(palette(cx).line)
                     .bg(linear_gradient(
@@ -282,13 +286,12 @@ impl Shell {
             }))
             .child(copy.with_animation(
                 ("hub-banner-copy", self.hub.banner_transition),
-                Animation::new(std::time::Duration::from_millis(300)),
+                Animation::new(Duration::from_millis(300)),
                 {
                     let reduced = self.preferences.reduce_motion;
                     move |copy, t| copy.opacity(if reduced { 1. } else { 0.65 + 0.35 * t })
                 },
             ))
-            .child(pages)
             .child(controls)
             .into_any_element()
     }
@@ -343,14 +346,13 @@ fn logos() -> Vec<std::sync::Arc<RenderImage>> {
         .collect()
 }
 
-fn banner_image(id: &str, width: f32) -> Option<std::sync::Arc<RenderImage>> {
+fn banner_image(id: &str, width: f32, height: f32) -> Option<std::sync::Arc<RenderImage>> {
     use std::{
         collections::HashMap,
         sync::{Arc, Mutex, OnceLock},
     };
     static RAW_CACHE: OnceLock<Mutex<HashMap<String, image::RgbaImage>>> = OnceLock::new();
-    let target_h = 215u32;
-    let aspect = (width / target_h as f32).clamp(1.2, 6.5);
+    let aspect = (width / height).clamp(1.2, 8.5);
     let raw_cache = RAW_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let src = if let Ok(guard) = raw_cache.lock()
         && let Some(found) = guard.get(id)

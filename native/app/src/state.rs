@@ -421,18 +421,10 @@ impl Shell {
         self.cover_hold = None;
         self.suppress_hold_click = None;
         if self.route == Route::AddonHub && route != Route::AddonHub {
-            self.hub.configure = None;
-            self.hub.native_panel = None;
+            self.hub.leave();
         }
         if route == Route::AddonHub {
-            self.hub.details = Default::default();
-            self.hub.configure = None;
-            self.hub.native_panel = None;
-            self.hub.guide = false;
-            self.hub.import = false;
-            self.hub.menu = None;
-            self.hub.hovered_title = None;
-            self.hub.scroll.set_offset(point(px(0.), px(0.)));
+            self.hub.enter();
         }
         self.route = route;
         if route == Route::Settings

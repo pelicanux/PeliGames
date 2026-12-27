@@ -1,4 +1,6 @@
-//! Layout of an add-on panel mounted in the Hub page.
+//! The Hub in a window: the panel of an add-on here, the store in its own module.
+mod store;
+
 use crate::{navigation::Route, state::Shell};
 use gpui::{TestAppContext, px, size};
 use peligames_addon_kit::native_ui::{Category, Control, Section, View};

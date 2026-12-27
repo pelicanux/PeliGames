@@ -1,0 +1,246 @@
+//! The foot of a card: what the add-on needs next, said on the left and done by the pill.
+use super::*;
+use crate::widgets::{icons::loading_ring, progress_ring::progress_ring};
+
+/// The operation running on an add-on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Work {
+    downloading: bool,
+    percent: Option<u64>,
+}
+
+impl Work {
+    pub fn new(progress: Option<&Progress>) -> Self {
+        Self {
+            downloading: progress.is_some_and(|p| p.phase == "downloading"),
+            percent: progress
+                .filter(|p| p.total > 0)
+                .map(|p| (p.downloaded.min(p.total) as f64 / p.total as f64 * 100.) as u64),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        if self.downloading { "downloading" } else { "installing" }
+    }
+}
+
+/// One at a time, in the order in which they matter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    Working(Work),
+    Update { from: String, to: String },
+    Enable,
+    Configure,
+    /// In use, with nothing to set up here.
+    Ready,
+    Install { bytes: u64 },
+    Unavailable,
+}
+
+impl Step {
+    pub fn of(status: &Status, work: Option<Work>) -> Self {
+        if let Some(work) = work {
+            return Self::Working(work);
+        }
+        match (&status.installed, &status.update, status.download_bytes) {
+            (Some(from), Some(to), _) => Self::Update {
+                from: from.clone(),
+                to: to.clone(),
+            },
+            (Some(_), None, _) if !status.enabled => Self::Enable,
+            (Some(_), None, _) if status.configurable => Self::Configure,
+            (Some(_), None, _) => Self::Ready,
+            (None, _, Some(bytes)) => Self::Install { bytes },
+            (None, _, None) => Self::Unavailable,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Fill {
+    /// The step the store recommends.
+    Solid,
+    Tonal,
+    Neutral,
+    Outline,
+}
+
+impl State {
+    pub(super) fn work(&self, id: &str) -> Option<Work> {
+        (self.busy_id.as_deref() == Some(id))
+            .then(|| Work::new(self.progress.as_ref().filter(|progress| progress.id == id)))
+    }
+}
+
+impl Shell {
+    pub(super) fn hub_card_foot(
+        &mut self,
+        id: &str,
+        step: Step,
+        featured: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let state = self.hub_card_state(&step, cx);
+        let install = if featured { Fill::Solid } else { Fill::Tonal };
+        let pill = match step {
+            Step::Update { .. } => Some(("update", Fill::Solid, Action::Install(id.into()))),
+            Step::Enable => Some(("enable", Fill::Outline, Action::Enable(id.into(), true))),
+            Step::Configure => Some(("configure", Fill::Neutral, Action::Configure(id.into()))),
+            Step::Install { .. } => Some(("install", install, Action::Install(id.into()))),
+            Step::Working(_) | Step::Ready | Step::Unavailable => None,
+        };
+        let pill = pill.map(|(label, fill, action)| self.hub_pill(id, label, fill, featured, action, cx));
+        let progress = match step {
+            Step::Working(work) => Some(self.hub_card_progress(id, work, cx)),
+            _ => None,
+        };
+        div()
+            .w_full()
+            .min_h(px(32.))
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .justify_between()
+            .gap(px(10.))
+            .child(state)
+            .children(pill)
+            .children(progress)
+    }
+
+    fn hub_card_state(&self, step: &Step, cx: &App) -> Div {
+        let p = palette(cx);
+        let text = match step {
+            Step::Working(work) => self.ht(work.label()),
+            Step::Update { from, to } => format!("v{from} → v{to}"),
+            Step::Enable => self.ht("disabled"),
+            Step::Configure | Step::Ready => self.ht("installed_state"),
+            Step::Install { bytes } => format_transfer_bytes(*bytes as f64),
+            Step::Unavailable => self.ht("unavailable"),
+        };
+        let in_use = matches!(step, Step::Configure | Step::Ready);
+        let update = matches!(step, Step::Update { .. });
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(11.))
+            .text_color(rgb(if update { p.accent } else { p.muted }))
+            .when(update, |d| d.font_weight(FontWeight::SEMIBOLD))
+            .when(in_use, |d| {
+                d.child(
+                    div()
+                        .size(px(6.))
+                        .flex_shrink_0()
+                        .rounded_full()
+                        .bg(rgb(if p.light { 0x16a34a } else { 0x4ade80 })),
+                )
+            })
+            .child(div().flex_1().min_w_0().truncate().child(text))
+    }
+
+    fn hub_pill(
+        &mut self,
+        id: &str,
+        label: &str,
+        fill: Fill,
+        featured: bool,
+        action: Action,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let p = palette(cx);
+        let accent = Hsla::from(rgb(p.accent));
+        let text = Hsla::from(rgb(p.text));
+        let solid = Hsla::from(rgb(p.tones.button));
+        let (back, over, border, color) = match fill {
+            Fill::Solid => (solid, solid.opacity(0.86), solid, rgb(p.tones.foreground).into()),
+            Fill::Tonal => (accent.opacity(0.16), accent.opacity(0.26), accent.opacity(0.4), accent),
+            Fill::Neutral => (text.opacity(0.08), text.opacity(0.14), transparent_black(), text),
+            Fill::Outline => (transparent_black(), text.opacity(0.06), text.opacity(0.22), text),
+        };
+        self.hub_base_control(
+            format!("hub-card-action-{id}"),
+            self.ht(label),
+            action,
+            false,
+            cx,
+        )
+        .flex_shrink_0()
+        .h(px(if featured { 36. } else { 32. }))
+        .min_w(px(if featured { 104. } else { 92. }))
+        .px(px(16.))
+        .rounded_full()
+        .text_size(px(if featured { 13. } else { 12.5 }))
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+        .bg(back)
+        .border_color(border)
+        .text_color(color)
+        .hover(move |d| d.bg(over))
+        .focus(move |d| d.border_color(text))
+    }
+
+    fn hub_card_progress(&self, id: &str, work: Work, cx: &App) -> Div {
+        let accent = rgb(palette(cx).accent);
+        let selector = format!("hub-card-progress-{id}");
+        div()
+            .debug_selector(move || selector)
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(7.))
+            .text_size(px(12.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(accent)
+            .child(match work.percent {
+                Some(percent) => progress_ring(percent, 18., accent),
+                None => loading_ring(cx, px(18.), self.preferences.reduce_motion),
+            })
+            .children(work.percent.map(|percent| format!("{percent}%")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn installed() -> Status {
+        Status {
+            installed: Some("0.1.8".into()),
+            enabled: true,
+            download_bytes: Some(8),
+            ..Default::default()
+        }
+    }
+
+    #[core::prelude::v1::test]
+    fn each_situation_has_one_step() {
+        let new = Status { download_bytes: Some(8), ..Default::default() };
+        assert_eq!(Step::of(&new, None), Step::Install { bytes: 8 });
+        assert_eq!(Step::of(&Status::default(), None), Step::Unavailable);
+        assert_eq!(Step::of(&installed(), None), Step::Ready);
+        let configurable = Status { configurable: true, ..installed() };
+        assert_eq!(Step::of(&configurable, None), Step::Configure);
+        let disabled = Status { enabled: false, ..configurable.clone() };
+        assert_eq!(Step::of(&disabled, None), Step::Enable);
+        let outdated = Status { update: Some("0.1.9".into()), ..disabled };
+        let update = Step::Update { from: "0.1.8".into(), to: "0.1.9".into() };
+        assert_eq!(Step::of(&outdated, None), update);
+        let work = Work::new(None);
+        assert_eq!(Step::of(&outdated, Some(work)), Step::Working(work));
+    }
+
+    #[core::prelude::v1::test]
+    fn the_progress_is_a_percentage_only_with_a_known_size() {
+        let at = |phase, downloaded, total| {
+            let work = Work::new(Some(&Progress { id: "x".into(), phase, downloaded, total }));
+            (work.label(), work.percent)
+        };
+        assert_eq!(at("connecting", 0, 50), ("installing", Some(0)));
+        assert_eq!(at("downloading", 21, 50), ("downloading", Some(42)));
+        assert_eq!(at("downloading", 21, 0), ("downloading", None));
+        assert_eq!(at("verifying", 60, 50), ("installing", Some(100)));
+        assert_eq!((Work::new(None).label(), Work::new(None).percent), ("installing", None));
+    }
+}

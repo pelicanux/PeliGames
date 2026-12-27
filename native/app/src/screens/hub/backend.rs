@@ -90,7 +90,7 @@ impl Shell {
                             || s.hub.hovered
                         {
                             s.hub.banner_since = Instant::now();
-                        } else if s.hub.banner_since.elapsed() >= Duration::from_secs(3) {
+                        } else if s.hub.banner_since.elapsed() >= banners::ROTATION {
                             s.hub.change_banner(s.hub.banner + 1);
                             cx.notify();
                         }
@@ -108,8 +108,8 @@ impl Shell {
         }
         match a {
             Action::Noop => {}
-            Action::Details(id)=>{self.hub.hovered_title=None;self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.scroll.set_offset(point(px(0.),px(0.)));}
-            Action::List=>{self.hub.details=Default::default();self.hub.configure=None;self.hub.native_panel=None;}
+            Action::Details(id)=>{self.hub.hovered_title=None;self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.to_top();}
+            Action::List=>{self.hub.details=Default::default();self.hub.configure=None;self.hub.native_panel=None;self.hub.to_top();}
             Action::Picture(delta)=>{self.hub.details.image=(self.hub.details.image as i32+delta).max(0)as usize;}
             Action::Report(id)=>self.open_hub_report(id,cx),
 
@@ -126,10 +126,12 @@ impl Shell {
             Action::View(value) => {
                 self.hub.installed = value;
                 self.hub.menu = None;
+                self.hub.to_top();
             }
             Action::Category(value) => {
                 self.hub.category = value;
                 self.hub.menu = None;
+                self.hub.to_top();
             }
             Action::Categories => {
                 self.hub.menu = if self.hub.menu.as_deref() == Some("categories") {
@@ -166,6 +168,7 @@ impl Shell {
             Action::Import => {
                 self.hub.import = !self.hub.import;
                 self.hub.local = None;
+                self.hub.to_top();
             }
             Action::CancelImport => {
                 self.hub.local = None;
@@ -185,11 +188,12 @@ impl Shell {
                 self.hub.native_panel = None;
                 self.hub.configure = Some(id);
                 self.hub.guide = false;
+                self.hub.to_top();
             }
             Action::Back => {
-                self.hub.native_panel = None;
-                self.hub.configure = None;
+                self.hub.leave();
                 self.hub.guide = false;
+                self.hub.to_top();
             }
             Action::Guide => {
                 self.hub.guide = !self.hub.guide;
@@ -199,7 +203,10 @@ impl Shell {
             Action::Banner(index) => self.hub.change_banner(index),
             Action::Move(direction) => self
                 .hub
-                .change_banner((self.hub.banner as i32 + direction).rem_euclid(4) as usize),
+                .change_banner(
+                    (self.hub.banner as i32 + direction).rem_euclid(banners::BANNERS.len() as i32)
+                        as usize,
+                ),
             Action::Pause => {
                 self.hub.paused = !self.hub.paused;
                 self.hub.banner_since = Instant::now();

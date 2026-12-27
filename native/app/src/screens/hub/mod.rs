@@ -1,24 +1,31 @@
-//! AddonStoreWindow's content, integrated into the main route instead of a modal.
+//! The Add-on Hub: the page with its header, and the state shared by its parts.
 mod backend;
 mod banners;
 mod cards;
+mod controls;
 mod details;
+mod guide;
+mod home;
 mod media;
+mod menus;
+mod navigation;
+mod pill;
 mod report;
 use cards::addon_project_url;
 pub(crate) use cards::addon_description;
-mod guide;
-mod navigation;
+pub(crate) use controls::Tip;
 use crate::{
     navigation::Route,
     state::Shell,
     widgets::{icons::icon, input::TextInput, *},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::addons::{LocalPlan, Operation, Overview, Progress};
+use peligames_desktop::addons::{LocalPlan, Operation, Overview, Progress, Status};
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    rc::Rc,
     time::Instant,
 };
 #[derive(Clone)]
@@ -70,6 +77,10 @@ pub struct State {
     pub installed: bool,
     pub category: String,
     pub menu: Option<String>,
+    /// The control that opened the menu.
+    menu_anchor: Rc<Cell<Bounds<Pixels>>>,
+    /// The featured add-ons of this visit.
+    featured: Vec<String>,
     pub confirming: BTreeSet<String>,
     pub import: bool,
     pub inspecting: bool,
@@ -98,13 +109,34 @@ pub struct State {
 }
 impl State {
     fn change_banner(&mut self, index: usize) {
-        let index = index % 4;
+        let index = index % banners::BANNERS.len();
         if index != self.banner {
             self.previous_banner = Some(self.banner);
             self.banner = index;
             self.banner_transition = self.banner_transition.wrapping_add(1);
         }
         self.banner_since = Instant::now();
+    }
+
+    /// Each visit starts at the top of the store, with nothing open.
+    pub(crate) fn enter(&mut self) {
+        self.details = Default::default();
+        self.leave();
+        self.guide = false;
+        self.import = false;
+        self.menu = None;
+        self.hovered_title = None;
+        self.featured.clear();
+        self.to_top();
+    }
+
+    pub(crate) fn leave(&mut self) {
+        self.configure = None;
+        self.native_panel = None;
+    }
+
+    fn to_top(&self) {
+        self.scroll.set_offset(point(px(0.), px(0.)));
     }
 
     pub fn new(cx: &mut Context<Shell>) -> Self {
@@ -134,6 +166,8 @@ impl State {
             installed: false,
             category: "all".into(),
             menu: None,
+            menu_anchor: Default::default(),
+            featured: Default::default(),
             confirming: Default::default(),
             import: false,
             inspecting: false,
@@ -161,166 +195,6 @@ impl State {
     }
 }
 impl Shell {
-    pub(crate) fn addon_title_with_bubble(
-        &mut self,
-        key: String,
-        name: String,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let p = palette(cx);
-        let show_bubble = self.hub.hovered_title.as_deref() == Some(key.as_str());
-        let hover_key = key.clone();
-        let bubble = show_bubble.then(|| {
-            deferred(
-                div()
-                    .occlude()
-                    .absolute()
-                    .bottom(px(21.))
-                    .left_0()
-                    .px(px(10.))
-                    .py(px(6.))
-                    .rounded(px(9.))
-                    .bg(rgb(p.surface))
-                    .border_1()
-                    .border_color(Hsla::from(rgb(p.accent)).opacity(0.32))
-                    .shadow(vec![BoxShadow {
-                        color: Hsla::from(rgba(0x00000070)),
-                        offset: point(px(0.), px(4.)),
-                        blur_radius: px(12.),
-                        spread_radius: px(0.),
-                    }])
-                    .font_family(crate::widgets::typography::BODY)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(12.))
-                    .text_color(rgb(p.text))
-                    .whitespace_nowrap()
-                    .child(name.clone()),
-            )
-            .with_priority(1500)
-        });
-        div()
-            .id(SharedString::from(key))
-            .relative()
-            .w_full()
-            .on_hover(cx.listener(move |s, over, _, cx| {
-                if *over {
-                    s.hub.hovered_title = Some(hover_key.clone());
-                } else if s.hub.hovered_title.as_deref() == Some(hover_key.as_str()) {
-                    s.hub.hovered_title = None;
-                }
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .w_full()
-                    .text_size(px(13.6))
-                    .line_height(relative(1.3))
-                    .font_weight(FontWeight::BOLD)
-                    .truncate()
-                    .child(name),
-            )
-            .children(bubble)
-    }
-    pub(super) fn ht(&self, key: &str) -> String {
-        self.i18n.section("addons", key)
-    }
-    fn hub_control(
-        &mut self,
-        id: String,
-        label: String,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        self.hub_raw_control(id, label, action, cx)
-            .hover(|d| d.bg(rgba(0xffffff16)))
-    }
-    fn hub_raw_control(
-        &mut self,
-        id: String,
-        label: String,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let focus = self
-            .hub
-            .focus
-            .entry(id.clone())
-            .or_insert_with(|| cx.focus_handle())
-            .clone();
-        let blocked = self.hub.busy || self.hub.inspecting;
-        button_frame(cx, SharedString::from(id.clone()))
-            .debug_selector(move || id.clone())
-            .when(!blocked, |d| d.track_focus(&focus).tab_index(0))
-            .when(blocked, |d| d.opacity(0.45))
-            .focus(|d| d.border_color(rgb(palette(cx).accent)))
-            .on_click(cx.listener({
-                let action = action.clone();
-                move |s, _, window, cx| {
-                    if !blocked {
-                        s.hub_execute(action.clone(), window, cx);
-                    }
-                    cx.stop_propagation();
-                }
-            }))
-            .on_key_down(cx.listener(move |s, e: &KeyDownEvent, window, cx| {
-                if blocked {
-                    return;
-                }
-                let key = e.keystroke.key.as_str();
-                if ["up", "down"].contains(&key)
-                    && s.hub.menu.is_none()
-                    && matches!(&action, Action::Categories | Action::Versions(_))
-                {
-                    s.hub_execute(action.clone(), window, cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                if s.hub_menu_key(key, window, cx) {
-                    cx.stop_propagation();
-                    return;
-                }
-                if ["enter", "space"].contains(&key) {
-                    s.hub_execute(action.clone(), window, cx);
-                    cx.stop_propagation();
-                }
-            }))
-            .when(!label.is_empty(), |d| d.child(label))
-    }
-    fn hub_link(
-        &mut self,
-        id: String,
-        label: String,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let accent = rgb(palette(cx).accent);
-        self.hub_raw_control(id, label, action, cx)
-            .h_auto()
-            .min_h(px(16.))
-            .p_0()
-            .border_0()
-            .rounded_none()
-            .bg(transparent_black())
-            .justify_start()
-            .gap(px(5.))
-            .text_color(rgb(palette(cx).muted))
-            .hover(move |d| d.bg(transparent_black()).text_color(accent))
-    }
-    fn hub_icon(
-        &mut self,
-        id: String,
-        name: &str,
-        label: String,
-        action: Action,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        self.hub_control(id, String::new(), action, cx)
-            .size(px(30.))
-            .px_0()
-            .rounded(px(9.))
-            .tooltip(move |_, cx| cx.new(|_| Tip(label.clone())).into())
-            .child(icon(cx, name).size(px(15.)))
-    }
     pub(crate) fn addon_overview_error(&self) -> Option<&str> {
         self.hub.overview_error.as_deref()
     }
@@ -333,7 +207,8 @@ impl Shell {
             && !self.hub.guide
             && self.hub.configure.is_none()
             && self.hub.details.selected.is_none()
-            && self.hub.scroll.offset().y > px(-210.);
+            && self.hub_browsing(cx)
+            && self.hub.scroll.offset().y > px(-150.);
         if self.hub.banner_focus.contains_focused(w, cx) {
             self.hub.banner_since = Instant::now();
         }
@@ -394,6 +269,7 @@ impl Shell {
                 .text_size(px(12.))
                 .child(icon(cx, "hub-info").size(px(14.))),
         );
+        let subpage = self.hub.guide || in_subpage;
         let mut body = div()
             .id("addon-hub-scroll")
             .debug_selector(|| "addon-hub-page".into())
@@ -402,8 +278,11 @@ impl Shell {
             .overflow_y_scroll()
             .track_scroll(&self.hub.scroll)
             .p(px(24.))
+            .when(!subpage, |d| d.pt(px(20.)))
             .flex()
             .flex_col();
+        let mut bar = None;
+        let mut messages = None;
         if self.hub.guide {
             body = body.child(self.hub_guide(cx));
         } else if let Some(id) = self.hub.configure.clone() {
@@ -423,89 +302,10 @@ impl Shell {
         } else if self.hub.details.selected.is_some() {
             body=body.child(self.hub_details(width,cx));
         } else {
-            body = body
-                .child(self.hub_banner(width, cx))
-                .child(self.hub_navigation(width, cx));
-            if self.hub.import {
-                body = body.child(self.hub_local(cx));
-            }
-            if let Some(error) = self.hub.error.as_ref().or(self.hub.overview_error.as_ref()) {
-                body = body.child(div().mb_3().text_color(rgb(0xff8d8d)).child(error.clone()));
-            }
-            if self
-                .hub
-                .overview
-                .as_ref()
-                .is_some_and(|o| o.catalog_warning)
-            {
-                body = body.child(
-                    div()
-                        .mb_3()
-                        .text_color(rgb(0xffc17a))
-                        .child(self.ht("catalog_cache_invalid")),
-                );
-            }
-            let entries = self.hub_entries(cx);
-            if self.hub.overview.is_none() {
-                if self.hub.overview_loading {
-                    body = body.child(div().py_5().child(self.ht("loading")));
-                }
-            } else if entries.is_empty() {
-                let key = if !self.hub.search.read(cx).content.is_empty() {
-                    "no_results"
-                } else if self.hub.installed {
-                    "no_installed"
-                } else {
-                    "no_packages"
-                };
-                body = body.child(
-                    div()
-                        .min_h(px(180.))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .gap_3()
-                        .text_color(rgb(p.muted))
-                        .text_size(px(12.8))
-                        .child(icon(cx, "hub-puzzle").size(px(36.)))
-                        .child(self.ht(key)),
-                );
-            }
-            body = body.child(
-                div()
-                    .mb(px(14.))
-                    .text_size(px(12.48))
-                    .line_height(relative(1.65))
-                    .text_color(rgb(p.muted))
-                    .child(self.ht("independence_notice"))
-                    .child(
-                        self.hub_link(
-                            "hub-report".into(),
-                            self.ht("report_hub"),
-                            Action::Report(String::new()),
-                            cx,
-                        )
-                        .h_auto()
-                        .px_0()
-                        .bg(transparent_black())
-                        .border_0()
-                        .text_color(rgb(p.accent))
-                        .underline(),
-                    ),
-            );
-            if !entries.is_empty() {
-                let columns = (((width + 14.) / 244.).floor().clamp(1., 4.) as usize)
-                    .min(entries.len()) as u16;
-                body = body.child(
-                    div()
-                        .grid()
-                        .grid_cols(columns)
-                        .flex_shrink_0()
-                        .gap(px(14.))
-                        .children(entries.iter().map(|entry| self.hub_card(entry, cx))),
-                );
-            }
+            let content = width.min(home::MAX_WIDTH);
+            bar = Some(self.hub_store_bar(content, cx));
+            messages = self.hub_messages(content, cx);
+            body = body.child(self.hub_home(content, cx));
         }
         if self
             .hub
@@ -522,68 +322,10 @@ impl Shell {
             .font_family(crate::widgets::typography::BODY)
             .text_color(rgb(p.text))
             .child(header)
+            .children(bar)
+            .children(messages)
             .child(body)
             .into_any_element()
-    }
-    pub(crate) fn hub_entries(&self, cx: &App) -> Vec<peligames_addon_kit::catalog::Entry> {
-        let query = self.hub.search.read(cx).content.to_lowercase();
-        self.hub
-            .overview
-            .as_ref()
-            .map(|o| {
-                o.entries()
-                    .into_iter()
-                    .filter(|e| {
-                        let m = &e.manifest;
-                        (cfg!(test)
-                            || m.entrypoints.ui.as_deref() == Some("ui/index.native.json"))
-                            && (self.hub.category == "all"
-                                || peligames_desktop::addons::category(m) == self.hub.category)
-                            && (!self.hub.installed
-                                || o.state.addons.get(&m.id).is_some_and(|a| {
-                                    a.selected.as_ref().is_some_and(|v| {
-                                        a.versions.get(v).is_some_and(|ver| {
-                                            cfg!(test)
-                                                || ver.manifest.entrypoints.ui.as_deref()
-                                                    == Some("ui/index.native.json")
-                                        })
-                                    })
-                                }))
-                            && format!("{} {}", m.name, m.summary)
-                                .to_lowercase()
-                                .contains(&query)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-}
-
-pub(crate) struct Tip(pub(crate) String);
-impl Render for Tip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette(cx);
-        div()
-            .max_w(px(320.))
-            .whitespace_normal()
-            .line_height(relative(1.4))
-            .px(px(12.))
-            .py(px(8.))
-            .rounded(px(10.))
-            .bg(rgb(p.surface))
-            .border_1()
-            .border_color(Hsla::from(rgb(p.accent)).opacity(0.32))
-            .shadow(vec![BoxShadow {
-                color: Hsla::from(rgba(0x00000070)),
-                offset: point(px(0.), px(6.)),
-                blur_radius: px(14.),
-                spread_radius: px(0.),
-            }])
-            .font_family(crate::widgets::typography::BODY)
-            .font_weight(FontWeight::MEDIUM)
-            .text_size(px(12.))
-            .text_color(rgb(p.text))
-            .child(self.0.clone())
     }
 }
 

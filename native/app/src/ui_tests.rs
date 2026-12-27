@@ -1417,6 +1417,10 @@ fn addon_hub_is_integrated_and_filters_use_the_real_snapshot(cx: &mut TestAppCon
     let snapshot = services.addon_overview().unwrap();
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut s = Shell::new(services, root.join("home"), window, cx);
+        // Resizing also slides the sidebar for 300 ms of real time. At 1000 px the bar of the store
+        // has two rows until the sidebar has given it enough width, so a control could move between
+        // reading its position and clicking on it.
+        s.preferences.reduce_motion = true;
         s.hub.loaded = true;
         s.hub.overview = Some(snapshot);
         s.route = Route::AddonHub;
