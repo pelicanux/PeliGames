@@ -117,8 +117,11 @@ fn flatpak_steam_explains_the_sandbox_and_blocks_the_unfocused_limit(cx: &mut Te
     cx.run_until_parked();
     click(cx, "overlay-bg-fps-switch");
     cx.update(|_, cx| {
-        let draft = &view.read(cx).details_runtime.settings.draft;
+        let settings = &view.read(cx).details_runtime.settings;
+        let draft = &settings.draft;
         assert_eq!((draft.overlay_enabled, draft.background_fps), (Some(true), None));
+        // The switch itself is blocked: nothing was tried and refused.
+        assert_eq!(settings.error, None);
     });
 }
 
