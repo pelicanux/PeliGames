@@ -375,16 +375,6 @@ pub(crate) fn existing_command(root: &Path, path: &Path) -> Result<Option<String
     }))
 }
 
-/// Exports or refreshes a launcher-neutral PeliRun profile under `$XDG_DATA_HOME/pelirun`.
-pub fn export_launch_profile(
-    name: &str,
-    installation_path: &Path,
-    advanced: &AdvancedSettings,
-) -> Result<Export, String> {
-    let root = default_root()?;
-    export_launch_profile_at(&root, None, name, installation_path, advanced)
-}
-
 /// Exports or refreshes a launcher-neutral PeliRun profile in the given PeliRun root.
 pub fn export_launch_profile_at(
     root: &Path,

@@ -204,12 +204,15 @@ fn claim(root: &Path, request: &OpenRequest) -> Result<Option<Claimed>, String> 
 
 fn load(root: PathBuf, requests: OpenRequests, notes: Notes) -> Opening {
     match open_services(true) {
-        Ok((profile, services)) => Opening::Launcher(Box::new(Launcher {
-            profile,
-            services,
-            requests,
-            notes,
-        })),
+        Ok((profile, services)) => {
+            services.update_pelirun_in_background();
+            Opening::Launcher(Box::new(Launcher {
+                profile,
+                services,
+                requests,
+                notes,
+            }))
+        }
         Err(OpenError::Storage(error)) => {
             blocked(Reason::Storage { root, error }, Some(requests))
         }

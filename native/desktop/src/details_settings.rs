@@ -77,6 +77,7 @@ impl DesktopServices {
         let idx = index(self.root());
         let updated =
             game_settings::update_settings_at(&idx, settings, execution::prefix_in_use)?;
+        self.refresh_pelirun_profile(&updated)?;
         entry_to_library_game(updated)
     }
 
@@ -110,6 +111,7 @@ impl DesktopServices {
             section,
             execution::prefix_in_use,
         )?;
+        self.refresh_pelirun_profile(&entry)?;
         entry_to_library_game(entry)
     }
 
@@ -244,32 +246,6 @@ impl DesktopServices {
             &entry.path,
             &launcher,
             "applications-games",
-        )
-    }
-
-    pub fn export_pelirun_profile(
-        &self,
-        name: &str,
-        installation_path: &Path,
-        advanced: &AdvancedSettings,
-    ) -> Result<PeliRunExport, String> {
-        peligames_core::launch_profiles::export_launch_profile(name, installation_path, advanced)
-    }
-
-    pub fn export_pelirun_profile_in(
-        &self,
-        root: &Path,
-        helper_bytes: Option<&[u8]>,
-        name: &str,
-        installation_path: &Path,
-        advanced: &AdvancedSettings,
-    ) -> Result<PeliRunExport, String> {
-        peligames_core::launch_profiles::export_launch_profile_at(
-            root,
-            helper_bytes,
-            name,
-            installation_path,
-            advanced,
         )
     }
 }

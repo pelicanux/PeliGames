@@ -13,6 +13,7 @@ pub mod winetricks;
 mod wine_tool_launch;
 pub mod installation;
 pub mod interface;
+mod launch_profiles;
 pub mod launch_request;
 pub mod library;
 pub mod nav_hover;

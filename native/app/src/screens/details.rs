@@ -96,7 +96,7 @@ pub struct State {
     anchor_bounds: std::cell::RefCell<BTreeMap<String, Rc<Cell<Bounds<Pixels>>>>>,
     pub dropdown: Option<DetailsDropdown>,
     pub proton_query_subscription: Option<Subscription>,
-    pub pelirun: Option<pelirun::PeliRunModalState>,
+    pub(crate) pelirun: pelirun::State,
     pub settings: settings_state::DetailsSettingsState,
     steam_setup: steam_setup::State,
 }
@@ -704,8 +704,7 @@ impl Shell {
         if self.close_steam_setup_dialog(window, cx) {
             return true;
         }
-        if self.details_runtime.pelirun.take().is_some() {
-            cx.notify();
+        if self.close_pelirun_popup(window, cx) {
             return true;
         }
         if self.tab == GameTab::Addon
@@ -808,7 +807,7 @@ impl Shell {
             );
         }
         self.steam_setup_dialog(window, cx)
-            .or_else(|| self.pelirun_modal_layer(cx))
+            .or_else(|| self.pelirun_popup_layer(window, cx))
             .or_else(|| self.reset_confirm_modal_layer(cx))
     }
     fn detail_control(&self, key: &str, cx: &mut Context<Self>) -> FocusHandle {
@@ -1246,7 +1245,7 @@ mod tests {
             );
         });
 
-        // 3. Options: Proton searchable picker + DLL pills + PeliRun modal + layered Escape.
+        // 3. Options: Proton searchable picker + DLL pills + layered Escape.
         view.update(cx, |s, cx| {
             s.tab = GameTab::Options;
             cx.notify();
@@ -1312,56 +1311,7 @@ mod tests {
             .unwrap();
         assert!(after_dll_reset.dll_overrides.is_empty());
 
-        // PeliRun isolated export modal: target switching + layered Escape dismissal.
-        let pelirun_root = root.join("pelirun-isolated");
-        std::fs::create_dir_all(root.join("prefix")).unwrap();
-        view.update(cx, |s, cx| {
-            // MangoHUD binary is not guaranteed on PATH inside isolated CI containers.
-            s.details_runtime.settings.draft.mangohud_enabled = Some(false);
-            s.details_runtime.settings.draft.mangohud_fps_limit = None;
-            s.details_runtime.pelirun = Some(super::pelirun::PeliRunModalState {
-                game_name: "Details fixture".into(),
-                installation: root.join("prefix").to_string_lossy().into_owned(),
-                target: super::pelirun::PeliRunTarget::Steam,
-                export: None,
-                busy: false,
-                error: None,
-                copied_key: None,
-                help_open: false,
-                custom_fixture: Some((pelirun_root.clone(), b"#!/bin/sh\n".to_vec())),
-            });
-            s.export_pelirun_profile_async(cx);
-        });
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("details-pelirun-modal").is_some());
-        cx.update(|_, cx| {
-            let p = view.read(cx).details_runtime.pelirun.as_ref().unwrap();
-            assert!(!p.busy);
-            assert!(p.error.is_none(), "unexpected error: {:?}", p.error);
-            assert!(p.export.is_some());
-        });
-        assert!(pelirun_root.join("pelirun").is_file());
-        let heroic_btn = cx.debug_bounds("pelirun-target-Heroic").unwrap();
-        cx.simulate_click(heroic_btn.center(), Modifiers::default());
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            assert_eq!(
-                view.read(cx)
-                    .details_runtime
-                    .pelirun
-                    .as_ref()
-                    .map(|p| p.target),
-                Some(super::pelirun::PeliRunTarget::Heroic)
-            );
-        });
-        // Escape closes PeliRun modal BEFORE closing Game Details.
-        cx.simulate_keystrokes("escape");
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            assert!(view.read(cx).details_runtime.pelirun.is_none());
-            assert!(matches!(view.read(cx).route, Route::Game(_)));
-        });
-        // Second Escape closes Game Details.
+        // Escape closes Game Details.
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         cx.update(|_, cx| {

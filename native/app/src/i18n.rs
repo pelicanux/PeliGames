@@ -403,6 +403,10 @@ impl Translations {
             .cloned()
             .unwrap_or_else(|| key.into())
     }
+    /// Texts of one section, for views that outlive the borrow of the shell.
+    pub fn section_texts(&self, section: &str) -> BTreeMap<String, String> {
+        self.sections.get(section).cloned().unwrap_or_default()
+    }
     pub fn modern(&self, key: &str) -> String {
         self.modern.get(key).cloned().unwrap_or_else(|| key.into())
     }

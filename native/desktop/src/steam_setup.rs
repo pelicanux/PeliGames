@@ -5,10 +5,7 @@ use crate::{
     library::{LibraryGame, Sources},
 };
 pub use peligames_core::external_settings::steam_setup::Manual;
-use peligames_core::{
-    external_settings::{self, steam_setup},
-    launch_profiles,
-};
+use peligames_core::external_settings::{self, steam_setup};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -38,7 +35,7 @@ impl DesktopServices {
         };
         Ok(steam_setup::pending(
             &sources.home,
-            &launch_profiles::default_root()?,
+            &self.pelirun_root()?,
             &game,
             &saved,
         ))
@@ -57,7 +54,7 @@ impl DesktopServices {
         let root = self.root();
         let reference = &sources.peligames_config;
         let home = &sources.home;
-        let profiles = launch_profiles::default_root()?;
+        let profiles = self.pelirun_root()?;
         match action {
             Action::Revert => steam_setup::revert(root, reference, home, &profiles, &game)?,
             Action::Restart => steam_setup::restart(root, reference, home, &profiles, &game)?,

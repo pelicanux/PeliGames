@@ -134,7 +134,7 @@ impl Shell {
                     Event::Host(id) if id == "feature-report" && panel.read(cx).addon_id() == "mangohud" => {
                         s.details_runtime.report_requested = true;
                     }
-                    Event::Host(id) if id == "pelirun" => s.open_pelirun_modal(cx),
+                    Event::Host(id) if id == "pelirun" => s.show_pelirun_in_panel(&panel, id, cx),
                     Event::Host(id) if id == "manage-nr" => {
                         if let Some(m) = s
                             .installed_detail_addons()
