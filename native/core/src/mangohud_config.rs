@@ -430,30 +430,6 @@ fn apply_environment(command: &mut Command, config_path: &Path, display: bool, l
         );
     }
 }
-pub fn apply(command: &mut Command, enabled: bool, limit: Option<u32>) -> Result<(), String> {
-    if limit.is_some_and(|fps| fps > 1000) {
-        return Err("Informe um limite de FPS entre 0 e 1000.".into());
-    }
-    apply_with_override(command, enabled, limit, None)
-}
-pub fn apply_with_override(
-    command: &mut Command,
-    enabled: bool,
-    limit: Option<u32>,
-    display_override: Option<bool>,
-) -> Result<(), String> {
-    apply_with_preset(command, enabled, limit, display_override, None)
-}
-pub fn apply_with_preset(
-    command: &mut Command,
-    enabled: bool,
-    limit: Option<u32>,
-    display_override: Option<bool>,
-    preset: Option<&super::mangohud_presets::Preset>,
-) -> Result<(), String> {
-    apply_with_preset_at(&directory()?, command, enabled, limit, display_override, preset)
-}
-
 pub fn apply_with_preset_at(
     dir: &Path,
     command: &mut Command,
@@ -1090,7 +1066,8 @@ mod per_game_display_tests {
     fn performance_explicitly_disabled_game_clears_inherited_monitoring() {
         let mut command = Command::new("game");
         command.env("MANGOHUD", "1");
-        apply_with_override(&mut command, true, Some(0), Some(false)).unwrap();
+        let dir = std::env::temp_dir().join(format!("peligames-hud-off-{}", uuid::Uuid::new_v4()));
+        apply_with_preset_at(&dir, &mut command, true, Some(0), Some(false), None).unwrap();
         let value = |key: &str| {
             command
                 .get_envs()
