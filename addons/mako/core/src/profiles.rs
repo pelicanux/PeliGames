@@ -322,6 +322,12 @@ pub fn prepare(
     Ok(script)
 }
 
+/// Turns MAKO off for a game that stopped using this profile without going through `prepare`.
+pub fn retire(storage: &Path, key: &str, script: &Path) -> Result<(), String> {
+    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    snapshots::retire(&storage.join("profiles"), key, Some(script))
+}
+
 /// Reading a selection must not allocate files or rename a legacy profile.
 pub fn selected(storage: &Path, key: &str) -> Result<Option<Settings>, String> {
     let profiles = storage.join("profiles");

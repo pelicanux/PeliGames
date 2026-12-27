@@ -187,3 +187,26 @@ fn unknown_errors_and_controls_keep_their_detail() {
     );
     assert!(error.contains("advanced.unknown"));
 }
+
+#[test]
+fn being_turned_off_by_the_host_frees_the_runtime_and_keeps_the_settings() {
+    let mut host = Host::enabled();
+    host.act("game.multiplier", "4").unwrap();
+    host.act("game.mode", "quality").unwrap();
+    host.act("advanced.model", "lossless-scaling").unwrap();
+    // Another frame generator was turned on: the host changes only its own record.
+    host.context["launch"]["selection"]["enabled"] = false.into();
+    host.context["launch"]["selection"]["data"]["enabled"] = false.into();
+    // While the game is open its profile is left alone.
+    host.context["running"] = true.into();
+    hides(&host.view(), "management", &["\"runtime.remove\""]);
+    host.context["running"] = false.into();
+    let view = host.view();
+    shows(&view, "management", &["\"runtime.remove\""]);
+    hides(&view, "management", &["desligue-o antes"]);
+    host.act("game.enabled", "true").unwrap();
+    let saved = host.saved();
+    assert_eq!((saved.multiplier, saved.enabled), (4, true));
+    assert_eq!(saved.mako_fg_mode, "quality");
+    assert_eq!(saved.frame_generation_model, "mako-fg");
+}

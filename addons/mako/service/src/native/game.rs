@@ -42,6 +42,9 @@ impl Game {
                 .map(PathBuf::from)
                 .find(|script| mako::profiles::read(root, script).is_ok())
         });
+        if let Some(profile) = profile.as_deref().filter(|_| !enabled && !context.running) {
+            release(drafts, root, key, profile);
+        }
         let name = context.game_name.clone().unwrap_or_else(|| "MAKO".into());
         let state = mako::game::inspect(root, key, profile.as_deref())?;
         let stored = selection.is_some() || mako::profiles::selected(root, key)?.is_some();
@@ -97,6 +100,16 @@ impl Game {
         }
         mako::find_lossless_dll(&self.launch.steam_libraries)
             .map(|path| path.to_string_lossy().into_owned())
+    }
+}
+
+/// The host turns MAKO off by itself when another frame generator is turned on. The profiles
+/// would still hold their runtime, and a choice that was waiting would turn MAKO back on.
+fn release(drafts: &Drafts, root: &Path, key: &str, profile: &Path) {
+    if mako::profiles::read(root, profile).is_ok_and(|settings| settings.enabled) {
+        // Without success the runtime only stays in use until the next view.
+        let _ = mako::profiles::retire(root, key, profile);
+        drafts.update(key, |draft| draft.pending = None);
     }
 }
 
