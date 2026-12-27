@@ -279,16 +279,14 @@ impl Shell {
                         linear_color_stop(rgba(0x05081000), 1.),
                     )),
             )
-            // In a narrow window the text of the last banner needs the place of its logo.
-            .children((index != 3 || width >= 760.).then(|| {
-                self.hub.banner_media.logos.get(index).cloned()
-            }).flatten().map(|logo| {
+            // The same place in every banner.
+            .children(self.hub.banner_media.logos.get(index).cloned().map(|logo| {
                 img(logo)
                     .absolute()
-                    .right(relative(if index == 3 { 0.27 } else { 0.04 }))
-                    .top(relative(if index == 3 { 0.12 } else { 0.08 }))
-                    .w(relative(if index == 3 { 0.18 } else { 0.29 }))
-                    .h(relative(if index == 3 { 0.76 } else { 0.84 }))
+                    .right(relative(0.04))
+                    .top(relative(0.08))
+                    .w(relative(0.29))
+                    .h(relative(0.84))
                     .object_fit(ObjectFit::Contain)
             }))
             .child(copy.with_animation(
