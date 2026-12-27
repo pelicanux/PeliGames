@@ -49,6 +49,7 @@ pub(crate) fn open(installer: Installer, cx: &mut App) -> anyhow::Result<AnyWind
             window_min_size: Some(window_size::MINIMUM),
             titlebar: None,
             window_decorations: Some(WindowDecorations::Client),
+            app_id: Some(crate::window_identity::INSTALLER.into()),
             ..Default::default()
         },
         move |window, cx| {
