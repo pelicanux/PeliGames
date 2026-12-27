@@ -34,6 +34,7 @@ pub mod maintenance;
 
 pub mod update_channel;
 
+pub mod appimage;
 pub mod bounded_logs;
 pub mod gpu;
 pub mod mangohud_config;

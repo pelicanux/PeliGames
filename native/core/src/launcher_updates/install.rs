@@ -1,6 +1,6 @@
 //! Replaces the running launcher with a downloaded package and starts the new one.
 use super::{download::Downloaded, policy};
-use crate::pelinstall;
+use crate::{appimage, pelinstall};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -148,47 +148,10 @@ fn replace_extracted(
     package: &Path,
     start: &dyn Fn(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    extract(package, root).map_err(apply_error)?;
-    start(&root.join("peligames")).map_err(|error| match restore_extracted(root) {
+    appimage::extract(package, root).map_err(apply_error)?;
+    start(&appimage::command_in(root)).map_err(|error| match restore_extracted(root) {
         Ok(()) => apply_error(error),
         Err(restore) => apply_error(format!("{error}; {restore}")),
-    })
-}
-
-/// Uses the runtime inside the AppImage, which needs neither FUSE nor other tools.
-fn extract(package: &Path, root: &Path) -> Result<(), String> {
-    let staging = root.join(format!(".app-{}", uuid::Uuid::new_v4()));
-    fs::create_dir(&staging).map_err(|error| error.to_string())?;
-    let result = extract_in(&staging, package, root);
-    let _ = fs::remove_dir_all(&staging);
-    result
-}
-
-fn extract_in(staging: &Path, package: &Path, root: &Path) -> Result<(), String> {
-    let output = Command::new(package)
-        .arg("--appimage-extract")
-        .current_dir(staging)
-        .env_remove("APPIMAGE")
-        .env_remove("APPDIR")
-        .env_remove("LD_LIBRARY_PATH")
-        .env_remove("LD_PRELOAD")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .output()
-        .map_err(|error| error.to_string())?;
-    let extracted = staging.join("squashfs-root");
-    if !output.status.success() || !extracted.join("AppRun").is_file() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    let (app, previous) = (root.join("app"), root.join("app.previous"));
-    if fs::symlink_metadata(&previous).is_ok_and(|metadata| metadata.is_dir()) {
-        fs::remove_dir_all(&previous).map_err(|error| error.to_string())?;
-    }
-    // A running version keeps working after its folder is renamed.
-    fs::rename(&app, &previous).map_err(|error| error.to_string())?;
-    fs::rename(&extracted, &app).map_err(|error| {
-        let _ = fs::rename(&previous, &app);
-        error.to_string()
     })
 }
 

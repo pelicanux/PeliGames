@@ -2,6 +2,7 @@
 use crate::{state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};
+mod appimage;
 mod launcher_log;
 #[derive(Default)]
 pub struct State {
@@ -9,11 +10,23 @@ pub struct State {
     pub(crate) reset_open: bool,
     pub(super) log: launcher_log::State,
     reset_material: dialog::Material,
+    scroll: ScrollHandle,
     pub developer: bool,
     pub frames: std::collections::VecDeque<Instant>,
     pub last_meter: Option<Instant>,
     pub last_activity: Option<Instant>,
     pub meter: String,
+}
+impl State {
+    /// Every visit starts at the top.
+    pub(crate) fn enter(&mut self, experimental_updates: bool) {
+        self.channel = Some(experimental_updates);
+        self.scroll.set_offset(Point::default());
+    }
+    /// The AppImage options are the last ones of the page.
+    pub(crate) fn show_appimage(&self) {
+        self.scroll.scroll_to_bottom();
+    }
 }
 // preferences.css + modernPreferences.css: 14px section spacing, 20px padding,
 // 18px radius, flat modern-card background. Not the generic widgets::panel.
@@ -92,7 +105,7 @@ impl Shell {
                     self.i18n.section("ui-preference-pages", "view_the_tour"),
                     "installation-info",
                 )
-                .on_click(cx.listener(|s, _, _, cx| s.pending("Apresentação nativa", cx))),
+                .on_click(cx.listener(|s, _, _, cx| s.open_welcome(cx))),
             ),
         );
         let diagnostics = section(cx, self.mt("diagnostics"), p("logsHint"))
@@ -198,6 +211,7 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.maintenance.scroll)
             .px(px(24.))
             .pt(px(18.))
             .pb(px(32.))
@@ -230,6 +244,7 @@ impl Shell {
                     .child(updates)
                     .child(diagnostics)
                     .child(reset)
+                    .children(self.appimage_section(cx))
                     .child(tour),
             )
             .into_any_element()

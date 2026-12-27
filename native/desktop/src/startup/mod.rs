@@ -233,6 +233,7 @@ fn load(root: PathBuf, requests: OpenRequests, notes: Notes) -> Opening {
     match open_services(true) {
         Ok((profile, services)) => {
             services.update_pelirun_in_background();
+            services.refresh_menu_in_background();
             let updated = services.clone();
             std::thread::spawn(move || updated.finish_launcher_update());
             Opening::Launcher(Box::new(Launcher {

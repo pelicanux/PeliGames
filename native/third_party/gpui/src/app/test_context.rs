@@ -126,7 +126,44 @@ impl TestAppContext {
         let background_executor = BackgroundExecutor::new(arc_dispatcher.clone());
         let foreground_executor = ForegroundExecutor::new(arc_dispatcher);
         let platform = TestPlatform::new(background_executor.clone(), foreground_executor.clone());
-        let asset_source = Arc::new(());
+        Self::with_platform(
+            dispatcher,
+            background_executor,
+            foreground_executor,
+            platform,
+            Arc::new(()),
+            fn_name,
+        )
+    }
+
+    /// An application whose windows lay out real text and can be drawn by `Window::capture`,
+    /// without a display server. It needs a GPU.
+    #[cfg(all(target_os = "linux", any(feature = "wayland", feature = "x11")))]
+    pub fn rendering(assets: impl crate::AssetSource) -> Self {
+        let dispatcher = TestDispatcher::new(StdRng::seed_from_u64(0));
+        let shared = Arc::new(dispatcher.clone());
+        let background_executor = BackgroundExecutor::new(shared.clone());
+        let foreground_executor = ForegroundExecutor::new(shared);
+        let platform =
+            TestPlatform::rendering(background_executor.clone(), foreground_executor.clone());
+        Self::with_platform(
+            dispatcher,
+            background_executor,
+            foreground_executor,
+            platform,
+            Arc::new(assets),
+            None,
+        )
+    }
+
+    fn with_platform(
+        dispatcher: TestDispatcher,
+        background_executor: BackgroundExecutor,
+        foreground_executor: ForegroundExecutor,
+        platform: Rc<TestPlatform>,
+        asset_source: Arc<dyn crate::AssetSource>,
+        fn_name: Option<&'static str>,
+    ) -> Self {
         let http_client = http_client::FakeHttpClient::with_404_response();
         let text_system = Arc::new(TextSystem::new(platform.text_system()));
 

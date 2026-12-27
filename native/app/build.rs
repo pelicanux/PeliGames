@@ -9,6 +9,7 @@ fn main() -> std::io::Result<()> {
     writeln!(output, "pub const ASSETS: &[(&str, &[u8])] = &[")?;
     embed(&assets.join("shell"), Path::new(""), &mut output)?;
     embed(&assets.join("addons"), Path::new("addons"), &mut output)?;
+    embed(&assets.join("welcome"), Path::new("welcome"), &mut output)?;
     writeln!(output, "];")
 }
 

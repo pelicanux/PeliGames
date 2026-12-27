@@ -87,7 +87,10 @@ impl Shell {
                         return false;
                     }
                     // The page in use is not taken away; the game opens as soon as it is left.
-                    if shell.navigation_blocked(cx) || shell.installation_holds_page(cx) {
+                    if shell.navigation_blocked(cx)
+                        || shell.installation_holds_page(cx)
+                        || shell.appimage.read(cx).busy()
+                    {
                         if !std::mem::replace(&mut told, true) {
                             let message = shell.startup_text("game_waiting");
                             shell.push_notice("info", None, message, None, cx);
@@ -113,6 +116,7 @@ impl Shell {
             self.push_notice("error", None, message, None, cx);
             return;
         };
+        self.welcome.update(cx, |tour, cx| tour.dismiss(cx));
         if !self.showing_details_of(index) {
             self.library_open(index, cx);
         }
