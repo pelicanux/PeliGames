@@ -8,6 +8,7 @@ pub mod game;
 pub mod management;
 pub mod mangohud;
 pub mod profiles;
+mod snapshots;
 pub mod support;
 pub mod versions;
 pub use peligames_mod_config::write_atomic_bytes as write;

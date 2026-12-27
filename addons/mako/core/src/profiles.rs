@@ -1,4 +1,4 @@
-use crate::{dll_valid, validate_runtime_at, versions, Settings};
+use crate::{dll_valid, snapshots, validate_runtime_at, versions, Settings};
 use crate::{profile_key, write};
 use std::{
     fs,
@@ -320,6 +320,10 @@ pub fn prepare(
     let serialized = serde_json::to_vec(&settings).map_err(|e| e.to_string())?;
     write(&base.with_extension("json"), &serialized, 0o600)?;
     write(&selection_file(&profiles, key, label)?, &serialized, 0o600)?;
+    snapshots::claim(&script, key)?;
+    if !settings.enabled {
+        snapshots::retire(&profiles, key, previous)?;
+    }
     Ok(script)
 }
 

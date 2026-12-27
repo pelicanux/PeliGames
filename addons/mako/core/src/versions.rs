@@ -243,7 +243,8 @@ pub async fn check_updates(storage: &Path, backend: String, force: bool) -> Resu
     })
 }
 /// Only profiles in this application's private directory are considered. Old
-/// snapshot files count too: pending Steam changes may still reference them.
+/// snapshot files count too: pending Steam changes may still reference them,
+/// until MAKO is turned off in their game.
 fn referenced(storage: &Path, backend: &str, version: &str) -> Result<bool, String> {
     referenced_at(&storage.join("profiles"), backend, version)
 }
