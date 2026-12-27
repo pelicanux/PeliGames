@@ -221,13 +221,70 @@ settings, monitoring/Gamescope flags and enabled core option identifiers.
 PeliRun replaces the context's storage path with the one declared by the recipe.
 Services must preserve literal arguments and use process replacement for the
 game, without introducing a shell. Native launch does not start a stdio worker
-or depend on the launcher remaining open. Disabled or removed packages bypass
-this entrypoint; modified or incompatible active packages fail verification.
+or depend on the launcher remaining open. Disabled packages, removed packages and
+versions whose files are gone bypass this entrypoint and the game opens normally;
+modified or incompatible active packages fail verification.
 
-The host persists module data in `addon_launch`, bounded to 16 integrations and
-32 KiB per payload. Module-specific validation belongs to its service. Legacy
+The call goes outside every other wrapper, in direct launches, PeliRun profiles and
+Steam launch options:
+
+```text
+<pelirun> --addon <id> <launcher folder> <launcher version> <LaunchContext JSON> -- <original argv...>
+```
+
+#### Choosing whether a game uses the integration
+
+The host saves the choice; the service only asks for it. Answer `native.action`, or
+finish a job, with:
+
+```json
+{"launch": {"selection": {"enabled": true, "data": {"any": "settings"}}}}
+```
+
+`data` is a JSON object owned by the service, up to 32 KiB, and comes back unchanged
+except for `enabled`, which the host writes inside it to match the choice. It is what
+the launch entrypoint later receives in `LaunchContext.settings`. To turn the
+integration off, send `enabled: false` with the same `data`, so that its settings are
+kept. A game holds up to 16 integrations.
+
+The host refuses the choice, and shows the reason, when the package does not declare
+`native-launch`, the game is running, or the launcher cannot control how that game
+opens. Turning on a `frame-generation` package turns off every other one in the same
+game without discarding its settings; other categories can be combined.
+
+A `launch` answer with `line` instead of `selection` keeps its own meaning: it sets, or
+with `null` removes, the environment the integration needs in the game's launch options,
+and requires `game-files`.
+
+#### What the interface receives
+
+Packages that declare `native-launch` get a `launch` block in the
+[context](sdk/src/native_ui/launch.rs) of every view and action:
+
+| Field | Content |
+| --- | --- |
+| `supported` | The launcher can save a choice for this game |
+| `selection` | `enabled` and `data` last saved, or null |
+| `directory` | Folder of the game's executable, for reading |
+| `flatpak` | The game belongs to a launcher installed as Flatpak |
+| `gamescope`, `monitoring` | Whether each one is on for this game |
+| `options` | Identifiers of the launch options turned on |
+| `competing` | Names of what turning this one on would turn off |
+| `executable` | `bits` (32, 64 or null) and `windows` |
+| `graphics_devices` | `name` and `pci_address` of each device |
+| `steam_libraries` | Steam library folders |
+
+Every integration also receives `running` in the context, and a new view is requested
+when the game opens or closes. Packages without `game-files` receive no `directory` in
+the context and open without one.
+
+Unknown fields inside `launch` are ignored by the SDK, and packages that do not declare
+the capability never receive the block.
+
+Choices are saved in `addon_launch` with the game's settings. Legacy
 top-level values can be read by identifier without linking their schema into
-the host. Package selection changes refresh exported launch profiles.
+the host. Enabling, disabling, updating or removing a package that declares
+`native-launch` refreshes exported launch profiles.
 
 `jobs` supplies bounded operation tracking and `protocol::TransferProgress` for
 services that download components. `files` supplies managed directory checks
