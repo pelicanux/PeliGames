@@ -31,8 +31,10 @@ fn check_at(
         return Ok(());
     }
     let saved = read_saved_external_settings(root, config_root, target.external_id);
-    let chosen_proton =
-        !target.native_linux && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
+    // Bottles owns the runner of its bottles, so a version saved here was never chosen here.
+    let chosen_proton = !target.native_linux
+        && target.launcher != "Bottles"
+        && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
     let mut advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
     // Judged as the command will be: an old script is worth what its add-on is worth now.
     addon_launch::migrate(&mut advanced, root)?;
@@ -201,6 +203,10 @@ mod tests {
         ] {
             assert!(fixture.check("Heroic", adjusted.clone()).is_err(), "{adjusted}");
         }
+
+        fixture.process("35", &["/usr/bin/python3", "/usr/bin/bottles"], "");
+        fixture.check("Bottles", json!({"proton": "/runners/Proton"})).unwrap();
+        assert!(fixture.check("Bottles", overlay.clone()).is_err());
 
         let untouched = json!({
             "overlay_enabled": false,
