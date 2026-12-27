@@ -1346,8 +1346,9 @@ mod tests {
         let _operation = manager.operation.lock().unwrap();
         assert!(manager
             .configure_storage(None)
-            .is_err_and(|failure| failure.kind == FailureKind::Busy
-                && failure.message.contains("Aguarde")));
+            .is_err_and(
+                |failure| failure.kind == FailureKind::Busy && failure.message.contains("Aguarde")
+            ));
     }
     #[test]
     fn custom_replay_duration_is_validated_and_does_not_limit_manual_recording() {

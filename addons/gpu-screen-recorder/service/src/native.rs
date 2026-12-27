@@ -1,8 +1,10 @@
 //! Screens of the recorder, described for the launcher to draw.
 mod capture;
 mod capture_errors;
+mod clips;
 mod game;
 mod general;
+mod library;
 mod management;
 mod more;
 mod more_actions;
@@ -86,13 +88,20 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         Some(game) if screen.recorder.ready() => {
             vec![
                 capture::category(&screen, game),
+                library::category(&screen, game),
                 general,
                 usage,
                 management,
             ]
         }
         // The launcher opens the first available tab, so the missing step comes first.
-        Some(_) => vec![management, capture::locked(t), general, usage],
+        Some(game) => vec![
+            management,
+            capture::locked(t),
+            library::category(&screen, game),
+            general,
+            usage,
+        ],
         None => vec![management, general, usage],
     };
     let subpage = game
@@ -106,7 +115,7 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
             }
             Some(more::page(&screen, game, level))
         });
-    let refresh = if screen.capturing() {
+    let refresh = if screen.capturing() || service.native.clips.reading() {
         BUSY_REFRESH_MS
     } else {
         IDLE_REFRESH_MS
@@ -135,6 +144,7 @@ fn action(
         ("runtime", _) => management::action(service, t, game, id),
         ("general", _) => general::action(service, t, id, value),
         ("more", Some(game)) => more_actions::action(service, t, game, id, &value),
+        ("library", Some(game)) => library::action(service, t, game, id, &value),
         ("capture", Some(game)) => capture::action(service, t, game, id, &value),
         _ => Err(error("Unknown recorder action")),
     }

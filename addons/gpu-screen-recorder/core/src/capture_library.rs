@@ -101,6 +101,55 @@ pub fn title(path: &Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
+/// Local date and time of a recording.
+pub struct Moment {
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+}
+pub fn moment(seconds: u64) -> Option<Moment> {
+    let seconds = libc::time_t::try_from(seconds).ok()?;
+    let mut local: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&seconds, &mut local) }.is_null() {
+        return None;
+    }
+    Some(Moment {
+        year: local.tm_year + 1900,
+        month: local.tm_mon as u8 + 1,
+        day: local.tm_mday as u8,
+        hour: local.tm_hour as u8,
+        minute: local.tm_min as u8,
+    })
+}
+/// Which kind of capture gave a video its automatic name, before anyone renamed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutomaticName {
+    Recording,
+    Replay,
+}
+pub fn automatic_name(title: &str) -> Option<AutomaticName> {
+    if title
+        .strip_prefix("session-")
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+    {
+        return Some(AutomaticName::Recording);
+    }
+    let (kind, date) = title.split_once('_')?;
+    if date.is_empty()
+        || !date
+            .bytes()
+            .all(|c| c.is_ascii_digit() || b"-_".contains(&c))
+    {
+        return None;
+    }
+    match kind {
+        "Video" => Some(AutomaticName::Recording),
+        "Replay" => Some(AutomaticName::Replay),
+        _ => None,
+    }
+}
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
@@ -345,9 +394,7 @@ fn details_at(root: &Path, folder: &Path, path: &Path, generate: bool) -> Result
     .and_then(|bytes| parse_probe(&bytes))
     {
         Ok(v) => v,
-        Err(e) => {
-            return Ok(unavailable(Default::default(), e))
-        }
+        Err(e) => return Ok(unavailable(Default::default(), e)),
     };
     let thumbnail = root.join(format!("{key}.jpg"));
     let temporary = root.join(format!("{key}-{}.jpg", uuid::Uuid::new_v4()));
@@ -406,6 +453,26 @@ mod tests {
             .unwrap()
             .fps
             .is_none());
+    }
+    #[test]
+    fn only_names_nobody_chose_are_automatic() {
+        for (title, kind) in [
+            (
+                "session-0b0d1a52-9f5e-4d57-8a51-2f7a3f1f6a10",
+                Some(AutomaticName::Recording),
+            ),
+            ("Video_2026-12-27_14-05-33", Some(AutomaticName::Recording)),
+            ("Replay_2026-12-27_14-05-33", Some(AutomaticName::Replay)),
+            ("session-final", None),
+            ("Replay_do chefe", None),
+            ("Replay_", None),
+            ("Minha partida", None),
+        ] {
+            assert_eq!(automatic_name(title), kind, "{title}");
+        }
+        let moment = moment(1_798_300_800).unwrap();
+        assert_eq!(moment.year, 2026);
+        assert!((1..=12).contains(&moment.month) && (1..=31).contains(&moment.day));
     }
     #[test]
     fn renames_file_preserves_contents_extension_and_rejects_collisions_and_escaping_paths() {

@@ -1,5 +1,6 @@
 mod recording;
 mod settings;
+mod videos;
 
 use super::*;
 use crate::fixture::Profile;
