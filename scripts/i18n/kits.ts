@@ -2,10 +2,10 @@ import {readFile, writeFile, mkdir, readdir} from "node:fs/promises";
 import {resolve, join} from "node:path";
 import {validateCatalogs, checkMessages, definitionErrors, root, type Definition, type Messages} from "./catalogs";
 function locale(tag: string) {if (Intl.getCanonicalLocales(tag)[0] !== tag) throw Error("Use a canonical BCP 47 locale tag");}
-function catalogueDirectory(projectRoot: string) {return join(projectRoot, "src/i18n/locales");}
+function catalogueDirectory(projectRoot: string) {return join(projectRoot, "native/app/locales");}
 function external(folder: string, projectRoot: string) {
   const path = resolve(folder), source = catalogueDirectory(projectRoot);
-  if (path === source || path.startsWith(source + "/")) throw Error("Use a kit folder outside src/i18n/locales");
+  if (path === source || path.startsWith(source + "/")) throw Error("Use a kit folder outside native/app/locales");
   return path;
 }
 export async function exportKit(tag: string, output: string, projectRoot = root) {
