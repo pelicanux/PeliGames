@@ -1,7 +1,7 @@
 use crate::{
-    AnyElement, AnyEntity, AnyWeakEntity, App, Bounds, ContentMask, Context, Element, ElementId,
-    Entity, EntityId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, PaintIndex,
-    Pixels, PrepaintStateIndex, Render, Style, StyleRefinement, TextStyle, WeakEntity,
+    AnyElement, AnyEntity, AnyWeakEntity, App, Bounds, ContentMask, Context, CornerClip, Element,
+    ElementId, Entity, EntityId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
+    PaintIndex, Pixels, PrepaintStateIndex, Render, Style, StyleRefinement, TextStyle, WeakEntity,
 };
 use crate::{Empty, Window};
 use anyhow::Result;
@@ -22,6 +22,7 @@ struct AnyViewState {
 struct ViewCacheKey {
     bounds: Bounds<Pixels>,
     content_mask: ContentMask<Pixels>,
+    corner_clip: CornerClip<Pixels>,
     text_style: TextStyle,
 }
 
@@ -203,11 +204,13 @@ impl Element for AnyView {
                 global_id.unwrap(),
                 |element_state, window| {
                     let content_mask = window.content_mask();
+                    let corner_clip = window.corner_clip();
                     let text_style = window.text_style();
 
                     if let Some(mut element_state) = element_state
                         && element_state.cache_key.bounds == bounds
                         && element_state.cache_key.content_mask == content_mask
+                        && element_state.cache_key.corner_clip == corner_clip
                         && element_state.cache_key.text_style == text_style
                         && !window.dirty_views.contains(&self.entity_id())
                         && !window.refreshing
@@ -243,6 +246,7 @@ impl Element for AnyView {
                             cache_key: ViewCacheKey {
                                 bounds,
                                 content_mask,
+                                corner_clip,
                                 text_style,
                             },
                         },

@@ -841,6 +841,7 @@ pub struct Window {
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
+    pub(crate) corner_clip_stack: Vec<CornerClip<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     pub(crate) image_cache_stack: Vec<AnyImageCache>,
     pub(crate) rendered_frame: Frame,
@@ -1224,6 +1225,7 @@ impl Window {
             rendered_entity_stack: Vec::new(),
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
+            corner_clip_stack: Vec::new(),
             element_opacity: 1.0,
             requested_autoscroll: None,
             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
@@ -1299,6 +1301,27 @@ impl ContentMask<Pixels> {
     pub fn intersect(&self, other: &Self) -> Self {
         let bounds = self.bounds.intersect(&other.bounds);
         ContentMask { bounds }
+    }
+}
+
+/// The rounded area that cuts what an element's children paint. Complements [`ContentMask`], which
+/// is only rectangular. Without radii it cuts nothing.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[repr(C)]
+pub struct CornerClip<P: Clone + Debug + Default + PartialEq> {
+    /// The area whose corners are cut
+    pub bounds: Bounds<P>,
+    /// The radius of each corner
+    pub corner_radii: Corners<P>,
+}
+
+impl CornerClip<Pixels> {
+    /// Scale the shape's pixel units by the given scaling factor.
+    pub fn scale(&self, factor: f32) -> CornerClip<ScaledPixels> {
+        CornerClip {
+            bounds: self.bounds.scale(factor),
+            corner_radii: self.corner_radii.scale(factor),
+        }
     }
 }
 
@@ -2400,6 +2423,27 @@ impl Window {
         }
     }
 
+    /// Invoke the given function cutting what it paints to a rounded shape. Unlike content masks,
+    /// nested shapes do not intersect: the innermost one applies.
+    /// This method should only be called during element drawing.
+    pub fn with_corner_clip<R>(
+        &mut self,
+        clip: Option<CornerClip<Pixels>>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.invalidator.debug_assert_paint_or_prepaint();
+        let Some(clip) = clip else { return f(self) };
+        self.corner_clip_stack.push(clip);
+        let result = f(self);
+        self.corner_clip_stack.pop();
+        result
+    }
+
+    /// The rounded shape cutting the current element; without radii when there is none.
+    pub(crate) fn corner_clip(&self) -> CornerClip<Pixels> {
+        self.corner_clip_stack.last().cloned().unwrap_or_default()
+    }
+
     /// Updates the global element offset relative to the current offset. This is used to implement
     /// scrolling. This method should only be called during the prepaint phase of element drawing.
     pub fn with_element_offset<R>(
@@ -2825,6 +2869,7 @@ impl Window {
                 } else {
                     1.
                 },
+                corner_clip: self.corner_clip().scale(factor),
             });
         }
     }
@@ -2852,6 +2897,7 @@ impl Window {
                 content_mask: content_mask.scale(scale_factor),
                 corner_radii: corner_radii.scale(scale_factor),
                 color: shadow.color.opacity(opacity),
+                corner_clip: self.corner_clip().scale(scale_factor),
             });
         }
     }
@@ -2880,6 +2926,7 @@ impl Window {
             corner_radii: quad.corner_radii.scale(scale_factor),
             border_widths: quad.border_widths.scale(scale_factor),
             border_style: quad.border_style,
+            corner_clip: self.corner_clip().scale(scale_factor),
         });
     }
 
@@ -2893,6 +2940,7 @@ impl Window {
         let content_mask = self.content_mask();
         let opacity = self.element_opacity();
         path.content_mask = content_mask;
+        path.corner_clip = self.corner_clip();
         let color: Background = color.into();
         path.color = color.opacity(opacity);
         self.next_frame
@@ -2932,6 +2980,7 @@ impl Window {
             color: style.color.unwrap_or_default().opacity(element_opacity),
             thickness: style.thickness.scale(scale_factor),
             wavy: if style.wavy { 1 } else { 0 },
+            corner_clip: self.corner_clip().scale(scale_factor),
         });
     }
 
@@ -2963,6 +3012,7 @@ impl Window {
             thickness: style.thickness.scale(scale_factor),
             color: style.color.unwrap_or_default().opacity(opacity),
             wavy: 0,
+            corner_clip: self.corner_clip().scale(scale_factor),
         });
     }
 
@@ -3023,6 +3073,7 @@ impl Window {
                 color: color.opacity(element_opacity),
                 tile,
                 transformation: TransformationMatrix::unit(),
+                corner_clip: self.corner_clip().scale(scale_factor),
             });
         }
         Ok(())
@@ -3084,6 +3135,7 @@ impl Window {
                 content_mask,
                 tile,
                 opacity,
+                corner_clip: self.corner_clip().scale(scale_factor),
             });
         }
         Ok(())
@@ -3147,6 +3199,7 @@ impl Window {
             color: color.opacity(element_opacity),
             tile,
             transformation,
+            corner_clip: self.corner_clip().scale(scale_factor),
         });
 
         Ok(())
@@ -3242,6 +3295,7 @@ impl Window {
             rounded_clip_bounds: viewport.scale(scale_factor),
             tile,
             opacity,
+            corner_clip: self.corner_clip().scale(scale_factor),
         });
         Ok(())
     }

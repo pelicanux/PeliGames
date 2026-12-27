@@ -450,6 +450,7 @@ impl Render for NoticeWindow {
             .flex_col()
             .overflow_hidden()
             .rounded(px(16.))
+            .clip_corners()
             .border_1()
             .border_color(Hsla::from(rgb(colors.accent)).opacity(0.25))
             .bg(rgb(colors.background))
