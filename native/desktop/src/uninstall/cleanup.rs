@@ -72,6 +72,9 @@ impl Inventory {
         {
             warnings.push(format!("Tempo de jogo: {err}"));
         }
+        if let Err(err) = Self::clean_launch_profiles(root, &directories) {
+            warnings.push(format!("Perfis PeliRun: {err}"));
+        }
         let result = Self::clean_cache(root, artwork, directories);
         if let Err(err) = result {
             warnings.push(err);
@@ -80,6 +83,24 @@ impl Inventory {
             warnings.push(format!("Ícones dos atalhos: {err}"));
         }
         warnings
+    }
+
+    /// Another entry of the same installation still uses its exported profile.
+    fn clean_launch_profiles(root: &Path, directories: &BTreeSet<String>) -> Result<(), String> {
+        let kept: BTreeSet<_> = Self::read(root)?
+            .records
+            .into_iter()
+            .flat_map(|record| record.entries)
+            .map(|entry| entry.directory)
+            .collect();
+        let profiles = crate::launch_profiles::root_for(root)?;
+        for directory in directories.difference(&kept) {
+            peligames_core::launch_profiles::remove_installation_at(
+                &profiles,
+                Path::new(directory),
+            )?;
+        }
+        Ok(())
     }
 
     fn clean_cache(

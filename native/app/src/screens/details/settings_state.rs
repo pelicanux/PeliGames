@@ -1471,15 +1471,6 @@ pub(super) fn details_segment_btn(
         .child(div().min_w_0().truncate().child(label))
 }
 
-pub(super) fn details_pill(
-    cx: &App,
-    id: impl Into<ElementId>,
-    label: String,
-    active: bool,
-) -> Stateful<Div> {
-    details_segment_btn(cx, id, label, active, false)
-}
-
 pub(super) fn neural_switch(cx:&App,id:impl Into<ElementId>,on:bool,disabled:bool)->Stateful<Div>{
     crate::widgets::toggle::option(cx,id,on,disabled)
 }

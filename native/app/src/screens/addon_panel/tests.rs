@@ -1,5 +1,7 @@
 use super::{Action, Control, DesktopServices, Panel, View, ui};
-use gpui::{Context, Focusable, Modifiers, TestAppContext, point, px, size};
+use gpui::{
+    AppContext, Context, Focusable, InteractiveElement, Modifiers, Styled, TestAppContext, point, px, size,
+};
 fn fixture(cx: &mut Context<Panel>) -> (std::path::PathBuf, Panel) {
     let root =
         std::env::temp_dir().join(format!("peligames-native-addon-ui-{}", std::process::id()));
@@ -174,6 +176,66 @@ fn a_hero_carrying_the_page_title_replaces_the_text_header(cx: &mut TestAppConte
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("native-subpage-title").is_some());
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+#[gpui::test]
+fn the_host_replaces_its_button_with_progress_and_then_with_its_own_view(cx: &mut TestAppContext) {
+    struct Answer;
+    impl gpui::Render for Answer {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut Context<Self>,
+        ) -> impl gpui::IntoElement {
+            gpui::div()
+                .debug_selector(|| "host-answer".into())
+                .h(px(40.))
+        }
+    }
+    let mut root = None;
+    let requests = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (path, mut panel) = fixture(cx);
+        root = Some(path);
+        let mut view = (*panel.view.take().unwrap()).clone();
+        let section = &mut view.categories[0].sections[0];
+        section.columns = false;
+        section.controls = vec![Control::Host {
+            id: "command".into(),
+            label: "Command".into(),
+            enabled: true,
+        }];
+        panel.view = Some(view.into());
+        let requests = requests.clone();
+        cx.subscribe(&cx.entity(), move |_, _, event, _| {
+            if matches!(event, super::Event::Host(id) if id == "command") {
+                requests.set(requests.get() + 1);
+            }
+        })
+        .detach();
+        panel
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext| {
+        let button = cx.debug_bounds("native-host-command").unwrap();
+        cx.simulate_click(button.center(), Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx);
+    assert_eq!(requests.get(), 1);
+    view.update(cx, |panel, cx| {
+        panel.set_host_slot("command", Some(super::HostSlot::Pending("Wait".into())), cx);
+    });
+    cx.run_until_parked();
+    click(cx);
+    assert_eq!(requests.get(), 1);
+    view.update(cx, |panel, cx| {
+        let answer = cx.new(|_| Answer);
+        panel.set_host_slot("command", Some(super::HostSlot::Content(answer.into())), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("native-host-command").is_none());
+    assert!(cx.debug_bounds("host-answer").unwrap().size.width > px(300.));
     std::fs::remove_dir_all(root.unwrap()).unwrap();
 }
 #[gpui::test]

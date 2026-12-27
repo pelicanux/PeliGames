@@ -62,7 +62,7 @@ impl DesktopServices {
                                 self.root(),
                                 &home.join(".config/PeliGames"),
                                 home,
-                                &peligames_core::launch_profiles::default_root()?,
+                                &self.pelirun_root()?,
                                 &crate::external_settings::target(game)?,
                             )?;
                         }

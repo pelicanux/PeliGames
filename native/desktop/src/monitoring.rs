@@ -315,7 +315,12 @@ impl DesktopServices {
             .parent()
             .ok_or("Pasta de configuração indisponível.")?
             .join("MangoHud");
-        peligames_core::mangohud_config::save_at(&dir, &system, settings)
+        let path = peligames_core::mangohud_config::save_at(&dir, &system, settings)?;
+        // Exported profiles carry the panel configuration of each game.
+        self.refresh_pelirun_profiles().map_err(|error| {
+            format!("MangoHUD salvo, mas não foi possível atualizar os perfis PeliRun: {error}")
+        })?;
+        Ok(path)
     }
     pub fn monitoring_presets(&self) -> Result<Vec<Preset>, String> {
         peligames_core::mangohud_presets::list_from(&self.monitoring_directory()?)

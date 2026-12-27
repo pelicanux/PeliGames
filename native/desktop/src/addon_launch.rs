@@ -94,7 +94,7 @@ impl DesktopServices {
         if steam {
             peligames_core::external_settings::steam::set_mod_options(
                 &sources.home,
-                &launch_profiles::default_root()?,
+                &self.pelirun_root()?,
                 &crate::external_settings::target(&updated)?,
                 line,
             )?;

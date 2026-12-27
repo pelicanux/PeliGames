@@ -51,6 +51,10 @@ pub struct TextInput {
     pub compact_line_height: Option<f32>,
     pub masked: bool,
     pub max_len: Option<usize>,
+    /// Like `<input readonly>`: the text can be selected and copied, never changed.
+    /// Focusing the field selects all of it.
+    pub(crate) read_only: bool,
+    was_focused: bool,
     pub(crate) emit_blur: bool,
     blur_subscription: Option<gpui::Subscription>,
     caret_visible: bool,
@@ -132,6 +136,9 @@ impl TextInput {
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         if self.selected_range.is_empty() {
             self.select_to(self.previous_boundary(self.cursor_offset()), cx)
         }
@@ -139,6 +146,9 @@ impl TextInput {
     }
 
     fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         if self.selected_range.is_empty() {
             self.select_to(self.next_boundary(self.cursor_offset()), cx)
         }
@@ -151,6 +161,11 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.read_only && !self.focus_handle.is_focused(window) {
+            // The next render selects the text.
+            self.focus_handle.focus(window);
+            return;
+        }
         self.focus_handle.focus(window);
         self.caret_visible = true;
         self.caret_task = None;
@@ -196,6 +211,9 @@ impl TextInput {
         }
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
         if !self.masked && !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
@@ -368,6 +386,9 @@ impl EntityInputHandler for TextInput {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.read_only {
+            return;
+        }
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -397,6 +418,9 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.read_only {
+            return;
+        }
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -668,6 +692,14 @@ impl Render for TextInput {
             }));
         }
         let focused = window.is_window_active() && self.focus_handle.is_focused(window);
+        if self.read_only {
+            let gained = !self.was_focused;
+            self.was_focused = self.focus_handle.is_focused(window);
+            if gained && self.was_focused {
+                self.selection_reversed = false;
+                self.selected_range = 0..self.content.len();
+            }
+        }
         let state = (self.content.clone(), self.selected_range.clone());
         if !focused || !self.selected_range.is_empty() {
             self.caret_task = None;
@@ -775,6 +807,8 @@ impl TextInput {
             compact_line_height: None,
             masked: false,
             max_len: None,
+            read_only: false,
+            was_focused: false,
             emit_blur: false,
             blur_subscription: None,
             caret_visible: true,

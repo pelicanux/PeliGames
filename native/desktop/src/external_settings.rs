@@ -7,7 +7,6 @@ use crate::{
 use peligames_core::{
     external_launchers::DiscoveredExternalGame,
     external_settings::{self, SavedExternalSettings},
-    launch_profiles,
 };
 use std::path::{Path, PathBuf};
 pub(crate) fn target(game: &LibraryGame) -> Result<DiscoveredExternalGame, String> {
@@ -96,7 +95,7 @@ impl DesktopServices {
             self.root(),
             &sources.peligames_config,
             &sources.home,
-            &launch_profiles::default_root()?,
+            &self.pelirun_root()?,
             None,
             &metadata,
             advanced,
