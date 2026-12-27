@@ -7,8 +7,7 @@ remain separate from the PeliGames integration that manages them.
 
 Services start on their first explicit request, after package verification and a
 versioned handshake. Installed UI contributions appear in Settings → Add-ons;
-their code loads only when opened. The existing integrated features continue to
-use their current paths. Reviewed packages are published in the official catalog.
+their code loads only when opened. Reviewed packages are published in the official catalog.
 
 ## Source layout
 
@@ -16,7 +15,7 @@ Each integration has its own directory under `addons/<id>/`. Shared development
 and host infrastructure lives under `addons/_infra/`:
 
 - `sdk/`: Rust contracts, package tooling and service lifecycle.
-- `ui-sdk/`: interface and translation contracts.
+- `ui-sdk/`: contracts of the web interface used by PeliGames 0.5.
 - `shared/`: neutral libraries shared with the host.
 - `template/`: starting point for a new integration.
 - `config/`: reviewed catalog and manifest schema.
@@ -27,12 +26,14 @@ are not installable add-ons.
 
 ## Create an integration
 
-1. Copy `template/` to a new add-on directory.
+1. Copy `template/` to a new add-on directory. Its `ui/` folder is the web sample of
+   PeliGames 0.5: replace it with the native descriptor.
 2. Change the identifier, version, project URL, author and summary in `manifest.json`.
 3. Implement the service using `sdk` with `default-features = false`. The example
    demonstrates initialization, a request, error handling and shutdown.
-4. Implement the interface using the [UI SDK](ui-sdk/README.md). Build the service
-   for each declared platform and compile the interface. Stage **only distributable output**
+4. Describe the interface in the service, as explained in
+   [Native interface](#native-interface). Build the service for each declared
+   platform. Stage **only distributable output**
    in a separate payload directory, including its `LICENSE` and all required
    third-party notices. Do not include source caches, credentials or development files.
 5. Validate the manifest and package the staged directory using the commands below.
@@ -44,8 +45,8 @@ its supported OS/architecture pairs and must contain each declared entrypoint.
 Interface contributions declare a target, unique route and title. An optional
 `descriptions` map supplies card descriptions by language tag (for example, `en`
 and `pt-BR`). Keep these messages in the integration recipe; the host selects its
-current language, then the base language, English or the original title. They require a
-compiled `.js` entrypoint; source TypeScript is not a distributable entrypoint.
+current language, then the base language, English or the original title. They require
+the interface entrypoint `ui/index.native.json`.
 [`manifest.schema.json`](config/manifest.schema.json) provides editor completion and
 structural validation. The Rust SDK also validates SemVer compatibility, dependency
 graphs and package paths; use its validator before submitting an integration.
@@ -57,12 +58,11 @@ sandbox**. Do not pass authentication secrets to add-on interfaces or manifests.
 
 An add-on can live in its own source project, with its own UI, service, tests and
 release versions. Copy the template into that project, then point the service's
-`peligames-addon-kit` dependency and the UI's type-only SDK import at the SDK copy
-used by your development environment. These are build-time contracts, not imports
+`peligames-addon-kit` dependency at the SDK copy used by your development environment. These are build-time contracts, not imports
 of launcher internals. Keep resources used by a service inside its own project;
-do not reference files under the launcher's `src/` or `src-tauri/` directories.
+do not reference files under the launcher's `native/` directory.
 
-The distributable package contains the compiled UI and service executable. The
+The distributable package contains the interface descriptor and service executable. The
 host reads the manifest and connects them through the generic UI/service APIs.
 The service owns feature-specific logic; it is not linked into the launcher just
 to register a new integration. The UI uses the host's controls and theme so it
@@ -92,9 +92,7 @@ cargo build --release --manifest-path addons/_infra/template/service/Cargo.toml
 ```
 
 Stage the resulting executable as `bin/example-service` and include the license
-text. Compile the sample UI with `bunx tsc -p addons/_infra/template/ui/tsconfig.json`
-and stage its `dist/index.js` as `ui/index.js`. Keep build output outside the payload
-directory. Each platform needs its own archive, checksum and byte count. For a
+text. Keep build output outside the payload directory. Each platform needs its own archive, checksum and byte count. For a
 service-only integration, set `entrypoints.ui` to null and clear `contributions`.
 
 ## Catalog and installation
@@ -174,18 +172,8 @@ seconds. A non-zero exit code is reported to the user as a refused link.
 Enable the SDK's `runtime` feature in the launcher. Service executables need only
 the protocol/manifest API and should keep `default-features = false`.
 
-The native UI can call the generic commands without registering feature-specific
-Tauri commands for each add-on:
-
-```ts
-import { invoke } from "@tauri-apps/api/core";
-
-const result = await invoke("addon_service_call", {
-  id: "example-service", method: "echo", params: { value: 42 },
-});
-await invoke("addon_service_stop", { id: "example-service" });
-const statuses = await invoke("addon_service_status");
-```
+The launcher calls every add-on through the same generic interface, without code
+specific to one integration.
 
 `initialize` and `shutdown` are reserved to the host. The first request validates
 the selected package and its dependency closure, starts the executable directly
@@ -213,7 +201,7 @@ object implementation before enabling Windows packages with subprocesses.
 
 SDK embedders must serialize submission with registry mutations. Submit under that
 lock, release it before awaiting `Pending::wait`, and call `reconcile` after changing
-selection. Disable and reconcile before removing package files. The Tauri host
+selection. Disable and reconcile before removing package files. The launcher
 implements this coordination. The runtime is created on demand; it is not started
 by the application's welcome/library screens.
 
@@ -273,10 +261,32 @@ SHA-256. The host validates and atomically caches the catalog; an offline reques
 preserves the last valid cache. A damaged cache falls back to the bundled catalog
 and leaves installed packages manageable.
 
-## Build a self-contained interface
+## Native interface
+
+The launcher draws add-on screens itself. Declare `ui/index.native.json`, containing
+`{"schema_version":1}`, as the `ui` entrypoint and answer two service methods:
+
+- `native.view` receives the context (language and selected game) and returns the
+  title, categories and controls to draw.
+- `native.action` receives the same context plus the control used and its new value,
+  performs the operation and returns the updated view.
+
+The data types live in `peligames_addon_kit::native_ui`
+([contract](sdk/src/native_ui/mod.rs), [controls](sdk/src/native_ui/controls.rs)).
+Texts come from the add-on's own catalogs, such as `ui/locales/en.json` and
+`ui/locales/pt-BR.json`. The [ANR integration](../anr/service/src/native.rs) is a small example.
+Build the `.pg` packages of the integrations in this repository with
+`bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR RELEASE_TAG --native`.
+
+## Web interface of earlier versions
+
+PeliGames 0.5 displayed add-on interfaces compiled from TypeScript. Current versions
+do not display them: an integration that still uses one needs a native interface.
+The AFMF, MAKO and GPU Screen Recorder sources keep the format described in the
+[UI SDK](ui-sdk/README.md) until they are converted.
 
 ```sh
-bun addons/_infra/tools/build-ui.ts addons/optiscaler/ui/src/index.tsx OUTPUT.js
+bun addons/_infra/tools/build-ui.ts addons/afmf/ui/src/index.tsx OUTPUT.js
 ```
 
 The builder compiles one ESM factory, binds React to the host instance, and includes
@@ -292,7 +302,7 @@ Open the add-on store in the left sidebar and choose **Import local add-on**.
 Select the ZIP produced by `pack`, review its name, version and author, then
 choose **Import and enable**. No GitHub repository, release or catalog entry is
 required. A mod's upstream ZIP is not an add-on package: stage the integration's
-compiled UI/service and package its manifest with the SDK first.
+service and interface descriptor and package its manifest with the SDK first.
 
 Local packages are marked **Local · experimental**. They use the same compatibility,
 file-inventory, checksum and extraction checks as catalog packages. Reviewing a

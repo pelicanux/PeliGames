@@ -1,5 +1,8 @@
 # PeliGames UI SDK
 
+> For add-ons displayed by PeliGames 0.5. Current versions use the
+> [native interface](../README.md#native-interface).
+
 The UI contract in `index.d.ts` uses the launcher's React instance and existing
 controls. It is a type-only SDK: add-ons do not bundle React, React DOM or a second
 design system. Start with `../template/ui/src/index.tsx`.
