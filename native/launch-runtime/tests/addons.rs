@@ -379,11 +379,19 @@ fn exported_legacy_profile_uses_registry_and_bypasses_a_disabled_package() {
         "bypass\n;literal\nspace arg\n"
     );
     assert!(legacy.is_file());
+    // Enabled again, so that only the saved settings can keep the integration out.
+    f.store().enable("fixture-native", true, HOST, PLATFORM).unwrap();
+    let bypassed = |case: &str| {
+        let output = run();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(17), "{case}: {error}");
+        let printed = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(printed, "bypass\n;literal\nspace arg\n", "{case}");
+    };
+    for broken in ["{\"backend\":", "{\"enabled\":true}", "{\"backend\":\"../out\"}"] {
+        fs::write(legacy.with_extension("json"), broken).unwrap();
+        bypassed(broken);
+    }
     fs::remove_file(legacy.with_extension("json")).unwrap();
-    let output = run();
-    assert_eq!(output.status.code(), Some(17));
-    assert_eq!(
-        String::from_utf8(output.stdout).unwrap(),
-        "bypass\n;literal\nspace arg\n"
-    );
+    bypassed("missing");
 }
