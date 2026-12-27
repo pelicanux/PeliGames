@@ -21,10 +21,25 @@ fn unique_libraries(candidates: Vec<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
-/// Helper to read ACF files
-pub fn parse_acf_file(path: &Path) -> Option<(String, String, String)> {
-    let content = fs::read_to_string(path).ok()?;
+/// Whether Steam is still bringing the game for the first time. It creates the game's folder as
+/// the download starts. An update of an installed game keeps the build that is on disk, and a
+/// state that cannot be read is no evidence of a download.
+fn first_download_pending(manifest: &str) -> bool {
+    let Ok(document) = crate::external_settings::vdf::vdf(manifest) else {
+        return false;
+    };
+    let number = |key: &str| {
+        let app = document.as_object()?.values().next()?.as_object()?;
+        let (_, value) = app.iter().find(|(name, _)| name.eq_ignore_ascii_case(key))?;
+        value.as_str()?.parse::<u64>().ok()
+    };
+    const FULLY_INSTALLED: u64 = 4;
+    number("StateFlags").is_some_and(|flags| flags & FULLY_INSTALLED == 0)
+        && number("buildid") == Some(0)
+}
 
+/// The app id, name and folder in the text of a manifest.
+fn parse_acf(content: &str) -> Option<(String, String, String)> {
     let mut appid = String::new();
     let mut name = String::new();
     let mut installdir = String::new();
@@ -189,7 +204,13 @@ fn scan_steam_inner(home: &Path, mod_library: bool, source: Option<bool>) -> Vec
             for entry in entries.flatten() {
                 let p = entry.path();
                 if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("acf") {
-                    if let Some((appid, name, installdir)) = parse_acf_file(&p) {
+                    let Ok(manifest) = fs::read_to_string(&p) else {
+                        continue;
+                    };
+                    if first_download_pending(&manifest) {
+                        continue;
+                    }
+                    if let Some((appid, name, installdir)) = parse_acf(&manifest) {
                         let lower_name = name.to_lowercase();
                         if (mod_library
                             && (lower_name.contains("proton")
@@ -272,6 +293,46 @@ mod tests {
         assert_eq!(games[0].name, "Lossless Scaling");
         assert_eq!(games[0].path, common_game.to_string_lossy());
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_game_appears_only_after_its_first_download_ends() {
+        let root =
+            std::env::temp_dir().join(format!("peligames-steam-downloading-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        let steam = home.join(".local/share/Steam");
+        fs::create_dir_all(steam.join("config")).unwrap();
+        fs::write(
+            steam.join("config/libraryfolders.vdf"),
+            format!("\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n", steam.display()),
+        )
+        .unwrap();
+        // Steam creates the folder of the game as the download starts.
+        let app = |id: &str, name: &str, state: &str| {
+            fs::create_dir_all(steam.join("steamapps/common").join(name)).unwrap();
+            let text = format!(
+                "\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"installdir\"\t\t\"{name}\"\n{state}\t\"InstalledDepots\"\n\t{{\n\t}}\n}}\n"
+            );
+            fs::write(steam.join(format!("steamapps/appmanifest_{id}.acf")), text).unwrap();
+        };
+        let state = |flags: &str, build: &str| {
+            format!("\t\"StateFlags\"\t\t\"{flags}\"\n\t\"buildid\"\t\t\"{build}\"\n")
+        };
+        app("10", "Downloading", &state("1026", "0"));
+        app("20", "Installed", &state("4", "777"));
+        app("30", "Updating", &state("1026", "777"));
+        app("40", "Unknown", "");
+        let names = |games: Vec<GameInfo>| {
+            let mut names: Vec<_> = games.into_iter().map(|game| game.name).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(scan_steam_main(&home, false)), ["Installed", "Unknown", "Updating"]);
+
+        app("10", "Downloading", &state("4", "777"));
+        assert_eq!(names(scan_steam_main(&home, false)).len(), 4);
         let _ = fs::remove_dir_all(&root);
     }
 }

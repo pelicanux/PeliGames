@@ -1,5 +1,5 @@
 use serde_json::{Map, Value};
-pub(super) fn vdf(text: &str) -> Result<Value, String> {
+pub(crate) fn vdf(text: &str) -> Result<Value, String> {
     let bytes = text.as_bytes();
     let mut i = 0;
     let mut tokens = Vec::new();

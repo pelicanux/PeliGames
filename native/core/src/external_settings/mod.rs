@@ -9,7 +9,7 @@ mod steam_proton;
 mod steam_selection;
 pub mod steam_setup;
 mod steam_tool;
-mod vdf;
+pub(crate) mod vdf;
 
 use crate::{
     advanced_settings::AdvancedSettings, external_launchers::DiscoveredExternalGame,
