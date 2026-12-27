@@ -80,6 +80,22 @@ fn shortcut_failure_names_the_game_its_error_and_its_log(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn the_new_profile_cannot_be_chosen_when_it_is_not_safe(cx: &mut TestAppContext) {
+    // Without a readable journal nothing proves that the previous files are still there.
+    let reason = Reason::Reset {
+        root: "/missing/.config/PeliGames".into(),
+        error: "interrompida".into(),
+    };
+    let (view, cx) = open(reason, cx);
+    assert!(view.read_with(cx, |notice, _| notice.refusal.is_some()));
+    click("startup-new-profile", cx);
+    view.read_with(cx, |notice, _| {
+        assert!(!notice.busy);
+        assert_eq!(notice.error, None);
+    });
+}
+
+#[gpui::test]
 fn a_refused_action_stays_in_the_window_with_its_error(cx: &mut TestAppContext) {
     let (view, cx) = open(
         Reason::Storage {

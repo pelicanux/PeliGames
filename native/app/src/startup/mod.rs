@@ -12,9 +12,13 @@ use peligames_desktop::{
     startup::{Blocked, Launcher, Opening},
 };
 
-/// Services to close together with the last window.
-struct Running(DesktopServices);
-impl Global for Running {}
+/// The window this process lives for. Others, such as game logs, close together with it.
+struct MainWindow {
+    window: AnyWindowHandle,
+    /// Stopped together with the launcher; a notice loads none.
+    services: Option<DesktopServices>,
+}
+impl Global for MainWindow {}
 
 pub fn run(opening: Opening) {
     if matches!(opening, Opening::Done) {
@@ -25,35 +29,53 @@ pub fn run(opening: Opening) {
         .run(move |cx| {
             widgets::input::init(cx);
             load_fonts(cx);
-            cx.on_window_closed(|cx| {
-                if cx.windows().is_empty() {
-                    if let Some(Running(services)) = cx.try_global::<Running>() {
-                        services.matrix_stop_shortcuts();
-                        services.matrix_stop_call_blocking();
-                    }
-                    cx.quit();
-                }
-            })
-            .detach();
+            end_with_main_window(cx);
             present(opening, cx);
             cx.activate(true);
         });
 }
 
-fn present(opening: Opening, cx: &mut App) {
-    let result = match opening {
-        Opening::Done => return,
-        Opening::Launcher(launcher) => open_launcher(*launcher, cx),
-        Opening::Blocked(blocked) => open_notice(blocked, cx),
-    };
-    if let Err(error) = result {
-        eprintln!("Não foi possível abrir a interface GPUI: {error}");
+/// An auxiliary window never keeps the profile taken by a launcher that can no longer be reached.
+fn end_with_main_window(cx: &mut App) {
+    cx.on_window_closed(|cx| {
+        let open = cx.windows();
+        let services = match cx.try_global::<MainWindow>() {
+            Some(main) if open.contains(&main.window) => return,
+            Some(main) => main.services.clone(),
+            None => None,
+        };
+        for window in open {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+        }
+        if let Some(services) = services {
+            services.matrix_stop_shortcuts();
+            services.matrix_stop_call_blocking();
+        }
         cx.quit();
+    })
+    .detach();
+}
+
+/// Opens the next main window. The previous one, if any, may close from here on.
+fn present(opening: Opening, cx: &mut App) {
+    let (services, result) = match opening {
+        Opening::Done => return,
+        Opening::Launcher(launcher) => {
+            let services = launcher.services.clone();
+            (Some(services), open_launcher(*launcher, cx))
+        }
+        Opening::Blocked(blocked) => (None, open_notice(blocked, cx)),
+    };
+    match result {
+        Ok(window) => cx.set_global(MainWindow { window, services }),
+        Err(error) => {
+            eprintln!("Não foi possível abrir a interface GPUI: {error}");
+            cx.quit();
+        }
     }
 }
 
-fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<()> {
-    cx.set_global(Running(launcher.services.clone()));
+fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
     let bounds = Bounds::centered(None, size(px(1200.), px(820.)), cx);
     cx.open_window(
         WindowOptions {
@@ -96,10 +118,10 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<()> {
             })
         },
     )
-    .map(drop)
+    .map(Into::into)
 }
 
-fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<()> {
+fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
     // Only reads the settings; without a readable profile the defaults still show the reason.
     let preferences = peligames_desktop::paths::launcher_root()
         .and_then(|root| peligames_desktop::preferences::read(&root))
@@ -120,7 +142,7 @@ fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<()> {
             cx.new(|cx| NoticeWindow::new(blocked, &preferences, window, cx))
         },
     )
-    .map(drop)
+    .map(Into::into)
 }
 
 fn load_fonts(cx: &App) {
@@ -144,3 +166,6 @@ fn load_fonts(cx: &App) {
         eprintln!("Fontes embutidas: {error}");
     }
 }
+
+#[cfg(all(test, feature = "ui-tests"))]
+mod tests;

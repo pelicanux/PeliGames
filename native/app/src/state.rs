@@ -371,20 +371,21 @@ impl Shell {
         shell.ensure_matrix_active(cx);
         shell
     }
-    pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
-        if self.launch_teleport.is_some() {
-            return;
-        }
-        if self.route == Route::Install && self.installation_busy {
-            return;
-        }
-        if self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy())
+    /// Whether an operation keeps the current page open; `navigate` does nothing meanwhile.
+    pub(crate) fn navigation_blocked(&self, cx: &App) -> bool {
+        (self.route == Route::Install && self.installation_busy) || self.operation_running(cx)
+    }
+    fn operation_running(&self, cx: &App) -> bool {
+        self.launch_teleport.is_some()
+            || self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy())
             || self.hub.navigation_blocked
             || self.hub.inspecting
             || self.protons.busy()
             || self.protons.confirmation.is_some()
             || self.disks.blocks_navigation()
-        {
+    }
+    pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
+        if self.navigation_blocked(cx) {
             return;
         }
         if self.guard_installation_exit(NavDestination::Page(route), cx) {
@@ -452,16 +453,7 @@ impl Shell {
         cx.notify();
     }
     pub fn activate_navigation(&mut self, target: NavDestination, cx: &mut Context<Self>) {
-        if self.launch_teleport.is_some() {
-            return;
-        }
-        if self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy())
-            || self.hub.navigation_blocked
-            || self.hub.inspecting
-            || self.protons.busy()
-            || self.protons.confirmation.is_some()
-            || self.disks.blocks_navigation()
-        {
+        if self.operation_running(cx) {
             return;
         }
         if matches!(target, NavDestination::Settings(_)) && self.guard_installation_exit(target, cx) {

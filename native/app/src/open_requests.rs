@@ -8,10 +8,11 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
+    addons::LinkFailure,
     launch_request, maintenance,
     startup::{LaunchReport, Notes, OpenRequest, OpenRequests},
 };
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 /// A reset is confirmed only after the launcher stays open for this long.
 const PROFILE_CHECK: Duration = Duration::from_secs(10);
@@ -78,10 +79,19 @@ impl Shell {
             self.rescan_library(cx);
         }
         self.open_requests.showing = Some(cx.spawn(async move |this, cx| {
+            let mut told = false;
             loop {
                 let done = this.update(cx, |shell, cx| {
                     // Positions change while the library is scanned.
                     if shell.library_scanning || shell.launch_teleport.is_some() {
+                        return false;
+                    }
+                    // The page in use is not taken away; the game opens as soon as it is left.
+                    if shell.navigation_blocked(cx) || shell.installation_holds_page(cx) {
+                        if !std::mem::replace(&mut told, true) {
+                            let message = shell.startup_text("game_waiting");
+                            shell.push_notice("info", None, message, None, cx);
+                        }
                         return false;
                     }
                     shell.show_game(&id, cx);
@@ -116,10 +126,15 @@ impl Shell {
                 .background_executor()
                 .spawn(async move { services.open_addon_link(&addon_id, &link) })
                 .await;
-            if result.is_err() {
+            if let Err(failure) = result {
+                let text = match failure {
+                    LinkFailure::NotReceived => "link_not_delivered",
+                    LinkFailure::Refused => "link_refused",
+                    LinkFailure::Unanswered => "link_unanswered",
+                };
                 let _ = this.update(cx, |shell, cx| {
                     let message = shell
-                        .startup_text("link_not_delivered")
+                        .startup_text(text)
                         .replace("{addon}", &addon);
                     shell.push_notice("error", Some(&addon), message, None, cx);
                 });
@@ -154,11 +169,21 @@ impl Shell {
                     .background_executor()
                     .spawn(async move { maintenance::confirm_new_profile(&root) })
                     .await;
-                if let Err(error) = result {
-                    let _ = this.update(cx, |shell, cx| shell.notify_reset_cleanup(error, cx));
-                }
+                let _ = this.update(cx, |shell, cx| match result {
+                    Ok(kept) => shell.notify_kept_files(&kept, cx),
+                    Err(error) => shell.notify_reset_cleanup(error, cx),
+                });
             })
             .detach();
+        }
+    }
+
+    fn notify_kept_files(&mut self, kept: &[PathBuf], cx: &mut Context<Self>) {
+        for path in kept {
+            let message = self
+                .startup_text("previous_files_kept")
+                .replace("{path}", &path.to_string_lossy());
+            self.push_notice("info", None, message, None, cx);
         }
     }
 

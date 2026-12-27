@@ -269,6 +269,10 @@ impl Shell {
         .detach();
     }
     pub(crate) fn library_open(&mut self, index: usize, cx: &mut Context<Self>) {
+        // The open page keeps its own state when it cannot be left.
+        if self.navigation_blocked(cx) {
+            return;
+        }
         self.library_runtime.clear_pointer_hover();
         self.clear_cover();
         self.begin_opening_cover_flight(index);

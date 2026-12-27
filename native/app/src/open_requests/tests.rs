@@ -91,6 +91,60 @@ fn a_shortcut_request_opens_its_game_after_the_scan(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_shortcut_request_waits_for_the_page_in_use(cx: &mut TestAppContext) {
+    let root = Fixture::new("busy");
+    let (view, cx) = shell(&root, cx);
+    view.update(cx, |shell, cx| shell.library_open(0, cx));
+    cx.run_until_parked();
+    view.update(cx, |shell, _| {
+        shell.tab = GameTab::Options;
+        shell.hub.navigation_blocked = true;
+    });
+    let kept = |view: &Entity<Shell>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |shell, _| {
+            assert_eq!(shell.route, Route::Game(0));
+            assert!(shell.showing_details_of(0));
+            assert!(shell.tab == GameTab::Options);
+        })
+    };
+    request(&view, OpenRequest::ShowGame("/games/second.exe".into()), cx);
+    kept(&view, cx);
+    assert!(last_notice(&view, cx).unwrap().contains("será mostrado"));
+    // Opening from the library is refused as a whole too.
+    view.update(cx, |shell, cx| shell.library_open(1, cx));
+    kept(&view, cx);
+    view.update(cx, |shell, _| shell.hub.navigation_blocked = false);
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    view.read_with(cx, |shell, _| {
+        assert_eq!(shell.route, Route::Game(1));
+        assert!(shell.showing_details_of(1));
+    });
+}
+
+#[gpui::test]
+fn a_shortcut_request_does_not_touch_an_unfinished_installation(cx: &mut TestAppContext) {
+    let root = Fixture::new("draft");
+    let (view, cx) = shell(&root, cx);
+    view.update(cx, |shell, cx| {
+        shell.route = Route::Install;
+        shell.game_name.update(cx, |input, cx| input.set_content("Draft".into(), cx));
+    });
+    request(&view, OpenRequest::ShowGame("/games/second.exe".into()), cx);
+    view.read_with(cx, |shell, cx| {
+        assert_eq!(shell.route, Route::Install);
+        assert!(shell.installation_holds_page(cx));
+    });
+    assert!(last_notice(&view, cx).unwrap().contains("será mostrado"));
+    view.update(cx, |shell, cx| {
+        shell.game_name.update(cx, |input, cx| input.set_content(String::new(), cx));
+    });
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    view.read_with(cx, |shell, _| assert_eq!(shell.route, Route::Game(1)));
+}
+
+#[gpui::test]
 fn requests_that_cannot_be_met_are_visible(cx: &mut TestAppContext) {
     let root = Fixture::new("unmet");
     let (view, cx) = shell(&root, cx);
