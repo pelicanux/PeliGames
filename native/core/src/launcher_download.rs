@@ -1,16 +1,46 @@
 //! Download of the official launcher installers, only from the hosts of each publisher.
-use crate::prefix_preparation::check_cancelled;
+use crate::{installation_records::write_json, prefix_preparation::check_cancelled};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
     io::{Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::AtomicBool,
     time::Duration,
 };
 
 const MAX_INSTALLER_BYTES: u64 = 1024 * 1024 * 1024;
 const REDIRECTED: &str = "Redirecionamento do instalador não autorizado.";
+
+/// An installer on disk and where it came from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DownloadedInstaller {
+    pub path: PathBuf,
+    /// Address that served the file, after redirects.
+    pub url: String,
+    pub sha256: String,
+    pub bytes: u64,
+}
+
+impl DownloadedInstaller {
+    /// Keeps in the launcher's folder which file installed it, with which runner.
+    pub(crate) fn record(&self, directory: &Path, id: &str, proton: &str) -> Result<(), String> {
+        #[derive(Serialize)]
+        struct Record<'a> {
+            launcher: &'a str,
+            url: &'a str,
+            sha256: &'a str,
+            bytes: u64,
+            proton: &'a str,
+        }
+        write_json(
+            &directory.join("installer-download.json"),
+            &Record { launcher: id, url: &self.url, sha256: &self.sha256, bytes: self.bytes, proton },
+        )
+        .map_err(|e| format!("Não foi possível guardar o registro do download: {e}"))
+    }
+}
 
 /// Whether the publisher of the launcher called `id` serves its installer from `url`.
 /// Akamai is shared by many companies, so only the exact hosts of each one are accepted there.
@@ -54,7 +84,7 @@ pub async fn download_installer(
     destination: &Path,
     expected_sha256: Option<&str>,
     cancel: &AtomicBool,
-) -> Result<String, String> {
+) -> Result<DownloadedInstaller, String> {
     check_cancelled(cancel)?;
     let url = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
     if !trusted_host(id, &url) {
@@ -126,7 +156,12 @@ pub async fn download_installer(
         let _ = fs::remove_file(destination);
         return Err("SHA-256 do instalador não confere com a receita oficial.".into());
     }
-    Ok(digest)
+    Ok(DownloadedInstaller {
+        path: destination.to_owned(),
+        url: response.url().to_string(),
+        sha256: digest,
+        bytes: total,
+    })
 }
 
 #[cfg(test)]
@@ -161,6 +196,15 @@ mod tests {
         ] {
             assert!(!trusted(id, url), "{id} {url}");
         }
+    }
+
+    #[test]
+    fn a_download_that_cannot_be_recorded_is_an_error() {
+        let file = std::env::temp_dir().join(format!("peligames-record-{}", uuid::Uuid::new_v4()));
+        fs::write(&file, b"not a folder").unwrap();
+        let error = DownloadedInstaller::default().record(&file, "ea-app", "/runner").unwrap_err();
+        assert!(error.starts_with("Não foi possível guardar o registro do download"), "{error}");
+        fs::remove_file(file).unwrap();
     }
 
     #[test]

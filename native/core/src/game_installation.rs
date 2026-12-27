@@ -150,10 +150,12 @@ pub struct LauncherInstallRequest {
     pub installer_override: Option<LocalInstaller>,
 }
 
+pub use crate::launcher_download::DownloadedInstaller;
+
 /// An installer already on disk and the verifier that checks it.
 #[derive(Clone, Debug)]
 pub struct LocalInstaller {
-    pub path: PathBuf,
+    pub download: DownloadedInstaller,
     pub verifier: Arc<Verifier>,
 }
 
@@ -844,17 +846,17 @@ where
         return Err("Informe uma pasta absoluta para o launcher.".into());
     }
     let proton = validate_proton(request.proton.trim())?;
-    let installer_path = match request.installer_override {
+    let installer = match request.installer_override {
         Some(local) => {
-            local.verifier.verify(&recipe.id, &local.path)?;
-            local.path
+            local.verifier.verify(&recipe.id, &local.download.path)?;
+            local.download
         }
         None => {
             // Without a verifier nothing is downloaded or created.
             let verifier = Verifier::embedded()?;
             let cache = paths.root.join("cache/launcher-installers");
             let dest = cache.join(&recipe.download.filename);
-            runtime.block_on(download_installer(
+            let download = runtime.block_on(download_installer(
                 &recipe.id,
                 &recipe.download.url,
                 &dest,
@@ -865,13 +867,14 @@ where
                 let _ = fs::remove_file(&dest);
                 return Err(error);
             }
-            dest
+            download
         }
     };
     check_cancelled(cancel)?;
     installation_layout::claim(&directory)?;
     let prefix = installation_layout::prefix_for(&directory);
     fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
+    installer.record(&directory, &recipe.id, &request.proton)?;
     apply_winetricks_dependencies(&prefix, &proton, &request.dependencies, cancel)?;
     run_installer_at::<S, P, K>(
         index,
@@ -879,7 +882,7 @@ where
         InstallationRequest {
             name: recipe.name,
             directory: directory.to_string_lossy().into_owned(),
-            executable: installer_path.to_string_lossy().into_owned(),
+            executable: installer.path.to_string_lossy().into_owned(),
             proton: proton.to_string_lossy().into_owned(),
             cover_url: None,
         },
@@ -1137,7 +1140,12 @@ printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/U
                 proton: runner.to_string_lossy().into_owned(),
                 dependencies: Vec::new(),
                 installer_override: Some(LocalInstaller {
-                    path: installer,
+                    download: DownloadedInstaller {
+                        path: installer,
+                        url: "https://ubisoft.com/Setup.exe".into(),
+                        sha256: "abc".into(),
+                        bytes: 7,
+                    },
                     verifier: Arc::new(Verifier::load(verifier.as_bytes(), "test").unwrap()),
                 }),
             },
@@ -1156,6 +1164,17 @@ printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/U
         let dest = root.join("Launchers/Ubisoft");
         assert!(is_launcher_prefix(&dest, Some(&outcome.executable)));
         assert!(dest.join(LAUNCHER_MARKER).is_file());
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(dest.join("installer-download.json")).unwrap())
+                .unwrap();
+        let runner = root.join("GE-test");
+        assert_eq!(
+            record,
+            serde_json::json!({
+                "launcher": "ubisoft-connect", "url": "https://ubisoft.com/Setup.exe",
+                "sha256": "abc", "bytes": 7, "proton": runner,
+            })
+        );
         let _ = fs::remove_dir_all(&root);
     }
 

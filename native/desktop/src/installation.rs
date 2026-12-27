@@ -7,7 +7,7 @@ use peligames_core::{
 };
 pub use peligames_core::{
     game_installation::{
-        DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
+        DownloadedInstaller, DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
         LauncherInstallRequest, LauncherRecipe, LocalInstaller,
     },
     installer_verifier::Verifier,
@@ -407,7 +407,7 @@ printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
                     proton: runner.to_string_lossy().into_owned(),
                     dependencies: Vec::new(),
                     installer_override: Some(LocalInstaller {
-                        path: installer,
+                        download: DownloadedInstaller { path: installer, ..Default::default() },
                         verifier: Arc::new(
                             Verifier::load(
                                 &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
