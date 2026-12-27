@@ -163,7 +163,7 @@ __pycache__/
 !/docs/releases/0.5.2.md
 
 # Internal research snapshots stay local; public route fixtures are separate.
-/src-tauri/resources/nexus-games/*-audit.json
+/addons/nexus/resources/nexus-games/*-audit.json
 
 # Dependency notices generated while packaging (scripts/license-notices.sh)
 /licenses/generated/

@@ -1,13 +1,13 @@
 #!/usr/bin/env bun
 // Gera docs/supported-games.md: os jogos com módulo no PeliGames e quanto do suporte está concluído.
 //
-// Lê os módulos e as auditorias de `src-tauri/resources/nexus-games`. Uso:
+// Lê os módulos e as auditorias de `addons/nexus/resources/nexus-games`. Uso:
 //     bun tools/vortex-import/supported-games.ts
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const RESOURCES = join(ROOT, "src-tauri", "resources", "nexus-games");
+const RESOURCES = join(ROOT, "addons", "nexus", "resources", "nexus-games");
 const OUTPUT = join(ROOT, "docs", "supported-games.md");
 const MODULES = ["catalog.json", "palworld.json", "valheim.json", "finalfantasy12.json", "crimsondesert.json",
   "unreal-vortex.json", "unity-vortex.json", "re_engine-vortex.json"];
@@ -65,7 +65,7 @@ const lines = [
   "|---|---|---|",
   ...LEVELS.map(([level, text]) => `| ${level}% | ${text} | ${count(level)} |`),
   "",
-  "Os módulos seguem as regras das extensões do Vortex (oficiais, da comunidade e templates de família). As diferenças de cada jogo estão nas notas dos módulos, em [src-tauri/resources/nexus-games](../src-tauri/resources/nexus-games). Lista gerada por `tools/vortex-import/supported-games.ts`.",
+  "Os módulos seguem as regras das extensões do Vortex (oficiais, da comunidade e templates de família). As diferenças de cada jogo estão nas notas dos módulos, em [addons/nexus/resources/nexus-games](../addons/nexus/resources/nexus-games). Lista gerada por `tools/vortex-import/supported-games.ts`.",
   "",
   "| Jogo | Concluído | Base das regras | Nexus Mods |",
   "|---|---|---|---|",
