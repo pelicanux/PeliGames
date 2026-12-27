@@ -1,3 +1,7 @@
+use crate::{
+    networks::{self, NeuralModel},
+    optiscaler_loader,
+};
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -23,101 +27,21 @@ fn backend_route(script: &str, route: &str) -> String {
     route.to_string()
 }
 
-/// Optional installation parts: int4 mixed, RenoDX, and LumeniteFX (ReShade only).
-/// `None` leaves the
-/// backend's default (off when not run in a terminal).
+/// Optional installation parts. `None` leaves the backend's own default.
+/// LumeniteFX is ReShade only; the loader name is OptiScaler only.
 #[derive(Clone, Copy, Default)]
 pub struct InstallExtras {
     pub int4: Option<bool>,
     pub renodx: Option<bool>,
     pub model: Option<NeuralModel>,
     pub lumenite: Option<bool>,
-}
-#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum NeuralModel {
-    Auto,
-    Small,
-    Experimental,
-    Original,
-}
-
-/// Capability detection keeps RDNA3 and older packages on their original CLI.
-pub fn unified_networks(script: &str) -> bool {
-    script.contains("--model)")
-        && (optimized_network(script) || script.contains("CC_SILVER_AARDWOLD_INT4_MIXED"))
-}
-pub fn optimized_network(script: &str) -> bool {
-    script.contains("CC_SILVER_AARDWOLD_OPTIMIZED")
-}
-pub fn experimental_network(script: &str) -> bool {
-    script.contains("CC_SMALL_FP8_EXPERIMENTAL")
+    pub optiscaler_dll: Option<&'static str>,
 }
 pub fn nr_plugin(script: &str) -> bool {
     script.contains("plugins/dlssnr-amd.asi")
 }
-pub fn selectable_models(script: &str) -> bool {
-    unified_networks(script) || (script.contains("--new-model)") && script.contains("--old-model)"))
-}
 pub fn supports_lumenite(script: &str) -> bool {
     script.contains("--lumenite)") && script.contains("--no-lumenite)")
-}
-
-fn model_arguments(
-    script: &str,
-    extras: InstallExtras,
-    has_small: bool,
-    has_original: bool,
-) -> Result<Vec<&'static str>, String> {
-    // Every supported backend requires the original weights, even in auto mode.
-    if !has_original {
-        return Err("MODEL_BIN_NOT_FOUND".into());
-    }
-    if matches!(
-        extras.model,
-        Some(NeuralModel::Small | NeuralModel::Experimental)
-    ) && extras.int4 == Some(true)
-    {
-        return Err("int4 misto só funciona com o modelo original (310.8.0).".into());
-    }
-    let selectable = selectable_models(script);
-    if extras.model == Some(NeuralModel::Experimental) && !experimental_network(script) {
-        return Err("A rede experimental exige o backend Mochizuki 0.0.8 ou mais recente.".into());
-    }
-    if matches!(
-        extras.model,
-        Some(NeuralModel::Small | NeuralModel::Experimental)
-    ) && (!selectable || !has_small)
-    {
-        return Err(
-            "Modelo novo indisponível. Atualize o backend e extraia a DLL 310.9.16 no assistente."
-                .into(),
-        );
-    }
-    if !selectable {
-        return Ok(vec![]);
-    }
-    let old =
-        extras.model == Some(NeuralModel::Original) || extras.int4 == Some(true) || !has_small;
-    if unified_networks(script) {
-        return Ok(vec![
-            "--model",
-            if extras.int4 == Some(true) {
-                if optimized_network(script) {
-                    "CC_SILVER_AARDWOLD_OPTIMIZED"
-                } else {
-                    "CC_SILVER_AARDWOLD_INT4_MIXED"
-                }
-            } else if old {
-                "CC_SILVER_AARDWOLD"
-            } else if extras.model == Some(NeuralModel::Experimental) {
-                "CC_SMALL_FP8_EXPERIMENTAL"
-            } else {
-                "CC_SMALL_FP8"
-            },
-        ]);
-    }
-    Ok(vec![if old { "--old-model" } else { "--new-model" }])
 }
 
 /// The install.sh arguments for `extras`, or why this backend cannot do them.
@@ -146,7 +70,7 @@ fn extra_arguments(
             });
         }
     }
-    if let Some(int4) = extras.int4.filter(|_| !unified_networks(script)) {
+    if let Some(int4) = extras.int4.filter(|_| !networks::unified(script)) {
         if script.contains("--int4)") {
             arguments.push(if int4 { "--int4" } else { "--no-int4" });
         } else if int4 {
@@ -163,6 +87,9 @@ fn extra_arguments(
         } else if renodx {
             return Err("O backend baixado não tem o estilo RenoDX nesta rota. Atualize o backend e tente de novo.".into());
         }
+    }
+    if route == "optiscaler" {
+        arguments.extend(optiscaler_loader::arguments(script, extras.optiscaler_dll)?);
     }
     Ok((route, arguments))
 }
@@ -270,9 +197,10 @@ pub fn execute_standalone_install(
             super::neural_models::find(&temp_dir.join("dlssnr-amd"), super::neural_models::SMALL)
                 .is_some()
                 || dll_path.is_some();
-        match model_arguments(
+        match networks::arguments(
             &script,
-            extras,
+            extras.model,
+            extras.int4 == Some(true),
             has_small,
             super::neural_models::find(
                 &temp_dir.join("dlssnr-amd"),
@@ -540,6 +468,37 @@ mod tests {
         );
     }
     #[test]
+    fn unified_backends_choose_int4_only_through_the_network() {
+        let script = "--model) CC_SILVER_AARDWOLD_INT4_MIXED --int4) ;; --no-int4) ;; --renodx) ;;";
+        for int4 in [false, true] {
+            let extras = InstallExtras {
+                int4: Some(int4),
+                renodx: Some(true),
+                ..Default::default()
+            };
+            assert_eq!(
+                extra_arguments(script, "optiscaler", extras).unwrap().1,
+                ["--renodx"]
+            );
+        }
+    }
+    #[test]
+    fn loader_name_is_sent_only_on_the_optiscaler_route() {
+        let script = "--optiscaler-dll) ;; --renodx) ;;";
+        let extras = InstallExtras {
+            optiscaler_dll: Some("winmm.dll"),
+            ..Default::default()
+        };
+        assert_eq!(
+            extra_arguments(script, "optiscaler", extras).unwrap().1,
+            ["--optiscaler-dll", "winmm.dll"]
+        );
+        for route in ["reshade-feeder", "reshade-feeder-vulkan", "remove"] {
+            assert!(extra_arguments(script, route, extras).unwrap().1.is_empty());
+        }
+        assert!(extra_arguments("old backend", "optiscaler", extras).is_err());
+    }
+    #[test]
     fn lumenite_requires_capability_and_a_reshade_route() {
         use super::{supports_lumenite, RENAMED_ROUTES};
         let script = "--lumenite) lumenite=1;; --no-lumenite) lumenite=0;;";
@@ -625,176 +584,6 @@ mod tests {
         .is_ok());
         assert!(game.join("backend-ran").exists());
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn neural_model_selection_respects_cache_and_int4() {
-        use super::{model_arguments, NeuralModel};
-        let script = "--new-model) newmodel=1;;\n--old-model) newmodel=0;;";
-        let select = |model, int4, small, original| {
-            model_arguments(
-                script,
-                InstallExtras {
-                    model: Some(model),
-                    int4: Some(int4),
-                    ..Default::default()
-                },
-                small,
-                original,
-            )
-        };
-        assert_eq!(
-            select(NeuralModel::Auto, false, true, true).unwrap(),
-            vec!["--new-model"]
-        );
-        assert_eq!(
-            select(NeuralModel::Auto, false, false, true).unwrap(),
-            vec!["--old-model"]
-        );
-        assert_eq!(
-            select(NeuralModel::Auto, true, true, true).unwrap(),
-            vec!["--old-model"]
-        );
-        assert_eq!(
-            select(NeuralModel::Original, false, true, true).unwrap(),
-            vec!["--old-model"]
-        );
-        assert!(select(NeuralModel::Small, true, true, true).is_err());
-        assert!(select(NeuralModel::Small, false, false, true).is_err());
-        assert!(select(NeuralModel::Original, false, true, false).is_err());
-        assert!(model_arguments(
-            "old backend",
-            InstallExtras {
-                model: Some(NeuralModel::Small),
-                ..Default::default()
-            },
-            true,
-            true
-        )
-        .is_err());
-        assert!(
-            model_arguments("old backend", InstallExtras::default(), false, true)
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn optimized_network_replaces_int4_without_requiring_its_old_alias() {
-        use super::{model_arguments, optimized_network, unified_networks, NeuralModel};
-        let current = "--model) model=$2;; CC_SILVER_AARDWOLD_OPTIMIZED --int4) model=CC_SILVER_AARDWOLD_OPTIMIZED;;";
-        let legacy = "--model) model=$2;; CC_SILVER_AARDWOLD_INT4_MIXED";
-        let extras = InstallExtras {
-            model: Some(NeuralModel::Original),
-            int4: Some(true),
-            ..Default::default()
-        };
-        assert!(unified_networks(current));
-        assert!(optimized_network(current));
-        assert!(!optimized_network(legacy));
-        assert_eq!(
-            model_arguments(current, extras, true, true).unwrap(),
-            ["--model", "CC_SILVER_AARDWOLD_OPTIMIZED"]
-        );
-        assert_eq!(
-            model_arguments(legacy, extras, true, true).unwrap(),
-            ["--model", "CC_SILVER_AARDWOLD_INT4_MIXED"]
-        );
-        assert_eq!(
-            model_arguments(
-                current,
-                InstallExtras {
-                    int4: Some(false),
-                    ..extras
-                },
-                true,
-                true
-            )
-            .unwrap(),
-            ["--model", "CC_SILVER_AARDWOLD"]
-        );
-    }
-
-    #[test]
-    fn unified_networks_use_one_explicit_model_without_overwriting_int4() {
-        use super::{model_arguments, unified_networks, NeuralModel};
-        let script = "--model) model=$2;; CC_SILVER_AARDWOLD_INT4_MIXED --int4) model=CC_SILVER_AARDWOLD_INT4_MIXED;; --no-int4) ignored;; --new-model) model=CC_SMALL_FP8;; --old-model) model=CC_SILVER_AARDWOLD;; --renodx) renodx=1;;";
-        assert!(unified_networks(script));
-        for (model, int4, small, expected) in [
-            (NeuralModel::Auto, false, true, "CC_SMALL_FP8"),
-            (NeuralModel::Small, false, true, "CC_SMALL_FP8"),
-            (NeuralModel::Original, false, true, "CC_SILVER_AARDWOLD"),
-            (
-                NeuralModel::Original,
-                true,
-                true,
-                "CC_SILVER_AARDWOLD_INT4_MIXED",
-            ),
-            (
-                NeuralModel::Auto,
-                true,
-                true,
-                "CC_SILVER_AARDWOLD_INT4_MIXED",
-            ),
-            (NeuralModel::Auto, false, false, "CC_SILVER_AARDWOLD"),
-        ] {
-            let extras = InstallExtras {
-                model: Some(model),
-                int4: Some(int4),
-                renodx: Some(true),
-                ..Default::default()
-            };
-            assert_eq!(
-                model_arguments(script, extras, small, true).unwrap(),
-                ["--model", expected]
-            );
-            let (_, flags) = extra_arguments(script, "optiscaler", extras).unwrap();
-            assert_eq!(flags, ["--renodx"], "int4/model flags must have one owner");
-        }
-        assert!(model_arguments(
-            script,
-            InstallExtras {
-                model: Some(NeuralModel::Small),
-                ..Default::default()
-            },
-            false,
-            true
-        )
-        .is_err());
-    }
-}
-
-#[cfg(test)]
-mod v008_tests {
-    use super::*;
-    const SCRIPT: &str =
-        "--model) CC_SMALL_FP8_EXPERIMENTAL CC_SILVER_AARDWOLD_INT4_MIXED plugins/dlssnr-amd.asi";
-    #[test]
-    fn experimental_model_requires_its_backend_weights_and_cannot_be_int4() {
-        let extras = InstallExtras {
-            model: Some(NeuralModel::Experimental),
-            ..Default::default()
-        };
-        assert_eq!(
-            model_arguments(SCRIPT, extras, true, true).unwrap(),
-            vec!["--model", "CC_SMALL_FP8_EXPERIMENTAL"]
-        );
-        assert!(model_arguments(SCRIPT, extras, false, true).is_err());
-        assert!(
-            model_arguments("--model) CC_SILVER_AARDWOLD_INT4_MIXED", extras, true, true).is_err()
-        );
-        assert!(model_arguments(
-            SCRIPT,
-            InstallExtras {
-                int4: Some(true),
-                ..extras
-            },
-            true,
-            true
-        )
-        .is_err());
-        assert!(nr_plugin(SCRIPT));
-        assert!(!nr_plugin("0.0.7 --model)"));
     }
 }
 

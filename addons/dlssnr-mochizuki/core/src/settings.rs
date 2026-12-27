@@ -1,3 +1,4 @@
+use crate::quality::OptimizedNetwork;
 use peligames_mod_config::{write_atomic as write_settings, DirectoryLock};
 use std::{
     fs,
@@ -371,14 +372,18 @@ pub fn set_options(game_dir: &Path, enabled: bool, renodx: Option<bool>) -> Resu
 pub fn set_enabled(game_dir: &Path, enabled: bool) -> Result<(), String> {
     set_options(game_dir, enabled, None)
 }
-pub fn set_optimized_layers(game_dir: &Path, level: u8) -> Result<(), String> {
+pub fn set_optimized_layers(
+    game_dir: &Path,
+    network: OptimizedNetwork,
+    level: u8,
+) -> Result<(), String> {
     let _write = SETTINGS_WRITE.lock().map_err(|error| error.to_string())?;
     let root = crate::detection::installed_directory(game_dir)
         .ok_or("Neural Rendering is not installed in this game")?;
     let _directory = DirectoryLock::acquire(&root.canonicalize().map_err(|e| e.to_string())?)?;
     let path = root.join("dlssnr-amd.ini");
     let original = read_file(&path)?;
-    let updated = crate::neural_config::with_optimized_layers(&original, level)?;
+    let updated = crate::quality::write(&original, network, level)?;
     write_settings(&path, &updated)
 }
 
@@ -443,6 +448,9 @@ mod startup_mode_tests {
 #[cfg(test)]
 mod saved_options_tests {
     use super::*;
+    fn saved_level(text: &str) -> Option<u8> {
+        crate::quality::read(text, OptimizedNetwork::Original).map(|quality| quality.level)
+    }
     struct Fixture(PathBuf);
     impl Fixture {
         fn new(opti: bool) -> Self {
@@ -495,12 +503,9 @@ mod saved_options_tests {
             let other_before = read_file(&other.0.join("dlssnr-amd.ini")).unwrap();
             let loader = fs::read(f.0.join("dxgi.dll")).unwrap();
             for level in 0..=3 {
-                set_optimized_layers(&f.0, level).unwrap();
+                set_optimized_layers(&f.0, OptimizedNetwork::Original, level).unwrap();
                 let current = read_file(&config).unwrap();
-                assert_eq!(
-                    crate::neural_config::optimized_layers(&current),
-                    Some(level)
-                );
+                assert_eq!(saved_level(&current), Some(level));
                 assert_eq!(
                     get_settings(&f.0).unwrap(),
                     NeuralSettings {
@@ -517,18 +522,15 @@ mod saved_options_tests {
                 other_before
             );
             let confirmed = read_file(&config).unwrap();
-            assert!(set_optimized_layers(&f.0, 4).is_err());
+            assert!(set_optimized_layers(&f.0, OptimizedNetwork::Original, 4).is_err());
             assert_eq!(read_file(&config).unwrap(), confirmed);
-            assert!(set_optimized_layers(&other.0, 1).is_err());
+            assert!(set_optimized_layers(&other.0, OptimizedNetwork::Original, 1).is_err());
             assert_eq!(
                 read_file(&other.0.join("dlssnr-amd.ini")).unwrap(),
                 other_before
             );
             set_enabled(&f.0, false).unwrap();
-            assert_eq!(
-                crate::neural_config::optimized_layers(&read_file(&config).unwrap()),
-                Some(3)
-            );
+            assert_eq!(saved_level(&read_file(&config).unwrap()), Some(3));
         }
     }
     #[cfg(unix)]
@@ -544,7 +546,7 @@ mod saved_options_tests {
         let before = fs::read(&target).unwrap();
         fs::remove_file(f.0.join("dlssnr-amd.ini")).unwrap();
         std::os::unix::fs::symlink(&target, f.0.join("dlssnr-amd.ini")).unwrap();
-        assert!(set_optimized_layers(&f.0, 0).is_err());
+        assert!(set_optimized_layers(&f.0, OptimizedNetwork::Original, 0).is_err());
         assert_eq!(fs::read(&target).unwrap(), before);
     }
 

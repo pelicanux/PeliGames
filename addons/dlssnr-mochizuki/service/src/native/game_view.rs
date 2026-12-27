@@ -1,19 +1,19 @@
 //! Per-game draft, controls and scoped mutations.
+mod install_options;
+#[cfg(test)]
+mod tests;
+
 use super::TITLE;
 use super::{
     button, category, choice, error, game, launch, row, text, Category, Choice, Control, RpcError,
     Service, Text, Value,
 };
 use peligames_addon_kit::native_ui::{Context, RadioChoice, SwitchStyle};
-use peligames_dlssnr_mochizuki::{
-    runtime,
-    script_runner::{default_menu_shortcut, NeuralModel},
-};
+use peligames_dlssnr_mochizuki::{runtime, script_runner::default_menu_shortcut};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
 const ROUTES: [&str; 4] = ["optiscaler", "reshade", "vulkan", "dx9"];
-const NETWORKS: [&str; 4] = ["small", "experimental", "original", "optimized"];
 const SHORTCUTS: [&str; 9] = [
     "Insert",
     "Home",
@@ -48,6 +48,7 @@ pub(super) struct Draft {
     renodx: Option<bool>,
     lumenite: Option<bool>,
     level: Option<u8>,
+    optiscaler_dll: Option<String>,
     log: String,
     removal: Option<RemovalPrompt>,
 }
@@ -104,15 +105,6 @@ impl Game {
         }
     }
 
-    fn int4(&self) -> bool {
-        self.inspection.mixed_int4
-            && if self.inspection.unified_networks {
-                self.network() == "optimized"
-            } else {
-                self.network() == "original" && self.draft.mixed_int4.unwrap_or(false)
-            }
-    }
-
     fn installed(&self) -> bool {
         self.inspection.installation.dlssnr_installed
     }
@@ -142,57 +134,6 @@ impl Game {
                 .draft
                 .lumenite
                 .unwrap_or(self.inspection.lumenite_selected)
-    }
-
-    fn levels(&self) -> u8 {
-        self.draft
-            .level
-            .or(self.inspection.optimized_layers)
-            .unwrap_or(3)
-    }
-
-    fn network_enabled(&self, network: &str) -> bool {
-        match network {
-            "small" => self.inspection.selectable && self.inspection.small,
-            "experimental" => {
-                self.inspection.unified_networks
-                    && self.inspection.experimental
-                    && self.inspection.small
-            }
-            "original" => self.inspection.original,
-            "optimized" => {
-                self.inspection.unified_networks
-                    && self.inspection.mixed_int4
-                    && self.inspection.original
-            }
-            _ => false,
-        }
-    }
-
-    fn network(&self) -> &str {
-        let saved = self
-            .inspection
-            .selected_network
-            .as_deref()
-            .unwrap_or_default();
-        let model = self.draft.model.as_deref().unwrap_or_else(|| {
-            if saved.contains("OPTIMIZED") || saved.contains("INT4_MIXED") {
-                "optimized"
-            } else if saved.contains("EXPERIMENTAL") {
-                "experimental"
-            } else if saved.contains("SMALL") || (saved.is_empty() && self.inspection.small) {
-                "small"
-            } else {
-                "original"
-            }
-        });
-        if self.network_enabled(model) {
-            model
-        } else if self.network_enabled("small") {
-            "small"
-        } else {
-            "original"
-        }
     }
 
     fn can_install(&self) -> bool {
@@ -409,60 +350,10 @@ pub(super) fn categories(
             enabled,
         ),
     ];
-    if game.inspection.unified_networks || game.inspection.selectable {
-        let hint = if !game.inspection.small {
-            "missing_small"
-        } else {
-            game.network()
-        };
-        prepare.push(pills(
-            t,
-            "game.network",
-            "network",
-            game.network(),
-            t.get(&format!("network_{hint}")),
-            NETWORKS
-                .into_iter()
-                .filter(|network| match *network {
-                    "experimental" => {
-                        game.inspection.experimental && game.inspection.unified_networks
-                    }
-                    "optimized" => game.inspection.unified_networks,
-                    _ => true,
-                })
-                .map(|network| {
-                    let label = if network == "small" {
-                        "new"
-                    } else if network == "optimized" && !game.inspection.optimized {
-                        "int4"
-                    } else {
-                        network
-                    };
-                    option(
-                        network,
-                        t.get(label),
-                        t.get(&format!("network_{network}")),
-                        game.network_enabled(network),
-                    )
-                }),
-            enabled,
-        ));
-    } else if game.inspection.ready {
-        prepare.push(text(String::new(), t.get("network_legacy")));
+    if let Some(loader) = install_options::loader_control(t, &game, enabled) {
+        prepare.insert(3, loader);
     }
-    if game.network() == "optimized" && game.inspection.optimized {
-        prepare.push(select(
-            t,
-            "game.level",
-            "quality",
-            &game.levels().to_string(),
-            ["quality", "balanced", "performance", "ultra"]
-                .into_iter()
-                .enumerate()
-                .map(|(i, key)| choice(&i.to_string(), t.get(key))),
-            enabled,
-        ));
-    }
+    prepare.extend(install_options::network_controls(t, &game, enabled));
     for warning in [
         (!game.inspection.ready).then_some("missing_architecture"),
         (game.inspection.ready && !game.inspection.original).then_some("complete_setup"),
@@ -807,7 +698,16 @@ pub(super) fn action(
         {
             draft.route = Some(value);
         }
-        "game.network" if current.network_enabled(&value) => draft.model = Some(value),
+        "game.optiscaler-dll"
+            if current.chooses_optiscaler_dll()
+                && current.inspection.optiscaler_dlls.contains(&value.as_str()) =>
+        {
+            draft.optiscaler_dll = Some(value);
+        }
+        "game.network" if current.network_enabled(&value) => {
+            draft.model = Some(value);
+            draft.level = None;
+        }
         "game.lumenite" if current.route() != "optiscaler" && current.inspection.lumenite => {
             draft.lumenite = Some(flag(&value)?)
         }
@@ -852,32 +752,30 @@ pub(super) fn action(
                 draft.reshade_key = Some(value);
             }
         }
-        "game.level" if current.network() == "optimized" && current.inspection.optimized => {
+        "game.level" => {
+            let (network, quality) = current
+                .quality()
+                .ok_or_else(|| error("Invalid network quality"))?;
             let level = value
                 .parse::<u8>()
                 .ok()
-                .filter(|level| *level <= 3)
+                .filter(|level| quality.levels.contains(level))
                 .ok_or_else(|| error("Invalid network quality"))?;
-            draft.level = Some(level);
-            if current.inspection.optimized_layers.is_some() {
-                mutation = Some(game::Action::Optimized { level });
+            if quality.installed {
+                mutation = Some(game::Action::Optimized { level, network });
             }
+            draft.level = Some(level);
         }
         "game.install.primary" if current.can_install() => {
-            let model = match current.network() {
-                "small" => NeuralModel::Small,
-                "experimental" => NeuralModel::Experimental,
-                _ => NeuralModel::Original,
-            };
-            let int4 = current.int4();
             mutation = Some(game::Action::Install {
                 route: current.route().into(),
-                model: Some(model),
-                int4,
+                model: Some(current.model()),
+                int4: current.int4(),
                 renodx: current.renodx(),
                 lumenite: current.lumenite(),
                 enabled: current.enabled(),
-                optimized_layers: (int4 && current.inspection.optimized).then(|| current.levels()),
+                optimized_layers: current.level(),
+                optiscaler_dll: current.optiscaler_dll().map(str::to_owned),
                 shortcut: current.shortcut().into(),
             });
         }

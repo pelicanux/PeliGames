@@ -4,7 +4,7 @@ import type {TransferProgress} from "../../../_infra/ui-sdk/helpers/downloadProg
 import en from "../locales/en.json";
 import pt from "../locales/pt-BR.json";
 export interface Runtime{directory:string;current:string|null;ready:boolean;models:boolean;architectures:string[]}
-export interface GameState{installation:{status:string;installed_dll:string|null;dlssnr_installed:boolean};settings:{enabled:boolean;renodx:boolean}|null;bits:string;original:boolean;small:boolean;experimental:boolean;optimized:boolean;lumenite:boolean;optimized_layers:number|null;selected_network:string|null;ready:boolean;route?:string|null;shortcut?:string;lumenite_selected?:boolean}
+export interface GameState{installation:{status:string;installed_dll:string|null;dlssnr_installed:boolean};settings:{enabled:boolean;renodx:boolean}|null;bits:string;original:boolean;small:boolean;experimental:boolean;optimized:boolean;lumenite:boolean;optimized_layers:number|null;quality?:{level:number}|null;selected_network:string|null;ready:boolean;route?:string|null;shortcut?:string;lumenite_selected?:boolean}
 export function connect(host:AddonHost){
  const t=host.i18n.createTranslator({defaultLanguage:"en",resources:{en,"pt-BR":pt}});
  const call=<T,>(method:string,params:unknown=null)=>host.service.call<T>(method,params);

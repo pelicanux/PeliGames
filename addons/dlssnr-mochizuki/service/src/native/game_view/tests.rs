@@ -1,0 +1,173 @@
+use super::*;
+use std::fs;
+
+const V009: &str = "--model) CC_SMALL_FP8|CC_SMALL_FP8_EXPERIMENTAL|CC_SILVER_AARDWOLD|CC_SILVER_AARDWOLD_OPTIMIZED) ;;";
+const V010: &str = "--model) CC_SMALL_FP8|CC_SMALL_FP8_OPTIMIZED|CC_SILVER_AARDWOLD|CC_SILVER_AARDWOLD_OPTIMIZED) ;;";
+const V012: &str = "--optiscaler-dll) ;;\n--model) CC_SMALL_FP8|CC_SMALL_FP8_OPTIMIZED|CC_SILVER_AARDWOLD|CC_SILVER_AARDWOLD_OPTIMIZED) ;;";
+const INI_009: &str = "[Network]\nOptimizedLayers = 3\n";
+const INI_010: &str =
+    "[CC_SILVER_AARDWOLD_OPTIMIZED]\nLayers = 3\n[CC_SMALL_FP8_OPTIMIZED]\nLayers = 0\n";
+const INI_012: &str = "[NRControl]\nLayers = 0\n";
+
+struct Fixture {
+    root: PathBuf,
+    service: Service,
+    context: Context,
+    text: Text,
+}
+
+impl Fixture {
+    fn new(name: &str, script: &str, template: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-mochi-view-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        for (file, content) in [
+            ("install.sh", script),
+            ("model-tools/extract_model.sh", ""),
+            ("dlssnr-amd/dlssnr.bin", ""),
+            ("dlssnr-amd/dlssnr-small.bin", ""),
+            ("experimental/dlssnr-small-experimental.delta", ""),
+            ("CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta", ""),
+            ("ini/dlssnr-amd-addon.ini", template),
+        ] {
+            let path = root.join("backend/rdna4/64").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+        let game = root.join("game");
+        fs::create_dir(&game).unwrap();
+        Self {
+            root,
+            service: Service::new().unwrap(),
+            context: Context {
+                language: "en".into(),
+                directory: Some(game),
+                ..Default::default()
+            },
+            text: Text::new("en"),
+        }
+    }
+
+    fn select(&self, id: &str, value: &str) -> Result<Value, RpcError> {
+        let root = self.root.join("backend");
+        let context = self.context.clone();
+        action(&self.service, root, context, &self.text, id, value.into())
+    }
+
+    /// Current value and choices of a control in the Install tab.
+    fn control(&self, id: &str) -> Option<(String, Vec<String>)> {
+        let root = self.root.join("backend");
+        let tabs = categories(&self.service, &root, &self.text, &self.context).unwrap();
+        let controls = &tabs[0].sections[0].controls;
+        controls.iter().find_map(|control| {
+            let Control::SettingRow { controls, .. } = control else {
+                return None;
+            };
+            match &controls[0] {
+                Control::SegmentedOptions {
+                    id: found,
+                    value,
+                    choices,
+                    ..
+                } if found == id => Some((
+                    value.clone(),
+                    choices.iter().map(|choice| choice.label.clone()).collect(),
+                )),
+                Control::Select {
+                    id: found,
+                    value,
+                    choices,
+                    ..
+                } if found == id => Some((
+                    value.clone(),
+                    choices.iter().map(|choice| choice.value.clone()).collect(),
+                )),
+                _ => None,
+            }
+        })
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn networks_and_levels_follow_the_backend_generation() {
+    let old = Fixture::new("009", V009, INI_009);
+    let (value, labels) = old.control("game.network").unwrap();
+    assert_eq!(value, "small");
+    assert_eq!(labels, ["New", "Experimental", "Original", "Optimized"]);
+    assert!(old.control("game.level").is_none());
+    old.select("game.network", "optimized").unwrap();
+    assert_eq!(old.control("game.level").unwrap().0, "3");
+    assert!(old.select("game.network", "small-optimized").is_err());
+
+    let middle = Fixture::new("010", V010, INI_010);
+    let labels = middle.control("game.network").unwrap().1;
+    assert_eq!(
+        labels,
+        ["New", "New, optimized", "Original", "Original, optimized"]
+    );
+    middle.select("game.network", "small-optimized").unwrap();
+    let (level, levels) = middle.control("game.level").unwrap();
+    assert_eq!((level.as_str(), levels.len()), ("0", 3));
+    assert!(middle.select("game.level", "1").is_err());
+    middle.select("game.level", "2").unwrap();
+    assert_eq!(middle.control("game.level").unwrap().0, "2");
+    // Each network has its own level.
+    middle.select("game.network", "optimized").unwrap();
+    assert_eq!(middle.control("game.level").unwrap().0, "3");
+
+    let current = Fixture::new("012", V012, INI_012);
+    assert_eq!(current.control("game.network").unwrap().1, labels);
+    for network in ["small-optimized", "optimized"] {
+        current.select("game.network", network).unwrap();
+        assert_eq!(current.control("game.network").unwrap().0, network);
+        assert!(current.control("game.level").is_none());
+        assert!(current.select("game.level", "2").is_err());
+    }
+}
+
+#[test]
+fn a_saved_network_keeps_its_identity_after_a_backend_update() {
+    for (saved, expected) in [
+        ("CC_SMALL_FP8", "small"),
+        ("CC_SMALL_FP8_EXPERIMENTAL", "small-optimized"),
+        ("CC_SMALL_FP8_OPTIMIZED", "small-optimized"),
+        ("CC_SILVER_AARDWOLD", "original"),
+        ("CC_SILVER_AARDWOLD_INT4_MIXED", "optimized"),
+        ("CC_SILVER_AARDWOLD_OPTIMIZED", "optimized"),
+    ] {
+        let fixture = Fixture::new("saved", V012, INI_012);
+        fs::write(
+            fixture.root.join("game/dlssnr-amd.ini"),
+            format!("[Network]\nModel = {saved}\n"),
+        )
+        .unwrap();
+        assert_eq!(fixture.control("game.network").unwrap().0, expected);
+    }
+}
+
+#[test]
+fn the_loader_name_appears_only_on_the_optiscaler_route_of_a_capable_backend() {
+    let old = Fixture::new("loader-old", V010, INI_010);
+    assert!(old.control("game.optiscaler-dll").is_none());
+    assert!(old.select("game.optiscaler-dll", "winmm.dll").is_err());
+
+    let current = Fixture::new("loader", V012, INI_012);
+    let (value, names) = current.control("game.optiscaler-dll").unwrap();
+    assert_eq!((value.as_str(), names.len()), ("dxgi.dll", 7));
+    assert!(current.select("game.optiscaler-dll", "evil.dll").is_err());
+    current.select("game.optiscaler-dll", "winmm.dll").unwrap();
+    assert_eq!(
+        current.control("game.optiscaler-dll").unwrap().0,
+        "winmm.dll"
+    );
+    current.select("game.route", "reshade").unwrap();
+    assert!(current.control("game.optiscaler-dll").is_none());
+}

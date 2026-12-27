@@ -14,9 +14,11 @@ The upstream installer requires `bash` and `python3`.
 
 In a Windows game's details, open **Mods → DLSSNR → Mochizuki**. Choose the
 executable folder, installation route, architecture and starting network, then
-install. Startup, RenoDX and supported optimized-network quality settings can
-be edited without reinstalling; route and starting-network changes require
-repair. Repair uses fresh upstream defaults plus the selected installation
+install. The choices follow the downloaded backend: optimized-network quality
+appears on versions that still have levels (0.0.8.3 to 0.1.1), and the
+OptiScaler DLL name on 0.1.2 or later. Startup, RenoDX and that quality can be
+edited without reinstalling; route, starting-network and DLL-name changes
+require repair. Repair uses fresh upstream defaults plus the selected installation
 options. Standalone OptiScaler ownership blocks conflicting installations.
 Use **How to use** for the game's PeliRun link and launch instructions.
 

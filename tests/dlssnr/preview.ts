@@ -6,7 +6,7 @@ export function createMochiPreview():PreviewAddon & {installed:(directory:string
  let ready=true,models=true,next=0;
  const jobs=new Map<number,unknown>(),games=new Map<string,GameState>();
  const runtime=():Runtime=>({directory:"/preview/components/Mods/DLSSNR/backend-files/rdna4",current:ready?"v0.0.8.1-rdna4":null,ready,models,architectures:ready?["64","32"]:[]});
- const state=(directory:string):GameState=>games.get(directory)||{installation:{status:"OptiScaler",installed_dll:"dxgi.dll",dlssnr_installed:true},settings:{enabled:true,renodx:false},bits:"64",original:models,small:models,experimental:true,optimized:true,lumenite:true,optimized_layers:3,selected_network:"CC_SMALL_FP8",ready};
+ const state=(directory:string):GameState=>games.get(directory)||{installation:{status:"OptiScaler",installed_dll:"dxgi.dll",dlssnr_installed:true},settings:{enabled:true,renodx:false},bits:"64",original:models,small:models,experimental:true,optimized:true,lumenite:true,optimized_layers:3,quality:{level:3},selected_network:"CC_SMALL_FP8",ready};
  const job=(result:unknown)=>{const id=++next;jobs.set(id,{id,done:true,result});return {job:id}};
  return {manifest:manifest as AddonManifest,installed:directory=>state(directory).installation.dlssnr_installed,call(method,request){
   switch(method){

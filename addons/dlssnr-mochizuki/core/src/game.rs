@@ -1,8 +1,13 @@
 use crate::{
-    detection, neural_config,
+    detection,
+    install_record::InstallRecord,
+    networks::{self, NeuralModel},
+    neural_config,
     neural_models::{self, ORIGINAL, SMALL},
+    optiscaler_loader,
+    quality::{self, OptimizedNetwork, Quality},
     runtime,
-    script_runner::{self, InstallExtras, NeuralModel},
+    script_runner::{self, InstallExtras},
     settings,
 };
 use serde::{Deserialize, Serialize};
@@ -20,9 +25,17 @@ pub struct State {
     pub nr_plugin: bool,
     pub standalone_optiscaler: bool,
     pub experimental: bool,
+    pub small_optimized: bool,
     pub optimized: bool,
     pub lumenite: bool,
     pub optimized_layers: Option<u8>,
+    /// Levels of the optimized networks: the installed game's, else the
+    /// backend's defaults. Absent when neither has them.
+    pub quality: Option<Quality>,
+    pub small_quality: Option<Quality>,
+    /// Loader names the backend offers; empty when it always uses the default.
+    pub optiscaler_dlls: Vec<&'static str>,
+    pub optiscaler_dll: Option<&'static str>,
     pub selected_network: Option<String>,
     pub ready: bool,
     pub route: Option<String>,
@@ -64,25 +77,47 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
     let shortcut =
         script_runner::menu_shortcut(directory, route.as_deref().unwrap_or("optiscaler"))?;
     let ini = settings::read_file(&directory.join("dlssnr-amd.ini"))?;
+    let template = component
+        .as_ref()
+        .and_then(|dir| settings::read_file(&dir.join("ini/dlssnr-amd-addon.ini")).ok())
+        .unwrap_or_default();
+    let quality = |network| quality::inspect(&ini, &template, network);
+    let on_optiscaler = route.as_deref() == Some("optiscaler");
     Ok(State {
         installation,
         settings: settings::get_settings(directory).ok(),
         bits: bits.into(),
         original: has(ORIGINAL),
         small: has(SMALL) && has(ORIGINAL),
-        selectable: script_runner::selectable_models(&script),
-        unified_networks: script_runner::unified_networks(&script),
-        mixed_int4: script_runner::unified_networks(&script) || script.contains("--int4)"),
+        selectable: networks::selectable(&script),
+        unified_networks: networks::unified(&script),
+        mixed_int4: networks::unified(&script) || script.contains("--int4)"),
         nr_plugin: script_runner::nr_plugin(&script),
         standalone_optiscaler: peligames_mod_config::ownership::installed(directory, "optiscaler"),
-        experimental: script_runner::experimental_network(&script)
+        experimental: networks::experimental(&script)
             && component.as_ref().is_some_and(|dir| {
                 dir.join("experimental/dlssnr-small-experimental.delta")
                     .is_file()
             }),
-        optimized: script_runner::optimized_network(&script),
+        small_optimized: networks::small_optimized(&script)
+            && component.as_ref().is_some_and(|dir| {
+                dir.join("CC_SMALL_FP8_OPTIMIZED/CC_SMALL_FP8_OPTIMIZED.delta")
+                    .is_file()
+            }),
+        optimized: networks::original_optimized(&script),
         lumenite: script_runner::supports_lumenite(&script),
-        optimized_layers: neural_config::optimized_layers(&ini),
+        optimized_layers: quality::read(&ini, OptimizedNetwork::Original)
+            .map(|quality| quality.level),
+        quality: quality(OptimizedNetwork::Original),
+        small_quality: quality(OptimizedNetwork::Small),
+        optiscaler_dlls: if optiscaler_loader::selectable(&script) {
+            optiscaler_loader::NAMES.to_vec()
+        } else {
+            Vec::new()
+        },
+        optiscaler_dll: on_optiscaler
+            .then(|| optiscaler_loader::installed(directory, &InstallRecord::read(directory)))
+            .flatten(),
         selected_network: neural_config::get(&neural_config::sections(&ini), "Network", "Model")
             .map(str::to_owned),
         ready: component.is_some(),
@@ -114,6 +149,8 @@ pub enum Action {
         enabled: bool,
         #[serde(default)]
         optimized_layers: Option<u8>,
+        #[serde(default)]
+        optiscaler_dll: Option<String>,
         shortcut: String,
     },
     Remove,
@@ -123,11 +160,22 @@ pub enum Action {
     },
     Optimized {
         level: u8,
+        #[serde(default)]
+        network: OptimizedNetwork,
     },
     Shortcut {
         key: String,
         route: String,
     },
+}
+/// Backends since 0.1.2 have a single configuration per network: a level that
+/// the fresh INI cannot hold is dropped, as upstream does with old INIs.
+fn apply_quality(directory: &Path, network: OptimizedNetwork, level: u8) -> Result<(), String> {
+    let ini = settings::read_file(&directory.join("dlssnr-amd.ini"))?;
+    if quality::read(&ini, network).is_none() {
+        return Ok(());
+    }
+    settings::set_optimized_layers(directory, network, level)
 }
 fn enabled() -> bool {
     true
@@ -144,6 +192,7 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
             lumenite,
             enabled,
             optimized_layers,
+            optiscaler_dll,
             shortcut,
         } => {
             if !matches!(route.as_str(), "optiscaler" | "reshade" | "vulkan" | "dx9") {
@@ -162,10 +211,15 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
             let script =
                 fs::read_to_string(component.join("install.sh")).map_err(|e| e.to_string())?;
             if optimized_layers
-                .is_some_and(|level| level > 3 || !script_runner::optimized_network(&script))
+                .is_some_and(|level| level > 3 || !networks::original_optimized(&script))
             {
                 return Err("Unsupported optimized-network quality".into());
             }
+            let optiscaler_dll = optiscaler_dll
+                .map(|name| {
+                    optiscaler_loader::named(&name).ok_or("Unsupported OptiScaler DLL name")
+                })
+                .transpose()?;
             let model_path = neural_models::find(&component.join("dlssnr-amd"), ORIGINAL)
                 .ok_or("Import or extract the NVIDIA model before installing in this game")?;
             let output = script_runner::execute_standalone_install(
@@ -180,12 +234,18 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
                     int4: Some(int4),
                     renodx: Some(renodx),
                     lumenite: Some(lumenite),
+                    optiscaler_dll,
                 },
             )?;
             // Settings edits acquire their own lock. Release the install lock first.
             drop(_lock);
             if let Some(level) = optimized_layers {
-                settings::set_optimized_layers(directory, level)?;
+                let network = if model == Some(NeuralModel::SmallOptimized) {
+                    OptimizedNetwork::Small
+                } else {
+                    OptimizedNetwork::Original
+                };
+                apply_quality(directory, network, level)?;
             }
             settings::set_enabled(directory, enabled)?;
             Ok(output)
@@ -210,9 +270,9 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
             settings::set_options(directory, enabled, renodx)?;
             Ok(String::new())
         }
-        Action::Optimized { level } => {
+        Action::Optimized { level, network } => {
             drop(_lock);
-            settings::set_optimized_layers(directory, level)?;
+            settings::set_optimized_layers(directory, network, level)?;
             Ok(String::new())
         }
         Action::Shortcut { key, route } => {
@@ -276,6 +336,28 @@ mod tests {
         );
     }
     #[test]
+    fn a_level_is_applied_only_where_the_installed_ini_has_one() {
+        let f = Fixture::new();
+        let game = f.0.join("game");
+        let path = game.join("dlssnr-amd.ini");
+        fs::write(game.join("dxgi.dll"), "proxy").unwrap();
+        fs::write(game.join("dlssnr_amd.addon64"), "addon").unwrap();
+        for (ini, expected) in [
+            (
+                "[Network]\nOptimizedLayers = 3\n",
+                "[Network]\nOptimizedLayers = 1\n",
+            ),
+            (
+                "[Network]\nModel = X\n[NRControl]\nLayers = 0\n",
+                "[Network]\nModel = X\n[NRControl]\nLayers = 0\n",
+            ),
+        ] {
+            fs::write(&path, ini).unwrap();
+            apply_quality(&game, OptimizedNetwork::Original, 1).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+        }
+    }
+    #[test]
     fn missing_models_and_foreign_optiscaler_fail_before_starting_the_script() {
         let f = Fixture::new();
         let game = f.0.join("game");
@@ -287,6 +369,7 @@ mod tests {
             lumenite: false,
             enabled: true,
             optimized_layers: None,
+            optiscaler_dll: None,
             shortcut: "Insert".into(),
         };
         assert!(mutate(&f.0.join("backend"), &game, "64", install())
