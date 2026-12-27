@@ -22,11 +22,29 @@ require repair. Repair uses fresh upstream defaults plus the selected installati
 options. Standalone OptiScaler ownership blocks conflicting installations.
 Use **How to use** for the game's PeliRun link and launch instructions.
 
+After installation, **Settings** also shows the NR Control options that the
+installed version saves in `dlssnr-amd.ini`: Anti-Latency, frame reuse, HUD
+preservation, the on-screen network name and video-memory behaviour. Close the
+game before changing them. With several layers in NR Control, frame reuse is
+changed there. Repair resets these options too.
+
+**How to use → Pack logs** runs the backend's own log collection and saves the
+archive in `components/Mods/DLSSNR/backend-files/logs/`. It contains the logs,
+INI and crash files of the game folder, the game's Proton log of the last two
+days, folder paths, the computer name, GPU details and kernel GPU messages.
+Nothing is sent; review the archive before sharing it.
+
 The component keeps the existing managed
 `components/Mods/DLSSNR/backend-files/rdna4/` location. Downloaded components are
 shared between games. Removing the downloaded backend leaves installed game
 copies untouched; download it again before repairing or uninstalling those
 copies. Disabling/removing the integration package also preserves game files.
+Updating or importing a backend removes the files of the previous one and keeps
+extracted models, NVIDIA DLLs and files that no package brought. The backend in
+use is replaced only after the new one is complete. The LumeniteFX archive that
+the installer downloads is kept in `backend-files/lumenite/` and reused while the
+backend asks for that version; delete it in **Manage** at any time. Installed
+games do not depend on it.
 Older user configuration files remain readable by the launcher; the add-on
 reads model caches and installed INIs directly instead of requiring the former
 setup wizard.
