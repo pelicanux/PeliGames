@@ -104,7 +104,18 @@ pub fn prefix_in_use(prefix: &Path) -> bool {
 }
 
 /// Held while a session uses the prefix, by the launcher or by Pelinstall.
-pub fn lock_prefix(prefix: &Path) -> Result<File, String> {
+pub struct PrefixLease(File);
+
+impl Drop for PrefixLease {
+    fn drop(&mut self) {
+        // Closing the file is not enough: a program being started by another thread holds a
+        // copy of the descriptor for an instant, and the lock would outlive this session.
+        // SAFETY: the descriptor belongs to the file, alive for the whole call.
+        unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+    }
+}
+
+pub fn lock_prefix(prefix: &Path) -> Result<PrefixLease, String> {
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -116,7 +127,7 @@ pub fn lock_prefix(prefix: &Path) -> Result<File, String> {
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err("Outra sessão do PeliGames ou Pelinstall já usa este prefixo.".into());
     }
-    Ok(file)
+    Ok(PrefixLease(file))
 }
 
 /// Refuses a prefix with a program running; Wine services alone get `limit` to leave.
@@ -292,7 +303,7 @@ mod tests {
                     &cancel,
                 )
             });
-            while !prefix.join("started").exists() {
+            while !prefix.join("started").exists() && !session.is_finished() {
                 std::thread::sleep(Duration::from_millis(10));
             }
             std::thread::sleep(Duration::from_millis(300));
@@ -304,6 +315,20 @@ mod tests {
         });
         assert!(!prefix_in_use(&prefix));
         assert!(lock_prefix(&prefix).is_ok());
+        fs::remove_dir_all(prefix).unwrap();
+    }
+
+    #[test]
+    fn an_ended_session_frees_the_prefix_even_with_a_copy_of_its_descriptor() {
+        let prefix =
+            std::env::temp_dir().join(format!("peligames-session-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&prefix).unwrap();
+        let lease = lock_prefix(&prefix).unwrap();
+        assert!(lock_prefix(&prefix).is_err());
+        let copy = lease.0.try_clone().unwrap();
+        drop(lease);
+        assert!(lock_prefix(&prefix).is_ok());
+        drop(copy);
         fs::remove_dir_all(prefix).unwrap();
     }
 

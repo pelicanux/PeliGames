@@ -1,5 +1,5 @@
 use super::*;
-use std::{fs, os::unix::fs::PermissionsExt};
+use std::fs;
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -33,9 +33,17 @@ impl Fixture {
         let runner = self.file(name);
         fs::create_dir_all(runner.join("bin")).unwrap();
         for (file, script) in [("wine", script), ("wineserver", "exit 0")] {
-            let path = runner.join("bin").join(file);
-            fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+            let draft = runner.join(file);
+            fs::write(&draft, format!("#!/bin/sh\n{script}\n")).unwrap();
+            // Written by another process: a test starting a program meanwhile would inherit a
+            // descriptor of ours, and the script would be refused as "Text file busy".
+            let installed = std::process::Command::new("install")
+                .args(["-m", "755"])
+                .arg(&draft)
+                .arg(runner.join("bin").join(file))
+                .status()
+                .unwrap();
+            assert!(installed.success());
         }
         runner.to_string_lossy().into_owned()
     }
@@ -119,7 +127,10 @@ fn an_installer_without_programs_is_registered_for_its_folder_to_be_reused() {
     // Nor does it hold the name of the game that is no longer in the library.
     fixture
         .services
-        .add_program(&fixture.home, fixture.request("Fixture", directory, "exit 0"))
+        .add_program(
+            &fixture.home,
+            fixture.request("Fixture", directory, "exit 0"),
+        )
         .unwrap();
 }
 
@@ -143,13 +154,14 @@ fn a_cancelled_installation_leaves_the_library_and_the_folder_as_they_were() {
                 .services
                 .install_program(&fixture.home, request, &cancel)
         });
-        while !started.exists() {
+        while !started.exists() && !run.is_finished() {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         cancel.store(true, std::sync::atomic::Ordering::Release);
         run.join().unwrap()
     });
-    assert!(result.unwrap_err().contains("cancelada"));
+    let error = result.unwrap_err();
+    assert!(error.contains("cancelada"), "{error}");
     assert!(!directory.exists());
     assert!(fixture.services.installed_programs().unwrap().is_empty());
 }

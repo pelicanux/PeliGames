@@ -125,7 +125,6 @@ fn selected_prefix(requested: &str, current: &str) -> Result<PathBuf, String> {
 mod tests {
     use super::*;
     use crate::installation_validation::InstallationRequest;
-    use std::os::unix::fs::PermissionsExt;
 
     struct Fixture {
         root: PathBuf,
@@ -171,9 +170,17 @@ mod tests {
             let runner = self.root.join(name);
             fs::create_dir_all(runner.join("bin")).unwrap();
             for (file, script) in [("wine", script), ("wineserver", "exit 0")] {
-                let path = runner.join("bin").join(file);
-                fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-                fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+                let draft = runner.join(file);
+                fs::write(&draft, format!("#!/bin/sh\n{script}\n")).unwrap();
+                // Written by another process: a test starting a program meanwhile would inherit
+                // a descriptor of ours, and the script would be refused as "Text file busy".
+                let installed = std::process::Command::new("install")
+                    .args(["-m", "755"])
+                    .arg(&draft)
+                    .arg(runner.join("bin").join(file))
+                    .status()
+                    .unwrap();
+                assert!(installed.success());
             }
             runner
                 .canonicalize()
@@ -273,13 +280,16 @@ mod tests {
         let error = std::thread::scope(|scope| {
             let repair =
                 scope.spawn(|| repair_at(&fixture.index, &fixture.paths, request, &cancel));
-            while !fixture.prefix.join("started").exists() {
+            while !fixture.prefix.join("started").exists() && !repair.is_finished() {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             cancel.store(true, std::sync::atomic::Ordering::Release);
             repair.join().unwrap().err().unwrap()
         });
-        assert!(error.starts_with("Atualização do prefixo cancelada."));
+        assert!(
+            error.starts_with("Atualização do prefixo cancelada."),
+            "{error}"
+        );
         let (_, record) = installation_records::record_of_at::<
             AdvancedSettings,
             GameProfile,
