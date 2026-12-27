@@ -54,13 +54,7 @@ impl Service {
             self.state.cached_filter_view = None;
             let backup_settings = self.rt.block_on(api::backup_settings()).unwrap_or_default();
             let backup_list = self.rt.block_on(api::backup_status(None)).unwrap_or_default();
-            categories.push(hub::category(
-                &t,
-                &self.state,
-                &account,
-                &backup_settings,
-                &backup_list,
-            ));
+            categories = hub::categories(&t, &account, &backup_settings, &backup_list);
         } else {
             let support = self
                 .rt
@@ -87,17 +81,7 @@ impl Service {
                             .unwrap_or("Este jogo")
                             .to_string()
                     });
-                let backup_settings = self.rt.block_on(api::backup_settings()).unwrap_or_default();
-                let backup_list = self.rt.block_on(api::backup_status(None)).unwrap_or_default();
-                categories = unsupported::categories(
-                    &t,
-                    &self.state,
-                    &account,
-                    &game_name,
-                    &sup.directory,
-                    &backup_settings,
-                    &backup_list,
-                );
+                categories = unsupported::categories(&t, &account, &game_name, &sup.directory);
             } else {
                 let game_id = self
                     .rt
@@ -169,7 +153,6 @@ impl Service {
                     checks_v,
                     overrides,
                     deploy_opts,
-                    backup_settings,
                     backup_list,
                 ) = if fast_catalog {
                     (
@@ -181,7 +164,6 @@ impl Service {
                         None,
                         Vec::new(),
                         Vec::new(),
-                        Value::Null,
                         Value::Null,
                     )
                 } else {
@@ -198,7 +180,6 @@ impl Service {
                         self.rt
                             .block_on(api::deploy_options(&g.id))
                             .unwrap_or_default(),
-                        self.rt.block_on(api::backup_settings()).unwrap_or_default(),
                         self.rt
                             .block_on(api::backup_status(Some(&g.id)))
                             .unwrap_or_default(),
@@ -224,19 +205,13 @@ impl Service {
                     profiles_v.as_ref(),
                     saves_v.as_ref(),
                 ));
-                categories.push(backup::category(
-                    &t,
-                    g,
-                    &backup_settings,
-                    &backup_list,
-                ));
                 categories.push(diagnostics_tab::diagnostics_category(
                     &t,
                     &self.state,
                     g,
                     &deploy_opts,
                 ));
-                categories.push(game_management::category(&t, &self.state, &account, g));
+                categories.push(game_management::category(&t, &account, g, &backup_list));
                 categories.push(diagnostics_tab::usage_category(&t));
 
                 subpage = match underlying {
@@ -355,13 +330,7 @@ impl Service {
                         )
                         .into(),
                     );
-                    categories.push(hub::category(
-                        &t,
-                        &self.state,
-                        &account,
-                        &Value::Null,
-                        &Value::Null,
-                    ));
+                    categories.push(game_management::account_only(&t, &account));
                     categories.push(diagnostics_tab::usage_category(&t));
                 }
             }

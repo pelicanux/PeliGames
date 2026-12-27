@@ -35,12 +35,7 @@ pub(crate) fn subpage(
         sections.push(Section {
             title: String::new(),
             columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Catalog,
-            )],
+            controls: vec![crate::native::connection::account_gate_callout(t, account)],
         });
     } else {
         let assoc_text = if domain.is_empty() {

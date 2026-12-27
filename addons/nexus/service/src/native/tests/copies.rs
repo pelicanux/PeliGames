@@ -1,28 +1,57 @@
 use super::*;
+use crate::commands::mod_backup::Report;
 
 #[test]
-fn backups_are_listed_by_game_name() {
-    let mut state = UiState::default();
-    state.hub_subtab = "backup".into();
-    let account = api::AccountState {
-        account: None,
-        pending: false,
-        temporary: false,
-        in_use: false,
-        keyring_error: None,
-    };
-    let list = json!([{ "game_id": "0a1b", "name": "Valheim", "enabled": true, "updating": false }]);
-    let hub = hub::category(&UiText::from_lang("pt-BR"), &state, &account, &Value::Null, &list);
-    let labels: Vec<_> = hub
-        .sections
+fn copies_are_listed_by_game_name_and_deleting_says_what_else_it_does() {
+    let t = UiText::from_lang("pt-BR");
+    let list = json!([
+        { "game_id": "0a1b", "name": "Valheim", "enabled": true, "has_mods": true, "updated": 1_760_000_000_u64 },
+        { "game_id": "2c3d", "name": "Sem mods", "enabled": false, "has_mods": false },
+    ]);
+    let sections = backup::hub_sections(&t, &Value::Null, &list);
+    let rows: Vec<_> = sections
         .iter()
         .flat_map(|section| &section.controls)
         .filter_map(|control| match control {
-            ui::Control::Row { label, .. } => Some(label.as_str()),
+            ui::Control::Row { label, text, .. } => Some((label.as_str(), text.as_str())),
             _ => None,
         })
         .collect();
-    assert!(labels.contains(&"Valheim") && !labels.contains(&"0a1b"), "{labels:?}");
+    let valheim = rows.iter().find(|row| row.0 == "Valheim").expect("listed by name");
+    assert!(valheim.1.starts_with("Última cópia: ") && valheim.1.contains("/10/2025"), "{valheim:?}");
+    assert!(!rows.iter().any(|row| row.0 == "Sem mods" || row.0.contains("0a1b")));
+
+    let questions: Vec<_> = sections
+        .iter()
+        .flat_map(|section| &section.controls)
+        .filter_map(|control| match control {
+            ui::Control::Row { controls, .. } => controls.first(),
+            _ => None,
+        })
+        .filter_map(|control| match control {
+            ui::Control::Button { confirmation: Some(question), .. } => Some(question.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(questions.len(), 2);
+    assert!(questions.iter().all(|question| question.contains("desligar a cópia automática")), "{questions:?}");
+}
+
+#[test]
+fn every_warning_of_a_restoration_reaches_the_screen() {
+    let report = Report {
+        restored: 2,
+        skipped: 1,
+        warnings: vec!["Monte o disco de Skyrim.".into(), "Arquivo corrompido.".into()],
+        path: String::new(),
+    };
+    let shown = backup::restored(&UiText::from_lang("pt-BR"), &report);
+    assert_eq!(
+        shown,
+        "Jogos restaurados: 2. Já estavam no PeliGames: 1.\nMonte o disco de Skyrim.\nArquivo corrompido."
+    );
+    let shown = backup::restored(&UiText::from_lang("en"), &report);
+    assert!(shown.starts_with("Games restored: 2. Already in PeliGames: 1."));
 }
 
 #[test]

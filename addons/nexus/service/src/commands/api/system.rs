@@ -1,5 +1,5 @@
 //! OAuth account, NXM downloads & watcher, launch options, logs, folder opener, reports & backups.
-use super::AccountState;
+use super::{super::mod_backup::Report as BackupReport, AccountState};
 use crate::{
     account_oauth, oauth,
     tauri::{self, Emitter, Manager},
@@ -311,26 +311,14 @@ pub async fn delete_all_backups() -> Result<(), String> {
     Ok(())
 }
 
-pub async fn create_backup_zip(destination_dir: &str) -> Result<String, String> {
-    let report = super::super::mod_backup::create_mod_backup(destination_dir.to_string()).await?;
-    let v = serde_json::to_value(report).map_err(|e| e.to_string())?;
-    Ok(v["message"].as_str().unwrap_or("Backup criado.").to_string())
+pub async fn create_backup_zip(destination_dir: &str) -> Result<BackupReport, String> {
+    super::super::mod_backup::create_mod_backup(destination_dir.to_string()).await
 }
 
-pub async fn restore_backup_zip(source_zip: &str) -> Result<String, String> {
-    let report = super::super::mod_backup::restore_mod_backup(source_zip.to_string()).await?;
-    let v = serde_json::to_value(report).map_err(|e| e.to_string())?;
-    Ok(v["message"]
-        .as_str()
-        .unwrap_or("Backup restaurado.")
-        .to_string())
+pub async fn restore_backup_zip(source_zip: &str) -> Result<BackupReport, String> {
+    super::super::mod_backup::restore_mod_backup(source_zip.to_string()).await
 }
 
-pub async fn recover_from_disk(directory: &str) -> Result<String, String> {
-    let report = super::super::mod_backup::recover_mods_from_disk(directory.to_string()).await?;
-    let v = serde_json::to_value(report).map_err(|e| e.to_string())?;
-    Ok(v["message"]
-        .as_str()
-        .unwrap_or("Recuperação concluída.")
-        .to_string())
+pub async fn recover_from_disk(directory: &str) -> Result<BackupReport, String> {
+    super::super::mod_backup::recover_mods_from_disk(directory.to_string()).await
 }

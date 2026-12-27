@@ -1,116 +1,79 @@
 //! `Gerenciar` category of the game page (`Target::GameMods`).
-use super::{connection, hub, rpc_err, Service, UiState, UiText};
+use super::{
+    backup, connection,
+    controls::{self, danger, row, section},
+    rpc_err, Service, UiText,
+};
 use crate::commands::api::{self, AccountState, GameView};
-use peligames_addon_kit::native_ui::{Category, Control, Section};
+use peligames_addon_kit::{
+    native_ui::{Category, Control, Section},
+    protocol::RpcError,
+};
 use serde_json::{json, Value};
 
-pub(super) fn category(
-    t: &UiText,
-    state: &UiState,
-    account: &AccountState,
-    game: &GameView,
-) -> Category {
-    let active = if state.game_mgmt_subtab == "game" {
-        "game"
-    } else {
-        "connection"
-    };
-    let mut sections = vec![hub::subtab_bar(
-        active,
-        &[
-            ("connection", t.pick("Conexão", "Connection")),
-            ("game", t.pick("Jogo e restauração", "Game & reset")),
-        ],
-        "mgmt.subtab",
-    )];
-
-    match active {
-        "game" => {
-            sections.push(Section {
-                title: t.pick("Identificação do jogo", "Game details").into(),
-                columns: false,
-                controls: vec![
-                    Control::Path {
-                        label: t.pick("Pasta do jogo", "Game folder").into(),
-                        path: game.directory.clone().into(),
-                    },
-                    Control::Text {
-                        label: t.pick("Módulo / Domínio Nexus", "Module / Nexus domain").into(),
-                        text: format!(
-                            "{} · {} ({})",
-                            if game.nexus_domain.is_empty() {
-                                t.pick("Não vinculado (modo genérico)", "Unlinked")
-                            } else {
-                                &game.nexus_domain
-                            },
-                            if game.adapter.is_empty() {
-                                "padrão"
-                            } else {
-                                &game.adapter
-                            },
-                            game.platform
-                        ),
-                    },
-                ],
-            });
-            sections.push(Section {
-                title: t.pick("Manutenção e limpeza", "Maintenance & reset").into(),
-                columns: false,
-                controls: vec![Control::Row {
-                    label: t.pick("Restaurar jogo ao original", "Reset game mods").into(),
-                    text: t.pick(
-                        "Remove todos os mods implantados, restaura arquivos originais e descarta os arquivos gerenciados deste jogo. Saves do jogador são preservados.",
-                        "Removes deployed mods, restores original files, and discards managed archives for this game. Player saves remain untouched.",
-                    )
-                    .into(),
-                    controls: vec![Control::Button {
-                        id: "mgmt.reset_game".into(),
-                        label: t.pick("Resetar mods deste jogo", "Reset mods for game").into(),
-                        enabled: !game.running,
-                        danger: true,
-                        confirmation: Some(
-                            t.pick(
-                                "Restaurar os arquivos originais e apagar os mods gerenciados deste jogo?",
-                                "Restore original files and remove all managed mods for this game?",
-                            )
-                            .into(),
-                        ),
-                    }],
-                }],
-            });
-        }
-        _ => sections.extend(connection::sections(t, account)),
-    }
-
-    Category {
-        id: "management".into(),
-        label: t.pick("Gerenciar", "Manage").into(),
-        icon: "settings".into(),
-        hint: t.pick(
-            "Conexão com o Nexus Mods e restauração do jogo.",
-            "Nexus Mods connection and game reset.",
-        )
-        .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
-    }
+fn page(t: &UiText, hint: &str, sections: Vec<Section>) -> Category {
+    controls::category("management", t.pick("Gerenciar", "Manage"), "settings", hint, sections)
 }
 
-pub(super) fn handle_action(
-    svc: &mut Service,
-    game_id: &str,
-    id: &str,
-    t: &UiText,
-) -> Result<Option<Value>, peligames_addon_kit::protocol::RpcError> {
+/// Without a supported game, the account is all there is to manage.
+pub(super) fn account_only(t: &UiText, account: &AccountState) -> Category {
+    page(t, "", vec![section("", vec![connection::card(t, account)])])
+}
+
+pub(super) fn category(t: &UiText, account: &AccountState, game: &GameView, backup_list: &Value) -> Category {
+    page(
+        t,
+        t.pick("Conta, cópia de segurança e restauração deste jogo.", "Account, backup and restoration of this game."),
+        vec![
+            section("", vec![connection::summary(t, account)]),
+            backup::game_section(t, game, backup_list),
+            section(t.pick("Este jogo", "This game"), this_game(t, game)),
+            section(
+                t.pick("Restaurar", "Restore"),
+                vec![row(
+                    t.pick("Restaurar o jogo ao original", "Restore the original game"),
+                    t.pick(
+                        "Tira todos os mods e apaga os arquivos deles. Seus saves, perfis e cópias de segurança ficam.",
+                        "Removes every mod and its files. Your saves, profiles and backups stay.",
+                    ),
+                    vec![danger(
+                        "mgmt.reset_game",
+                        t.pick("Restaurar", "Restore"),
+                        !game.running,
+                        t.pick("Tirar todos os mods deste jogo e apagar os arquivos deles?", "Remove every mod of this game and its files?"),
+                    )],
+                )],
+            ),
+        ],
+    )
+}
+
+fn this_game(t: &UiText, game: &GameView) -> Vec<Control> {
+    let domain = if game.nexus_domain.is_empty() {
+        t.pick("Ainda não escolhido. O catálogo pergunta ao abrir.", "Not chosen yet. The catalog asks when it opens.")
+    } else {
+        &game.nexus_domain
+    };
+    vec![
+        row(
+            t.pick("Pasta do jogo", "Game folder"),
+            &game.directory,
+            vec![Control::FolderButton {
+                label: t.pick("Abrir", "Open").into(),
+                path: game.directory.clone().into(),
+            }],
+        ),
+        row(t.pick("Jogo no Nexus", "Game on Nexus"), domain, Vec::new()),
+    ]
+}
+
+pub(super) fn handle_action(svc: &mut Service, game_id: &str, id: &str, t: &UiText) -> Result<Option<Value>, RpcError> {
     if id != "mgmt.reset_game" {
         return Ok(None);
     }
-    svc.rt
-        .block_on(api::reset_game(game_id))
-        .map_err(|e| rpc_err(&e))?;
+    svc.rt.block_on(api::reset_game(game_id)).map_err(|e| rpc_err(&e))?;
     svc.state.note = Some(
-        t.pick("Mods removidos e arquivos originais restaurados.", "Mods removed and originals restored.")
+        t.pick("Pronto: o jogo voltou ao original, sem mods.", "Done: the game is back to its original files, without mods.")
             .into(),
     );
     Ok(Some(json!({ "ok": true })))

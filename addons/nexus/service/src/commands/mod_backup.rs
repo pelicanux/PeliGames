@@ -52,10 +52,10 @@ struct Backup {
 }
 #[derive(Default, Serialize)]
 pub struct Report {
-    restored: usize,
-    skipped: usize,
-    warnings: Vec<String>,
-    path: String,
+    pub(crate) restored: usize,
+    pub(crate) skipped: usize,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) path: String,
 }
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()

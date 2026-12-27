@@ -1,80 +1,108 @@
 //! Hub page of the add-on (`Target::Settings`): what applies to every game.
-use super::{backup, connection, site_links, UiState, UiText};
-use crate::commands::api::AccountState;
-use peligames_addon_kit::native_ui::{Category, Choice, Control, Section};
-use serde_json::Value;
+use super::{
+    backup, connection,
+    controls::{category, danger, row, section, text},
+    site_links, Service, UiText,
+};
+use crate::commands::api::{self, AccountState};
+use crate::compat::paths;
+use peligames_addon_kit::{
+    native_ui::{Category, Context, Control},
+    protocol::RpcError,
+};
+use serde_json::{json, Value};
 
-pub(super) fn subtab_bar(active: &str, tabs: &[(&str, &str)], id: &str) -> Section {
-    Section {
-        title: String::new(),
-        columns: false,
-        controls: vec![Control::PillTabs {
-            id: id.into(),
-            value: active.into(),
-            choices: tabs
-                .iter()
-                .map(|(tid, label)| Choice {
-                    value: (*tid).to_string(),
-                    label: (*label).to_string(),
-                })
-                .collect(),
-            enabled: true,
-        }],
-    }
-}
+const RESET_COPIES: &str = "hub.restore-backup-preference";
 
-pub(super) fn category(
+pub(super) fn categories(
     t: &UiText,
-    state: &UiState,
     account: &AccountState,
     backup_settings: &Value,
     backup_list: &Value,
-) -> Category {
-    let active = state.hub_subtab.as_str();
-    let mut sections = vec![subtab_bar(
-        active,
-        &[
-            ("connection", t.pick("Conexão", "Connection")),
-            ("backup", t.pick("Backup e recuperação", "Backup & recovery")),
-            ("system", t.pick("Sistema e links NXM", "System & NXM links")),
-            ("reset", t.pick("Redefinir", "Reset")),
-        ],
-        "hub.subtab",
-    )];
+) -> Vec<Category> {
+    vec![
+        category(
+            "account",
+            t.pick("Conta", "Account"),
+            "connection-chainLinked",
+            t.pick(
+                "Necessária só para o catálogo e as coleções. Arquivos do computador funcionam sem conta.",
+                "Only needed for the catalog and collections. Files from your computer work without an account.",
+            ),
+            vec![
+                section("", vec![connection::card(t, account)]),
+                section(
+                    "",
+                    vec![text(t.pick(
+                        "Depois de conectar, abra um jogo e entre em Mods.",
+                        "Once connected, open a game and go to Mods.",
+                    ))],
+                ),
+            ],
+        ),
+        category(
+            "backups",
+            t.pick("Cópias de segurança", "Backups"),
+            "floppy",
+            t.pick("Cópias dos mods de todos os jogos.", "Copies of the mods of every game."),
+            backup::hub_sections(t, backup_settings, backup_list),
+        ),
+        category(
+            "advanced",
+            t.pick("Avançado", "Advanced"),
+            "sliders",
+            t.pick(
+                "Ajustes que quase ninguém precisa mudar.",
+                "Settings most people never need to change.",
+            ),
+            vec![section("", advanced(t, account, backup_settings))],
+        ),
+    ]
+}
 
-    match active {
-        "backup" => sections.extend(backup::sections(t, None, backup_settings, backup_list)),
-        "system" => sections.extend(site_links::sections(t)),
-        "reset" => sections.push(Section {
-            title: t.pick("Preferências globais", "Global preferences").into(),
-            columns: false,
-            controls: vec![Control::Row {
-                label: t.pick("Backup dos mods", "Mod backups").into(),
-                text: t.pick("Restaura a preferência global de backup e mantém as cópias e escolhas por jogo.",
-                    "Restores the global backup preference and keeps existing backups and per-game choices.").into(),
-                controls: vec![Control::Button {
-                    id: "hub.restore-backup-preference".into(),
-                    label: t.pick("Redefinir preferência de backup", "Reset backup preference").into(),
-                    enabled: backup_settings["per_game"].as_bool().unwrap_or(false),
-                    danger: false,
-                    confirmation: Some(t.pick("Restaurar a preferência global de backup?", "Restore the global backup preference?").into()),
-                }],
-            }],
-        }),
-        _ => sections.extend(connection::sections(t, account)),
+fn advanced(t: &UiText, account: &AccountState, backup_settings: &Value) -> Vec<Control> {
+    let mut controls = vec![site_links::row(t), connection::temporary_switch(t, account)];
+    if let Ok(path) = paths::addon_root() {
+        controls.push(row(
+            t.pick("Pasta de dados", "Data folder"),
+            t.pick(
+                "Onde o add-on guarda o que baixa e as listas de mods.",
+                "Where the add-on keeps its downloads and mod lists.",
+            ),
+            vec![Control::FolderButton { label: t.pick("Abrir", "Open").into(), path }],
+        ));
     }
+    controls.push(row(
+        t.pick("Voltar as cópias de segurança ao padrão", "Reset backups to default"),
+        t.pick(
+            "Desliga a cópia automática geral. As cópias feitas e a escolha de cada jogo ficam.",
+            "Turns the general automatic copy off. Existing copies and each game's choice stay.",
+        ),
+        vec![danger(
+            RESET_COPIES,
+            t.pick("Redefinir", "Reset"),
+            backup_settings["per_game"] == true,
+            t.pick("Desligar a cópia automática geral?", "Turn off the general automatic copy?"),
+        )],
+    ));
+    controls
+}
 
-    Category {
-        id: "management".into(),
-        label: t.pick("Gerenciar", "Manage").into(),
-        icon: "settings".into(),
-        hint: t.pick(
-            "Conexão com o Nexus Mods, backups de mods e associação de links nxm://.",
-            "Nexus Mods connection, mod backups, and nxm:// protocol association.",
-        )
-        .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
+pub(super) fn handle_action(
+    svc: &mut Service,
+    context: &Context,
+    id: &str,
+    t: &UiText,
+) -> Result<Option<Value>, RpcError> {
+    if id != RESET_COPIES {
+        return Ok(None);
     }
+    if context.game_id.is_some() || context.directory.is_some() {
+        return Err(super::rpc_err(t.pick(
+            "Use o Add-on Hub para redefinir esta preferência.",
+            "Use the Add-on Hub to reset this preference.",
+        )));
+    }
+    svc.rt.block_on(api::set_backup_settings(false)).map_err(|e| super::rpc_err(&e))?;
+    Ok(Some(json!({ "ok": true })))
 }

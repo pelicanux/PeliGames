@@ -88,3 +88,48 @@ pub(super) fn installed_rows(view: &View) -> Vec<(String, String, Option<ui::Reo
         })
         .collect()
 }
+
+/// A folder with a game the add-on supports, and the contexts the host sends.
+pub(super) struct Fixture {
+    pub root: std::path::PathBuf,
+    pub host: Value,
+    pub game: Value,
+    pub hub: Value,
+}
+
+impl Fixture {
+    pub fn valheim(tag: &str) -> Self {
+        let root = fixture_root(tag);
+        let component = root.join("components/addons/nexus");
+        let game = root.join("FakeValheim");
+        fs::create_dir_all(&component).unwrap();
+        fs::create_dir_all(game.join("valheim_Data")).unwrap();
+        fs::write(game.join("valheim.x86_64"), b"\x7fELFfixture").unwrap();
+        fs::write(game.join("valheim_Data/globalgamemanagers"), b"fixture").unwrap();
+        Self {
+            host: json!({ "component_directory": component }),
+            game: json!({
+                "language": "pt-BR", "directory": game, "native_game": true, "game_name": "Valheim"
+            }),
+            hub: json!({ "language": "pt-BR", "directory": null, "native_game": false }),
+            root,
+        }
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        paths::reset_for_test();
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+pub(super) fn ids(view: &View) -> Vec<&str> {
+    view.categories.iter().map(|category| category.id.as_str()).collect()
+}
+
+/// Everything a category shows, searchable by id or text.
+pub(super) fn shown(view: &View, id: &str) -> String {
+    let category = view.categories.iter().find(|category| category.id == id);
+    serde_json::to_string(category.unwrap_or_else(|| panic!("no {id} category"))).unwrap()
+}

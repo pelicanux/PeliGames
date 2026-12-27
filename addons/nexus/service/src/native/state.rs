@@ -192,8 +192,6 @@ pub(crate) struct CollectionDraft {
 }
 
 pub(crate) struct UiState {
-    pub hub_subtab: String,
-    pub game_mgmt_subtab: String,
     pub order_tab: super::order_tab::Tab,
     pub plugins: PluginsDraft,
     pub active_game_id: Option<String>,
@@ -227,8 +225,6 @@ pub(crate) struct UiState {
 impl Default for UiState {
     fn default() -> Self {
         Self {
-            hub_subtab: "connection".into(),
-            game_mgmt_subtab: "connection".into(),
             order_tab: Default::default(),
             plugins: Default::default(),
             active_game_id: None,

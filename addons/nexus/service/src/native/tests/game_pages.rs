@@ -1,52 +1,27 @@
 use super::*;
 
 #[test]
-fn hub_and_game_views_place_connection_inside_gerenciar_and_validate() {
-    let root = fixture_root("views");
-    let comp = root.join("components/addons/nexus");
-    fs::create_dir_all(&comp).unwrap();
-    let game_dir = root.join("FakeValheim");
-    fs::create_dir_all(game_dir.join("valheim_Data")).unwrap();
-    fs::write(game_dir.join("valheim.x86_64"), b"\x7fELFfixture").unwrap();
-    fs::write(game_dir.join("valheim_Data/globalgamemanagers"), b"fixture").unwrap();
-
+fn hub_has_three_pages_and_a_game_only_shows_what_is_its_own() {
+    let fixture = Fixture::valheim("views");
     let mut svc = Service::new().unwrap();
-    let host = json!({ "component_directory": comp });
-    let hub_ctx = json!({ "language": "pt-BR", "directory": null, "native_game": false });
-    let game_ctx = json!({
-        "language": "pt-BR",
-        "directory": game_dir,
-        "native_game": true,
-        "game_name": "Valheim"
-    });
 
-    // 1. Hub (Settings) -> single Gerenciar category with Conexao subtab default
-    let hub = call_view(&mut svc, &host, &hub_ctx);
+    let hub = call_view(&mut svc, &fixture.host, &fixture.hub);
     assert!(hub.subpage.is_none());
-    assert_eq!(hub.categories.len(), 1);
-    assert_eq!(hub.categories[0].id, "management");
-    assert_eq!(hub.categories[0].label, "Gerenciar");
-    assert!(hub.categories[0]
-        .sections
-        .iter()
-        .any(|s| s.title.contains("Conexão")));
+    assert_eq!(ids(&hub), ["account", "backups", "advanced"]);
+    assert!(shown(&hub, "account").contains("conn.login.primary"));
+    let backups = shown(&hub, "backups");
+    for action in ["backup.per_game", "backup.export_zip", "backup.restore_zip", "backup.delete_all"] {
+        assert!(backups.contains(action), "{action}");
+    }
+    let advanced = shown(&hub, "advanced");
+    for action in ["conn.storage.temporary", "hub.restore-backup-preference", "folder-button"] {
+        assert!(advanced.contains(action), "{action}");
+    }
 
-    // 2. Game details -> full single-responsibility categories, Conexao inside Gerenciar
-    let game = call_view(&mut svc, &host, &game_ctx);
-    let ids: Vec<&str> = game.categories.iter().map(|c| c.id.as_str()).collect();
+    let game = call_view(&mut svc, &fixture.host, &fixture.game);
     assert_eq!(
-        ids,
-        [
-            "mods",
-            "collections",
-            "downloads",
-            "order",
-            "profiles",
-            "backup",
-            "diagnostics",
-            "management",
-            "usage"
-        ]
+        ids(&game),
+        ["mods", "collections", "downloads", "order", "profiles", "diagnostics", "management", "usage"]
     );
     let mods_cat = &game.categories[0];
     assert!(matches!(
@@ -58,31 +33,17 @@ fn hub_and_game_views_place_connection_inside_gerenciar_and_validate() {
                 && actions[0].id == "mods.tile.catalog.empty"
                 && actions[1].id == "mods.import"
     ));
-    let mgmt = game.categories.iter().find(|c| c.id == "management").unwrap();
-    assert!(mgmt.sections.iter().any(|s| s.title.contains("Conexão")));
-    let backup = game.categories.iter().find(|c| c.id == "backup").unwrap();
-    assert_eq!(backup.label, "Backup");
 
-    // 3. PillTabs switching inside Hub & Game Gerenciar
-    for val in ["backup", "system"] {
-        call_action(&mut svc, &host, &hub_ctx, "hub.subtab", Some(val));
-        let v = call_view(&mut svc, &host, &hub_ctx);
-        assert_eq!(v.categories[0].id, "management");
+    // The reset shortcut of the launcher lands here: everything is visible at once.
+    let management = shown(&game, "management");
+    for own in ["conn.login.primary", "backup.game.", "backup.game_del.", "backup.recover_dir", "mgmt.reset_game", "Pasta do jogo"] {
+        assert!(management.contains(own), "{own}");
     }
-    call_action(&mut svc, &host, &game_ctx, "mgmt.subtab", Some("game"));
-    let gv = call_view(&mut svc, &host, &game_ctx);
-    assert!(gv
-        .categories
-        .iter()
-        .find(|c| c.id == "management")
-        .unwrap()
-        .sections
-        .iter()
-        .any(|s| s.title.contains("Identificação")));
-
-    let _ = paths::app_root();
-    paths::reset_for_test();
-    let _ = fs::remove_dir_all(root);
+    assert!(!management.contains("pill-tabs"));
+    let page = serde_json::to_string(&game).unwrap();
+    for general in ["backup.per_game", "backup.export_zip", "backup.restore_zip", "backup.delete_all"] {
+        assert!(!page.contains(general), "{general} applies to every game");
+    }
 }
 
 #[test]
@@ -134,22 +95,21 @@ fn unsupported_game_shows_notice_disables_mod_tabs_and_skips_library_write() {
             "downloads",
             "order",
             "profiles",
-            "backup",
             "diagnostics",
             "management",
             "usage"
         ]
     );
     assert!(view.categories[0].enabled);
-    for idx in 1..=6 {
+    for idx in 1..=5 {
         assert!(
             !view.categories[idx].enabled,
             "expected category {} to be disabled",
             view.categories[idx].id
         );
     }
+    assert!(view.categories[6].enabled);
     assert!(view.categories[7].enabled);
-    assert!(view.categories[8].enabled);
 
     let callout_text = serde_json::to_string(&view.categories[0]).unwrap();
     assert!(callout_text.contains("compatível"));

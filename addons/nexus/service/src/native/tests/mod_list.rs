@@ -118,7 +118,7 @@ fn subpages_and_local_mod_lifecycle_validate() {
             assert!(actions.iter().any(|c| matches!(
                 c,
                 ui::Control::Button { id, label, enabled: true, .. }
-                    if id == "conn.login.primary" && label == "Fazer login no navegador"
+                    if id == "conn.login.primary" && label == "Conectar conta"
             )));
             assert!(actions.iter().any(|c| matches!(
                 c,

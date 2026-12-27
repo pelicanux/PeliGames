@@ -4,7 +4,7 @@
 mod actions;
 use super::{
     catalog::{browse::effective_domain, detail::requirements_section},
-    safe_id, UiText,
+    format_bytes, safe_id, UiText,
 };
 use crate::commands::{
     api::{self, GameView},
@@ -63,22 +63,6 @@ fn status_label(t: &UiText, status: &str) -> &'static str {
         "error" => t.pick("Erro", "Error"),
         "cancelled" => t.pick("Cancelado", "Cancelled"),
         _ => t.pick("Em andamento", "Processing"),
-    }
-}
-
-fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-    let b = bytes as f64;
-    if bytes < 1024 {
-        format!("{bytes} B")
-    } else if b < MB {
-        format!("{:.1} KB", b / KB)
-    } else if b < GB {
-        format!("{:.1} MB", b / MB)
-    } else {
-        format!("{:.2} GB", b / GB)
     }
 }
 

@@ -124,12 +124,7 @@ pub(crate) fn category(
         vec![Section {
             title: String::new(),
             columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Collections,
-            )],
+            controls: vec![crate::native::connection::account_gate_callout(t, account)],
         }]
     } else {
         vec![section(t, state, game, account)]
@@ -161,12 +156,7 @@ pub(crate) fn subpage(
         vec![Section {
             title: String::new(),
             columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(
-                t,
-                account,
-                &game.name,
-                crate::native::connection::AccountGateScope::Collections,
-            )],
+            controls: vec![crate::native::connection::account_gate_callout(t, account)],
         }]
     } else {
         vec![section(t, state, game, account)]

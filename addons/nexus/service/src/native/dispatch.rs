@@ -39,32 +39,12 @@ impl Service {
             self.state.subpage = None;
             return Ok(json!({"ok": true}));
         }
-        if id == "hub.subtab" {
-            self.state.hub_subtab = val;
-            return Ok(json!({"ok": true}));
-        }
-        if let Some(sub) = id.strip_prefix("hub.subtab.") {
-            self.state.hub_subtab = sub.to_string();
-            return Ok(json!({"ok": true}));
-        }
-        if id == "mgmt.subtab" {
-            self.state.game_mgmt_subtab = val;
-            return Ok(json!({"ok": true}));
-        }
-        if let Some(sub) = id.strip_prefix("mgmt.subtab.") {
-            self.state.game_mgmt_subtab = sub.to_string();
-            return Ok(json!({"ok": true}));
-        }
 
         if let Some(res) = connection::handle_action(self, id, &val, &req.context.language, &t)? {
             return Ok(res);
         }
-        if id == "hub.restore-backup-preference" {
-            if req.context.game_id.is_some() || req.context.directory.is_some() {
-                return Err(rpc_err(t.pick("Use o Add-on Hub para redefinir esta preferência.", "Use the Add-on Hub to reset this preference.")));
-            }
-            self.rt.block_on(api::set_backup_settings(false)).map_err(|e| rpc_err(&e))?;
-            return Ok(json!({"ok": true}));
+        if let Some(res) = hub::handle_action(self, &req.context, id, &t)? {
+            return Ok(res);
         }
         if let Some(res) = backup::handle_action(self, id, &val, &t)? {
             return Ok(res);
@@ -80,7 +60,7 @@ impl Service {
             .ok_or_else(|| rpc_err(t.pick("Jogo não identificado.", "Game not identified.")))?;
         self.sync_active_game(&game_id);
 
-        if let Some(res) = backup::handle_game_action(self, &game_id, id, &val)? {
+        if let Some(res) = backup::handle_game_action(self, &game_id, id, &val, &t)? {
             return Ok(res);
         }
         if let Some(res) = game_management::handle_action(self, &game_id, id, &t)? {

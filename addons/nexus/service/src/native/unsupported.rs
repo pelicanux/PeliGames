@@ -15,12 +15,9 @@ fn disabled_category(id: &str, label: &str, icon: &str, hint: &str) -> ui::Categ
 
 pub(super) fn categories(
     t: &UiText,
-    state: &UiState,
     account: &api::AccountState,
     game_name: &str,
     directory: &std::path::Path,
-    backup_settings: &Value,
-    backup_list: &Value,
 ) -> Vec<ui::Category> {
     let subtitle = if t.pt {
         format!(
@@ -105,14 +102,13 @@ pub(super) fn categories(
             "folder",
             disabled_hint,
         ),
-        disabled_category("backup", "Backup", "floppy", disabled_hint),
         disabled_category(
             "diagnostics",
             t.pick("Implantação e logs", "Deploy & logs"),
             "bug",
             disabled_hint,
         ),
-        hub::category(t, state, account, backup_settings, backup_list),
+        game_management::account_only(t, account),
         diagnostics_tab::usage_category(t),
     ]
 }
