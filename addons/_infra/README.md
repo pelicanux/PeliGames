@@ -74,6 +74,12 @@ share is in `addons/_infra/`, which is not an add-on:
 [DLSSNR Mochizuki](../dlssnr-mochizuki/README.md) are complete examples, with downloads,
 installation in games and settings.
 
+To create an add-on with the kit of this folder instead of the published one, give its path:
+
+```sh
+peligames-addon new my-addon --kit PELIGAMES_FOLDER/addons/_infra/sdk
+```
+
 To test the kit and the template:
 
 ```sh
