@@ -1417,6 +1417,88 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
     }
 
     #[test]
+    fn mangohud_follows_the_global_switch_and_the_choice_of_each_game() {
+        let temp = TempDir::new("peligames-exec-mangohud");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Hud Game", "#!/bin/sh\nexit 0\n");
+        assert_eq!(paths.mangohud, paths.root.join("components/MangoHUD"));
+        let global = |enabled: bool| {
+            let mut profile = mangohud_config::defaults();
+            profile.insert("launcher_enabled".into(), enabled.into());
+            mangohud_config::write_in(&paths.mangohud, &profile, false).unwrap();
+        };
+        let launch = |settings: serde_json::Value| {
+            save_options(&paths, &game_dir, settings);
+            prepare_peligames_launch_with(
+                &paths,
+                &path,
+                None,
+                &[],
+                || panic!("UMU is not needed"),
+                |tool| Ok(Path::new("/tools").join(tool)),
+            )
+            .map(|prepared| prepared.command)
+        };
+        let program = |command: &Command| command.get_program().to_string_lossy().into_owned();
+        let variable = |command: &Command, name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        let profile = paths
+            .mangohud
+            .join("game-configs/Hud Game.conf")
+            .to_string_lossy()
+            .into_owned();
+
+        global(false);
+        let plain = launch(serde_json::json!({})).unwrap();
+        assert!(program(&plain).ends_with("wine-runner/bin/wine"));
+        assert_eq!(variable(&plain, "MANGOHUD_CONFIGFILE"), None);
+        let chosen = launch(serde_json::json!({"mangohud_enabled": true})).unwrap();
+        assert_eq!(program(&chosen), "/tools/mangohud");
+        assert_eq!(variable(&chosen, "MANGOHUD_CONFIGFILE"), Some(profile.clone()));
+        // A limit alone also needs the tool, with the panel hidden.
+        let limited = launch(serde_json::json!({"mangohud_fps_limit": 60})).unwrap();
+        assert_eq!(program(&limited), "/tools/mangohud");
+        assert_eq!(
+            variable(&limited, "MANGOHUD_CONFIG").as_deref(),
+            Some("read_cfg,fps_limit=60,no_display=1")
+        );
+
+        global(true);
+        let monitored = launch(serde_json::json!({"options": {"gamemode": true}})).unwrap();
+        assert_eq!(program(&monitored), "/tools/mangohud");
+        assert_eq!(monitored.get_args().next().unwrap(), "/tools/gamemoderun");
+        assert_eq!(variable(&monitored, "MANGOHUD_CONFIGFILE"), Some(profile));
+        let refused = launch(serde_json::json!({"mangohud_enabled": false})).unwrap();
+        assert!(program(&refused).ends_with("wine-runner/bin/wine"));
+        assert_eq!(variable(&refused, "MANGOHUD").as_deref(), Some("0"));
+
+        let gamescope = serde_json::json!({
+            "model_version": 2, "enable_upscaling": true, "width": 1280, "height": 720,
+            "output_width": 2560, "output_height": 1440, "filter": "fsr"
+        });
+        let error = launch(serde_json::json!({"gamescope": gamescope})).unwrap_err();
+        assert!(error.contains("MangoHUD global não é compatível"), "{error}");
+        let scoped =
+            launch(serde_json::json!({"gamescope": gamescope, "mangohud_enabled": false})).unwrap();
+        assert_eq!(program(&scoped), "/tools/gamescope");
+
+        save_options(&paths, &game_dir, serde_json::json!({}));
+        let missing = prepare_peligames_launch_with(
+            &paths,
+            &path,
+            None,
+            &[],
+            || panic!("UMU is not needed"),
+            |tool| Err(format!("{tool} ausente")),
+        );
+        assert_eq!(missing.err().unwrap(), "mangohud ausente");
+    }
+
+    #[test]
     fn enabled_wrapper_really_runs_around_the_game() {
         let temp = TempDir::new("peligames-exec-wrapper");
         let (paths, path, game_dir) = register_fixture_game(

@@ -410,10 +410,6 @@ pub fn global_enabled() -> Result<bool, String> {
     global_enabled_at(&directory()?)
 }
 pub fn global_enabled_at(dir: &Path) -> Result<bool, String> {
-    // Tests must not depend on the user's launcher switch (shared home in containers).
-    if cfg!(test) {
-        return Ok(false);
-    }
     Ok(load_from(dir)?
         .settings
         .get("launcher_enabled")
@@ -474,8 +470,7 @@ pub fn apply_with_preset_at(
         .settings
         .get("launcher_enabled")
         .and_then(Value::as_bool)
-        .unwrap_or(false)
-        && !cfg!(test);
+        .unwrap_or(false);
     let display = display_override.unwrap_or(enabled || global);
     let background = command
         .get_envs()

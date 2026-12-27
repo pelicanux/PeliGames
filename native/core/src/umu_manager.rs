@@ -298,6 +298,9 @@ fn ensure_with(
     if let Some(path) = cached(base) {
         return Ok(path);
     }
+    if cancelled() {
+        return Err(CANCELLED.into());
+    }
     // A separate thread lets synchronous callers and callers already inside an
     // async runtime share this resolver.
     let package = std::thread::scope(|scope| {
