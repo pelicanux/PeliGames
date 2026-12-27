@@ -3,7 +3,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF), overlay, captura de gameplay e a instalação do AppImage no usuário ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
+> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF), captura de gameplay e a instalação do AppImage no usuário ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
 
 <p align="center"><strong>Português</strong> · <a href="README.en.md">English</a></p>
 
@@ -81,13 +81,13 @@ Em **Configurações → Ferramentas**, crie um backup ZIP dos jogos com mods Ne
 
 ## Biblioteca unificada e geração de quadros
 
-> A geração de quadros e o overlay descritos nesta seção estão disponíveis no PeliGames 0.5.5 e ainda não na interface nativa da 0.6.
+> A geração de quadros descrita nesta seção está disponível no PeliGames 0.5.5 e ainda não na interface nativa da 0.6. O overlay está nas duas.
 
 Nexus Mods, DLSSNR e geração de quadros ficam nas abas dos **detalhes de cada jogo**, acessíveis pela biblioteca principal. A Visão geral distingue a raiz da instalação, o prefixo e o destino específico do DLSSNR. Escolher o destino do mod não altera a pasta usada para identificar o jogo. Pastas manuais continuam permitindo adicionar uma coleção com várias subpastas de jogos.
 
 Instale o add-on **MAKO** pela loja para disponibilizar seus controles em **Geração de quadros**. Em **Gerenciar**, prepare o MAKO Renderer; em **Preparar**, selecione a DLL e a versão para este jogo; em **Ajustes**, configure o multiplicador fixo ou adaptativo. O botão de instalação baixa o pacote oficial, valida a estrutura e confere o SHA-256 quando há um checksum de referência; a ativação e as configurações são específicas de cada instalação e valem na próxima execução. Componentes e perfis ficam em `~/.config/PeliGames/components/FrameGeneration`, sem arquivos novos nas pastas dos jogos ou ativação Vulkan global. A busca de lançamentos estáveis usa cache de seis horas e também pode ser solicitada na interface. Atualizações preservam os runtimes anteriores: em **Versão do runtime**, selecione a versão para este jogo; as alterações são salvas automaticamente. A lixeira só remove backups sem vínculo com perfis. Versões maiores que precisem de adaptação da integração não são instaladas automaticamente.
 
-O overlay é opcional, começa oculto e usa **F8** (configurável) para abrir e fechar dentro do jogo. Ele não registra atalho global no desktop e Esc continua reservado ao jogo. Multiplicador, modo adaptativo, FPS alvo, escala de movimento e modelo leve podem ser ajustados pelo launcher durante a partida, com salvamento automático; a ativação e o carregamento do overlay exigem reabrir o jogo. Os detalhes e limites estão no [guia do overlay](docs/overlay.md).
+O overlay é opcional, começa oculto e usa **F8** para abrir e fechar dentro do jogo. Ele não registra atalho global no desktop e Esc continua reservado ao jogo. Multiplicador, modo adaptativo, FPS alvo, escala de movimento e modelo leve podem ser ajustados pelo launcher durante a partida, com salvamento automático; a ativação e o carregamento do overlay exigem reabrir o jogo. Os detalhes e limites estão no [guia do overlay](docs/overlay.md).
 
 > **O overlay foi feito para jogos offline.** Ele funciona do lado Linux, sem DLL injetada no jogo, mas carrega bibliotecas no processo e intercepta teclado e mouse para o painel interativo. Em jogos online com anti-cheat ou proteção própria, isso pode ser interpretado como trapaça e levar a bloqueio ou banimento da conta. **O uso em jogos online é por conta e risco de quem joga**; o PeliGames não se responsabiliza por punições aplicadas por jogos ou servidores.
 

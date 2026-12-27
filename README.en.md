@@ -2,7 +2,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.6 experimental:** the interface is now native, without WebKit, and add-ons have screens of their own. Frame generation (MAKO and AFMF), the overlay, gameplay capture and installing the AppImage for your user are not available in this version yet; the guides for them describe PeliGames 0.5.5. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md).
+> **0.6 experimental:** the interface is now native, without WebKit, and add-ons have screens of their own. Frame generation (MAKO and AFMF), gameplay capture and installing the AppImage for your user are not available in this version yet; the guides for them describe PeliGames 0.5.5. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md).
 
 <p align="center"><a href="README.md">Português</a> · <strong>English</strong></p>
 
@@ -78,11 +78,11 @@ Under **Settings → Tools** you can create a ZIP backup of the games with Nexus
 
 ## MAKO frame generation and PeliGames overlay
 
-> Available in PeliGames 0.5.5, not yet in the native interface of 0.6.
+> Frame generation is available in PeliGames 0.5.5, not yet in the native interface of 0.6. The overlay is in both.
 
 Open **Library → Game details → Frame generation**. Install MAKO from **Settings → Mods → MAKO**, provide your own public Steam Lossless Scaling installation (`Lossless.dll`), and enable it for the game. Changes save automatically. Multipliers (2×–5×), adaptive target FPS, motion scale and the lightweight model can be adjusted from the launcher while a game is running with MAKO.
 
-Enable **PeliGames overlay** before launching the game. **F8** shows/hides its draggable panel; the shortcut is configurable and is local to the focused game. Esc does not close it, and no global desktop shortcut is registered. Startup options require reopening the game. This overlay is experimental: input capture, cursor behavior and compatibility still need testing across games and compositors. Linux 32-bit graphics hosts are not supported by the overlay; Windows 32-bit executables are allowed for experimental testing with a 64-bit new-WoW64 graphics host. Flatpak Steam is supported (the overlay is copied into PeliRun's folder inside the sandbox). MAKO frame generation itself works in Flatpak through its Vulkan layer extension, but its in-game control panel and other Flatpak launchers do not load the overlay yet.
+Enable it in **Game details → Options → PeliGames overlay** before launching the game. **F8** shows/hides its draggable panel; the shortcut only works in the focused game. Esc does not close it, and no global desktop shortcut is registered. Startup options require reopening the game. This overlay is experimental: input capture, cursor behavior and compatibility still need testing across games and compositors. Linux 32-bit graphics hosts are not supported by the overlay; Windows 32-bit executables are allowed for experimental testing with a 64-bit new-WoW64 graphics host. Flatpak Steam is supported (the overlay is copied into PeliRun's folder inside the sandbox). MAKO frame generation itself works in Flatpak through its Vulkan layer extension, but its in-game control panel and other Flatpak launchers do not load the overlay yet.
 
 > **The overlay is meant for offline games.** It works on the Linux side without injecting a DLL into the game, but it loads libraries into the process and intercepts keyboard and mouse for its interactive panel. In online games with anti-cheat or their own protection, this may be seen as cheating and lead to account restrictions or bans. **Using it in online games is at the player's own risk**; PeliGames is not responsible for penalties applied by games or servers.
 
