@@ -93,6 +93,21 @@ pub(super) fn install_current(shell: &mut Shell, id: &str) {
     install(overview, id, &[&version]);
 }
 
+pub(super) fn search(shell: &Entity<Shell>, cx: &mut VisualTestContext, text: &str) {
+    shell.update(cx, |shell, cx| {
+        shell.hub.search.update(cx, |input, cx| input.set_content(text.into(), cx));
+    });
+    cx.run_until_parked();
+}
+
+pub(super) fn act(shell: &Entity<Shell>, cx: &mut VisualTestContext, action: Action) {
+    shell.update(cx, |shell, cx| {
+        shell.hub_action(action, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
 pub(super) fn enter(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes("enter");
     cx.simulate_event(KeyUpEvent { keystroke: Keystroke::parse("enter").unwrap() });
@@ -179,20 +194,14 @@ fn any_filter_leaves_only_the_results(cx: &mut TestAppContext) {
         ["addon-hub-banner", "hub-featured"].map(|id| cx.debug_bounds(id).is_some())
     };
     assert_eq!(extras(cx), [true, true]);
-    let search = |cx: &mut VisualTestContext, text: &str| {
-        shell.update(cx, |shell, cx| {
-            shell.hub.search.update(cx, |input, cx| input.set_content(text.into(), cx));
-        });
-        cx.run_until_parked();
-    };
     // The category is looked up in the language of the person.
-    search(cx, " Geração de quadros ");
+    search(&shell, cx, " Geração de quadros ");
     assert_eq!(extras(cx), [false, false]);
     assert!(cx.debug_bounds("hub-card-anr").is_some());
     assert!(cx.debug_bounds("hub-card-nexus").is_none());
     let alone = cx.debug_bounds("hub-card-anr").unwrap().size.width;
     assert!(alone < px(420.), "a single result is still a card: {alone:?}");
-    search(cx, "");
+    search(&shell, cx, "");
     change(&shell, cx, |shell| shell.hub.category = "mods".into());
     assert_eq!(extras(cx), [false, false]);
     change(&shell, cx, |shell| shell.hub.category = "all".into());
@@ -265,6 +274,7 @@ fn an_operation_takes_the_place_of_the_pill(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("hub-card-action-anr").is_some());
     click(cx, "hub-card-action-anr");
     shell.read_with(cx, |shell, _| {
+        assert!(!shell.hub.fades("nexus") && shell.hub.fades("anr"));
         assert_eq!(shell.hub.busy_id.as_deref(), Some("nexus"));
         assert!(shell.hub.details.selected.is_none());
     });
@@ -309,13 +319,88 @@ fn changing_what_is_listed_returns_to_the_top(cx: &mut TestAppContext) {
     resize(cx, 960., 640.);
     for action in [Action::Import, Action::View(true), Action::Category("mods".into())] {
         change(&shell, cx, |shell| shell.hub.scroll.set_offset(point(px(0.), px(-80.))));
-        shell.update(cx, |shell, cx| shell.hub_action(action, cx));
-        cx.run_until_parked();
+        act(&shell, cx, action);
         assert_eq!(shell.read_with(cx, |shell, _| shell.hub.scroll.offset().y), px(0.));
         change(&shell, cx, |shell| {
             shell.hub.installed = false;
             shell.hub.category = "all".into();
         });
+    }
+    change(&shell, cx, |shell| shell.hub.scroll.set_offset(point(px(0.), px(-80.))));
+    search(&shell, cx, "o");
+    assert_eq!(shell.read_with(cx, |shell, _| shell.hub.scroll.offset().y), px(0.));
+}
+
+#[gpui::test]
+fn the_results_under_the_search_close_when_one_is_chosen(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("hub-results", cx);
+    change(&shell, cx, |shell| install_current(shell, "nexus"));
+    let listed = |cx: &mut VisualTestContext| cx.debug_bounds("hub-search-results").is_some();
+    // The text that found the card does not open the list over the settings.
+    search(&shell, cx, "nexus");
+    click(cx, "hub-card-action-nexus");
+    assert!(cx.debug_bounds("native-addon-panel").is_some() && !listed(cx));
+    search(&shell, cx, "opti");
+    assert!(listed(cx));
+    click(cx, "hub-search-jump-optiscaler");
+    assert!(cx.debug_bounds("hub-addon-details").is_some() && !listed(cx));
+    // From one page to another, and with the text erased.
+    search(&shell, cx, "anr");
+    click(cx, "hub-search-jump-anr");
+    assert!(!listed(cx));
+    search(&shell, cx, "a");
+    assert!(listed(cx));
+    search(&shell, cx, "");
+    assert!(!listed(cx));
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.hub.details.selected.as_deref(), Some("anr"));
+    });
+}
+
+#[gpui::test]
+fn a_menu_does_not_outlive_what_it_was_opened_over(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("hub-menu-left", cx);
+    let menu = |cx: &mut VisualTestContext| shell.read_with(cx, |shell, _| shell.hub.menu.clone());
+    for action in [
+        Action::Details("nexus".into()),
+        Action::List,
+        Action::Configure("nexus".into()),
+        Action::Back,
+        Action::Guide,
+    ] {
+        act(&shell, cx, Action::Categories);
+        assert!(menu(cx).is_some());
+        act(&shell, cx, action);
+        assert_eq!(menu(cx), None);
+    }
+    change(&shell, cx, |shell| shell.hub.guide.hide());
+    act(&shell, cx, Action::Categories);
+    search(&shell, cx, "nexus");
+    assert_eq!(menu(cx), None);
+}
+
+#[gpui::test]
+fn the_tags_of_a_local_package_fit_a_narrow_card(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("hub-local", cx);
+    change(&shell, cx, |shell| {
+        install_current(shell, "anr");
+        shell.hub.category = "frame-generation".into();
+        let addons = &mut shell.hub.overview.as_mut().unwrap().state.addons;
+        for version in addons.get_mut("anr").unwrap().versions.values_mut() {
+            version.local = true;
+        }
+    });
+    for width in [1600., 960., 760.] {
+        resize(cx, width, 640.);
+        let card = cx.debug_bounds("hub-card-anr").unwrap();
+        let tag = cx.debug_bounds("hub-card-local-anr").unwrap();
+        assert!(
+            tag.left() > card.left() && tag.right() <= card.right() - px(14.),
+            "at {width}: {tag:?} {card:?}"
+        );
+        // The tags may take a second line, and the row grows with it.
+        let pill = cx.debug_bounds("hub-card-action-anr").unwrap();
+        assert!(pill.top() > tag.bottom() && pill.bottom() < card.bottom(), "at {width}");
     }
 }
 

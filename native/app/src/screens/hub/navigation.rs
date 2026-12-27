@@ -1,15 +1,29 @@
 //! The bar of the store, the search with its results and the import of a local package.
 use super::*;
 impl Shell {
+    /// Typing lists the results: in the store itself, or under the search in the page of an add-on.
+    pub(super) fn hub_search_changed(&mut self, cx: &mut Context<Self>) {
+        let text = self.hub.search.read(cx).content.trim().to_owned();
+        if text != self.hub.searched {
+            self.hub.close_popups();
+            if self.hub.in_subpage() {
+                self.hub.results = !text.is_empty();
+            } else {
+                self.hub.to_top();
+            }
+            self.hub.searched = text;
+        }
+        cx.notify();
+    }
+
     pub(super) fn hub_search_box(&mut self, box_width: f32, cx: &mut Context<Self>) -> Div {
         let p = palette(cx);
         let placeholder = self.ht("search");
         self.hub
             .search
             .update(cx, |i, cx| i.set_placeholder(placeholder, cx));
-        let in_details = self.hub.details.selected.is_some() || self.hub.configure.is_some();
-        let query = self.hub.search.read(cx).content.trim().to_string();
-        let results_popup = if in_details && !query.is_empty() {
+        let in_details = self.hub.in_subpage();
+        let results_popup = if in_details && self.hub.results {
             let matches = self.hub_entries(cx);
             let rows = if matches.is_empty() {
                 vec![
@@ -98,6 +112,13 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(8.))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, _, _, cx| {
+                    s.hub.results = !s.hub.searched.is_empty();
+                    cx.notify();
+                }),
+            )
             .on_key_down(cx.listener(move |s, e: &KeyDownEvent, _, cx| {
                 if in_details && e.keystroke.key == "enter" {
                     s.hub_action(Action::List, cx);

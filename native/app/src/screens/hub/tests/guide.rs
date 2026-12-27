@@ -1,6 +1,10 @@
 //! The guide over the store, with the pointer and the keyboard.
-use super::store::{WIDTHS, change, enter, resize, store};
-use crate::{navigation::Route, screens::appimage::tests::click, state::Shell};
+use super::store::{WIDTHS, act, change, enter, resize, search, store};
+use crate::{
+    navigation::Route,
+    screens::{appimage::tests::click, hub::Action},
+    state::Shell,
+};
 use gpui::{Entity, TestAppContext, VisualTestContext, px};
 use peligames_desktop::interface::Appearance;
 use std::time::Duration;
@@ -98,6 +102,62 @@ fn what_was_open_behind_it_stays(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn nothing_of_the_page_is_drawn_over_it(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("guide-over", cx);
+    click(cx, "hub-card-nexus");
+    search(&shell, cx, "opti");
+    assert!(cx.debug_bounds("hub-search-results").is_some());
+    click(cx, "hub-help");
+    assert!(shown(cx) && cx.debug_bounds("hub-search-results").is_none());
+    click(cx, "hub-guide-close");
+    assert!(cx.debug_bounds("hub-search-results").is_none());
+    act(&shell, cx, Action::List);
+    search(&shell, cx, "");
+    act(&shell, cx, Action::Categories);
+    change(&shell, cx, |shell| shell.hub.hovered_title = Some("hub-card-title-nexus".into()));
+    act(&shell, cx, Action::Guide);
+    assert!(shown(cx) && cx.debug_bounds("hub-category-menu").is_none());
+    shell.read_with(cx, |shell, _| assert_eq!(shell.hub.hovered_title, None));
+}
+
+#[gpui::test]
+fn exploring_leads_to_the_first_page_of_the_store(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("guide-explore", cx);
+    chosen(&shell, cx, false);
+    change(&shell, cx, |shell| {
+        shell.hub.installed = true;
+        shell.hub.category = "mods".into();
+    });
+    act(&shell, cx, Action::Details("nexus".into()));
+    search(&shell, cx, "opti");
+    click(cx, "hub-help");
+    click(cx, "hub-guide-open");
+    finish(cx);
+    assert!(!shown(cx) && cx.debug_bounds("addon-hub-banner").is_some());
+    shell.read_with(cx, |shell, cx| {
+        assert!(!shell.hub.installed && shell.hub.details.selected.is_none());
+        assert_eq!(shell.hub.category, "all");
+        assert!(shell.hub.search.read(cx).content.is_empty());
+    });
+}
+
+#[gpui::test]
+fn it_leaves_the_focus_to_the_import_of_a_dropped_file(cx: &mut TestAppContext) {
+    let (profile, shell, cx) = store("guide-drop", cx);
+    click(cx, "hub-help");
+    let dropped = profile.path().join("Game.exe");
+    std::fs::write(&dropped, b"game").unwrap();
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.open_dropped_path(dropped, window, cx));
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let import = shell.read(cx).drop_import.as_ref().unwrap();
+        assert!(import.focus.contains_focused(window, cx));
+    });
+}
+
+#[gpui::test]
 fn the_keyboard_stays_in_it(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("guide-keys", cx);
     chosen(&shell, cx, true);
@@ -132,7 +192,12 @@ fn it_waits_for_what_the_hub_is_doing(cx: &mut TestAppContext) {
         shell.hub.busy = false;
         shell.hub.error = Some("failure".into());
     });
-    assert!(shown(cx), "the error is told in it");
+    // In the smallest window, without scrolling.
+    resize(cx, 960., 640.);
+    let guide = cx.debug_bounds("hub-guide").unwrap();
+    let error = cx.debug_bounds("hub-guide-error").unwrap();
+    let open = cx.debug_bounds("hub-guide-open").unwrap();
+    assert!(guide.contains(&error.origin) && error.bottom() <= open.top(), "{error:?} {guide:?}");
     click(cx, "hub-guide-close");
     assert!(!shown(cx));
 }

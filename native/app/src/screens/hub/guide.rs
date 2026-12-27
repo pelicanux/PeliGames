@@ -82,7 +82,8 @@ impl Shell {
         let covered = self.welcome.read(cx).is_open()
             || self.appimage.read(cx).has_dialog()
             || self.chrome_ui.modal.is_some()
-            || self.chrome_ui.popup.is_some();
+            || self.chrome_ui.popup.is_some()
+            || self.drop_import.is_some();
         if !covered && !self.hub.guide.focus.contains_focused(window, cx) {
             self.hub.guide.focus.focus(window);
         }
@@ -122,6 +123,14 @@ impl Shell {
             )
             .child(header)
             .child(body)
+            // Out of the part that scrolls, next to the button that failed.
+            .children(self.hub.error.clone().map(|error| {
+                look.error(error)
+                    .debug_selector(|| "hub-guide-error".into())
+                    .flex_shrink_0()
+                    .px(px(24.))
+                    .pb(px(12.))
+            }))
             .child(footer);
         Some(look.overlay("hub-guide-overlay", dialog, cx).into_any_element())
     }
@@ -209,8 +218,7 @@ impl Shell {
                     .child(self.ht("guide_intro")),
             )
             .child(self.hub_guide_trail(look, fit, cx).mt(px(fit.pick(18., 16.))))
-            .child(self.hub_guide_notes(look, fit, cx).mt(px(fit.pick(16., 14.))))
-            .children(self.hub.error.clone().map(|error| look.error(error)));
+            .child(self.hub_guide_notes(look, fit, cx).mt(px(fit.pick(16., 14.))));
         div()
             .id("hub-guide-body")
             .min_h_0()

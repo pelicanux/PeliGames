@@ -82,6 +82,10 @@ pub struct State {
     /// The control that opened the menu.
     menu_anchor: Rc<Cell<Bounds<Pixels>>>,
     menu_scroll: ScrollHandle,
+    /// The text last searched for.
+    searched: String,
+    /// Whether the results are listed under the search, over the page of an add-on.
+    results: bool,
     /// The featured add-ons of this visit.
     featured: Vec<String>,
     pub confirming: BTreeSet<String>,
@@ -126,10 +130,21 @@ impl State {
         self.details = Default::default();
         self.leave();
         self.import = false;
-        self.menu = None;
-        self.hovered_title = None;
+        self.close_popups();
         self.featured.clear();
         self.to_top();
+    }
+
+    /// What is drawn over the page, and would also be drawn over a dialog.
+    fn close_popups(&mut self) {
+        self.menu = None;
+        self.results = false;
+        self.hovered_title = None;
+    }
+
+    /// Whether the page of an add-on or its settings take the place of the store.
+    fn in_subpage(&self) -> bool {
+        self.details.selected.is_some() || self.configure.is_some()
     }
 
     pub(crate) fn leave(&mut self) {
@@ -157,7 +172,7 @@ impl State {
             i.compact_font_size = 12.8;
             i
         });
-        cx.observe(&search, |_, _, cx| cx.notify()).detach();
+        cx.observe(&search, |shell, _, cx| shell.hub_search_changed(cx)).detach();
         Self {
             switches: Default::default(),
             banner_media: Default::default(),
@@ -179,6 +194,8 @@ impl State {
             menu: None,
             menu_anchor: Default::default(),
             menu_scroll: ScrollHandle::new(),
+            searched: Default::default(),
+            results: false,
             featured: Default::default(),
             confirming: Default::default(),
             import: false,
@@ -226,7 +243,7 @@ impl Shell {
         }
         let p = palette(cx);
         let width = f32::from(w.viewport_size().width) - self.sidebar_frame.slot - 48.;
-        let in_subpage = self.hub.details.selected.is_some() || self.hub.configure.is_some();
+        let in_subpage = self.hub.in_subpage();
         let mut left_header = div()
             .flex()
             .items_center()

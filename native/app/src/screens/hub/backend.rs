@@ -113,13 +113,24 @@ impl Shell {
         !self.hub_occupied(cx) && !self.hub.overview_loading
     }
 
+    /// The first page of the store, whatever was open.
+    fn hub_explore(&mut self, cx: &mut Context<Self>) {
+        self.hub.enter();
+        self.hub.installed = false;
+        self.hub.category = "all".into();
+        self.hub.search.update(cx, |input, cx| input.clear(cx));
+    }
+
     pub(super) fn hub_action(&mut self, a: Action, cx: &mut Context<Self>) {
         if self.hub_occupied(cx) {
             return;
         }
+        if !matches!(a, Action::Categories | Action::Versions(_)) {
+            self.hub.close_popups();
+        }
         match a {
             Action::Noop => {}
-            Action::Details(id)=>{self.hub.hovered_title=None;self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.to_top();}
+            Action::Details(id)=>{self.hub.configure=None;self.hub.native_panel=None;if self.hub.details.selected.is_some(){self.hub.search.update(cx,|i,cx|i.clear(cx));}self.hub.details=super::details::State{selected:Some(id),..Default::default()};self.hub.to_top();}
             Action::List=>{self.hub.details=Default::default();self.hub.configure=None;self.hub.native_panel=None;self.hub.to_top();}
             Action::Picture(delta)=>{self.hub.details.image=(self.hub.details.image as i32+delta).max(0)as usize;}
             Action::Report(id)=>self.open_hub_report(id,cx),
@@ -136,12 +147,10 @@ impl Shell {
             },
             Action::View(value) => {
                 self.hub.installed = value;
-                self.hub.menu = None;
                 self.hub.to_top();
             }
             Action::Category(value) => {
                 self.hub.category = value;
-                self.hub.menu = None;
                 self.hub.to_top();
             }
             Action::Categories => {
@@ -159,7 +168,6 @@ impl Shell {
                 };
             }
             Action::Version(id, version) => {
-                self.hub.menu = None;
                 self.hub_run(Operation::Select(id.clone(), version), Some(id), cx);
             }
             Action::Install(id) => self.hub_run(Operation::Install(id.clone()), Some(id), cx),
@@ -308,8 +316,10 @@ impl Shell {
                                             s.hub.local = None;
                                         }
                                         if let Some(open) = s.hub.after_complete.take() {
-                                            s.hub.guide.hide();
-                                            if !open {
+                                            if open {
+                                                s.hub_explore(cx);
+                                            } else {
+                                                s.hub.guide.hide();
                                                 s.navigate(Route::Library, cx);
                                             }
                                         }
