@@ -81,6 +81,14 @@ fn each_capture_state_shows_one_explanation_and_only_its_own_buttons() {
         status("active", true, true),
         &[&replay[..], &["capture.long.stop"]].concat(),
     );
+    let video = fixture.profile.root.join("Replay.mkv");
+    std::fs::write(&video, b"").unwrap();
+    let saved = CaptureStatus {
+        last_file: Some(video.to_string_lossy().into_owned()),
+        ..status("active", false, true)
+    };
+    let saved = shows(saved, &[&replay[..], &["capture.long.start"]].concat());
+    assert!(saved.contains("Último vídeo") && saved.contains("Replay.mkv"));
     let other = CaptureStatus {
         game_key: Some("other".into()),
         game_name: Some("Celeste".into()),

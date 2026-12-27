@@ -30,6 +30,8 @@ pub(super) fn category(screen: &Screen, game: &Game) -> Category {
         {
             controls.push(long_recording(t, screen.status.recording));
         }
+        // The only sign that "Save replay" worked.
+        controls.extend(last_video(screen, game));
         controls.push(Control::Text {
             label: String::new(),
             text: t.get("choices_locked"),
