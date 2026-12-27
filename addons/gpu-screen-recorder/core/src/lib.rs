@@ -1,6 +1,7 @@
 //! GPU Screen Recorder integration; no dependency on the launcher or Tauri.
 pub mod capture;
 pub mod capture_overlay;
+pub mod failure;
 pub mod paths;
 pub mod runtime;
 pub use peligames_audio_processing as audio_denoise;

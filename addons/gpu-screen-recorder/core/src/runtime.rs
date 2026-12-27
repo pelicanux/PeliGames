@@ -14,7 +14,7 @@ pub const VERSION: &str = "6.1.4";
 pub const URL:&str="https://github.com/pkgforge-dev/gpu-screen-recorder-AppImage/releases/download/6.1.4%402026-10-17_1792236768/gpu-screen-recorder-6.1.4-anylinux-x86_64.AppImage";
 const SHA256: &str = "bfa97075e9bb80888d519d82e40312a445529aa349f480251687e333e71d2f4d";
 pub static OPERATION: Mutex<()> = Mutex::new(());
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct RuntimeStatus {
     pub installed: bool,
     pub version: &'static str,
