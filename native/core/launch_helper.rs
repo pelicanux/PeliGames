@@ -1,8 +1,8 @@
 use std::{env, fs, path::PathBuf, process::Command};
 pub fn build() {
     println!("cargo:rerun-if-env-changed=PELIGAMES_LAUNCH_HELPER");
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/launch-runtime");
-    for file in ["Cargo.toml", "Cargo.lock", "src"] {
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../launch-runtime");
+    for file in ["Cargo.toml", "Cargo.lock", "release-features.json", "src"] {
         println!("cargo:rerun-if-changed={}", source.join(file).display());
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
@@ -113,7 +113,7 @@ fn remapped_rustflags() -> String {
     if let Some(rustup) = rustup {
         prefixes.push((rustup, "/rustup"));
     }
-    if let Ok(root) = PathBuf::from("..").canonicalize() {
+    if let Ok(root) = PathBuf::from("../..").canonicalize() {
         prefixes.push((root, "/peligames"));
     }
     prefixes

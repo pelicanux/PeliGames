@@ -25,7 +25,7 @@ pub mod connections;
 pub mod matrix;
 
 pub mod discord_presence;
-#[path = "../../../src-tauri/launch-runtime/src/discord_socket.rs"]
+#[path = "../../launch-runtime/src/discord_socket.rs"]
 pub mod discord_socket;
 
 pub mod notification_sound;

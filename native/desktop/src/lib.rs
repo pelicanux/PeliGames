@@ -34,9 +34,6 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-// PeliGames 0.6 keeps the add-on host contract used by existing 0.5.5 packages.
-const ADDON_HOST_VERSION: &str = "0.5.5";
-
 #[derive(Clone)]
 pub struct DesktopServices {
     root: Arc<PathBuf>,
@@ -49,8 +46,11 @@ impl DesktopServices {
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         Ok(Self {
             addon_manager: Arc::new(
-                peligames_core::addon_store::Manager::new(root.clone(), ADDON_HOST_VERSION.into())
-                    .with_launcher(launch_request::shortcut_launcher().ok()),
+                peligames_core::addon_store::Manager::new(
+                    root.clone(),
+                    peligames_core::addon_store::ADDON_HOST_VERSION.into(),
+                )
+                .with_launcher(launch_request::shortcut_launcher().ok()),
             ),
             root: Arc::new(root),
             executions: Arc::new(peligames_core::execution::ExecutionManager::new()),

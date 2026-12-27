@@ -76,7 +76,7 @@ fn edits_are_read_on_each_launch_and_arguments_remain_literal() {
 #[test]
 fn published_helper_ignores_an_old_experimental_wrapper_without_losing_dlss() {
     let features: serde_json::Value =
-        serde_json::from_str(include_str!("../../../release-features.json")).unwrap();
+        serde_json::from_str(include_str!("../release-features.json")).unwrap();
     if features["experimental_frame_generation"] == true {
         return;
     }

@@ -4,6 +4,7 @@ mod epic_contract;
 mod profile;
 mod steam_proton_dispatch;
 mod release_features;
+mod host_version;
 
 mod profile_io;
 mod addons;

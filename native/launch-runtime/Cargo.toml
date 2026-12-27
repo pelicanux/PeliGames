@@ -5,7 +5,7 @@ edition = "2021"
 license = "GPL-3.0-only"
 publish = false
 
-# This executable runs inside Steam's runtime, independently of Tauri/WebKit.
+# This executable runs inside Steam's runtime, independently of the launcher.
 [workspace]
 
 [[bin]]

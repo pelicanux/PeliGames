@@ -2,7 +2,7 @@
 resolver = "2"
 members = ["core", "desktop", "scene", "app"]
 default-members = ["app"]
-exclude = ["third_party/gpui"]
+exclude = ["launch-runtime", "third_party/gpui"]
 
 [workspace.package]
 edition = "2024"

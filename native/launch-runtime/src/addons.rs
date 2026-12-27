@@ -120,7 +120,7 @@ pub fn migrate_legacy(
             "--addon".into(),
             id.into(),
             root.as_os_str().to_owned(),
-            host_version()?.into(),
+            crate::host_version::ADDON_HOST_VERSION.into(),
             serde_json::to_string(&context)
                 .map_err(|e| e.to_string())?
                 .into(),
@@ -130,13 +130,4 @@ pub fn migrate_legacy(
         return Ok(next);
     }
     Ok(words)
-}
-
-fn host_version() -> Result<String, String> {
-    let package: serde_json::Value =
-        serde_json::from_str(include_str!("../../../package.json")).map_err(|e| e.to_string())?;
-    package["version"]
-        .as_str()
-        .map(String::from)
-        .ok_or_else(|| "Missing launcher version".into())
 }

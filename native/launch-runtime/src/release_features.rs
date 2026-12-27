@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, path::Path, sync::OnceLock};
 pub fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        serde_json::from_str::<serde_json::Value>(include_str!("../../../release-features.json"))
+        serde_json::from_str::<serde_json::Value>(include_str!("../release-features.json"))
             .ok()
             .and_then(|v| {
                 v.get("experimental_frame_generation")
@@ -17,7 +17,7 @@ pub fn enabled() -> bool {
 pub fn daniel_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        serde_json::from_str::<serde_json::Value>(include_str!("../../../release-features.json"))
+        serde_json::from_str::<serde_json::Value>(include_str!("../release-features.json"))
             .ok()
             .and_then(|v| v.get("experimental_daniel_nr").and_then(|v| v.as_bool()))
             .unwrap_or(false)
