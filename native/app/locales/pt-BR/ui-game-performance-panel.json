@@ -19,6 +19,7 @@
   "background_fps": "FPS sem foco",
   "automatic": "Automático",
   "custom_fps": "FPS personalizado",
+  "background_fps_out_of_range": "Informe FPS sem foco entre 1 e 1000.",
   "custom_background_fps": "FPS sem foco personalizado",
   "automatic_uses_mangohud_s_lowest_positive_limit_or_30_fps_if_none_restores_the_configure": "Automático usa o menor limite positivo do MangoHUD (ou 30 FPS se não houver). Ao voltar à janela, restaura o limite configurado. Cada processo tem seu próprio perfil temporário. Experimental: exige uma rota de foco compatível e Vulkan. Salva automaticamente; reinicie o jogo para aplicar.",
   "configure_mangohud": "Configurar MangoHUD",

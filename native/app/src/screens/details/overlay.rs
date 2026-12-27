@@ -9,7 +9,7 @@ use super::{
 };
 
 impl Shell {
-    fn commit_bg_fps_input(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn commit_bg_fps_input(&mut self, cx: &mut Context<Self>) {
         let raw = self
             .details_runtime
             .settings
@@ -25,8 +25,10 @@ impl Shell {
                 self.commit_details_advanced(next, Some("FPS sem foco salvo."), cx);
             }
             _ => {
-                self.details_runtime.settings.error =
-                    Some("Informe FPS sem foco entre 1 e 1000.".into());
+                self.details_runtime.settings.error = Some(
+                    self.i18n
+                        .section("ui-game-performance-panel", "background_fps_out_of_range"),
+                );
                 cx.notify();
             }
         }

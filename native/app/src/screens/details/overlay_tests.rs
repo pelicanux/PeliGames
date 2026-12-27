@@ -74,6 +74,18 @@ fn overlay_panel_checks_the_game_and_explains_its_last_launch(cx: &mut TestAppCo
     assert_eq!(saved(&host), Some(false));
     click(cx, "overlay-enabled");
     assert_eq!(saved(&host), Some(false));
+
+    // An empty or invalid limit is explained in the language in use.
+    view.update(cx, |s, cx| {
+        for (language, reason) in [
+            ("en", "Enter a background FPS between 1 and 1000."),
+            ("pt-BR", "Informe FPS sem foco entre 1 e 1000."),
+        ] {
+            s.i18n = crate::i18n::Translations::new(language);
+            s.commit_bg_fps_input(cx);
+            assert_eq!(s.details_runtime.settings.error.as_deref(), Some(reason));
+        }
+    });
 }
 
 #[gpui::test]
