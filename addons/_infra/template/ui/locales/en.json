@@ -1,0 +1,9 @@
+{
+  "tab": "Greeting",
+  "style": "Greeting style",
+  "style_casual": "Casual",
+  "style_formal": "Formal",
+  "message_casual": "Hi! Ready to play?",
+  "message_formal": "Good day. Your games are ready.",
+  "unknown_action": "This add-on does not know that control."
+}

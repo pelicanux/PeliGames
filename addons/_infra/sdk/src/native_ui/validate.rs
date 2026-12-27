@@ -67,7 +67,7 @@ fn check_id(id: &str, ids: &mut BTreeSet<String>) -> crate::Result<()> {
             .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
         || !ids.insert(id.to_owned())
     {
-        return Err("Invalid or duplicate native control".into());
+        return Err(format!("Invalid or duplicate control id: \"{id}\""));
     }
     Ok(())
 }
