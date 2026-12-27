@@ -5,29 +5,6 @@ pub fn supported(text: &str) -> bool {
     s.contains_key("inspect") && s.contains_key("hudfix")
 }
 pub use peligames_mod_config::ini::flag;
-/// Upstream's four optimized-network levels. Missing keys identify older installs.
-pub fn optimized_layers(text: &str) -> Option<u8> {
-    get(&sections(text), "Network", "OptimizedLayers")?
-        .parse::<u8>()
-        .ok()
-        .filter(|value| *value <= 3)
-}
-
-pub fn with_optimized_layers(text: &str, level: u8) -> Result<String, String> {
-    if level > 3 {
-        return Err("Invalid optimized-network quality level".into());
-    }
-    if optimized_layers(text).is_none() {
-        return Err("Update and repair the mod to configure optimized layers".into());
-    }
-    Ok(put(
-        text,
-        "Network",
-        "OptimizedLayers",
-        Some(&level.to_string()),
-    ))
-}
-
 fn layer_number(section: &str) -> Option<u32> {
     let name = section.to_ascii_lowercase();
     let n = name.strip_prefix("layer")?;
@@ -124,32 +101,6 @@ pub fn startup(text: &str, plugin: bool, enabled: bool, renodx: Option<bool>) ->
 mod tests {
     use super::*;
     const INI: &str = "; keep\r\n[Network]\r\nModel=CC_SMALL_FP8\r\n[Inspect]\r\nCompare=0\r\n[HudFix]\r\nMode=1\r\n[RenoDX]\r\nEnabled=1\r\nNRIntensity=0.7\r\nNRHookPoint=2\r\nCustom=value\r\n";
-    #[test]
-    fn optimized_quality_edits_only_the_network_key_and_rejects_unsupported_values() {
-        let original = format!("{INI}\r\n[Layer4]\r\nOptimizedLayers=2\r\n");
-        assert_eq!(optimized_layers(&original), None);
-        assert!(with_optimized_layers(&original, 1).is_err());
-        let original = original.replace(
-            "Model=CC_SMALL_FP8",
-            "Model=CC_SILVER_AARDWOLD_OPTIMIZED\r\nOptimizedLayers = 3 ; default",
-        );
-        for level in 0..=3 {
-            let changed = with_optimized_layers(&original, level).unwrap();
-            assert_eq!(optimized_layers(&changed), Some(level));
-            let values = sections(&changed);
-            assert_eq!(
-                get(&values, "Network", "Model"),
-                Some("CC_SILVER_AARDWOLD_OPTIMIZED")
-            );
-            assert_eq!(get(&values, "Layer4", "OptimizedLayers"), Some("2"));
-            assert_eq!(get(&values, "RenoDX", "NRIntensity"), Some("0.7"));
-            assert!(changed.contains("; keep\r\n"));
-        }
-        assert!(with_optimized_layers(&original, 4).is_err());
-        assert_eq!(optimized_layers("[Network]\nOptimizedLayers=999\n"), None);
-        assert_eq!(optimized_layers("[Network]\nOptimizedLayers=-1\n"), None);
-    }
-
     #[test]
     fn startup_preserves_processing_comments_and_network() {
         let text = startup(INI, true, false, Some(false));

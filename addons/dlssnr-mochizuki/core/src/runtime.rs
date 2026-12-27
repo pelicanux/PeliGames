@@ -200,6 +200,8 @@ pub fn extract(root: &Path, dll: &Path) -> Result<State, String> {
         None,
         "Insert",
         crate::script_runner::InstallExtras {
+            // A 310.8.0 DLL holds only this network; any other one stops the installer.
+            model: Some(crate::networks::NeuralModel::Original),
             int4: Some(false),
             renodx: Some(false),
             ..Default::default()
