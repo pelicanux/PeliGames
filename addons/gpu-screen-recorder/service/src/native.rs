@@ -221,7 +221,7 @@ fn choice(value: &str, label: String) -> Choice {
     }
 }
 
-fn switch(t: &Text, id: &str, checked: bool) -> Control {
+fn switch(id: &str, checked: bool) -> Control {
     Control::Switch {
         appearance: SwitchStyle::Rail,
         id: id.into(),
@@ -229,7 +229,8 @@ fn switch(t: &Text, id: &str, checked: bool) -> Control {
         hint: String::new(),
         enabled: true,
         checked,
-        on: t.get("on"),
-        off: t.get("off"),
+        // Values sent back to the service, not text on screen.
+        on: "true".into(),
+        off: "false".into(),
     }
 }

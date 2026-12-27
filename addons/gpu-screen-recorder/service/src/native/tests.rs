@@ -90,6 +90,20 @@ impl Fixture {
         self.profile.call(&self.service, "native.action", request)
     }
 
+    /// Clicks a switch: the launcher answers with the value that the view itself declares.
+    pub(super) fn toggle(&self, id: &str) {
+        let view = serde_json::to_value(self.view()).unwrap();
+        let switch = search(&view, id).unwrap_or_else(|| panic!("{id} is not on screen"));
+        let next = if switch["checked"] == true {
+            "off"
+        } else {
+            "on"
+        };
+        self.act(id, switch[next].as_str()).unwrap();
+        let view = serde_json::to_value(self.view()).unwrap();
+        assert_ne!(search(&view, id).unwrap()["checked"], switch["checked"]);
+    }
+
     /// The capture tab as drawn for a state that needs a real recorder.
     pub(super) fn capture(&self, status: CaptureStatus) -> String {
         let (t, game) = (Text::new("pt-BR"), self.game());
@@ -114,6 +128,16 @@ impl Drop for Fixture {
         while self.service.native.clips.reading() {
             std::thread::yield_now();
         }
+    }
+}
+
+/// Control with this id, at any depth.
+fn search<'a>(value: &'a Value, id: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(fields) if fields.get("id").is_some_and(|found| found == id) => Some(value),
+        Value::Object(fields) => fields.values().find_map(|value| search(value, id)),
+        Value::Array(items) => items.iter().find_map(|value| search(value, id)),
+        _ => None,
     }
 }
 

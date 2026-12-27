@@ -212,7 +212,7 @@ fn choices(t: &Text, selection: &Selection) -> Vec<Control> {
         row(
             t.get("microphone"),
             t.get("microphone_hint"),
-            vec![switch(t, "capture.microphone", selection.microphone)],
+            vec![switch("capture.microphone", selection.microphone)],
         ),
     ];
     if selection.microphone {
@@ -220,7 +220,6 @@ fn choices(t: &Text, selection: &Selection) -> Vec<Control> {
             t.get("noise"),
             t.get("noise_hint"),
             vec![switch(
-                t,
                 "capture.noise",
                 selection.microphone_noise_reduction,
             )],

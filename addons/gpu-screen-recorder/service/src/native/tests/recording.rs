@@ -14,10 +14,13 @@ fn simple_choices_save_at_once_and_reveal_only_what_matters() {
     let start = capture();
     assert!(start.contains("capture.record.primary") && start.contains("capture.replay.start"));
     assert!(!start.contains("capture.noise") && !start.contains("Personalizada"));
-    fixture.act("capture.microphone", Some("true")).unwrap();
+    fixture.toggle("capture.microphone");
     assert!(capture().contains("capture.noise"));
-    fixture.act("capture.noise", Some("true")).unwrap();
+    fixture.toggle("capture.noise");
     assert!(saved().microphone && saved().microphone_noise_reduction);
+    fixture.toggle("capture.noise");
+    fixture.toggle("capture.microphone");
+    assert!(!saved().microphone && !saved().microphone_noise_reduction);
     fixture.act("capture.sound", Some("computer")).unwrap();
     assert_eq!(saved().output_source, "default_output");
     fixture.act("capture.sound", Some("none")).unwrap();
