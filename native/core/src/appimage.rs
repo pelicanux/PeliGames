@@ -1,0 +1,166 @@
+//! The AppImage installed in the user's folders: extracted, so it needs neither root nor FUSE.
+//!
+//! ```text
+//! ~/.local/share/PeliGames/app/        contents of the AppImage, run through AppRun
+//! ~/.local/share/PeliGames/peligames   command that the menus and shortcuts call
+//! ~/.local/bin/peligames               link to that command, for the terminal
+//! ```
+//!
+//! The launcher's own data stays in its profile, apart from the program.
+mod menu;
+mod removal;
+#[cfg(test)]
+mod tests;
+
+pub use menu::{register, remove_loose_entries};
+pub use removal::{Removal, other_instance_running};
+
+use crate::pelinstall;
+use std::{
+    fs,
+    io::ErrorKind,
+    os::unix::fs::symlink,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+/// The folders an installation uses.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    data: PathBuf,
+    bin: PathBuf,
+    desktop: Option<PathBuf>,
+}
+
+impl Layout {
+    pub fn new(data: PathBuf, bin: PathBuf, desktop: Option<PathBuf>) -> Self {
+        Self { data, bin, desktop }
+    }
+
+    /// The folders of the person who opened the launcher.
+    pub fn of_user() -> Result<Self, String> {
+        let data = dirs::data_dir().ok_or("Pasta de aplicativos indisponível.")?;
+        let bin = dirs::executable_dir()
+            .or_else(|| dirs::home_dir().map(|home| home.join(".local/bin")))
+            .ok_or("Pasta pessoal indisponível.")?;
+        Ok(Self::new(data, bin, dirs::desktop_dir()))
+    }
+
+    fn root(&self) -> PathBuf {
+        pelinstall::install_root_in(&self.data)
+    }
+
+    pub fn command(&self) -> PathBuf {
+        self.root().join("peligames")
+    }
+
+    fn applications(&self) -> PathBuf {
+        self.data.join("applications")
+    }
+
+    fn icon(&self) -> PathBuf {
+        self.data.join("peligames/appimage-icon.svg")
+    }
+}
+
+/// Installs the AppImage file `source`, with its menu entries, and returns the command to start.
+/// The file is only removed once everything else is in place, so a failure can be tried again.
+pub fn install(source: &Path, layout: &Layout, icon: &[u8]) -> Result<PathBuf, String> {
+    let root = layout.root();
+    let app = extract(source, &root)?;
+    let command = layout.command();
+    write_command(&app, &root, &command)?;
+    link_command(&command, &layout.bin);
+    register(layout, icon)?;
+    if !source.starts_with(&root) && is_file(source) {
+        let _ = fs::remove_file(source);
+    }
+    Ok(command)
+}
+
+/// The command keeps the absolute path: AppRun finds its folder from `$0`, not from a link.
+fn write_command(app: &Path, root: &Path, command: &Path) -> Result<(), String> {
+    let run = app.join("AppRun").to_string_lossy().replace('\'', r"'\''");
+    let folder = root.display().to_string().replace('\n', " ");
+    let script = format!(
+        "#!/bin/sh\n# PeliGames instalado (AppImage extraído). Apague {folder} para remover.\nexec '{run}' \"$@\"\n"
+    );
+    peligames_mod_config::write_atomic_bytes(command, script.as_bytes(), 0o755)
+}
+
+/// The terminal command is a convenience: it never replaces a file of the user's own.
+fn link_command(command: &Path, bin: &Path) {
+    if fs::create_dir_all(bin).is_err() {
+        return;
+    }
+    let link = bin.join("peligames");
+    let free = match fs::symlink_metadata(&link) {
+        Ok(metadata) => metadata.file_type().is_symlink() && fs::remove_file(&link).is_ok(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if free {
+        let _ = symlink(command, &link);
+    }
+    // A test release installed the AppImage file itself here.
+    for name in ["PeliGames.AppImage", "PeliGames.AppImage.previous"] {
+        let file = bin.join(name);
+        if is_file(&file) {
+            let _ = fs::remove_file(file);
+        }
+    }
+}
+
+/// Extracts `image` with its own runtime and swaps it in as `root/app`. The version it replaces
+/// stays in `root/app.previous`.
+fn extract(image: &Path, root: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(root).map_err(|error| error.to_string())?;
+    let staging = root.join(format!(".app-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&staging).map_err(|error| error.to_string())?;
+    let result = extract_in(&staging, image, root)
+        .map_err(|error| format!("Não foi possível extrair o AppImage: {error}"));
+    let _ = fs::remove_dir_all(&staging);
+    result
+}
+
+fn extract_in(staging: &Path, image: &Path, root: &Path) -> Result<PathBuf, String> {
+    let mut command = Command::new(image);
+    outside_appimage(&mut command);
+    let output = command
+        .arg("--appimage-extract")
+        .current_dir(staging)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .output()
+        .map_err(|error| error.to_string())?;
+    let extracted = staging.join("squashfs-root");
+    if !output.status.success() || !extracted.join("AppRun").is_file() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let (app, previous) = (root.join("app"), root.join("app.previous"));
+    if fs::symlink_metadata(&previous).is_ok_and(|metadata| metadata.is_dir()) {
+        fs::remove_dir_all(&previous).map_err(|error| error.to_string())?;
+    }
+    // A running version keeps working after its folder is renamed.
+    let replaced = app.exists();
+    if replaced {
+        fs::rename(&app, &previous).map_err(|error| error.to_string())?;
+    }
+    fs::rename(&extracted, &app).map_err(|error| {
+        if replaced {
+            let _ = fs::rename(&previous, &app);
+        }
+        error.to_string()
+    })?;
+    Ok(app)
+}
+
+/// Leaves out the loader variables of the AppImage this process was mounted from.
+fn outside_appimage(command: &mut Command) {
+    for key in ["APPIMAGE", "APPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD"] {
+        command.env_remove(key);
+    }
+}
+
+fn is_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
+}

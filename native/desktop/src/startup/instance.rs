@@ -52,6 +52,10 @@ impl OpenRequests {
             None => self.receive.recv().await,
         }
     }
+    /// Whether the launcher was opened to show a game, which nothing may cover.
+    pub fn starts_with_game(&self) -> bool {
+        matches!(self.waiting.front(), Some(OpenRequest::ShowGame(_)))
+    }
     /// Whether requests arrived since the last call. They stay waiting.
     pub fn received(&mut self) -> bool {
         let before = self.waiting.len();
@@ -234,16 +238,30 @@ fn answer(mut stream: UnixStream, requests: &mpsc::UnboundedSender<OpenRequest>)
     }
 }
 
-/// Another copy of this launcher, without the loader variables of a mounted AppImage.
+/// Another copy of this launcher.
 pub(super) fn launcher_command() -> Result<Command, String> {
-    let mut command = Command::new(crate::launch_request::shortcut_launcher()?);
+    crate::launch_request::shortcut_launcher().map(|launcher| command_of(&launcher))
+}
+
+/// Leaves out the loader variables of a mounted AppImage.
+fn command_of(launcher: &Path) -> Command {
+    let mut command = Command::new(launcher);
     if std::env::var_os("APPDIR").is_some() {
         for key in ["LD_LIBRARY_PATH", "LD_PRELOAD", "APPDIR", "APPIMAGE"] {
             command.env_remove(key);
         }
     }
     command.stdin(Stdio::null());
-    Ok(command)
+    command
+}
+
+/// Starts the updated launcher, which waits for this process to end.
+pub(crate) fn start_updated(launcher: &Path) -> Result<(), String> {
+    command_of(launcher)
+        .env(RESTART_PARENT, std::process::id().to_string())
+        .spawn()
+        .map(drop)
+        .map_err(|error| error.to_string())
 }
 
 /// Starts this launcher again with the same request and the ones still waiting. The new process
@@ -326,7 +344,7 @@ mod tests {
         let root = profile();
         let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
         let mut requests = owner.serve([game("own")]).unwrap();
-        assert!(!requests.received());
+        assert!(!requests.received() && requests.starts_with_game());
         let link = OpenRequest::AddonLink {
             addon_id: "example-service".into(),
             link: "scheme://host/path".into(),
