@@ -28,6 +28,32 @@ pub(super) fn bundled_presentation(addon_id: &str) -> Option<Presentation> {
     }
 }
 
+/// The store page that a package brings in its own files, at its root.
+pub const PACKAGE_PAGE: &str = "store.json";
+
+/// The pages of the installed packages, by add-on: an imported one is in no catalog.
+pub(super) fn package_pages(
+    packages: &Path,
+    state: &peligames_addon_kit::registry::State,
+) -> std::collections::BTreeMap<String, Presentation> {
+    state
+        .addons
+        .iter()
+        .filter_map(|(id, addon)| {
+            let version = addon.selected.as_ref().or_else(|| addon.versions.keys().next())?;
+            let file = packages.join("installed").join(id).join(version).join(PACKAGE_PAGE);
+            let bytes = package::bounded_read(&file, 256 * 1024).ok()?;
+            let mut page: Presentation = serde_json::from_slice(&bytes).ok()?;
+            page.validate().ok()?;
+            // Nobody reviewed this page: it shows only pictures the launcher already has.
+            let local = |source: &str| source.starts_with("asset:") || source.starts_with("glyph:");
+            page.icon = page.icon.filter(|icon| local(icon));
+            page.screenshots.retain(|screenshot| local(&screenshot.image));
+            Some((id.clone(), page))
+        })
+        .collect()
+}
+
 fn decode(bytes: &[u8]) -> Result<Catalog, String> {
     if bytes.len() as u64 > LIMIT {
         return Err("Add-on catalog exceeds its size limit".into());
