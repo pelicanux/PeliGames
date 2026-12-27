@@ -1,6 +1,7 @@
 //! Crop before rounding: GPUI's ObjectFit::Cover rounds the oversized image,
 //! not its viewport, so a cropped image can otherwise retain square corners.
 use super::*;
+use crate::widgets::neon::rounded;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -252,24 +253,24 @@ pub(crate) fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
     ready_images().lock().ok()?.get(&key).cloned()
 }
 
-pub(crate) fn generic_cover(radius: f32) -> Img {
+pub(crate) fn generic_cover(radius: impl Into<Corners<Pixels>>) -> Img {
     static IMAGE: OnceLock<Arc<Image>> = OnceLock::new();
-    img(IMAGE
+    let image = img(IMAGE
         .get_or_init(|| Arc::new(Image::from_bytes(
             ImageFormat::Png,
             peligames_scene::GENERIC_COVER_ART.to_vec(),
         )))
-        .clone())
+        .clone());
+    rounded(image, radius.into())
         .absolute()
         .inset_0()
         .size_full()
-        .rounded(px(radius))
         .object_fit(ObjectFit::Fill)
 }
 
 pub(crate) fn artwork(
     source: Option<&str>,
-    radius: f32,
+    radius: impl Into<Corners<Pixels>>,
     width: f32,
     height: f32,
     banner: bool,
@@ -279,12 +280,13 @@ pub(crate) fn artwork(
 
 pub(crate) fn artwork_styled(
     source: Option<&str>,
-    radius: f32,
+    radius: impl Into<Corners<Pixels>>,
     _width: f32,
     _height: f32,
     banner: bool,
     grayscale: bool,
 ) -> Option<AnyElement> {
+    let radius = radius.into();
     let path = source.and_then(cached_local_artwork_path)?;
     let (target_w, target_h) = target_dimensions(_width, _height, banner);
     let source = Source {
@@ -298,18 +300,17 @@ pub(crate) fn artwork_styled(
         && let Some(ready) = guard.get(&source).cloned()
     {
         return Some(
-            img(ready)
+            rounded(img(ready), radius)
                 .grayscale(grayscale)
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(px(radius))
                 .object_fit(ObjectFit::Fill)
                 .into_any_element(),
         );
     }
     Some(
-        img(move |window: &mut Window, cx: &mut App| {
+        rounded(img(move |window: &mut Window, cx: &mut App| {
             let crops = &mut cx.default_global::<Crops>().0;
             let key = (source.path.clone(), source.banner);
             if crops.get(&key) != Some(&source) {
@@ -318,12 +319,11 @@ pub(crate) fn artwork_styled(
                 }
             }
             window.use_asset::<CroppedArtwork>(&source, cx)
-        })
+        }), radius)
         .grayscale(grayscale)
         .absolute()
         .inset_0()
         .size_full()
-        .rounded(px(radius))
         .object_fit(ObjectFit::Fill)
         .into_any_element(),
     )

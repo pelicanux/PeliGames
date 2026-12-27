@@ -27,7 +27,7 @@ pub mod sidebar_motion;
 pub mod startup;
 pub mod tooltip;
 
-pub use peligames_core::{config, game_logs, library::GameInfo, paths};
+pub use peligames_core::{config, game_logs, library::GameInfo, neon_wave, paths};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},

@@ -101,6 +101,20 @@ impl PlatformAtlas for BladeAtlas {
         }
     }
 
+    fn replace(&self, key: &AtlasKey, size: Size<DevicePixels>, bytes: &[u8]) -> bool {
+        let mut lock = self.0.lock();
+        let Some(tile) = lock.tiles_by_key.get(key).cloned() else {
+            return false;
+        };
+        let pixels = size.width.0.max(0) as usize * size.height.0.max(0) as usize;
+        let expected = pixels * lock.storage[tile.texture_id].bytes_per_pixel() as usize;
+        if tile.bounds.size != size || bytes.len() != expected {
+            return false;
+        }
+        lock.upload_texture(tile.texture_id, tile.bounds, bytes);
+        true
+    }
+
     fn remove(&self, key: &AtlasKey) {
         let mut lock = self.0.lock();
 

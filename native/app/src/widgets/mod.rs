@@ -1,3 +1,4 @@
+pub mod accent_tones;
 pub mod artwork;
 pub mod brand;
 pub mod background;
@@ -6,7 +7,9 @@ pub mod dialog;
 pub mod hint;
 pub mod icons;
 pub mod input;
+pub mod motion;
 pub mod nav_subtitle;
+pub mod neon;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
@@ -15,6 +18,7 @@ pub mod theme;
 pub mod typography;
 pub mod theme_sample;
 pub mod toggle;
+pub mod window_control;
 use gpui::{prelude::*, *};
 pub use theme::palette;
 pub fn button(cx: &App, id: impl Into<ElementId>, label: impl IntoElement) -> Stateful<Div> {
@@ -37,6 +41,7 @@ pub fn button_frame(cx: &App, id: impl Into<ElementId>) -> Stateful<Div> {
         .border_color(rgb(palette(cx).border))
         .text_color(rgb(palette(cx).text))
         .text_size(px(12.))
+        .when(neon::active(cx), |b| b.font_family(typography::WAVE))
         .cursor_pointer()
 }
 pub fn heading(cx: &App, title: impl IntoElement, description: impl IntoElement) -> Div {

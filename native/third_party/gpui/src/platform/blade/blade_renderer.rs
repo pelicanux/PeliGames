@@ -649,7 +649,8 @@ impl BladeRenderer {
         }
     }
 
-    pub fn draw(&mut self, scene: &Scene) {
+    /// Prepares the backdrop filter for this scene. Returns whether the scene uses it.
+    fn prepare_backdrop(&mut self, scene: &Scene) -> bool {
         let mut has_backdrop = !scene.backdrops.is_empty() && !self.backdrop_unavailable;
         if has_backdrop {
             self.wait_for_gpu();
@@ -679,6 +680,97 @@ impl BladeRenderer {
                 );
             }
         }
+        has_backdrop
+    }
+
+    pub fn draw(&mut self, scene: &Scene) {
+        let has_backdrop = self.prepare_backdrop(scene);
+        self.start_encoding(has_backdrop);
+
+        let frame = {
+            profiling::scope!("acquire frame");
+            self.surface.acquire_frame()
+        };
+        self.command_encoder.init_texture(frame.texture());
+        self.encode_scene(scene, has_backdrop, frame.texture_view());
+
+        self.command_encoder.present(frame);
+        self.submit();
+    }
+
+    /// Renders the scene into an image of the window size, without showing it.
+    pub fn capture(&mut self, scene: &Scene) -> Option<crate::RenderImage> {
+        let size = self.surface_config.size;
+        let format = self.surface.info().format;
+        let swap_red_and_blue = match format {
+            gpu::TextureFormat::Bgra8Unorm | gpu::TextureFormat::Bgra8UnormSrgb => false,
+            gpu::TextureFormat::Rgba8Unorm | gpu::TextureFormat::Rgba8UnormSrgb => true,
+            _ => return None,
+        };
+        let has_backdrop = self.prepare_backdrop(scene);
+        self.wait_for_gpu();
+        let texture = self.gpu.create_texture(gpu::TextureDesc {
+            name: "captured window",
+            format,
+            size,
+            array_layer_count: 1,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: gpu::TextureDimension::D2,
+            usage: gpu::TextureUsage::TARGET | gpu::TextureUsage::COPY,
+            external: None,
+        });
+        let view = self.gpu.create_texture_view(
+            texture,
+            gpu::TextureViewDesc {
+                name: "captured window",
+                format,
+                dimension: gpu::ViewDimension::D2,
+                subresources: &Default::default(),
+            },
+        );
+        let length = size.width as usize * size.height as usize * 4;
+        let download = self.gpu.create_buffer(gpu::BufferDesc {
+            name: "captured pixels",
+            size: length as u64,
+            memory: gpu::Memory::Shared,
+        });
+
+        self.start_encoding(has_backdrop);
+        self.command_encoder.init_texture(texture);
+        self.encode_scene(scene, has_backdrop, view);
+        self.command_encoder
+            .transfer("captured pixels")
+            .copy_texture_to_buffer(texture.into(), download.into(), size.width * 4, size);
+        self.submit();
+        self.wait_for_gpu();
+
+        // The buffer is host visible and the GPU has finished writing it.
+        let mut pixels =
+            unsafe { std::slice::from_raw_parts(download.data(), length) }.to_vec();
+        self.gpu.destroy_buffer(download);
+        self.gpu.destroy_texture_view(view);
+        self.gpu.destroy_texture(texture);
+
+        let premultiplied = matches!(self.surface.info().alpha, gpu::AlphaMode::PreMultiplied);
+        for pixel in pixels.chunks_exact_mut(4) {
+            if swap_red_and_blue {
+                pixel.swap(0, 2);
+            }
+            let alpha = pixel[3] as u32;
+            if premultiplied && alpha > 0 && alpha < 255 {
+                for channel in &mut pixel[..3] {
+                    *channel = (*channel as u32 * 255 / alpha).min(255) as u8;
+                }
+            }
+        }
+        let image = image::RgbaImage::from_raw(size.width, size.height, pixels)?;
+        Some(crate::RenderImage::new(smallvec::smallvec![
+            image::Frame::new(image)
+        ]))
+    }
+
+    fn start_encoding(&mut self, has_backdrop: bool) {
         self.command_encoder.start();
         if has_backdrop {
             self.backdrop
@@ -687,13 +779,20 @@ impl BladeRenderer {
                 .initialize(&mut self.command_encoder);
         }
         self.atlas.before_frame(&mut self.command_encoder);
+    }
 
-        let frame = {
-            profiling::scope!("acquire frame");
-            self.surface.acquire_frame()
-        };
-        self.command_encoder.init_texture(frame.texture());
+    fn submit(&mut self) {
+        let sync_point = self.gpu.submit(&mut self.command_encoder);
 
+        profiling::scope!("finish");
+        self.instance_belt.flush(&sync_point);
+        self.atlas.after_frame(&sync_point);
+
+        self.wait_for_gpu();
+        self.last_sync_point = Some(sync_point);
+    }
+
+    fn encode_scene(&mut self, scene: &Scene, has_backdrop: bool, output: gpu::TextureView) {
         let globals = GlobalParams {
             viewport_size: [
                 self.surface_config.size.width as f32,
@@ -709,7 +808,7 @@ impl BladeRenderer {
         let target_view = if has_backdrop {
             self.backdrop.as_ref().unwrap().main_view()
         } else {
-            frame.texture_view()
+            output
         };
         let mut pass = self.command_encoder.render(
             "main",
@@ -979,18 +1078,8 @@ impl BladeRenderer {
             self.backdrop
                 .as_ref()
                 .unwrap()
-                .present(&mut self.command_encoder, frame.texture_view());
+                .present(&mut self.command_encoder, output);
         }
-
-        self.command_encoder.present(frame);
-        let sync_point = self.gpu.submit(&mut self.command_encoder);
-
-        profiling::scope!("finish");
-        self.instance_belt.flush(&sync_point);
-        self.atlas.after_frame(&sync_point);
-
-        self.wait_for_gpu();
-        self.last_sync_point = Some(sync_point);
     }
 }
 

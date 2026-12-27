@@ -11,7 +11,7 @@ use crate::{
         },
     },
     state::Shell,
-    widgets::{palette, theme::mix_rgb},
+    widgets::{motion::cubic_bezier, palette, theme::mix_rgb},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{interface::LaunchEffect, library::LibraryGame};
@@ -814,30 +814,6 @@ fn paint_water_fill(
     });
 }
 
-/// Evaluates a 1D CSS `cubic-bezier(x1, y1, x2, y2)` easing curve at `t in [0, 1]`.
-fn eval_cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    let sample_x = |u: f32| {
-        let inv = 1.0 - u;
-        3.0 * inv * inv * u * x1 + 3.0 * inv * u * u * x2 + u * u * u
-    };
-    let sample_y = |u: f32| {
-        let inv = 1.0 - u;
-        3.0 * inv * inv * u * y1 + 3.0 * inv * u * u * y2 + u * u * u
-    };
-    let mut lo = 0.0_f32;
-    let mut hi = 1.0_f32;
-    for _ in 0..10 {
-        let mid = 0.5 * (lo + hi);
-        if sample_x(mid) < t {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    sample_y(0.5 * (lo + hi))
-}
-
 /// Paints Tux's descending right eyelid and closed-eye curved lash matching `CoverTuxPeek.tsx`
 /// in `viewBox="7 0 10 9"`, rotated around `tux_bounds.center()` by `angle_deg`.
 fn paint_tux_wink_eyelid(
@@ -1399,7 +1375,7 @@ impl Shell {
             .unwrap_or(0.0);
         let show_penguin = effect == LaunchEffect::Penguin && !reduced;
         let tux_progress = if show_penguin {
-            eval_cubic_bezier(0.3, 0.7, 0.35, 1.0, p)
+            cubic_bezier(0.3, 0.7, 0.35, 1.0, p)
         } else {
             0.0
         };
@@ -1624,7 +1600,7 @@ impl Shell {
             let cover_radius = lerp_f32(source_radius, 12.0, glide_t);
             let retract_t = ((elapsed - 0.55) / 2.0).clamp(0.0, 1.0);
             let slide_out = if retract_t > 0.62 {
-                eval_cubic_bezier(
+                cubic_bezier(
                     0.55,
                     0.0,
                     0.6,
@@ -1634,7 +1610,7 @@ impl Shell {
             } else {
                 0.0
             };
-            let ease_in_out = |u: f32| eval_cubic_bezier(0.42, 0.0, 0.58, 1.0, u);
+            let ease_in_out = |u: f32| cubic_bezier(0.42, 0.0, 0.58, 1.0, u);
             let lid_scale = if (0.14..0.20).contains(&retract_t) {
                 ease_in_out((retract_t - 0.14) / 0.06)
             } else if (0.20..=0.31).contains(&retract_t) {

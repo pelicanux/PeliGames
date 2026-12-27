@@ -424,6 +424,7 @@ impl Shell {
                 self.detail_selection_amount(&format!("workspace-selected-{tab:?}"), active, 0.16);
             let surface = Hsla::from(super::material::panel_background(colors));
             let tint = Hsla::from(rgb(colors.accent));
+            let (selected_text, underline) = neon::selected_tab(colors.text, tint, cx);
             let top = surface.blend(Hsla::from(rgb(0xffffff)).opacity(if colors.light {
                 0.02
             } else {
@@ -497,7 +498,7 @@ impl Shell {
                 .items_center()
                 .gap(px(8.))
                 .text_size(px(13. * self.preferences.scale))
-                .text_color(rgb(if active { colors.text } else { colors.muted }))
+                .text_color(rgb(if active { selected_text } else { colors.muted }))
                 .when(!enabled, |d| d.opacity(0.45))
                 .when(enabled, |d| d.cursor_pointer())
                 .child(
@@ -529,7 +530,7 @@ impl Shell {
                                 .bottom(px(-8. - lift))
                                 .h(px(2.))
                                 .rounded_full()
-                                .bg(tint.opacity(0.85 * selection)),
+                                .bg(underline.opacity(0.85 * selection)),
                         )
                     },
                 )

@@ -1022,6 +1022,10 @@ impl PlatformWindow for WaylandWindow {
         state.renderer.draw(scene);
     }
 
+    fn capture(&self, scene: &Scene) -> Option<crate::RenderImage> {
+        self.borrow_mut().renderer.capture(scene)
+    }
+
     fn completed_frame(&self) {
         let state = self.borrow();
         state.surface.commit();

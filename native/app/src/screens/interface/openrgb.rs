@@ -1,5 +1,6 @@
 use super::backend::RGBMenu;
 use super::*;
+use peligames_desktop::interface::{InterfaceTheme, display_rgb};
 impl Shell {
     fn rgb_text(&self, key: &str) -> String {
         self.i18n.section("ui-openrgb-preferences", key)
@@ -119,16 +120,26 @@ impl Shell {
                     )),
             );
             if let Some(color) = runtime.color {
-                let raw = ((color[0] as u32) << 16) | ((color[1] as u32) << 8) | color[2] as u32;
-                content = content.child(self.rgb_color(raw, "received_color", scale, cx));
-                if raw != palette(cx).accent {
+                let hex = |[red, green, blue]: [u8; 3]| u32::from_be_bytes([0, red, green, blue]);
+                let shown = display_rgb(color);
+                content = content.child(self.rgb_color(hex(color), "received_color", scale, cx));
+                if shown != color {
                     content = content.child(self.rgb_color(
-                        palette(cx).accent,
+                        hex(shown),
                         "interface_color_brightness_adjusted_for_readability",
                         scale,
                         cx,
                     ));
                 }
+            }
+            if self.active_theme() == InterfaceTheme::Hackerman {
+                content = content.child(div().mt(px(12.)).child(copy(
+                    cx,
+                    self.rgb_text(
+                        "hackerman_keeps_its_green_palette_sync_applies_to_standard_and_neon_wave",
+                    ),
+                    13. * scale,
+                )));
             }
             if let Some(error) = &runtime.error {
                 content = content.child(div().mt(px(12.)).child(copy(

@@ -96,6 +96,7 @@ impl Shell {
                             6. * self.preferences.scale,
                             self.preferences.scale,
                             false,
+                            cx,
                         )),
                 )
             })
@@ -171,7 +172,7 @@ mod tests {
             let card_w = f32::from(cover.size.width);
             assert!((scene.active_appearance.card_width - card_w).abs() < 1.);
             assert!(
-                (scene.active_appearance.corner_fraction
+                (scene.active_appearance.corner_fractions[0]
                     - super::details_cover_radius(card_w) / card_w)
                     .abs()
                     < 0.001

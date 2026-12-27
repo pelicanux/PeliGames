@@ -355,6 +355,11 @@ impl PlatformAtlas for TestAtlas {
         Ok(Some(state.tiles[key].clone()))
     }
 
+    fn replace(&self, key: &AtlasKey, size: Size<crate::DevicePixels>, _bytes: &[u8]) -> bool {
+        let state = self.0.lock();
+        state.tiles.get(key).is_some_and(|tile| tile.bounds.size == size)
+    }
+
     fn remove(&self, key: &AtlasKey) {
         let mut state = self.0.lock();
         state.tiles.remove(key);
