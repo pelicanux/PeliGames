@@ -293,3 +293,21 @@ fn the_version_of_the_contract_is_the_one_the_launcher_offers() {
         assert!(source.contains(&format!("\"{}\"", manifest::HOST_VERSION)), "{source}");
     }
 }
+
+/// Whatever the launcher sends has a line in the tables of the guide.
+#[test]
+fn the_context_is_documented() {
+    let action = &sent()["native.action"]["request"]["context"];
+    let guide = include_str!("../../docs/protocol.md");
+    let launch = include_str!("../../docs/launch.md");
+    for (page, fields) in [(guide, action), (launch, &action["launch"])] {
+        for field in fields.as_object().unwrap().keys() {
+            let row = |line: &str| line.starts_with('|') && line.contains(&format!("`{field}`"));
+            assert!(page.lines().any(row), "{field}");
+        }
+    }
+    let manifest = &received()["types"]["Manifest"];
+    for field in manifest.as_object().unwrap().keys() {
+        assert!(guide.contains(&format!("`{field}`")), "{field}");
+    }
+}

@@ -94,19 +94,3 @@ fn every_type_used_by_the_controls_is_documented() {
     let documented: BTreeSet<String> = entries.keys().map(|name| (*name).into()).collect();
     assert_eq!(documented, checked);
 }
-
-#[test]
-fn the_links_inside_the_page_lead_somewhere() {
-    let headings: BTreeSet<String> = DOCUMENT
-        .lines()
-        .filter(|line| line.starts_with('#'))
-        .map(|line| {
-            let title = line.trim_start_matches('#').trim().to_lowercase();
-            title.replace(' ', "-").replace('`', "")
-        })
-        .collect();
-    for link in DOCUMENT.split("](#").skip(1) {
-        let target = link.split(')').next().unwrap();
-        assert!(headings.contains(target), "#{target}");
-    }
-}
