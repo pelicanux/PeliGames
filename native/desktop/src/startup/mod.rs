@@ -150,10 +150,12 @@ fn open_launcher(request: OpenRequest, carried: Vec<OpenRequest>) -> Opening {
                 Err(error) => return blocked(Reason::Unavailable(error), None),
             };
             match recovery {
-                Ok(Recovery::Undecided(error)) | Err(error) => {
+                Ok(Recovery::Undecided(error)) => {
                     paths::pause_migrations(true);
                     blocked(Reason::Reset { root, error }, Some(requests))
                 }
+                // Not even the state of a reset could be read, so there is nothing to choose.
+                Err(error) => blocked(Reason::Unavailable(error), Some(requests)),
                 Ok(recovery) => {
                     let cleanup_error = match recovery {
                         Recovery::CleanupFailed(error) => Some(error),
@@ -282,6 +284,17 @@ fn install_panic_logger(config_dir: &Path) {
 mod tests {
     use super::*;
     use crate::maintenance::interruption_tests::interrupted_reset;
+
+    #[test]
+    fn a_profile_reached_through_a_link_is_not_mistaken_for_a_reset() {
+        let home = tempfile::tempdir().unwrap();
+        let real = home.path().join("dotfiles");
+        std::fs::create_dir_all(real.join("PeliGames")).unwrap();
+        std::os::unix::fs::symlink(&real, home.path().join(".config")).unwrap();
+        let root = home.path().join(".config/PeliGames");
+        let (_owner, recovery) = claim(&root, &OpenRequest::Focus).unwrap().unwrap();
+        assert!(recovery.unwrap_err().contains("link"));
+    }
 
     #[test]
     fn restoring_a_reset_keeps_the_ownership_of_the_restored_profile() {
