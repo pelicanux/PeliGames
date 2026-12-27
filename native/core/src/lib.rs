@@ -52,6 +52,7 @@ pub mod game_activity;
 pub mod game_copies;
 pub mod game_installation;
 pub mod installer_verifier;
+mod launcher_download;
 pub mod game_logs;
 pub mod game_profiles;
 pub mod game_reset;

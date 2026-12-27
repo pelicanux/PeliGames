@@ -2199,7 +2199,7 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
     std::fs::create_dir_all(runner.join("bin")).unwrap();
     std::fs::write(
         runner.join("bin/wine"),
-        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\nmkdir -p \"$WINEPREFIX/drive_c/EA\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/EA/EADesktop.exe\"\n",
+        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\ncd \"$WINEPREFIX\"\nfolder='drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop'\nmkdir -p \"$folder\"\nprintf 'MZ' > \"$folder/EALauncher.exe\"\n",
     )
     .unwrap();
     std::fs::write(runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n").unwrap();
@@ -2219,7 +2219,10 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
             s.open_launcher_wizard("ea-app", w, cx);
             if let Some(w_state) = s.launcher_wizard.as_mut() {
                 w_state.installer_override = Some(peligames_desktop::installation::LocalInstaller {
-                    path: installer.clone(),
+                    download: peligames_desktop::installation::DownloadedInstaller {
+                        path: installer.clone(),
+                        ..Default::default()
+                    },
                     verifier: std::sync::Arc::new(
                         peligames_desktop::installation::Verifier::load(
                             &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
