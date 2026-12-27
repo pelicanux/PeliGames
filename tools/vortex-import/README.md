@@ -11,8 +11,10 @@ cargo test --manifest-path tools/vortex-import/Cargo.toml
 ```
 
 - `sources.txt`: repositórios e commits lidos (os mesmos de `support-route-cases.json`).
-  `fetch-sources.sh` os guarda em `~/.cache/peligames/vortex-sources`; do Vortex,
-  só `extensions/games` é extraído.
+  `fetch-sources.sh` os guarda em `~/.cache/peligames/vortex-sources`, baixando com
+  `git` só os arquivos `.js`, `.ts`, `.tsx` e `.json` (do Vortex, só `extensions/games`);
+  pacotes montados e imagens nunca são baixados.
+- `VORTEX_IMPORT_BIN=<binário>`: usa um extrator já compilado em vez de compilar.
 - `generated/facts/<fonte>/<extensão>.json`: um arquivo por jogo, com lojas,
   executável, `requiredFiles`, pasta padrão, `stopPatterns`, mod types (destino e
   prioridade), instaladores (prioridade, extensões/nomes testados, mod type),

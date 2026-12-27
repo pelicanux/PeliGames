@@ -3,6 +3,7 @@
 # Uso: tools/vortex-import/run.sh [--emit] [DIR_DAS_FONTES]
 # Sem diretório, usa (e baixa, se preciso) o cache das revisões de sources.txt.
 # --emit regrava addons/nexus/resources/nexus-games/<família>-vortex*.json.
+# VORTEX_IMPORT_BIN aponta um binário já compilado; sem ela, compila aqui mesmo.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -17,7 +18,11 @@ if (( ${#EMIT[@]} )); then
   curl -fsSL --retry 3 https://api.nexusmods.com/v3/vortex/extensions -o "$INDEX/extensions.json"
   EMIT+=(--nexus-index "$INDEX/games.json" "$INDEX/extensions.json")
 fi
-cargo build --release --quiet --manifest-path tools/vortex-import/Cargo.toml
+BIN="${VORTEX_IMPORT_BIN:-}"
+if [[ -z "$BIN" ]]; then
+  cargo build --release --quiet --manifest-path tools/vortex-import/Cargo.toml
+  BIN=tools/vortex-import/target/release/peligames-vortex-import
+fi
 rev() { awk -v r="$1" '$1 == r { print $2 }' tools/vortex-import/sources.txt; }
 args=(--source "vortex=$SRC/Nexus-Mods/Vortex/extensions/games"
       --source "chemboy1=$SRC/ChemGuy1611/ChemBoy1-Vortex-Games"
@@ -27,6 +32,6 @@ for repo in "$SRC"/Nexus-Mods/game-*; do
   [ -d "$repo" ] && args+=(--source "$(basename "$repo")=$repo")
 done
 rm -rf tools/vortex-import/generated
-tools/vortex-import/target/release/peligames-vortex-import "${args[@]}" "${EMIT[@]}" \
+"$BIN" "${args[@]}" "${EMIT[@]}" \
   --overrides tools/vortex-import/overrides.json \
   --modules addons/nexus/resources/nexus-games --out tools/vortex-import/generated
