@@ -11,7 +11,7 @@ use peligames_desktop::{
     launch_request, maintenance,
     startup::{LaunchReport, Notes, OpenRequest, OpenRequests},
 };
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 /// A reset is confirmed only after the launcher stays open for this long.
 const PROFILE_CHECK: Duration = Duration::from_secs(10);
@@ -163,11 +163,21 @@ impl Shell {
                     .background_executor()
                     .spawn(async move { maintenance::confirm_new_profile(&root) })
                     .await;
-                if let Err(error) = result {
-                    let _ = this.update(cx, |shell, cx| shell.notify_reset_cleanup(error, cx));
-                }
+                let _ = this.update(cx, |shell, cx| match result {
+                    Ok(kept) => shell.notify_kept_files(&kept, cx),
+                    Err(error) => shell.notify_reset_cleanup(error, cx),
+                });
             })
             .detach();
+        }
+    }
+
+    fn notify_kept_files(&mut self, kept: &[PathBuf], cx: &mut Context<Self>) {
+        for path in kept {
+            let message = self
+                .startup_text("previous_files_kept")
+                .replace("{path}", &path.to_string_lossy());
+            self.push_notice("info", None, message, None, cx);
         }
     }
 

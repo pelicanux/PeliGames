@@ -150,10 +150,14 @@ fn open_launcher(request: OpenRequest, carried: Vec<OpenRequest>) -> Opening {
                 Err(error) => return blocked(Reason::Unavailable(error), None),
             };
             match recovery {
+                Ok(Recovery::Undecided(error)) | Err(error) => {
+                    paths::pause_migrations(true);
+                    blocked(Reason::Reset { root, error }, Some(requests))
+                }
                 Ok(recovery) => {
                     let cleanup_error = match recovery {
                         Recovery::CleanupFailed(error) => Some(error),
-                        Recovery::None | Recovery::Restored => None,
+                        _ => None,
                     };
                     let notes = Notes {
                         report,
@@ -161,10 +165,6 @@ fn open_launcher(request: OpenRequest, carried: Vec<OpenRequest>) -> Opening {
                         ..Notes::default()
                     };
                     load(root, requests, notes)
-                }
-                Err(error) => {
-                    paths::pause_migrations(true);
-                    blocked(Reason::Reset { root, error }, Some(requests))
                 }
             }
         }
@@ -224,7 +224,7 @@ pub fn retry_storage() -> Result<(), String> {
 
 /// Restores the files of an interrupted reset. Success needs `restart`.
 pub fn restore_profile(root: &Path) -> Result<(), String> {
-    maintenance::recover_pending(root).map(drop)
+    maintenance::restore_previous(root)
 }
 
 /// Continues opening with the new profile instead of the one before the reset. A refusal

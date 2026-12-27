@@ -5,6 +5,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
+    maintenance,
     preferences::Preferences,
     startup::{self, Blocked, OpenRequests, Reason},
 };
@@ -12,9 +13,13 @@ use std::{path::Path, time::Duration};
 
 pub(super) const SIZE: Size<Pixels> = size(px(600.), px(490.));
 
+const NEW_PROFILE: &str = "startup-new-profile";
+
 pub(super) struct NoticeWindow {
     reason: Reason,
-    backups: Vec<String>,
+    /// Copies an interrupted reset keeps, and why the new profile cannot be opened, if so.
+    copies: Vec<String>,
+    refusal: Option<String>,
     /// Kept while this window stands for the launcher: later launches bring it forward, and
     /// what they asked for waits for the launcher.
     requests: Option<OpenRequests>,
@@ -44,18 +49,12 @@ impl NoticeWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let backups = match &blocked.reason {
-            Reason::Reset { root, .. } => peligames_desktop::maintenance::reset_backups(root)
-                .into_iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect(),
-            _ => Vec::new(),
-        };
         let focus = cx.focus_handle();
         window.focus(&focus);
-        Self {
+        let mut notice = Self {
             reason: blocked.reason,
-            backups,
+            copies: Vec::new(),
+            refusal: None,
             requests: blocked.requests,
             error: None,
             busy: false,
@@ -63,6 +62,19 @@ impl NoticeWindow {
             scale: preferences.scale,
             focus,
             _requests_task: Self::follow_requests(window, cx),
+        };
+        notice.inspect_reset();
+        notice
+    }
+
+    /// A refused action may have moved files, so this follows each of them.
+    fn inspect_reset(&mut self) {
+        if let Reason::Reset { root, .. } = &self.reason {
+            self.copies = maintenance::reset_copies(root)
+                .into_iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            self.refusal = maintenance::new_profile_refusal(root);
         }
     }
 
@@ -141,7 +153,7 @@ impl NoticeWindow {
                 ],
                 error: error.clone(),
                 log: None,
-                secondary: ("startup-new-profile", reset("try_new_configuration")),
+                secondary: (NEW_PROFILE, reset("try_new_configuration")),
                 primary: ("startup-restore", or_busy(reset("restore_and_restart"))),
             },
             Reason::Unavailable(error) => Content {
@@ -173,7 +185,7 @@ impl NoticeWindow {
             ("startup-restore", Reason::Reset { root, .. }) => {
                 self.then_restart(move || startup::restore_profile(&root), cx)
             }
-            ("startup-new-profile", Reason::Reset { root, .. }) => {
+            (NEW_PROFILE, Reason::Reset { root, .. }) => {
                 self.open_new_profile(root, window, cx)
             }
             _ => {}
@@ -183,6 +195,7 @@ impl NoticeWindow {
     fn fail(&mut self, error: String, cx: &mut Context<Self>) {
         self.busy = false;
         self.error = Some(error);
+        self.inspect_reset();
         cx.notify();
     }
 
@@ -287,13 +300,14 @@ impl NoticeWindow {
         primary: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        form::action(cx, id, "", label, primary, self.busy)
+        let disabled = self.busy || (id == NEW_PROFILE && self.refusal.is_some());
+        form::action(cx, id, "", label, primary, disabled)
             .flex_1()
             .h(px(40.))
             .rounded(px(12.))
             .text_size(px(13. * self.scale))
             .font_weight(FontWeight::SEMIBOLD)
-            .when(!self.busy, |button| {
+            .when(!disabled, |button| {
                 button.focusable().tab_index(0).on_click(
                     cx.listener(move |notice, _, window, cx| notice.act(id, window, cx)),
                 )
@@ -463,7 +477,8 @@ impl Render for NoticeWindow {
                     .children(content.hints.into_iter().map(muted))
                     .child(error)
                     .children(content.log.map(|log| muted(format!("Log: {log}"))))
-                    .children(self.backups.iter().cloned().map(muted)),
+                    .children(self.refusal.clone().map(muted))
+                    .children(self.copies.iter().cloned().map(muted)),
             )
             .child(
                 div()

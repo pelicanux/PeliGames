@@ -4,5 +4,6 @@
   "unsupported_request": "PeliGames does not recognize this open request: {value}",
   "game_not_found": "The requested game was not found in the library. Update the shortcut in PeliGames.",
   "game_waiting": "The requested game will be shown as soon as the current operation or page is finished.",
+  "previous_files_kept": "The new configuration is in use. The previous one is still kept in {path}; delete that folder when you no longer need it.",
   "link_not_delivered": "The {addon} add-on did not receive the link. Check in the Add-on Hub that it is installed and enabled."
 }

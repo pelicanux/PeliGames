@@ -222,6 +222,8 @@ pub fn append_launcher_log(root: &Path, level: &str, message: &str) {
         }
     }
 }
+const RESET_INTERRUPTED: &str = "A redefinição ou a inicialização anterior foi interrompida. Os arquivos antigos foram preservados.";
+
 /// What an interrupted profile reset left for this startup.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Recovery {
@@ -230,6 +232,8 @@ pub enum Recovery {
     Restored,
     /// The reset itself finished; only its old copies could not be removed yet.
     CleanupFailed(String),
+    /// Only the user can choose between the previous files and the new ones.
+    Undecided(String),
 }
 
 /// Recover interrupted transactions before any service recreates the profile.
@@ -242,44 +246,86 @@ pub fn recover_pending(root: &Path) -> Result<Recovery, String> {
     if !reset_pending(root)? {
         return Ok(Recovery::None);
     }
-    let mut j = load(&plan)?;
-    if j.phase == engine::Phase::Committed {
-        return Ok(match engine::collect(&plan.journal, &j) {
+    let mut journal = load(&plan)?;
+    match journal.phase {
+        engine::Phase::Committed => Ok(match engine::collect(&plan.journal, &journal) {
             Ok(()) => Recovery::None,
             Err(error) => Recovery::CleanupFailed(error),
-        });
+        }),
+        // A new profile was in use, or restoring already failed once: undoing either silently
+        // would replace files the user has seen.
+        engine::Phase::Checking | engine::Phase::Recovery => {
+            let error = journal.error.take().unwrap_or_else(|| RESET_INTERRUPTED.into());
+            journal.phase = engine::Phase::Recovery;
+            journal.error = Some(error.clone());
+            engine::save(&plan.journal, &journal)?;
+            Ok(Recovery::Undecided(error))
+        }
+        _ => Ok(match restore(&plan, journal) {
+            Ok(()) => Recovery::Restored,
+            Err(error) => Recovery::Undecided(error),
+        }),
     }
-    if let Err(error) = engine::restore(&plan.journal, &mut j) {
-        j.phase = engine::Phase::Recovery;
-        j.error = Some(error.clone());
-        engine::save(&plan.journal, &j)?;
+}
+
+/// Puts the previous files back because the user asked for them.
+pub fn restore_previous(root: &Path) -> Result<(), String> {
+    let plan = scope(root)?;
+    let _lock = engine::disk_lock(&plan.journal)?;
+    let journal = load(&plan)?;
+    if journal.phase == engine::Phase::Committed {
+        return Err("Recuperação indisponível nesta etapa.".into());
+    }
+    restore(&plan, journal)
+}
+
+/// The replaced files stay beside the profile for manual recovery; none are erased.
+fn restore(plan: &LegacyReset, mut journal: engine::Journal) -> Result<(), String> {
+    let result = set_recreated_aside(&journal)
+        .and_then(|()| engine::restore(&plan.journal, &mut journal));
+    if let Err(error) = result {
+        journal.phase = engine::Phase::Recovery;
+        journal.error = Some(error.clone());
+        engine::save(&plan.journal, &journal)?;
         return Err(error);
     }
-    // Keep the replaced tree for manual recovery; never erase files created after interruption.
-    fs::remove_file(plan.journal.join("reset.json")).map_err(|e| e.to_string())?;
-    Ok(Recovery::Restored)
+    fs::remove_file(plan.journal.join("reset.json")).map_err(|e| e.to_string())
+}
+
+/// A restoration interrupted between its two renames already moved the new files to their place.
+/// Opening the launcher then recreated the folder, which would keep every later attempt out.
+fn set_recreated_aside(journal: &engine::Journal) -> Result<(), String> {
+    for entry in &journal.entries {
+        let copies = [&entry.original, &entry.backup, &entry.discarded];
+        if copies.into_iter().all(|path| engine::exists(path)) {
+            let folder = entry.original.parent().ok_or("Perfil inválido.")?;
+            move_dated(&entry.original, folder, "peligames-replaced")?;
+        }
+    }
+    Ok(())
 }
 
 pub fn reset_pending(root: &Path) -> Result<bool, String> {
     Ok(engine::exists(&scope(root)?.journal.join("reset.json")))
 }
 
-/// Copies of the previous files that an interrupted reset still keeps.
-pub fn reset_backups(root: &Path) -> Vec<PathBuf> {
+fn existing_copies(journal: &engine::Journal) -> Vec<PathBuf> {
+    let copies = journal
+        .entries
+        .iter()
+        .flat_map(|entry| [&entry.backup, &entry.discarded]);
+    copies.filter(|path| engine::exists(path)).cloned().collect()
+}
+
+/// Files that an interrupted reset keeps beside the profile.
+pub fn reset_copies(root: &Path) -> Vec<PathBuf> {
     scope(root)
         .and_then(|plan| load(&plan))
-        .map(|journal| {
-            let backups = journal.entries.into_iter().map(|entry| entry.backup);
-            backups.filter(|path| engine::exists(path)).collect()
-        })
+        .map(|journal| existing_copies(&journal))
         .unwrap_or_default()
 }
 
-/// Opens with the new profile. The previous files stay until `confirm_new_profile`.
-pub fn keep_new_profile(root: &Path) -> Result<(), String> {
-    let plan = scope(root)?;
-    let _lock = engine::disk_lock(&plan.journal)?;
-    let mut journal = load(&plan)?;
+fn refuse_new_profile(journal: &engine::Journal) -> Result<(), String> {
     if !matches!(
         journal.phase,
         engine::Phase::Recovery | engine::Phase::Checking
@@ -295,16 +341,37 @@ pub fn keep_new_profile(root: &Path) -> Result<(), String> {
     if journal.entries.iter().any(|entry| !engine::exists(&entry.backup)) {
         return Err("A renomeação foi interrompida. Restaure os arquivos anteriores antes de tentar novamente.".into());
     }
+    if journal.entries.iter().any(|entry| engine::exists(&entry.discarded)) {
+        return Err("Uma restauração foi interrompida e a configuração nova já saiu do lugar; a pasta atual está vazia. Restaure os arquivos anteriores: as duas cópias continuam no disco.".into());
+    }
+    Ok(())
+}
+
+/// Why the new profile cannot be opened, or `None` when `keep_new_profile` accepts it.
+pub fn new_profile_refusal(root: &Path) -> Option<String> {
+    scope(root)
+        .and_then(|plan| load(&plan))
+        .and_then(|journal| refuse_new_profile(&journal))
+        .err()
+}
+
+/// Opens with the new profile. The decision stays open until `confirm_new_profile`.
+pub fn keep_new_profile(root: &Path) -> Result<(), String> {
+    let plan = scope(root)?;
+    let _lock = engine::disk_lock(&plan.journal)?;
+    let mut journal = load(&plan)?;
+    refuse_new_profile(&journal)?;
     journal.phase = engine::Phase::Checking;
     journal.error = None;
     engine::save(&plan.journal, &journal)
 }
 
-/// Commits a new profile that opened correctly and removes the previous files.
-pub fn confirm_new_profile(root: &Path) -> Result<(), String> {
+/// Ends the reset with a new profile that opened correctly. The previous files are the last copy
+/// of the user's data, so they move into the profile instead of being erased. Returns their place.
+pub fn confirm_new_profile(root: &Path) -> Result<Vec<PathBuf>, String> {
     let plan = scope(root)?;
     let _lock = engine::disk_lock(&plan.journal)?;
-    let mut journal = load(&plan)?;
+    let journal = load(&plan)?;
     if journal.phase != engine::Phase::Checking {
         return Err("Aguarde a validação da nova inicialização.".into());
     }
@@ -320,9 +387,28 @@ pub fn confirm_new_profile(root: &Path) -> Result<(), String> {
         .and_then(|file| file.sync_all())
         .and_then(|()| fs::remove_file(&probe))
         .map_err(|e| e.to_string())?;
-    journal.phase = engine::Phase::Committed;
-    engine::save(&plan.journal, &journal)?;
-    engine::collect(&plan.journal, &journal)
+    // Without the journal, a copy left beside the profile by a crash here is still complete.
+    let copies = existing_copies(&journal);
+    fs::remove_file(plan.journal.join("reset.json")).map_err(|e| e.to_string())?;
+    engine::sync_parent(&plan.journal.join("reset.json"))?;
+    Ok(copies.into_iter().map(|copy| keep_inside(root, copy)).collect())
+}
+
+/// Moves an old copy into the profile, or leaves it where it is when that fails.
+fn keep_inside(root: &Path, copy: PathBuf) -> PathBuf {
+    move_dated(&copy, &root.join("migration-backup"), "reset-previous").unwrap_or(copy)
+}
+
+fn move_dated(from: &Path, folder: &Path, label: &str) -> Result<PathBuf, String> {
+    engine::validate_ancestors(from)?;
+    let target = paths::names::dated(folder, label, None)?;
+    // Renaming onto the empty folder just reserved replaces it in one step.
+    if let Err(error) = fs::rename(from, &target) {
+        let _ = fs::remove_dir(&target);
+        return Err(format!("Não foi possível renomear {}: {error}", from.display()));
+    }
+    let _ = engine::sync_parent(&target);
+    Ok(target)
 }
 
 #[cfg(test)]
@@ -371,38 +457,89 @@ pub(crate) mod interruption_tests {
         (home, root, journal)
     }
 
-    /// The restoration cannot finish: something else took the discard location.
-    fn failed_recovery(name: &str) -> (PathBuf, PathBuf, engine::Journal) {
-        let (home, root, journal) = interrupted_reset(name);
-        fs::create_dir_all(&journal.entries[0].discarded).unwrap();
-        assert!(recover_pending(&root).is_err());
-        (home, root, journal)
+    fn save_phase(root: &Path, journal: &engine::Journal, phase: engine::Phase) {
+        let mut journal = journal.clone();
+        journal.phase = phase;
+        engine::save(&scope(root).unwrap().journal, &journal).unwrap();
+    }
+
+    fn undecided(root: &Path) -> bool {
+        matches!(recover_pending(root), Ok(Recovery::Undecided(_)))
     }
 
     #[test]
-    fn failed_recovery_keeps_both_copies_and_can_be_retried() {
-        let (home, root, journal) = failed_recovery("reset-retry");
-        assert!(reset_pending(&root).unwrap());
-        assert_eq!(reset_backups(&root), [journal.entries[0].backup.clone()]);
-        assert!(!root.join("keep.txt").exists());
-        fs::remove_dir(&journal.entries[0].discarded).unwrap();
-        assert_eq!(recover_pending(&root).unwrap(), Recovery::Restored);
+    fn failed_recovery_keeps_the_copy_and_waits_for_the_user() {
+        let (home, root, journal) = interrupted_reset("reset-retry");
+        let backup = &journal.entries[0].backup;
+        let elsewhere = home.join("elsewhere");
+        fs::rename(backup, &elsewhere).unwrap();
+        fs::remove_dir(&root).unwrap();
+        assert!(undecided(&root));
+        assert!(new_profile_refusal(&root).is_some());
+        fs::rename(&elsewhere, backup).unwrap();
+        // The next openings ask again instead of trying by themselves.
+        assert!(undecided(&root));
+        assert_eq!(reset_copies(&root), [backup.clone()]);
+        restore_previous(&root).unwrap();
+        assert_eq!(recover_pending(&root).unwrap(), Recovery::None);
         assert!(root.join("keep.txt").exists());
-        assert!(reset_backups(&root).is_empty());
+        assert!(reset_copies(&root).is_empty());
         fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
-    fn new_profile_replaces_the_previous_files_only_after_confirmation() {
-        let (home, root, journal) = failed_recovery("reset-keep-new");
-        let backup = &journal.entries[0].backup;
+    fn restoration_interrupted_between_its_renames_loses_neither_copy() {
+        let (home, root, journal) = interrupted_reset("reset-between");
+        let entry = &journal.entries[0];
+        fs::write(root.join("new.txt"), "new").unwrap();
+        fs::rename(&root, &entry.discarded).unwrap();
+        save_phase(&root, &journal, engine::Phase::Recovery);
+        // Opening the launcher recreates the folder before looking at the journal.
+        fs::create_dir(&root).unwrap();
+        assert!(undecided(&root));
+        assert_eq!(
+            reset_copies(&root),
+            [entry.backup.clone(), entry.discarded.clone()]
+        );
+        // The open folder is empty: keeping it would leave no usable copy in place.
+        assert_eq!(new_profile_refusal(&root), keep_new_profile(&root).err());
+        assert!(new_profile_refusal(&root).is_some());
         assert!(confirm_new_profile(&root).is_err());
-        assert!(backup.join("keep.txt").exists());
+        assert!(entry.backup.join("keep.txt").exists());
+        restore_previous(&root).unwrap();
+        assert!(root.join("keep.txt").exists());
+        assert!(entry.discarded.join("new.txt").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn closing_before_the_confirmation_asks_again() {
+        let (home, root, journal) = interrupted_reset("reset-ask-again");
+        save_phase(&root, &journal, engine::Phase::Recovery);
         keep_new_profile(&root).unwrap();
-        assert!(backup.join("keep.txt").exists());
-        confirm_new_profile(&root).unwrap();
-        assert!(!backup.exists());
-        assert!(root.is_dir());
+        fs::write(root.join("new.txt"), "new").unwrap();
+        assert!(undecided(&root));
+        assert!(undecided(&root));
+        assert!(root.join("new.txt").exists());
+        assert!(journal.entries[0].backup.join("keep.txt").exists());
+        assert_eq!(new_profile_refusal(&root), None);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn confirming_the_new_profile_keeps_the_previous_files_inside_it() {
+        let (home, root, journal) = interrupted_reset("reset-keep-new");
+        save_phase(&root, &journal, engine::Phase::Recovery);
+        assert!(confirm_new_profile(&root).is_err());
+        keep_new_profile(&root).unwrap();
+        let kept = confirm_new_profile(&root).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].starts_with(root.join("migration-backup")));
+        assert_eq!(
+            fs::read_to_string(kept[0].join("keep.txt")).unwrap(),
+            "original"
+        );
+        assert!(!journal.entries[0].backup.exists());
         assert!(!reset_pending(&root).unwrap());
         fs::remove_dir_all(home).unwrap();
     }
