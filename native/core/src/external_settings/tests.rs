@@ -450,3 +450,45 @@ fn flatpak_steam_keeps_its_runtime_and_proton_mapping_separate() {
     );
     assert!(!native.exists());
 }
+
+#[test]
+fn epic_flatpak_refuses_what_it_cannot_apply_and_keeps_its_files() {
+    let mut f = Fixture::new("Epic Games");
+    f.game.flatpak = true;
+    f.game.app_id = Some("ns:item:art".into());
+    f.game.external_id = "Epic Games:flatpak:epic:ns:item:art".into();
+    let runtime = f
+        .home
+        .join(".var/app/com.epicgames.launcher/data/com.epicgames.eglv2/compat/runtime/GE-Proton1");
+    fs::create_dir_all(&runtime).unwrap();
+    fs::write(runtime.join("proton"), "#!/bin/bash\n# egl-umu-shim\n").unwrap();
+
+    let proton = f.runner("GE-Proton2");
+    assert!(f.configure(AdvancedSettings::default(), proton.to_str()).is_err());
+    let mut changed = AdvancedSettings::default();
+    changed.launch_options = Some("FIXTURE=1".into());
+    assert!(f.configure(changed, None).is_err());
+    assert!(load_from(&f.root, &f.root, &f.game.external_id).unwrap().is_none());
+
+    // The folder of the game belongs to PeliGames and can still be corrected.
+    let folder = f.home.join("moved");
+    fs::create_dir_all(&folder).unwrap();
+    let saved = configure(
+        &f.root,
+        &f.root,
+        &f.home,
+        &f.profiles,
+        None,
+        &f.game,
+        AdvancedSettings::default(),
+        None,
+        folder.to_str(),
+    )
+    .unwrap();
+    assert_eq!(saved.directory.map(PathBuf::from), folder.canonicalize().ok());
+    assert_eq!(fs::read_dir(&runtime).unwrap().count(), 1);
+    assert_eq!(
+        fs::read_to_string(runtime.join("proton")).unwrap(),
+        "#!/bin/bash\n# egl-umu-shim\n"
+    );
+}

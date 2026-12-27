@@ -1,5 +1,6 @@
 //! Domain and persistence shared by desktop hosts. No GUI runtime is linked here.
 pub mod config;
+mod document_portal;
 pub mod external_launchers;
 pub mod external_settings;
 pub mod installation_layout;

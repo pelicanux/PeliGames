@@ -9,7 +9,7 @@ use std::{
 };
 
 /// Keys: `Steam:<appid>`, `Heroic:<native|flatpak>:<appName>`,
-/// `Lutris:<native|flatpak>:<id>`, `Epic Games:native:<id>`, and `PeliGames:<entry path>`.
+/// `Lutris:<native|flatpak>:<id>`, `Epic Games:<native|flatpak>:<id>`, and `PeliGames:<entry path>`.
 pub type Activity = BTreeMap<String, Record>;
 
 pub fn merge(activity: &mut Activity, key: String, record: Record) {
@@ -280,16 +280,17 @@ pub fn epic_records(
 fn epic(home: &Path, activity: &mut Activity) {
     let games = crate::external_launchers::epic(home);
     for root in crate::external_launchers::epic_roots(home) {
-        let journal = fs::read_to_string(root.join("playtime/journal.json"))
+        let journal = fs::read_to_string(root.path.join("playtime/journal.json"))
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
             .unwrap_or_default();
-        let last = fs::read_to_string(root.join("last-played.json"))
+        let last = fs::read_to_string(root.path.join("last-played.json"))
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
             .unwrap_or_default();
         let records = epic_records(&journal, &last);
-        for game in &games {
+        let scope = if root.flatpak { "flatpak" } else { "native" };
+        for game in games.iter().filter(|game| game.flatpak == root.flatpak) {
             let Some(id) = game.app_id.as_deref() else {
                 continue;
             };
@@ -297,7 +298,7 @@ fn epic(home: &Path, activity: &mut Activity) {
                 continue;
             };
             if let Some(record) = records.get(artifact) {
-                merge(activity, format!("Epic Games:native:{id}"), *record);
+                merge(activity, format!("Epic Games:{scope}:{id}"), *record);
             }
         }
     }

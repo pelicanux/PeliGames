@@ -1058,10 +1058,15 @@ fn steam_application(command: &[u8], executable: &Path, cwd: &Path, game: &Path)
         "conhost.exe",
         "plugplay.exe",
     ];
+    // A Flatpak launcher starts the game from the folder its sandbox sees.
+    let inside = |path: &Path| {
+        path.starts_with(game)
+            || crate::document_portal::host_path(path).is_some_and(|path| path.starts_with(game))
+    };
     !helper.contains(&name.as_str())
-        && (executable.starts_with(game)
-            || Path::new(normalized).starts_with(game)
-            || (cwd.starts_with(game) && name.ends_with(".exe")))
+        && (inside(executable)
+            || inside(Path::new(normalized))
+            || (inside(cwd) && name.ends_with(".exe")))
 }
 
 #[cfg(target_os = "linux")]
@@ -1775,5 +1780,22 @@ python3 -c 'import os; os.execv("/bin/sleep", ["fixture.exe", "30"])'
         assert_eq!(final_state, "exited");
         let recorded = playtime::read_at(&paths.playtime);
         assert!(recorded.contains_key(game_dir.to_str().unwrap()));
+    }
+
+    #[test]
+    fn game_started_through_the_document_portal_belongs_to_its_real_folder() {
+        let temp = TempDir::new("peligames-exec-portal");
+        let game = temp.0.join("Fixture");
+        let other = temp.0.join("Other");
+        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let shared = crate::document_portal::Shared::new(&game);
+        let wine = Path::new("/app/wine64-preloader");
+        let program = b"C:\\Fixture.exe\0";
+        assert!(steam_application(program, wine, shared.path(), &game));
+        assert!(!steam_application(program, wine, shared.path(), &other));
+        let started = format!("Z:{}\0", shared.path().display()).replace('/', "\\");
+        assert!(steam_application(started.as_bytes(), wine, Path::new("/"), &game));
+        assert!(!steam_application(started.as_bytes(), wine, Path::new("/"), &other));
     }
 }
