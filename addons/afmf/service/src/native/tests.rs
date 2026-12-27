@@ -167,8 +167,9 @@ fn preparing_the_component_leads_to_the_game_once() {
     assert!(management(&view).contains("Atualizado"));
     assert_eq!(desk.view().select_category, None);
 
-    // Repeating it from a game that is ready does not change the page.
-    desk.act("runtime.update.primary", None).unwrap();
+    // Repeating it from an old page changes nothing.
+    let repeated = desk.act("runtime.download.primary", None).unwrap();
+    assert!(repeated.is_null());
     assert_eq!(desk.view().select_category, None);
 }
 
@@ -176,7 +177,7 @@ fn preparing_the_component_leads_to_the_game_once() {
 fn an_update_is_offered_only_when_it_can_be_used() {
     let desk = Desk::new();
     desk.files.runtime("1.3.1");
-    let update = "runtime.update.primary";
+    let update = "runtime.update.primary.1.4.0";
     let view = desk.view();
     assert!(management(&view).contains("Instalado") && !offers(&view, update));
     desk.catalog("1.4.0");
@@ -226,11 +227,40 @@ fn an_update_with_incomplete_files_is_refused_before_the_download() {
     let view = desk.view();
     assert!(management(&view).contains("A versão 1.4.0 está guardada com arquivos incompletos"));
     assert!(offers(&view, "runtime.remove.1.4.0"));
-    assert!(!offers(&view, "runtime.update.primary"));
-    let refused = desk.act("runtime.update.primary", None).unwrap_err();
+    assert!(!offers(&view, "runtime.update.primary.1.4.0"));
+    let refused = desk.act("runtime.update.primary.1.4.0", None).unwrap_err();
     assert_eq!(refused, Text::new("pt-BR").get("error_damaged"));
     desk.act("runtime.remove.1.4.0", None).unwrap();
-    assert!(offers(&desk.view(), "runtime.update.primary"));
+    assert!(offers(&desk.view(), "runtime.update.primary.1.4.0"));
+}
+
+#[test]
+fn an_update_never_leaves_the_version_in_use_for_an_older_one() {
+    let desk = Desk::new();
+    let t = Text::new("pt-BR");
+    desk.files.runtime("1.3.1");
+    desk.files.runtime("1.4.0");
+    desk.catalog("1.4.0");
+    desk.act("runtime.select.1.4.0", None).unwrap();
+    let in_use = || peligames_afmf::management::current(&desk.files.0);
+
+    // The page offered 1.5.0 and the catalog changed before the click.
+    for latest in ["2.0.0", "1.4.0"] {
+        desk.catalog(latest);
+        let refused = desk.act("runtime.update.primary.1.5.0", None);
+        assert_eq!(refused.unwrap_err(), t.get("error_catalog"));
+        for old in ["runtime.update.primary.1.3.1", "runtime.download.primary"] {
+            assert!(desk.act(old, None).unwrap().is_null());
+        }
+        assert_eq!(in_use(), "1.4.0");
+    }
+
+    // What was offered is what is put in use, here without a download.
+    desk.files.runtime("1.5.0");
+    desk.catalog("1.5.0");
+    desk.act("runtime.update.primary.1.5.0", None).unwrap();
+    assert_eq!(in_use(), "1.5.0");
+    assert_eq!(desk.view().select_category, None);
 }
 
 #[test]

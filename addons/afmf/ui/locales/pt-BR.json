@@ -97,6 +97,7 @@
   "error_busy": "Espere a tarefa atual do AFMF terminar.",
   "error_in_use": "Feche os jogos que usam o AFMF e tente de novo.",
   "error_check": "Sem resposta do GitHub. Confira a internet e tente de novo.",
+  "error_catalog": "A lista de versões mudou. Use Buscar atualização e tente de novo.",
   "error_download": "O download não terminou. Confira a internet e tente de novo.",
   "error_package": "O arquivo baixado veio com defeito e nada foi instalado. Tente baixar de novo.",
   "error_contents": "Esta versão do AFMF veio diferente do esperado e não foi instalada.",

@@ -13,7 +13,7 @@ const KNOWN: [(&str, &str); 12] = [
     ("Manifesto do AFMF", "error_contents"),
     ("Remove the damaged AFMF version", "error_damaged"),
     ("Unsupported AFMF", "error_version"),
-    ("Refresh the AFMF release catalog", "error_check"),
+    ("Refresh the AFMF release catalog", "error_catalog"),
     // ENOSPC and EDQUOT, as the standard library writes them.
     ("(os error 28)", "error_space"),
     ("(os error 122)", "error_space"),

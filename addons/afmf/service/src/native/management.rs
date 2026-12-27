@@ -1,22 +1,24 @@
 //! The downloaded component: first download, version in use, updates and removal.
 use super::{
     button, category, component, errors, game_view, note, paragraph, row, section, Category,
-    Context, Control, RpcError, Section, Service, Text, Value,
+    Context, Control, RpcError, Section, Service, State, Text, Value,
 };
 use peligames_addon_kit::{native_ui::StatusTone, protocol::TransferProgress};
 use peligames_afmf::{
     download::{self, Progress},
-    releases, runtime,
+    releases::{self, Release},
+    runtime,
 };
 use serde_json::json;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc},
 };
 
 pub(super) const ID: &str = "management";
 const DOWNLOAD: &str = "runtime.download.primary";
-const UPDATE: &str = "runtime.update.primary";
+/// Followed by the version that the page offered.
+const UPDATE: &str = "runtime.update.primary.";
 const CHECK: &str = "runtime.check";
 const SELECT: &str = "runtime.select.";
 const REMOVE: &str = "runtime.remove.";
@@ -148,7 +150,11 @@ fn installed(
         body.push(row(
             t.with("new_version", "version", &state.latest),
             "",
-            button(UPDATE, t.get("update"), enabled),
+            button(
+                format!("{UPDATE}{}", state.latest),
+                t.get("update"),
+                enabled,
+            ),
         ));
     } else if state.available {
         body.push(paragraph(t.with(
@@ -222,6 +228,12 @@ fn remove(t: Text, version: &str, enabled: bool) -> Control {
     }
 }
 
+enum Task {
+    Check,
+    FirstDownload,
+    Update(Release),
+}
+
 pub(super) fn action(
     service: &Service,
     root: PathBuf,
@@ -240,33 +252,42 @@ pub(super) fn action(
         component::remove(&root, version).map_err(files)?;
         return Ok(Value::Null);
     }
-    let first = match id {
-        CHECK => None,
-        DOWNLOAD | UPDATE => Some(!component::state(&root).map_err(files)?.ready),
-        _ => return Err(super::error("Unknown AFMF operation")),
+    let state = component::state(&root).map_err(files)?;
+    let task = if let Some(version) = id.strip_prefix(UPDATE) {
+        // The version in use is never replaced by an older one.
+        if releases::version(version) <= releases::version(&state.current) {
+            return Ok(Value::Null);
+        }
+        // The release is settled here: a newer catalog does not change what was accepted.
+        Task::Update(download::release(&root, Some(version)).map_err(files)?)
+    } else {
+        match id {
+            CHECK => Task::Check,
+            // An old page may still offer it; there is nothing left to prepare.
+            DOWNLOAD if state.ready => return Ok(Value::Null),
+            DOWNLOAD => Task::FirstDownload,
+            _ => return Err(super::error("Unknown AFMF operation")),
+        }
     };
     let (screens, context) = (service.native.clone(), context.clone());
     let job = service
         .jobs
         .start(&service.runtime, move |progress| async move {
             let progress = translated(t, progress);
-            progress(TransferProgress {
-                phase: "checking",
-                ..Default::default()
-            });
-            let checked = releases::check(&root, first.is_none()).await;
-            if checked.is_ok() {
-                screens.checked.store(true, Ordering::Relaxed);
-            }
-            let Some(first) = first else {
-                return checked
-                    .map(|_| Value::Null)
-                    .map_err(|e| errors::text(t, "error_check", &e));
-            };
-            // Without an answer from the catalog, the version known to work is downloaded.
-            download(root, t, &progress).await?;
-            if first {
-                screens.next_view(&context, |next| next.category = Some(game_view::ID));
+            match task {
+                Task::Check => refresh(&screens, &root, true, &progress)
+                    .await
+                    .map_err(|e| errors::text(t, "error_check", &e))?,
+                Task::FirstDownload => {
+                    // Without an answer, the version known to work is downloaded.
+                    let _ = refresh(&screens, &root, false, &progress).await;
+                    let release = component::state(&root)
+                        .and_then(|state| download::release(&root, Some(state.downloadable())))
+                        .map_err(|e| errors::text(t, "error_files", &e))?;
+                    prepare(root, t, release, &progress).await?;
+                    screens.next_view(&context, |next| next.category = Some(game_view::ID));
+                }
+                Task::Update(release) => prepare(root, t, release, &progress).await?,
             }
             Ok(Value::Null)
         })
@@ -274,19 +295,35 @@ pub(super) fn action(
     Ok(json!({"job": job}))
 }
 
-/// Puts the newest accepted version in use, downloading it only when it is not stored yet.
-async fn download(root: PathBuf, t: Text, progress: &Progress) -> Result<(), String> {
+/// Asks for the newest release; without `force`, a recent answer is enough.
+async fn refresh(
+    screens: &State,
+    root: &Path,
+    force: bool,
+    progress: &Progress,
+) -> Result<(), String> {
+    progress(TransferProgress {
+        phase: "checking",
+        ..Default::default()
+    });
+    releases::check(root, force).await?;
+    screens.checked.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Puts the release in use, downloading it only when it is not stored yet.
+async fn prepare(
+    root: PathBuf,
+    t: Text,
+    release: Release,
+    progress: &Progress,
+) -> Result<(), String> {
     let files = |e: String| errors::text(t, "error_files", &e);
-    let version = component::state(&root)
-        .map_err(files)?
-        .downloadable()
-        .to_owned();
-    let stored = runtime::location(&root, &version).map_err(files)?;
+    let stored = runtime::location(&root, &release.version).map_err(files)?;
     if runtime::validate(&stored).is_ok() {
-        component::select(&root, &version).map_err(files)?;
+        component::select(&root, &release.version).map_err(files)?;
         return Ok(());
     }
-    let release = download::release(&root, Some(&version)).map_err(files)?;
     let bytes = download::fetch(&release, progress)
         .await
         .map_err(|e| errors::text(t, "error_download", &e))?;

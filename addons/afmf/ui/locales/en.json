@@ -97,6 +97,7 @@
   "error_busy": "Wait for the current AFMF task to finish.",
   "error_in_use": "Close the games that use AFMF and try again.",
   "error_check": "No answer from GitHub. Check your connection and try again.",
+  "error_catalog": "The list of versions has changed. Use Check for updates and try again.",
   "error_download": "The download did not finish. Check your connection and try again.",
   "error_package": "The downloaded file is damaged and nothing was installed. Try downloading again.",
   "error_contents": "This AFMF version is not what was expected and was not installed.",
