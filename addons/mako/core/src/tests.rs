@@ -470,6 +470,9 @@ mod profile_lifecycle {
         assert_eq!(error, crate::Failure::InUse.code());
         save("two", &Settings::default(), None);
         assert!(!in_use());
+        let error = crate::versions::remove_backup(&root, "mako".into(), "5.0.0".into());
+        assert_eq!(error.unwrap_err(), crate::Failure::CurrentVersion.code());
+        assert!(root.join("mako/versions/5.0.0").is_dir());
         crate::versions::uninstall(&root, "mako".into()).unwrap();
         assert!(second.is_file());
         fs::remove_dir_all(root).unwrap();

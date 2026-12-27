@@ -275,6 +275,34 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// Both are refused before anything is downloaded.
+    #[tokio::test]
+    async fn versions_that_changed_or_need_a_newer_launcher_are_refused() {
+        let root = storage();
+        let ask = |version: &str| {
+            let version = Some(version.to_owned());
+            install(root.clone(), "mako".into(), version, Arc::new(|_| ()))
+        };
+        assert_eq!(
+            ask("5.0.9").await.unwrap_err(),
+            Failure::CatalogChanged.code()
+        );
+        let builtin = versions::builtin("mako").unwrap();
+        let newer = serde_json::json!({
+            "version": "6.0.0",
+            "url": builtin.url.replace(&builtin.version, "6.0.0"),
+        });
+        let known = serde_json::json!({"checked": 0, "release": newer});
+        fs::create_dir(root.join("mako")).unwrap();
+        fs::write(root.join("mako/release.json"), known.to_string()).unwrap();
+        assert_eq!(
+            ask("6.0.0").await.unwrap_err(),
+            Failure::HostOutdated.code()
+        );
+        assert_eq!(names(&root.join("mako")), ["release.json"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn a_bad_package_is_refused_without_leaving_files() {
         let root = storage();
