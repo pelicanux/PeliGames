@@ -49,6 +49,7 @@ fn controls(screen: &Screen, game: &Game) -> Result<Vec<Control>, String> {
     let pages = clips.len().div_ceil(PAGE);
     // Videos may have been deleted since the page was opened.
     let page = place.page.min(pages - 1);
+    screen.service.native.go(game, |place| place.page = page);
     let visible = &clips[page * PAGE..clips.len().min((page + 1) * PAGE)];
     let mut known = screen
         .service

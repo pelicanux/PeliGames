@@ -71,6 +71,9 @@ fn many_videos_are_split_into_pages_and_survive_deletions() {
     assert_eq!(cards(), 1);
     std::fs::remove_file(folder.join("extra.webm")).unwrap();
     assert_eq!(cards(), 12);
+    // Back on the only page left, so a new second page does not open by itself.
+    std::fs::write(folder.join("extra.webm"), b"").unwrap();
+    assert_eq!(cards(), 12);
 }
 
 #[test]
