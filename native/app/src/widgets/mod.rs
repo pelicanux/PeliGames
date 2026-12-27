@@ -12,6 +12,7 @@ pub mod input;
 pub mod motion;
 pub mod nav_subtitle;
 pub mod neon;
+pub mod progress_ring;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;

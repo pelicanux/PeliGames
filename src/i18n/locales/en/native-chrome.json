@@ -1,5 +1,5 @@
 {
-  "isolated_update": "This checks published PeliGames releases. The GPUI experiment does not have its own update package yet; automatic installation is unavailable in this version.",
+  "cancel_download": "Cancel download",
   "check": "Check for updates",
   "addon_controls_pending": "This add-on’s controls have not been migrated to the native interface yet. The package remains installed; no settings have been changed.",
   "details_home": "Home",

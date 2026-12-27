@@ -417,7 +417,7 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn open_notice(&mut self, id: &str, _w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_notice(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
         if self.protons.read(cx).busy() || self.installation_busy {
             return;
         }
@@ -435,7 +435,7 @@ impl Shell {
             Some("frame-afmf") => self.open_notice_addon("afmf", cx),
             Some("nexus-account") => self.open_notice_addon("nexus", cx),
             _ => match n.target.as_str() {
-                "launcher" => self.chrome_ui.modal = Some(Modal::Update),
+                "launcher" => self.open_update_dialog(w, cx),
                 "ge-proton" | "cachyos-proton" => {
                     self.settings_page = SettingsPage::Protons;
                     self.navigate(Route::Settings, cx);
