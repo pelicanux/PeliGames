@@ -1,5 +1,7 @@
 # Overlay PeliGames
 
+> **PeliGames 0.6:** esta função ainda não está disponível na interface nativa. O guia descreve o PeliGames 0.5.5.
+
 O overlay reúne ferramentas dentro do jogo em uma única camada. É experimental e deve ser ativado individualmente para cada instalação. A chave **Overlay PeliGames** controla essa camada; MAKO e limite de FPS sem foco são funções independentes que podem ser usadas juntas.
 
 ## Ativar e usar

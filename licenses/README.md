@@ -5,7 +5,6 @@ O código do PeliGames usa a [GNU GPL 3.0](../LICENSE) (`GPL-3.0-only`). Os comp
 | Componente | Aviso |
 | --- | --- |
 | Bibliotecas Rust do launcher, PeliRun e overlay | `generated/Rust-Dependencies.txt`, gerado ao empacotar |
-| React, Motion, i18next, react-i18next e APIs Tauri | `generated/Frontend-Dependencies.txt`, gerado ao empacotar |
 | Código adaptado no overlay (vkBasalt/vkDaedalus, MangoHUD, Khronos) | [Atribuições](PeliGames-Overlay-NOTICES.md) |
 | WebRTC e LiveKit, usados na transmissão de tela | [Avisos](LiveKit-WebRTC-Third-Party.md) |
 | musl libc, no auxiliar estático do PeliRun | [Copyright](Musl-COPYRIGHT.txt) |
