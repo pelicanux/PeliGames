@@ -43,12 +43,30 @@ struct Shelf {
     reading: bool,
 }
 
-#[derive(Clone, Default)]
-pub(super) struct Clips(Arc<Mutex<Shelf>>);
+type Reader = fn(&Path, &Path, bool) -> Result<Details, String>;
+
+#[derive(Clone)]
+pub(super) struct Clips {
+    shelf: Arc<Mutex<Shelf>>,
+    reader: Reader,
+}
+
+impl Default for Clips {
+    fn default() -> Self {
+        Self::reading_with(library::details)
+    }
+}
 
 impl Clips {
+    pub(super) fn reading_with(reader: Reader) -> Self {
+        Self {
+            shelf: Default::default(),
+            reader,
+        }
+    }
+
     fn shelf(&self) -> MutexGuard<'_, Shelf> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.shelf.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(super) fn reading(&self) -> bool {
@@ -100,7 +118,7 @@ impl Clips {
         for (path, version) in missing {
             // A video that vanished or is still being written is looked at again later.
             let details =
-                library::details(folder, &PathBuf::from(&path), generate()).unwrap_or_default();
+                (self.reader)(folder, &PathBuf::from(&path), generate()).unwrap_or_default();
             let known = Known {
                 preview: preview(&details),
                 details,

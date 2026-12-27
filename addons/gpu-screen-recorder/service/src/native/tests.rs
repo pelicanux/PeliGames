@@ -6,7 +6,7 @@ use super::*;
 use crate::fixture::Profile;
 use peligames_addon_kit::native_ui::Context;
 use peligames_gpu_screen_recorder::{
-    capture::{saved_settings, CaptureSupport},
+    capture::{saved_settings, selection::EncoderSupport, CaptureSupport},
     capture_runtime::RuntimeStatus,
 };
 use serde_json::json;
@@ -20,7 +20,9 @@ pub(super) struct Fixture {
 impl Fixture {
     pub(super) fn new() -> Self {
         let profile = Profile::new();
-        let service = Service::new();
+        let mut service = Service::new();
+        // No test runs FFmpeg or the recorder, even when this machine has them.
+        service.native.clips = clips::Clips::reading_with(|_, _, _| Ok(Default::default()));
         let directory = profile.root.join("game");
         std::fs::create_dir_all(&directory).unwrap();
         let context = Context {
@@ -42,6 +44,13 @@ impl Fixture {
             context,
         };
         fixture.recorder(true, true);
+        let native = &fixture.service.native;
+        native.audio.answer(Ok(Default::default()));
+        native.encoders.answer(Ok(EncoderSupport {
+            gpu: "Test GPU".into(),
+            codecs: vec!["h264".into(), "av1".into()],
+            ..Default::default()
+        }));
         fixture
     }
 
@@ -96,6 +105,15 @@ impl Fixture {
         };
         ui::validate(&view).unwrap();
         serde_json::to_string(&view.categories[0]).unwrap()
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        // The reader would otherwise write in the profile after it is removed.
+        while self.service.native.clips.reading() {
+            std::thread::yield_now();
+        }
     }
 }
 

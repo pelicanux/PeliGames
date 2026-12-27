@@ -4,7 +4,6 @@ use peligames_gpu_screen_recorder::capture::selection::Selection;
 #[test]
 fn more_settings_open_by_level_and_close_when_a_capture_starts() {
     let fixture = Fixture::new();
-    fixture.service.native.audio.answer(Ok(Default::default()));
     assert!(fixture.view().subpage.is_none());
     fixture.act("more.open", None).unwrap();
     let page = json(&fixture.view().subpage.unwrap());
@@ -15,6 +14,7 @@ fn more_settings_open_by_level_and_close_when_a_capture_starts() {
     fixture.act("more.rate-control", Some("cbr")).unwrap();
     let page = json(&fixture.view().subpage.unwrap());
     assert!(page.contains("more.codec") && page.contains("more.bitrate"));
+    assert!(page.contains("Test GPU") && page.contains("H.264") && !page.contains("VP9\""));
     fixture.act("more.level", Some("common")).unwrap();
     assert!(!json(&fixture.view().subpage.unwrap()).contains("more.detail"));
     let options = fixture.game().options();
@@ -35,7 +35,6 @@ fn more_settings_open_by_level_and_close_when_a_capture_starts() {
 #[test]
 fn detailed_settings_save_only_complete_and_possible_values() {
     let fixture = Fixture::new();
-    fixture.service.native.audio.answer(Ok(Default::default()));
     let saved = || fixture.game().options();
     for (typed, seconds) in [
         ("120", 120),

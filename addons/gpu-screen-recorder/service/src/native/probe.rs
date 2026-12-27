@@ -86,11 +86,12 @@ impl<T: Clone + Send + 'static> Probe<T> {
         slot.read_at = None;
     }
 
+    /// An answer that never gets old, so that a test does not run the real question.
     #[cfg(test)]
     pub(super) fn answer(&self, answer: Result<T, String>) {
         let mut slot = self.slot();
         slot.answer = Some(answer);
-        slot.read_at = Some(Instant::now());
+        slot.read_at = Some(Instant::now() + Duration::from_secs(24 * 3600));
     }
 }
 

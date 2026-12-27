@@ -44,7 +44,7 @@ pub(crate) struct State {
     pub(super) clips: Clips,
     /// Game whose recorder download just ended; its next view opens the capture tab.
     downloaded: Arc<Mutex<Option<String>>>,
-    encoders: Probe<EncoderSupport>,
+    pub(super) encoders: Probe<EncoderSupport>,
     pub(super) audio: Probe<AudioSources>,
     visit: Arc<Mutex<Option<Visit>>>,
 }
