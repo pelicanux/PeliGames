@@ -1,3 +1,4 @@
+use crate::Failure;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -56,9 +57,9 @@ impl Default for Settings {
     }
 }
 pub fn check_settings(s: &Settings) -> Result<(), String> {
-    if !["mako-fg", "lossless-scaling"].contains(&s.frame_generation_model.as_str()) || !["quality", "balanced", "performance", "extra-performance"].contains(&s.mako_fg_mode.as_str()) { return Err("Invalid MAKO FG model or mode".into()); }
+    if !["mako-fg", "lossless-scaling"].contains(&s.frame_generation_model.as_str()) || !["quality", "balanced", "performance", "extra-performance"].contains(&s.mako_fg_mode.as_str()) { return Err(Failure::Settings.into()); }
     if s.backend != "mako" {
-        return Err("Invalid generator".into());
+        return Err(Failure::Settings.into());
     }
     if s.base_fps_cap > 1000
         || s.refresh_threshold > 1000
@@ -69,17 +70,14 @@ pub fn check_settings(s: &Settings) -> Result<(), String> {
         || !["native", "mako", "ls1", "ls1-performance"].contains(&s.scaling_method.as_str())
         || !valid_pci_address(&s.gpu)
     {
-        return Err(
-            "Ajustes MAKO inválidos: confira GPU, limites (0–1000), escala (1–2×) e nitidez (0–1)."
-                .into(),
-        );
+        return Err(Failure::Settings.into());
     }
     if !(2..=5).contains(&s.multiplier)
         || !(10..=1000).contains(&s.target_fps)
         || !s.flow_scale.is_finite()
         || !(0.25..=1.0).contains(&s.flow_scale)
     {
-        return Err("Informe multiplicador de 2× a 5×, alvo entre 10 e 1000 FPS e escala de movimento entre 25% e 100%.".into());
+        return Err(Failure::Settings.into());
     }
     Ok(())
 }

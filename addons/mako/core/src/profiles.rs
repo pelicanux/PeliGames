@@ -1,4 +1,4 @@
-use crate::{dll_valid, validate_runtime_at, versions, Settings};
+use crate::{files, lossless_dll, snapshots, validate_runtime_at, versions, Failure, Settings};
 use crate::{profile_key, write};
 use std::{
     fs,
@@ -68,7 +68,7 @@ pub fn live_config(text: &str, settings: &Settings) -> Result<String, String> {
         }
     }
     if counts != [1; 6] {
-        return Err("O perfil MAKO não tem um formato de recarga reconhecido. As configurações foram preservadas.".into());
+        return Err(Failure::Profile.into());
     }
     for (key, value) in [
         ("base_fps_cap", settings.base_fps_cap),
@@ -94,7 +94,7 @@ pub fn live_config(text: &str, settings: &Settings) -> Result<String, String> {
                     .is_some_and(|(name, _)| name.trim() == key)
             {
                 if found {
-                    return Err("Chave MAKO duplicada; perfil preservado.".into());
+                    return Err(Failure::Profile.into());
                 }
                 edited.push_str(&format!("{key} = {value}\n"));
                 found = true;
@@ -116,7 +116,7 @@ pub fn update_live(
     active_profile: String,
     settings: Settings,
 ) -> Result<(), String> {
-    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    let _guard = files::lock(storage)?;
     crate::settings::check_settings(&settings)?;
     let script = Path::new(&active_profile);
     let profiles = storage.join("profiles");
@@ -127,7 +127,7 @@ pub fn update_live(
             .and_then(|v| v.to_str())
             .is_some_and(peligames_mod_config::names::valid)
     {
-        return Err("Selecione um perfil de execução MAKO do PeliGames.".into());
+        return Err(Failure::Profile.into());
     }
     let path = script.with_extension("json");
     for path in [&path, &script.with_extension("toml")] {
@@ -139,14 +139,14 @@ pub fn update_live(
             || metadata.mode() & 0o022 != 0
             || metadata.len() > 65536
         {
-            return Err("Perfil MAKO sem propriedade ou permissões válidas.".into());
+            return Err(Failure::Profile.into());
         }
     }
     let mut previous: Settings =
         serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
     if !previous.enabled || previous.backend != "mako" {
-        return Err("O perfil precisa ter MAKO habilitado antes de iniciar o jogo.".into());
+        return Err(Failure::NotEnabled.into());
     }
     // Ignore all non-live fields supplied by the UI. They cannot change the
     // DLL, runner, startup wrapper, overlay opt-in, or another launcher's state.
@@ -199,8 +199,8 @@ pub fn update_live(
 }
 
 pub fn selection_file(profiles: &Path, key: &str, label: &str) -> Result<PathBuf, String> {
-    peligames_addon_kit::files::safe_directory(profiles, true)?;
-    peligames_addon_kit::files::safe_directory(&profiles.join("selections"), true)?;
+    files::safe_directory(profiles)?;
+    files::safe_directory(&profiles.join("selections"))?;
     let base = peligames_mod_config::names::allocate(
         &profiles.join("selections"),
         label,
@@ -234,14 +234,14 @@ pub fn checked_profile(storage: &Path, script: &Path) -> Result<PathBuf, String>
             .and_then(|v| v.to_str())
             .is_some_and(peligames_mod_config::names::valid)
     {
-        return Err("Choose a managed MAKO profile".into());
+        return Err(Failure::Profile.into());
     }
-    peligames_addon_kit::files::check_directory(&parent)?;
+    files::check_directory(&parent)?;
     Ok(script.with_extension("json"))
 }
 pub fn read(storage: &Path, script: &Path) -> Result<Settings, String> {
     let path = checked_profile(storage, script)?;
-    serde_json::from_slice(&read_profile_bytes(&path)?).map_err(|e| e.to_string())
+    serde_json::from_slice(&read_profile_bytes(&path)?).map_err(|_| Failure::Profile.into())
 }
 pub fn prepare(
     storage: &Path,
@@ -251,46 +251,35 @@ pub fn prepare(
     mut settings: Settings,
     previous: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    peligames_addon_kit::files::safe_directory(storage, true)?;
-    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    files::safe_directory(storage)?;
+    let _guard = files::lock(storage)?;
     crate::settings::check_settings(&settings)?;
     if settings.runtime_version.is_empty() {
         settings.runtime_version = versions::current(storage, "mako")?;
     }
     if !versions::compatible("mako", &settings.runtime_version) {
-        return Err("Unsupported MAKO runtime version".into());
+        return Err(Failure::Version.into());
     }
     let runtime = versions::location(storage, "mako", &settings.runtime_version)?;
     if settings.enabled {
+        if settings.flatpak {
+            return Err(Failure::FlatpakLauncher.into());
+        }
         if !directory.is_absolute() || !directory.is_dir() {
-            return Err("Choose an existing executable directory".into());
+            return Err(Failure::Directory.into());
         }
         crate::support::check_local_fg(directory)?;
-        if !settings.flatpak {
-            validate_runtime_at(&runtime, "mako")?;
-        }
+        validate_runtime_at(&runtime, "mako")?;
         if crate::settings::requires_dll(&settings) {
-        let dll = Path::new(&settings.dll);
-        if !dll.is_absolute()
-            || !dll_valid(dll)
-            || !dll
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("Lossless.dll"))
-        {
-            return Err("Choose the Lossless.dll from your Lossless Scaling installation".into());
-        }
-        settings.dll = dll
-            .canonicalize()
-            .map_err(|e| e.to_string())?
-            .to_string_lossy()
-            .into();
-        }
-        if settings.flatpak {
-            let status =
-                crate::flatpak::inspect(storage, key, if crate::settings::requires_dll(&settings) { &settings.dll } else { "" }, &settings.runtime_version)?;
-            if !status.ready {
-                return Err(status.message);
+            let dll = Path::new(&settings.dll);
+            if !lossless_dll(dll) {
+                return Err(Failure::Dll.into());
             }
+            settings.dll = dll
+                .canonicalize()
+                .map_err(|e| e.to_string())?
+                .to_string_lossy()
+                .into();
         }
     }
     let reused = previous
@@ -300,7 +289,7 @@ pub fn prepare(
         serde_json::to_string(&settings).map_err(|e| e.to_string())?
     ));
     let profiles = storage.join("profiles");
-    peligames_addon_kit::files::safe_directory(&profiles, true)?;
+    files::safe_directory(&profiles)?;
     let base = match reused {
         Some(path) => path.with_extension(""),
         None => peligames_mod_config::names::allocate(&profiles, label, &identity)?,
@@ -320,15 +309,29 @@ pub fn prepare(
     let serialized = serde_json::to_vec(&settings).map_err(|e| e.to_string())?;
     write(&base.with_extension("json"), &serialized, 0o600)?;
     write(&selection_file(&profiles, key, label)?, &serialized, 0o600)?;
+    snapshots::claim(&script, key)?;
+    // Profiles from before `claim` do not tell their game once their settings changed.
+    if let Some(previous) = previous.filter(|path| read(storage, path).is_ok()) {
+        snapshots::claim(previous, key)?;
+    }
+    if !settings.enabled {
+        snapshots::retire(&profiles, key, previous)?;
+    }
     Ok(script)
+}
+
+/// Turns MAKO off for a game that stopped using this profile without going through `prepare`.
+pub fn retire(storage: &Path, key: &str, script: &Path) -> Result<(), String> {
+    let _guard = files::lock(storage)?;
+    snapshots::retire(&storage.join("profiles"), key, Some(script))
 }
 
 /// Reading a selection must not allocate files or rename a legacy profile.
 pub fn selected(storage: &Path, key: &str) -> Result<Option<Settings>, String> {
     let profiles = storage.join("profiles");
     let identity = profile_key(key);
-    peligames_addon_kit::files::check_directory(&profiles)?;
-    peligames_addon_kit::files::check_directory(&profiles.join("selections"))?;
+    files::check_directory(&profiles)?;
+    files::check_directory(&profiles.join("selections"))?;
     let legacy = profiles.join(format!("{identity}.selection.json"));
     let path = peligames_mod_config::names::find(&profiles.join("selections"), &identity)
         .map(|base| base.with_extension("json"))
@@ -336,7 +339,7 @@ pub fn selected(storage: &Path, key: &str) -> Result<Option<Settings>, String> {
         .or_else(|| legacy.is_file().then_some(legacy));
     path.map(|path| {
         let bytes = read_profile_bytes(&path)?;
-        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        serde_json::from_slice(&bytes).map_err(|_| Failure::Profile.into())
     })
     .transpose()
 }
@@ -344,7 +347,7 @@ fn read_profile_bytes(path: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !meta.is_file() || meta.len() > 65536 {
-        return Err("Invalid MAKO selection".into());
+        return Err(Failure::Profile.into());
     }
     let mut bytes = Vec::new();
     fs::File::open(path)
@@ -353,7 +356,7 @@ fn read_profile_bytes(path: &Path) -> Result<Vec<u8>, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() > 65536 {
-        return Err("MAKO selection is too large".into());
+        return Err(Failure::Profile.into());
     }
     Ok(bytes)
 }

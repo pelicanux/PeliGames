@@ -3,6 +3,9 @@ name="peligames-mako-service"
 version="0.1.0"
 edition="2021"
 license="GPL-3.0-only"
+[features]
+native-ui = []
+
 [dependencies]
 peligames-mako={path="../core"}
 peligames-addon-kit={path="../../_infra/sdk",default-features=false,features=["jobs"]}

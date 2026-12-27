@@ -1,6 +1,13 @@
+//! Opens the game inside MAKO. Runs without an interface, so errors go to the game's log.
+use crate::native::Text;
 use peligames_addon_kit::protocol::LaunchContext;
-use peligames_mako::{self as mako};
-use std::{ffi::OsString, os::unix::process::CommandExt, path::PathBuf, process::Command};
+use peligames_mako::{self as mako, Failure};
+use std::{
+    ffi::OsString,
+    os::unix::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
 pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Command, String> {
     if original.first().is_none_or(|value| value.is_empty()) {
         return Err("Missing game command".into());
@@ -15,8 +22,8 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
         .as_str()
         .or_else(|| context.settings["legacy_profile"].as_str())
         .map(PathBuf::from)
-        .ok_or("Missing MAKO profile")?;
-    let mut settings = mako::profiles::read(&root, &profile)?;
+        .ok_or(Failure::Profile)?;
+    let settings = mako::profiles::read(&root, &profile)?;
     if !settings.enabled {
         let mut c = Command::new(&original[0]);
         c.args(&original[1..]);
@@ -24,7 +31,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     }
     mako::settings::check_settings(&settings)?;
     if let Some(directory) = context.settings["directory"].as_str() {
-        mako::support::check_local_fg(std::path::Path::new(directory))?;
+        mako::support::check_local_fg(Path::new(directory))?;
     }
     mako::support::constraints(&context.options)?;
     for key in [
@@ -34,22 +41,19 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
         "PROTON_VKD3D_LOWLATENCY",
     ] {
         if std::env::var(key).is_ok_and(|v| v == "1") {
-            return Err("Conflicting frame-generation environment".into());
+            return Err(Failure::Options.into());
         }
     }
-    if mako::settings::requires_dll(&settings) && (!std::path::Path::new(&settings.dll).is_absolute()
-        || !mako::dll_valid(std::path::Path::new(&settings.dll)))
-    {
-        return Err("Lossless.dll is unavailable; select it again in MAKO".into());
+    if mako::settings::requires_dll(&settings) && !mako::lossless_dll(Path::new(&settings.dll)) {
+        return Err(Failure::Dll.into());
     }
-    settings.overlay_enabled = false;
     let version = if settings.runtime_version.is_empty() {
         mako::release("mako")?.0
     } else {
         &settings.runtime_version
     };
     if !mako::versions::compatible("mako", version) {
-        return Err("Unsupported MAKO runtime version".into());
+        return Err(Failure::Version.into());
     }
     let runtime = mako::versions::location(&root, "mako", version)?;
     if !settings.flatpak {
@@ -71,7 +75,11 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     }
     Ok(command)
 }
-pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<(), String> {
+pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
+    start(args).map_err(|e| Text::system().explain(&e))
+}
+
+fn start(mut args: impl Iterator<Item = OsString>) -> Result<(), String> {
     let text = args
         .next()
         .and_then(|v| v.into_string().ok())

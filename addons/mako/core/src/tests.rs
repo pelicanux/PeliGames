@@ -360,7 +360,7 @@ mod profile_lifecycle {
         let root =
             std::env::temp_dir().join(format!("peligames-mako-read-only-{}", uuid::Uuid::new_v4()));
         assert!(
-            !game::inspect(&root, "fixture", "Fixture", None)
+            !game::inspect(&root, "fixture", None)
                 .unwrap()
                 .installed
         );
@@ -379,7 +379,7 @@ mod profile_lifecycle {
         )
         .unwrap();
         assert_eq!(
-            game::inspect(&root, "fixture", "Fixture", None)
+            game::inspect(&root, "fixture", None)
                 .unwrap()
                 .settings
                 .multiplier,
@@ -416,7 +416,65 @@ mod profile_lifecycle {
         )
         .is_err());
         assert_eq!(fs::read_dir(root.join("outside")).unwrap().count(), 0);
-        assert!(game::inspect(&root, "fixture", "Fixture", None).is_err());
+        assert!(game::inspect(&root, "fixture", None).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+    /// A runtime with every file the add-on looks for.
+    fn runtime(root: &std::path::Path) {
+        for file in [
+            "bin/mako-launch",
+            "bin/mako-cli",
+            "lib/libmako-render.so",
+            "lib32/libmako-render.so",
+            "share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.json",
+        ] {
+            let file = root.join("mako/versions/5.0.0").join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"fixture").unwrap();
+        }
+    }
+    #[test]
+    fn turning_a_game_off_frees_the_runtime_of_that_game_only() {
+        let root =
+            std::env::temp_dir().join(format!("peligames-mako-retire-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        runtime(&root);
+        let save = |key: &str, settings: &Settings, previous: Option<&std::path::Path>| {
+            profiles::prepare(&root, key, "Same Name", &root, settings.clone(), previous).unwrap()
+        };
+        let in_use = || crate::versions::installed(&root, "mako").unwrap()[0].in_use;
+        let on = Settings {
+            enabled: true,
+            ..Default::default()
+        };
+        let quality = Settings {
+            mako_fg_mode: "quality".into(),
+            ..on.clone()
+        };
+        let off = Settings {
+            enabled: false,
+            ..quality.clone()
+        };
+        let first = save("one", &on, None);
+        let second = save("one", &quality, Some(&first));
+        assert_ne!(first, second);
+        // As written by versions that did not record the owner.
+        fs::remove_file(first.with_extension("game")).unwrap();
+        save("two", &on, None);
+        save("one", &off, Some(&second));
+        for script in [&first, &second] {
+            assert!(!profiles::read(&root, script).unwrap().enabled);
+        }
+        assert!(in_use());
+        let error = crate::versions::uninstall(&root, "mako".into()).unwrap_err();
+        assert_eq!(error, crate::Failure::InUse.code());
+        save("two", &Settings::default(), None);
+        assert!(!in_use());
+        let error = crate::versions::remove_backup(&root, "mako".into(), "5.0.0".into());
+        assert_eq!(error.unwrap_err(), crate::Failure::CurrentVersion.code());
+        assert!(root.join("mako/versions/5.0.0").is_dir());
+        crate::versions::uninstall(&root, "mako".into()).unwrap();
+        assert!(second.is_file());
         fs::remove_dir_all(root).unwrap();
     }
 }
