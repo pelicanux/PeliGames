@@ -1,4 +1,5 @@
 //! Prepare complete backend downloads before replacing the installed files.
+use crate::backend_inventory::{self, Inventory};
 use std::{
     fs,
     io::Cursor,
@@ -129,11 +130,7 @@ impl UpdateStage {
             return Err("Nenhum pacote de backend foi preparado.".into());
         }
         let candidate = self.root.join("candidate");
-        // Keep already extracted user models; release packages intentionally contain no weights.
-        if target.exists() {
-            copy_dir_all(target, &candidate).map_err(|e| e.to_string())?;
-        }
-        copy_dir_all(&downloads, &candidate).map_err(|e| e.to_string())?;
+        self.merge(target, &downloads, &candidate)?;
         fs::write(candidate.join("version.txt"), version).map_err(|e| e.to_string())?;
         if cancelled() {
             return Err("Download cancelado pelo usuário.".into());
@@ -153,6 +150,41 @@ impl UpdateStage {
             return Err(error.to_string());
         }
         Ok(())
+    }
+    /// The new packages plus what must survive from `target`: architectures that
+    /// were not downloaded, the user's models and files no package brought.
+    fn merge(&self, target: &Path, downloads: &Path, candidate: &Path) -> Result<(), String> {
+        fs::create_dir(candidate).map_err(|e| e.to_string())?;
+        let entries = match fs::read_dir(target) {
+            Ok(entries) => entries
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => return Err(e.to_string()),
+        };
+        for entry in entries {
+            let name = entry.file_name();
+            let (source, output) = (entry.path(), candidate.join(&name));
+            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            if kind.is_dir() && downloads.join(&name).is_dir() {
+                let recorded = Inventory::read(target, &name.to_string_lossy());
+                let package = Inventory::of(&downloads.join(&name))?;
+                backend_inventory::carry_over(&source, recorded.as_ref(), &package, &output)?;
+            } else if kind.is_dir() {
+                copy_dir_all(&source, &output).map_err(|e| e.to_string())?;
+            } else if kind.is_file() {
+                fs::copy(&source, &output).map_err(|e| e.to_string())?;
+            } else {
+                return Err("Linked or special backend files are not supported".into());
+            }
+        }
+        for bits in ["32", "64"] {
+            let package = downloads.join(bits);
+            if package.is_dir() {
+                Inventory::of(&package)?.write(candidate, bits)?;
+            }
+        }
+        copy_dir_all(downloads, candidate).map_err(|e| e.to_string())
     }
 }
 impl Drop for UpdateStage {
