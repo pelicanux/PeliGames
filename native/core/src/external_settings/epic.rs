@@ -212,6 +212,24 @@ fn remove_legacy_dispatch(integration: &Path) -> Result<(), String> {
     }
     Ok(())
 }
+/// The Flatpak restores its own Proton scripts whenever a game starts, keeping whatever replaced
+/// them as the "original" Proton, and its games do not inherit the client's environment. Neither
+/// the adapter below nor `flatpak run --env` can carry a choice to the game, so none is accepted.
+pub(super) fn reject_flatpak_changes(
+    game: &super::DiscoveredExternalGame,
+    previous: &super::AdvancedSettings,
+    next: &super::AdvancedSettings,
+    proton: Option<&str>,
+) -> Result<(), String> {
+    if !game.flatpak || game.launcher != "Epic Games" {
+        return Ok(());
+    }
+    let value = |settings| serde_json::to_value(settings).map_err(|e| e.to_string());
+    if proton.is_some() || value(previous)? != value(next)? {
+        return Err("A Epic Games em Flatpak controla o Proton e a execução dos próprios jogos, e o PeliGames não consegue aplicar essas opções. Ajuste-as na Epic ou instale o jogo por outro launcher.".into());
+    }
+    Ok(())
+}
 pub(super) fn configure(
     home: &Path,
     game: &ExternalGame,
@@ -225,7 +243,7 @@ pub(super) fn configure(
         .as_deref()
         .ok_or("Identificação Epic ausente.")?;
     let (_, _, artifact) = crate::external_launchers::epic_parts(id)?;
-    let root = crate::external_launchers::epic_root_for(home, id)
+    let root = crate::external_launchers::epic_native_root_for(home, id)
         .ok_or("Instalação Epic indisponível.")?;
     let compat = root.join("compat/compatdata").join(artifact);
     let runtime = root.join("compat/runtime");

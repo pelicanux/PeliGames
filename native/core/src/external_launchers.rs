@@ -15,8 +15,10 @@ use std::{
 };
 
 mod epic;
-pub(crate) use epic::epic_root_for;
-pub use epic::{epic, epic_command, epic_installations, epic_launch_uri, epic_parts, epic_roots};
+pub(crate) use epic::epic_native_root_for;
+pub use epic::{
+    EpicRoot, epic, epic_command, epic_installations, epic_launch_uri, epic_parts, epic_roots,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiscoveredExternalGame {
@@ -125,12 +127,8 @@ pub fn proton_from_prefix(prefix: &Path) -> Option<String> {
         if !path.is_absolute() {
             continue;
         }
-        if let Some(found) = proton_dir(path) {
-            return Some(found);
-        }
-        if let Some(parent) = path.parent()
-            && let Some(found) = proton_dir(parent)
-        {
+        // Proton records folders inside itself, such as `<proton>/files/share/fonts/`.
+        if let Some(found) = path.ancestors().take(5).find_map(proton_dir) {
             return Some(found);
         }
     }
@@ -1054,7 +1052,7 @@ fn base_invocation(home: &Path, target: &LaunchTarget<'_>, extra: &[String]) -> 
         .filter(|id| !id.is_empty())
         .ok_or_else(|| format!("Identificação do jogo no {} ausente.", target.launcher))?;
     if target.launcher == "Epic Games" {
-        return epic_command(home, id);
+        return epic_command(home, id, target.flatpak);
     }
     if !extra.is_empty() && !matches!(target.launcher, "Heroic" | "Bottles") {
         return Err(format!(
@@ -1180,7 +1178,8 @@ pub fn build_launch_command(
 
     let (program, args) = base_invocation(home, target, &extra)?;
 
-    if !target.flatpak {
+    // Epic games start through a link the running client receives, so nothing set here reaches them.
+    if !target.flatpak || target.launcher == "Epic Games" {
         let mut command = if target.launcher == "Epic Games" {
             Command::new(&program)
         } else {
@@ -1554,6 +1553,39 @@ mod tests {
         assert_eq!(bottles_cmd.0, "flatpak");
         assert!(bottles_cmd.1.contains(&"--command=bottles-cli".into()));
         assert!(bottles_cmd.1.contains(&"com.usebottles.bottles".into()));
+
+        // The link reaches the client; variables would only change the client itself.
+        let mut saved = AdvancedSettings::default();
+        saved.launch_options = Some("FIXTURE=1".into());
+        let id = "Epic Games:flatpak:epic:ns:item:art";
+        write(
+            &crate::paths::layout::join(&root, "external-game-settings.json"),
+            &serde_json::json!({ id: saved }).to_string(),
+        );
+        let command = build_launch_command(
+            &home,
+            &root,
+            &root,
+            &root.join("umu"),
+            &LaunchTarget {
+                name: "Game",
+                launcher: "Epic Games",
+                app_id: Some("ns:item:art"),
+                external_id: Some(id),
+                flatpak: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(command.get_program(), "flatpak");
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [
+                "run",
+                "com.epicgames.launcher",
+                "com.epicgames.launcher://apps/ns%3Aitem%3Aart?action=launch&silent=true",
+            ]
+        );
 
         fs::remove_dir_all(home).unwrap();
     }

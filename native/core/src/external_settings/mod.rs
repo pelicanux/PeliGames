@@ -170,6 +170,7 @@ fn configure_with(
     let path = paths::layout::join(root, "external-game-settings.json");
     let mut records = read(&path)?;
     let previous = load_from(root, reference, &game.external_id)?.unwrap_or_default();
+    epic::reject_flatpak_changes(game, &previous.advanced, &advanced, proton_patch)?;
     let native_steam = game.launcher == "Steam" && !game.flatpak;
     let follows_steam = native_steam && proton_patch == Some("");
     let proton = match proton_patch {
@@ -245,7 +246,7 @@ fn configure_with(
     let before = records.clone();
     records.insert(game.external_id.clone(), next.clone());
     write(root, &records)?;
-    let apply = if game.launcher == "Epic Games" && !game.native_linux {
+    let apply = if game.launcher == "Epic Games" && !game.native_linux && !game.flatpak {
         epic::configure(
             home,
             &ConfiguredGame {
