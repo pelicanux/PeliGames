@@ -1,7 +1,7 @@
 //! Thin desktop facade for launching and monitoring PeliGames and external launcher sessions.
 use crate::{DesktopServices, library::LibraryGame};
 pub use peligames_core::execution::{BUSY, ExecutionPaths, ExecutionStatus};
-use peligames_core::external_launchers::{LaunchTarget, build_launch_command};
+use peligames_core::external_launchers::{LaunchTarget, build_launch_command, check_launcher_closed};
 use std::{path::Path, sync::atomic::Ordering, time::Duration};
 
 impl DesktopServices {
@@ -37,6 +37,7 @@ impl DesktopServices {
                 game.id()
             ),
         );
+        self.log_unreadable_scripts(home, game);
         let paths = self.execution_paths(home);
         let result = (|| -> Result<Option<ExecutionStatus>, String> {
             match game.info.launcher.as_str() {
@@ -84,6 +85,7 @@ impl DesktopServices {
                         flatpak: game.flatpak,
                     };
                     let host_config = home.join(".config/PeliGames");
+                    check_launcher_closed(self.root(), &host_config, &paths.mangohud, &target)?;
                     let mut command = build_launch_command(
                         home,
                         self.root(),

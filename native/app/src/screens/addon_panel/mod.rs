@@ -779,7 +779,7 @@ impl Render for Panel {
             });
         if self.game.is_some()
             && self.game_files
-            && !matches!(self.target, peligames_addon_kit::manifest::Target::GameMods | peligames_addon_kit::manifest::Target::GameMonitoring)
+            && backend::should_resolve_executable_directory(&self.target, false)
             && (has_game_path || self.error.is_some())
         {
             content = content.child(

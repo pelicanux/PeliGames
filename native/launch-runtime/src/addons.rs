@@ -93,7 +93,8 @@ pub fn migrate_legacy(
         } else {
             parent
         };
-        let Some((id, settings)) = launch::legacy_profile(root, path)? else {
+        // Settings that cannot be read count as missing: the game opens without the integration.
+        let Some((id, settings)) = launch::legacy_profile(root, path).ok().flatten() else {
             if launch::legacy_path(root, path) {
                 if index + 1 == words.len() {
                     return Err("Missing game command after legacy wrapper".into());

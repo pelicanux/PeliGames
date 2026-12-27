@@ -41,6 +41,17 @@ retain their previous behavior. Sprite layout and clipping agree across Blade,
 Metal and DirectX; the Vulkan pixel regression is in
 `src/platform/blade/rounded_image_tests.rs`.
 
+## Images at fractional positions
+
+`paint_image` and its variants move the image plane to whole device pixels, which
+keeps still and scrolled images sharp but makes a slow movement advance in steps.
+They never move the rounded viewport. `Window::paint_image_unsnapped` leaves the
+plane where it is given as well, with linear filtering. The other functions,
+shaders, sampler and sprite layout are unchanged. The edge is
+antialiased only where the plane covers it, so an opaque image needs a plane half
+a device pixel larger than its viewport on every side. The pixel regression is
+also in `src/platform/blade/rounded_image_tests.rs`.
+
 ## Test selector bounds
 
 With `test-support`, frame reset clears selector bounds together with the scene.
@@ -117,3 +128,9 @@ Blade implements it. Other renderers return `false`.
 `RenderImage`, for transitions between two states of the interface. It waits for
 the GPU, so use it once per transition and not in animations. It returns `None`
 when the platform does not support it, as in tests.
+
+With `test-support` on Linux, `TestAppContext::rendering` opens windows with real
+text and an offscreen Blade renderer, so `Window::capture` also works in tests that
+have a GPU and no display server. Other test contexts keep the text and the atlas
+that draw nothing. `BladeRenderer` holds an optional surface for this; windows on
+the screen always have one.

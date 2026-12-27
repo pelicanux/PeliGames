@@ -1,10 +1,10 @@
 //! Which installed integrations take part in opening a game, and what each one saved for it.
 //! Everything here follows the package manifests; no integration is known by name.
 mod chain;
-pub use chain::{migrate, wrap};
+pub use chain::{migrate, takes_part, unreadable_scripts, wrap};
 
 use crate::{
-    advanced_settings::AdvancedSettings,
+    advanced_settings::{AdvancedSettings, LaunchWrapper, with_monitoring},
     analyzer, game_reset,
     paths::layout,
 };
@@ -12,8 +12,9 @@ use peligames_addon_kit::{
     launch::{self, Settings},
     manifest::{Capability, Category, Manifest},
     native_ui::{Executable, Selection},
-    registry::{State, Store},
+    registry::{Installed, State, Store},
 };
+use serde_json::Value;
 use std::{collections::BTreeMap, io::Read, path::Path};
 
 pub fn store(root: &Path) -> Store {
@@ -23,14 +24,14 @@ pub fn store(root: &Path) -> Store {
     }
 }
 
-/// Manifests in use: enabled packages, in the version the person selected.
+/// The manifest of the version the person selected.
+fn manifest(addon: &Installed) -> Option<&Manifest> {
+    Some(&addon.versions.get(addon.selected.as_ref()?)?.manifest)
+}
+
+/// Manifests in use, which leaves out disabled packages.
 fn active(state: &State) -> impl Iterator<Item = &Manifest> {
-    state
-        .addons
-        .values()
-        .filter(|addon| addon.enabled)
-        .filter_map(|addon| addon.versions.get(addon.selected.as_ref()?))
-        .map(|version| &version.manifest)
+    state.addons.values().filter(|addon| addon.enabled).filter_map(manifest)
 }
 
 fn launchers(state: &State) -> impl Iterator<Item = &Manifest> {
@@ -50,6 +51,17 @@ fn exclusive(category: Option<&Category>) -> bool {
     category == Some(&Category::FrameGeneration)
 }
 
+/// Reads the choice in an add-on's answer. Nothing is assumed: a misspelled field must not turn
+/// the integration off or replace its settings.
+pub fn choice(answer: &Value) -> Result<Selection, String> {
+    let enabled = answer["enabled"].as_bool();
+    let data = answer.get("data").filter(|data| data.is_object());
+    let (Some(enabled), Some(data)) = (enabled, data) else {
+        return Err("O add-on enviou uma configuração de inicialização inválida.".into());
+    };
+    Ok(Selection { enabled, data: data.clone() })
+}
+
 /// What the game has saved for an integration, including the format of older versions.
 pub fn selection(settings: &AdvancedSettings, id: &str) -> Option<Selection> {
     if let Some(own) = settings.addon_launch.get(id) {
@@ -65,43 +77,69 @@ pub fn selection(settings: &AdvancedSettings, id: &str) -> Option<Selection> {
     })
 }
 
-fn turn_off(data: &mut serde_json::Value) {
+fn turn_off(data: &mut Value) {
     if let Some(data) = data.as_object_mut() {
         data.insert("enabled".into(), false.into());
     }
 }
 
+/// Turns off every integration of the game, in all the formats a choice may have, and keeps what
+/// each one saved.
+pub fn turn_off_all(settings: &mut AdvancedSettings) {
+    for own in settings.addon_launch.values_mut() {
+        own.enabled = false;
+        turn_off(&mut own.data);
+    }
+    settings.legacy_extensions.values_mut().for_each(turn_off);
+    turn_off_frame_wrappers(settings);
+}
+
+fn turn_off_frame_wrappers(settings: &mut AdvancedSettings) {
+    for wrapper in &mut settings.wrappers {
+        wrapper.enabled &= !game_reset::frame_wrapper(&wrapper.program);
+    }
+}
+
 /// Records what the integration chose for this game. Turning on a frame generator turns off the
-/// others and keeps their settings.
+/// others and keeps their settings. `root` is the launcher folder.
 pub fn select(
     settings: &mut AdvancedSettings,
-    state: &State,
+    root: &Path,
     id: &str,
     choice: Selection,
 ) -> Result<(), String> {
-    let manifest = active(state)
+    let state = store(root).read()?;
+    let chosen = active(&state)
         .find(|manifest| manifest.id == id)
         .ok_or("Ative este add-on antes de mudar a inicialização do jogo.")?;
-    if !manifest.capabilities.contains(&Capability::NativeLaunch) {
+    if !chosen.capabilities.contains(&Capability::NativeLaunch) {
         return Err("Este add-on não participa da inicialização dos jogos.".into());
     }
     let mut data = choice.data;
     data.as_object_mut()
         .ok_or("O add-on enviou uma configuração de inicialização inválida.")?
         .insert("enabled".into(), choice.enabled.into());
-    let group = manifest.category.clone();
+    let group = chosen.category.clone();
     let mut next = settings.clone();
+    // An old script also carries the overlay, which must not leave together with it.
+    migrate(&mut next, root);
+    // Nothing tells which integration an unreadable script belongs to. It stays, turned off.
+    next.wrappers.extend(
+        unreadable_scripts(settings, root)
+            .cloned()
+            .map(|script| LaunchWrapper { enabled: false, ..script }),
+    );
     if choice.enabled && exclusive(group.as_ref()) {
-        for wrapper in &mut next.wrappers {
-            wrapper.enabled &= !game_reset::frame_wrapper(&wrapper.program);
-        }
+        turn_off_frame_wrappers(&mut next);
         for other in next.addon_launch.values_mut() {
             if other.group == group {
                 other.enabled = false;
                 turn_off(&mut other.data);
             }
         }
-        for other in active(state).filter(|other| other.category == group) {
+        // Disabled packages too: enabling one again must not bring a second generator back.
+        let installed = state.addons.values().filter_map(manifest);
+        for other in installed.filter(|other| other.category == group) {
             if let Some(legacy) = next.legacy_extensions.get_mut(&other.id) {
                 turn_off(legacy);
             }
@@ -154,21 +192,13 @@ pub struct Facts {
 
 /// `monitoring` is the global MangoHud switch, which each game can override.
 pub fn facts(settings: &AdvancedSettings, monitoring: bool) -> Facts {
+    let effective = with_monitoring(settings, monitoring);
+    let options: Vec<String> =
+        effective.options.iter().filter(|(_, on)| **on).map(|(id, _)| id.clone()).collect();
     Facts {
-        gamescope: settings.gamescope.enabled(),
-        monitoring: settings.mangohud_enabled.unwrap_or(monitoring)
-            || settings.mangohud_fps_limit.unwrap_or(0) > 0
-            || settings.background_fps.is_some()
-            || (settings.mangohud_enabled != Some(false)
-                && ["mangohud", "mangohud_env"]
-                    .iter()
-                    .any(|id| settings.options.get(*id) == Some(&true))),
-        options: settings
-            .options
-            .iter()
-            .filter(|(_, on)| **on)
-            .map(|(id, _)| id.clone())
-            .collect(),
+        gamescope: effective.gamescope.enabled(),
+        monitoring: options.iter().any(|id| id == "mangohud" || id == "mangohud_env"),
+        options,
     }
 }
 
@@ -187,5 +217,7 @@ pub fn executable(path: &Path) -> Executable {
     Executable { bits, windows }
 }
 
+#[cfg(test)]
+pub(crate) mod fixture;
 #[cfg(test)]
 mod tests;

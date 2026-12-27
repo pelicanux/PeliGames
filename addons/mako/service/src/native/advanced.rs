@@ -292,6 +292,7 @@ fn number(id: &str, value: u16, (min, max): (u16, u16)) -> Control {
         value: (value > 0).then_some(value.into()),
         min: min.into(),
         max: max.into(),
+        step: 1,
         placeholder: min.to_string(),
     }
 }

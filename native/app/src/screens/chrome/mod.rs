@@ -68,6 +68,8 @@ impl Shell {
             || self.disks.blocks_navigation()
             || self.maintenance.reset_open
             || self.maintenance.log.open
+            || self.welcome.read(cx).is_open()
+            || self.appimage.read(cx).has_dialog()
     }
     pub(crate) fn chrome_focus(&self, key: &str, cx: &mut Context<Self>) -> FocusHandle {
         self.chrome_ui
@@ -193,14 +195,7 @@ impl Shell {
                 }
             }
             "language-auto" | "language-pt-BR" | "language-en" => {
-                let selected = id.trim_start_matches("language-");
-                self.preferences.language = if selected == "auto" {
-                    peligames_desktop::preferences::system_language()
-                } else {
-                    selected.into()
-                };
-                self.preferences.language_selection = Some(selected.into());
-                self.save_preferences(cx);
+                self.select_language(id.trim_start_matches("language-"), cx);
                 self.chrome_ui.popup = None;
                 self.chrome_ui.choice = None;
                 w.focus(&self.chrome_focus("quick-settings", cx));
@@ -297,6 +292,16 @@ impl Shell {
                 .set_offset(point(px(0.), px(0.)));
         }
         cx.notify();
+    }
+    /// `selected` is a language of the launcher, or `auto` for the one of the system.
+    pub(crate) fn select_language(&mut self, selected: &str, cx: &mut Context<Self>) {
+        self.preferences.language = if selected == "auto" {
+            peligames_desktop::preferences::system_language()
+        } else {
+            selected.into()
+        };
+        self.preferences.language_selection = Some(selected.into());
+        self.save_preferences(cx);
     }
     fn open_chrome_url(&mut self, url: &str, cx: &mut Context<Self>) {
         let host = self.services.clone();

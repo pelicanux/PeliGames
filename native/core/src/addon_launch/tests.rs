@@ -1,5 +1,5 @@
 use super::*;
-use peligames_addon_kit::package;
+use crate::game_reset::Section;
 use serde_json::json;
 use std::{ffi::OsStr, fs, path::PathBuf, process::Command};
 
@@ -25,42 +25,13 @@ impl Fixture {
     fn state(&self) -> State {
         store(self.root()).read().unwrap()
     }
-    /// Installs and enables a package the way a local import does.
     fn install(&self, id: &str, category: Option<Category>, launches: bool) {
-        let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-        let mut manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../../addons/_infra/template/manifest.json"
-        ))
-        .unwrap();
-        manifest.id = id.into();
-        manifest.name = format!("{id} name");
-        manifest.category = category;
-        manifest.platforms = vec![platform.clone()];
-        manifest.contributions.clear();
-        manifest.entrypoints.ui = None;
-        if launches {
-            manifest.capabilities.push(Capability::NativeLaunch);
-        }
-        let payload = self.root().join(format!("payload-{id}"));
-        fs::create_dir_all(payload.join("bin")).unwrap();
-        fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();
-        fs::write(payload.join("bin/example-service"), "#!/bin/sh\n").unwrap();
-        let bytes = package::pack(manifest, &payload).unwrap();
-        let store = store(self.root());
-        let receipt =
-            package::prepare_local(&store.packages, &bytes, &package::digest(&bytes), HOST, &platform)
-                .unwrap();
-        store.register(&[receipt], HOST, &platform).unwrap();
-        store.enable(id, true, HOST, &platform).unwrap();
-    }
-    fn disable(&self, id: &str) {
-        let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-        store(self.root()).enable(id, false, HOST, &platform).unwrap();
+        fixture::install(self.root(), id, category, launches);
     }
     fn wrap(&self, settings: &AdvancedSettings) -> Result<Vec<String>, String> {
         let mut game = Command::new("/games/with space/game");
         game.arg(";literal").arg("unicode ç");
-        wrap(game, settings, self.root(), || Ok(HELPER.into())).map(|command| words(&command))
+        wrap(game, settings, false, self.root(), || Ok(HELPER.into())).map(|command| words(&command))
     }
 }
 
@@ -76,6 +47,13 @@ fn on(data: serde_json::Value) -> Selection {
 fn plain() -> Vec<String> {
     ["/games/with space/game", ";literal", "unicode ç"].map(String::from).to_vec()
 }
+fn wrapper(program: &str) -> crate::advanced_settings::LaunchWrapper {
+    crate::advanced_settings::LaunchWrapper {
+        program: program.into(),
+        arguments: String::new(),
+        enabled: true,
+    }
+}
 const FRAMES: Option<Category> = Some(Category::FrameGeneration);
 
 #[test]
@@ -89,7 +67,7 @@ fn a_game_without_a_selection_keeps_its_command_and_never_reads_the_store() {
     let mut original = Command::new("/games/game");
     original.arg("one").env("KEEP", "1").env_remove("DROP").current_dir("/games");
     let before = format!("{original:?}");
-    let untouched = wrap(original, &settings, f.root(), || panic!("PeliRun is not needed")).unwrap();
+    let untouched = wrap(original, &settings, false, f.root(), || panic!("PeliRun is not needed")).unwrap();
     assert_eq!(format!("{untouched:?}"), before);
 
     // A selection turned off counts as none.
@@ -111,7 +89,7 @@ fn turning_on_off_and_on_again_adds_and_removes_the_call_and_keeps_the_tuning() 
     settings.gamescope.fps = 60;
     settings.options.insert("mangohud".into(), true);
     settings.options.insert("hdr".into(), false);
-    select(&mut settings, &f.state(), "frames", on(json!({"multiplier": 3}))).unwrap();
+    select(&mut settings, f.root(), "frames", on(json!({"multiplier": 3}))).unwrap();
     assert_eq!(settings.addon_launch["frames"].group, FRAMES);
 
     let command = f.wrap(&settings).unwrap();
@@ -130,7 +108,7 @@ fn turning_on_off_and_on_again_adds_and_removes_the_call_and_keeps_the_tuning() 
     let own = selection(&settings, "frames").unwrap();
     select(
         &mut settings,
-        &f.state(),
+        f.root(),
         "frames",
         Selection { enabled: false, ..own },
     )
@@ -147,33 +125,26 @@ fn switching_generators_turns_off_the_others_and_leaves_other_categories_alone()
         f.install(id, FRAMES, true);
     }
     f.install("clips", Some(Category::Captures), true);
+    fixture::enable(f.root(), "third", false);
     let state = f.state();
     let mut settings = AdvancedSettings::default();
     settings
         .legacy_extensions
         .insert("third".into(), json!({"enabled": true, "tuning": 1}));
     settings.wrappers = vec![
-        crate::advanced_settings::LaunchWrapper {
-            program: "/config/components/FrameGeneration/profiles/old-tool.sh".into(),
-            arguments: String::new(),
-            enabled: true,
-        },
-        crate::advanced_settings::LaunchWrapper {
-            program: "/usr/bin/other".into(),
-            arguments: String::new(),
-            enabled: true,
-        },
+        wrapper("/config/components/FrameGeneration/profiles/old-tool.sh"),
+        wrapper("/usr/bin/other"),
     ];
-    assert_eq!(competing(&settings, &state, "second"), ["third name", "old-tool"]);
+    assert_eq!(competing(&settings, &state, "second"), ["old-tool"]);
     assert!(competing(&settings, &state, "clips").is_empty());
 
-    select(&mut settings, &state, "clips", on(json!({}))).unwrap();
-    select(&mut settings, &state, "first", on(json!({"a": 1}))).unwrap();
+    select(&mut settings, f.root(), "clips", on(json!({}))).unwrap();
+    select(&mut settings, f.root(), "first", on(json!({"a": 1}))).unwrap();
     assert_eq!(settings.legacy_extensions["third"], json!({"enabled": false, "tuning": 1}));
     assert_eq!(settings.wrappers.iter().map(|w| w.enabled).collect::<Vec<_>>(), [false, true]);
     assert_eq!(competing(&settings, &state, "second"), ["first name"]);
 
-    select(&mut settings, &state, "second", on(json!({"b": 2}))).unwrap();
+    select(&mut settings, f.root(), "second", on(json!({"b": 2}))).unwrap();
     let first = &settings.addon_launch["first"];
     assert!(!first.enabled);
     assert_eq!(first.data, json!({"enabled": false, "a": 1}));
@@ -185,10 +156,13 @@ fn switching_generators_turns_off_the_others_and_leaves_other_categories_alone()
         .map(|pair| pair[1].as_str())
         .collect();
     assert_eq!(calls, ["clips", "second"]);
+    // The one that was disabled meanwhile does not come back as a second generator.
+    fixture::enable(f.root(), "third", true);
+    assert_eq!(f.wrap(&settings).unwrap(), command);
 
     // Turning one off does not bring another back.
     let own = selection(&settings, "second").unwrap();
-    select(&mut settings, &state, "second", Selection { enabled: false, ..own }).unwrap();
+    select(&mut settings, f.root(), "second", Selection { enabled: false, ..own }).unwrap();
     assert!(!settings.addon_launch["first"].enabled);
 }
 
@@ -212,7 +186,7 @@ fn a_disabled_removed_or_vanished_package_leaves_the_command_alone() {
     let f = Fixture::new();
     f.install("frames", FRAMES, true);
     let mut settings = AdvancedSettings::default();
-    select(&mut settings, &f.state(), "frames", on(json!({}))).unwrap();
+    select(&mut settings, f.root(), "frames", on(json!({}))).unwrap();
     assert_eq!(f.wrap(&settings).unwrap().len(), 10);
     assert_eq!(integrations(&f.state()).keys().collect::<Vec<_>>(), ["frames"]);
 
@@ -223,7 +197,7 @@ fn a_disabled_removed_or_vanished_package_leaves_the_command_alone() {
     assert_eq!(f.wrap(&settings).unwrap(), plain());
     fs::rename(&away, &installed).unwrap();
 
-    f.disable("frames");
+    fixture::enable(f.root(), "frames", false);
     assert_eq!(f.wrap(&settings).unwrap(), plain());
     assert!(integrations(&f.state()).is_empty());
     let version = f.state().addons["frames"].versions.keys().next().unwrap().clone();
@@ -236,7 +210,6 @@ fn refused_choices_leave_the_settings_as_they_were() {
     let f = Fixture::new();
     f.install("frames", FRAMES, true);
     f.install("mods", None, false);
-    let state = f.state();
     let mut settings = AdvancedSettings::default();
     for (id, data) in [
         ("missing", json!({})),
@@ -244,9 +217,86 @@ fn refused_choices_leave_the_settings_as_they_were() {
         ("frames", json!("text")),
         ("frames", json!({"big": "x".repeat(33 * 1024)})),
     ] {
-        assert!(select(&mut settings, &state, id, on(data)).is_err(), "{id}");
+        assert!(select(&mut settings, f.root(), id, on(data)).is_err(), "{id}");
         assert!(settings.addon_launch.is_empty());
     }
+}
+
+#[test]
+fn an_answer_with_a_missing_or_misspelled_field_is_not_a_choice() {
+    for wrong in [
+        json!({"data": {"multiplier": 3}}),
+        json!({"enable": true, "data": {}}),
+        json!({"enabled": 1, "data": {}}),
+        json!({"enabled": false}),
+        json!({"enabled": true, "data": []}),
+        json!(null),
+    ] {
+        assert!(choice(&wrong).unwrap_err().contains("configuração de inicialização"), "{wrong}");
+    }
+    let read = choice(&json!({"enabled": true, "data": {"a": 1}, "newer": 1})).unwrap();
+    assert_eq!(read, on(json!({"a": 1})));
+}
+
+#[test]
+fn a_choice_made_over_an_old_script_replaces_it_and_keeps_its_overlay() {
+    let f = Fixture::new();
+    f.install("frames", FRAMES, true);
+    f.install("other", FRAMES, true);
+    let script = fixture::old_script(f.root(), "frames");
+    let old = AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+    for (id, enabled) in [("frames", true), ("frames", false), ("other", true)] {
+        let mut settings = old.clone();
+        select(&mut settings, f.root(), id, Selection { enabled, data: json!({"b": 1}) }).unwrap();
+        assert!(settings.wrappers.is_empty());
+        assert_eq!(settings.overlay_enabled, Some(true));
+        assert_eq!(settings.addon_launch[id].data, json!({"b": 1, "enabled": enabled}));
+        assert_eq!(settings.addon_launch["frames"].enabled, id == "frames" && enabled);
+        assert_eq!(f.wrap(&settings).is_ok_and(|command| command[2] == id), enabled);
+    }
+    // Refusing the overlay for this game still wins.
+    let mut settings = AdvancedSettings { overlay_enabled: Some(false), ..old };
+    select(&mut settings, f.root(), "frames", on(json!({}))).unwrap();
+    assert_eq!(settings.overlay_enabled, Some(false));
+}
+
+#[test]
+fn a_script_with_unreadable_settings_does_not_keep_the_game_closed() {
+    let f = Fixture::new();
+    let script = fixture::old_script(f.root(), "frames");
+    for broken in ["{\"backend\":", "{\"enabled\":true}", "{\"backend\":\"../out\",\"enabled\":true}"] {
+        fs::write(Path::new(&script).with_extension("json"), broken).unwrap();
+        let mut settings =
+            AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+        migrate(&mut settings, f.root());
+        assert!(settings.wrappers.is_empty() && settings.addon_launch.is_empty(), "{broken}");
+        assert_eq!(settings.overlay_enabled, None);
+    }
+}
+
+#[test]
+fn a_choice_keeps_an_unreadable_script_turned_off() {
+    let f = Fixture::new();
+    f.install("frames", FRAMES, true);
+    let script = fixture::old_script(f.root(), "old");
+    let readable = fs::read(Path::new(&script).with_extension("json")).unwrap();
+    let mut settings = AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+    assert_eq!(unreadable_scripts(&settings, f.root()).count(), 0);
+    fs::write(Path::new(&script).with_extension("json"), "{").unwrap();
+    assert_eq!(unreadable_scripts(&settings, f.root()).count(), 1);
+    for enabled in [true, false, true] {
+        let choice = Selection { enabled, data: json!({}) };
+        select(&mut settings, f.root(), "frames", choice).unwrap();
+        assert_eq!(settings.wrappers.len(), 1);
+        assert_eq!(settings.wrappers[0].program, script);
+        assert!(!settings.wrappers[0].enabled);
+    }
+    assert_eq!(f.wrap(&settings).unwrap()[2], "frames");
+    // Once it can be read again, it comes back as a choice that is off.
+    fs::write(Path::new(&script).with_extension("json"), readable).unwrap();
+    migrate(&mut settings, f.root());
+    assert!(settings.wrappers.is_empty());
+    assert!(!settings.addon_launch["old"].enabled && settings.addon_launch["frames"].enabled);
 }
 
 #[test]
@@ -261,10 +311,50 @@ fn the_format_of_older_versions_is_read_and_replaced_on_the_first_save() {
     assert!(own.enabled);
     assert_eq!(own.data["multiplier"], 4);
     assert_eq!(f.wrap(&settings).unwrap()[2], "frames");
-    select(&mut settings, &f.state(), "frames", own).unwrap();
+    select(&mut settings, f.root(), "frames", own).unwrap();
     assert!(settings.legacy_extensions.is_empty());
     assert!(settings.addon_launch["frames"].enabled);
     assert!(selection(&settings, "unknown").is_none());
+}
+
+#[test]
+fn resetting_everything_opens_the_game_without_integrations_and_keeps_their_data() {
+    let f = Fixture::new();
+    f.install("frames", FRAMES, true);
+    f.install("tool", None, true);
+    let script = fixture::old_script(f.root(), "frames");
+    let mut chosen = AdvancedSettings::default();
+    for id in ["frames", "tool"] {
+        select(&mut chosen, f.root(), id, on(json!({"multiplier": 4}))).unwrap();
+    }
+    let old_format = serde_json::from_value(
+        json!({"schema_version": 2, "frames": {"enabled": true, "multiplier": 4}}),
+    )
+    .unwrap();
+    let old_script = AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+    for (case, before) in [("choice", chosen), ("format", old_format), ("script", old_script)] {
+        // What opening the game does with the saved settings.
+        let open = |settings: &AdvancedSettings| {
+            let mut settings = settings.clone();
+            migrate(&mut settings, f.root());
+            (f.wrap(&settings).unwrap(), settings)
+        };
+        assert!(open(&before).0.contains(&"--addon".into()), "{case}");
+        for section in [Section::Overlay, Section::Options, Section::Advanced] {
+            let kept = game_reset::settings(before.clone(), section);
+            assert!(open(&kept).0.contains(&"--addon".into()), "{case} {section:?}");
+        }
+        let after = game_reset::settings(before, Section::All);
+        after.validate().unwrap();
+        let (command, opened) = open(&after);
+        assert_eq!(command, plain(), "{case}");
+        // The overlay that came with a script does not return either.
+        assert_eq!(opened.overlay_enabled, None, "{case}");
+        let own = selection(&opened, "frames").unwrap();
+        assert!(!own.enabled && own.data["enabled"] == false, "{case}");
+        let saved = if case == "script" { "legacy_profile" } else { "multiplier" };
+        assert!(!own.data[saved].is_null(), "{case}");
+    }
 }
 
 #[test]
@@ -272,13 +362,13 @@ fn wrapping_keeps_environment_and_directory() {
     let f = Fixture::new();
     f.install("frames", FRAMES, true);
     let mut settings = AdvancedSettings::default();
-    select(&mut settings, &f.state(), "frames", on(json!({}))).unwrap();
+    select(&mut settings, f.root(), "frames", on(json!({}))).unwrap();
     let mut original = Command::new("/games/game");
     original
         .env("VK_INSTANCE_LAYERS", "Other")
         .env_remove("REMOVE_THIS")
         .current_dir("/games");
-    let wrapped = wrap(original, &settings, f.root(), || Ok(HELPER.into())).unwrap();
+    let wrapped = wrap(original, &settings, false, f.root(), || Ok(HELPER.into())).unwrap();
     assert_eq!(wrapped.get_current_dir(), Some(Path::new("/games")));
     let env: BTreeMap<_, _> = wrapped.get_envs().collect();
     assert_eq!(env[OsStr::new("VK_INSTANCE_LAYERS")], Some(OsStr::new("Other")));
@@ -309,7 +399,7 @@ fn old_wrappers_become_selections_and_keep_an_explicit_disable() {
         ],
         ..Default::default()
     };
-    migrate(&mut settings, f.root()).unwrap();
+    migrate(&mut settings, f.root());
     assert_eq!(settings.wrappers.len(), 1);
     assert_eq!(settings.wrappers[0].program, "/custom/wrapper");
     assert_eq!(settings.overlay_enabled, Some(true));
@@ -321,7 +411,7 @@ fn old_wrappers_become_selections_and_keep_an_explicit_disable() {
 
     settings.addon_launch.get_mut("fixture").unwrap().enabled = false;
     settings.wrappers.push(wrapper(script, ""));
-    migrate(&mut settings, f.root()).unwrap();
+    migrate(&mut settings, f.root());
     assert!(!settings.addon_launch["fixture"].enabled);
     assert_eq!(settings.wrappers.len(), 1);
 }

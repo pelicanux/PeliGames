@@ -231,7 +231,7 @@ pub fn referenced_icons(directories: &[PathBuf]) -> Result<BTreeSet<PathBuf>, St
     Ok(icons)
 }
 
-fn desktop_value(value: &str) -> String {
+pub(crate) fn desktop_value(value: &str) -> String {
     value
         .replace('\\', "\\\\")
         .replace('\n', "\\n")
@@ -239,7 +239,7 @@ fn desktop_value(value: &str) -> String {
         .replace('\t', "\\t")
 }
 
-fn exec_arg(value: &str) -> Result<String, String> {
+pub(crate) fn exec_arg(value: &str) -> Result<String, String> {
     if value.contains(['\0', '\n', '\r']) {
         return Err("Caminho inválido para o atalho.".into());
     }

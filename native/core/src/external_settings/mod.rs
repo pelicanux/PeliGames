@@ -13,7 +13,7 @@ mod vdf;
 
 use crate::{
     advanced_settings::AdvancedSettings, external_launchers::DiscoveredExternalGame,
-    installation_validation, paths,
+    game_overlay, installation_validation, paths,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -113,6 +113,52 @@ fn custom_options(advanced: &AdvancedSettings) -> Result<std::process::Command, 
     }
     Ok(command)
 }
+/// The runner chosen for a game, with the UMU it needs in Lutris. The default changes nothing.
+#[derive(Default)]
+pub struct RunnerChange<'a> {
+    proton: Option<&'a str>,
+    umu: Option<PathBuf>,
+}
+/// Comes before `configure` and outside any lock: `resolve_umu` may download, and neither saving
+/// other games nor opening Steam games may wait for it.
+pub fn prepare_runner<'a>(
+    root: &Path,
+    home: &Path,
+    game: &DiscoveredExternalGame,
+    advanced: &AdvancedSettings,
+    proton: Option<&'a str>,
+    resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+) -> Result<RunnerChange<'a>, String> {
+    check(game, advanced, proton)?;
+    let umu = match proton {
+        Some(proton) if game.launcher == "Lutris" => {
+            runner::lutris_umu_with(home, root, game, proton, resolve_umu)?
+        }
+        _ => None,
+    };
+    Ok(RunnerChange { proton, umu })
+}
+fn check(
+    game: &DiscoveredExternalGame,
+    advanced: &AdvancedSettings,
+    proton_patch: Option<&str>,
+) -> Result<(), String> {
+    advanced.validate()?;
+    if advanced.overlay_enabled == Some(true)
+        && !game_overlay::reaches_launcher(&game.launcher, game.flatpak)
+    {
+        return Err("O overlay interno ainda não está disponível no Flatpak.".into());
+    }
+    if advanced.background_fps.is_some() && !game_overlay::limits_unfocused_fps(game.flatpak) {
+        return Err("O limite de FPS sem foco ainda não está disponível no Flatpak.".into());
+    }
+    if game.native_linux && proton_patch.is_some() {
+        return Err(
+            "Este jogo usa a versão nativa de Linux. A troca de Proton está desabilitada.".into(),
+        );
+    }
+    Ok(())
+}
 /// Validate and persist a patch without sending an external identity to the PeliGames installation registry.
 pub fn configure(
     root: &Path,
@@ -122,50 +168,11 @@ pub fn configure(
     helper: Option<&[u8]>,
     game: &DiscoveredExternalGame,
     advanced: AdvancedSettings,
-    proton_patch: Option<&str>,
+    runner_change: RunnerChange<'_>,
     directory_patch: Option<&str>,
 ) -> Result<SavedExternalSettings, String> {
-    configure_with(
-        root,
-        reference,
-        home,
-        profiles,
-        helper,
-        game,
-        advanced,
-        proton_patch,
-        directory_patch,
-        |base, home| crate::umu_manager::resolve(base, home, &|| false),
-    )
-}
-fn configure_with(
-    root: &Path,
-    reference: &Path,
-    home: &Path,
-    profiles: &Path,
-    helper: Option<&[u8]>,
-    game: &DiscoveredExternalGame,
-    advanced: AdvancedSettings,
-    proton_patch: Option<&str>,
-    directory_patch: Option<&str>,
-    resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
-) -> Result<SavedExternalSettings, String> {
-    advanced.validate()?;
-    if game.flatpak && advanced.overlay_enabled == Some(true) {
-        return Err("O overlay interno ainda não está disponível no Flatpak.".into());
-    }
-    if game.native_linux && proton_patch.is_some() {
-        return Err(
-            "Este jogo usa a versão nativa de Linux. A troca de Proton está desabilitada.".into(),
-        );
-    }
-    // Saving other games and opening Steam games wait for LOCK: never download under it.
-    let umu = match proton_patch {
-        Some(proton) if game.launcher == "Lutris" => {
-            runner::lutris_umu_with(home, root, game, proton, resolve_umu)?
-        }
-        _ => None,
-    };
+    let RunnerChange { proton: proton_patch, umu } = runner_change;
+    check(game, &advanced, proton_patch)?;
     let _guard = LOCK.lock().map_err(|_| "Configurações ocupadas.")?;
     let path = paths::layout::join(root, "external-game-settings.json");
     let mut records = read(&path)?;
@@ -191,7 +198,11 @@ fn configure_with(
             }
             Some(runner.to_string_lossy().into_owned())
         }
-        None => previous.proton.clone().or_else(|| game.proton.clone()),
+        None if matches!(game.launcher.as_str(), "Steam" | "Epic Games") => {
+            previous.proton.clone().or_else(|| game.proton.clone())
+        }
+        // The runner of the source launcher is not an adjustment made here.
+        None => previous.proton.clone(),
     };
     let directory = match directory_patch {
         Some(value) => {

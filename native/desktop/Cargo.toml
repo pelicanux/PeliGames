@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+game-overlay = ["peligames-core/game-overlay"]
+
 [dependencies]
 peligames-core = {path = "../core"}
 peligames-addon-kit = {path = "../../addons/_infra/sdk"}
@@ -19,4 +22,5 @@ tokio = {version = "1", features = ["rt-multi-thread", "sync", "time"]}
 libc = "0.2"
 
 [dev-dependencies]
+peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["fixture"]}
 peligames-core = {path = "../core", features = ["test-profile"]}

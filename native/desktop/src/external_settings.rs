@@ -1,12 +1,14 @@
 //! Adapts library identities to the external-launcher settings service.
 use crate::{
     DesktopServices,
+    addon_launch::LOCK,
     details_settings::{AdvancedSettings, EntrySettings, ResetSection},
     library::{LibraryGame, Sources},
 };
 use peligames_core::{
     external_launchers::DiscoveredExternalGame,
-    external_settings::{self, SavedExternalSettings},
+    external_settings::{self, RunnerChange, SavedExternalSettings},
+    umu_manager,
 };
 use std::path::{Path, PathBuf};
 pub(crate) fn target(game: &LibraryGame) -> Result<DiscoveredExternalGame, String> {
@@ -59,6 +61,8 @@ pub(crate) fn overlay(
     Ok(saved)
 }
 impl DesktopServices {
+    /// Saves what a screen edited. Whether the game opens through an add-on is not part of that:
+    /// the add-on may have saved it after the screen read the settings.
     pub fn configure_details(
         &self,
         sources: &Sources,
@@ -66,19 +70,48 @@ impl DesktopServices {
         settings: EntrySettings,
         directory: Option<&str>,
     ) -> Result<LibraryGame, String> {
+        self.configure_details_with(sources, game, settings, directory, |base, home| {
+            umu_manager::resolve(base, home, &|| false)
+        })
+    }
+    /// `resolve_umu` may download, so it runs before the lock that the other games wait for.
+    pub(crate) fn configure_details_with(
+        &self,
+        sources: &Sources,
+        game: &LibraryGame,
+        mut settings: EntrySettings,
+        directory: Option<&str>,
+        resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+    ) -> Result<LibraryGame, String> {
+        let proton = settings.proton.clone();
+        let runner = if game.external_id.is_some() {
+            let current = self.game_metadata(sources, game)?.proton.unwrap_or_default();
+            external_settings::prepare_runner(
+                self.root(),
+                &sources.home,
+                &target(game)?,
+                &settings.advanced.clone().unwrap_or_default(),
+                (proton != current).then_some(proton.as_str()),
+                resolve_umu,
+            )?
+        } else {
+            RunnerChange::default()
+        };
+        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
+        if let Some(advanced) = &mut settings.advanced
+            && let Ok(saved) = self.game_advanced_settings(sources, game)
+        {
+            advanced.addon_launch = saved.addon_launch;
+            advanced.legacy_extensions = saved.legacy_extensions;
+        }
         if game.external_id.is_none() {
             return self.update_game_settings(settings);
         }
-        let proton_changed = settings.proton
-            != self
-                .game_metadata(sources, game)?
-                .proton
-                .unwrap_or_default();
         self.configure_external_details(
             sources,
             game,
             settings.advanced.unwrap_or_default(),
-            proton_changed.then_some(settings.proton.as_str()),
+            runner,
             directory,
         )
     }
@@ -87,7 +120,7 @@ impl DesktopServices {
         sources: &Sources,
         game: &LibraryGame,
         advanced: AdvancedSettings,
-        proton: Option<&str>,
+        runner: RunnerChange<'_>,
         directory: Option<&str>,
     ) -> Result<LibraryGame, String> {
         let metadata = target(game)?;
@@ -99,7 +132,7 @@ impl DesktopServices {
             None,
             &metadata,
             advanced,
-            proton,
+            runner,
             directory,
         )?;
         let mut updated = game.clone();
@@ -118,6 +151,7 @@ impl DesktopServices {
         game: &LibraryGame,
         section: ResetSection,
     ) -> Result<LibraryGame, String> {
+        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
         if game.external_id.is_none() {
             return self.reset_game_details(game.id(), section);
         }
@@ -126,7 +160,7 @@ impl DesktopServices {
             sources,
             game,
             peligames_core::game_reset::settings(current, section),
-            None,
+            RunnerChange::default(),
             None,
         )
     }

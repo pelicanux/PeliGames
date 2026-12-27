@@ -1,7 +1,10 @@
 //! Body and code faces matching the original CSS root (`Inter`, fallback `Noto Sans` / `Noto Sans Mono`).
 //! Keep the brand's Jersey 10 and explicitly monospaced editors independent.
 use super::theme::{Palette, Theme};
-use gpui::{App, Font, FontWeight, SharedString, TypefaceOverride, div, font, prelude::*, px};
+use gpui::{
+    App, Font, FontWeight, LineFragment, Pixels, SharedString, TypefaceOverride, div, font,
+    prelude::*, px,
+};
 use peligames_desktop::interface::InterfaceTheme;
 
 pub const BODY: &str = "Inter Web";
@@ -71,6 +74,34 @@ pub fn display(cx: &App) -> &'static str {
     } else {
         BODY
     }
+}
+
+/// `text` in at most `lines` lines of `width`, the last one with an ellipsis when it does not fit.
+/// The clamp of GPUI does not count the room that wrapping leaves at the end of the lines, and cuts
+/// the last one in the middle of a letter.
+pub fn clamp(
+    text: &str,
+    lines: usize,
+    width: Pixels,
+    size: Pixels,
+    weight: FontWeight,
+    cx: &App,
+) -> Vec<SharedString> {
+    let mut wrapper = cx.text_system().line_wrapper(Font { weight, ..font(BODY) }, size);
+    let breaks: Vec<_> = wrapper
+        .wrap_line(&[LineFragment::text(text)], width)
+        .take(lines.saturating_sub(1))
+        .map(|boundary| boundary.ix)
+        .collect();
+    let mut start = 0;
+    let mut clamped: Vec<SharedString> = Vec::new();
+    for end in breaks {
+        clamped.push(text[start..end].trim().to_owned().into());
+        start = end;
+    }
+    let last = text[start..].trim().to_owned().into();
+    clamped.push(wrapper.truncate_line(last, width, "…", &mut Vec::new()));
+    clamped
 }
 
 /// `letter-spacing`, which GPUI text does not have: one element per character.

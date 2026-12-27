@@ -347,7 +347,8 @@ fn resolve_addon_directory(
         .map(|path| path.to_path_buf());
     match target {
         peligames_addon_kit::manifest::Target::GameMods
-        | peligames_addon_kit::manifest::Target::GameMonitoring => root_dir.or(exe_dir),
+        | peligames_addon_kit::manifest::Target::GameMonitoring
+        | peligames_addon_kit::manifest::Target::GameCaptures => root_dir.or(exe_dir),
         _ if platform == Some("native") => exe_dir.or(root_dir),
         _ => exe_dir,
     }
@@ -399,6 +400,17 @@ mod tests {
                 Some(&exe),
             ),
             Some(nested.clone())
+        );
+
+        // Captures only identify the game: no executable is required.
+        assert_eq!(
+            resolve_addon_directory(
+                &Target::GameCaptures,
+                Some(base.to_str().unwrap()),
+                Some("proton"),
+                None,
+            ),
+            Some(base.clone())
         );
 
         let _ = fs::remove_dir_all(&base);

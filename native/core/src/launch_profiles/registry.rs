@@ -90,7 +90,7 @@ pub(crate) fn current_line(profiles: &Path, line: &str) -> String {
     })
 }
 
-fn rebuild_document(path: &Path, id: &str) -> Result<(), String> {
+fn rebuild_document(root: &Path, path: &Path, id: &str) -> Result<(), String> {
     let directory = path.parent().ok_or("Perfil sem pasta.")?;
     // Per-AppID files are profiles of older versions or references to a universal one.
     let previous = match app_id(id) {
@@ -102,7 +102,7 @@ fn rebuild_document(path: &Path, id: &str) -> Result<(), String> {
         return Ok(());
     };
     let mods = previous.source["mod_options"].as_str().map(str::to_owned);
-    let next = rebuild(&previous, mods.as_deref())?;
+    let next = rebuild(root, &previous, mods.as_deref())?;
     match app_id(id) {
         Ok(app) => next.validate(app)?,
         Err(_) => next.validate_id(id)?,
@@ -137,7 +137,7 @@ pub fn refresh_all_at(root: &Path) -> Result<(), String> {
     rename_hashed(&directory)?;
     let mut errors = Vec::new();
     for (path, id) in documents(&directory)? {
-        if let Err(error) = rebuild_document(&path, &id) {
+        if let Err(error) = rebuild_document(root, &path, &id) {
             errors.push(format!("{id}: {error}"));
         }
     }
@@ -174,8 +174,11 @@ mod tests {
     use super::*;
     use crate::{
         advanced_settings::AdvancedSettings,
-        launch_profiles::{UNIVERSAL_VERSION, export_launch_profile_at, find},
+        game_overlay,
+        launch_profiles::{UNIVERSAL_VERSION, export_launch_profile_at, find, profile::MARKER},
+        paths,
     };
+    use std::os::unix::fs::PermissionsExt;
 
     const HELPER: &[u8] = b"#!/bin/sh\n";
 
@@ -288,6 +291,52 @@ mod tests {
     }
 
     #[test]
+    fn the_overlay_leaves_a_profile_when_it_is_turned_off() {
+        let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+        let mut fixture = Fixture::new();
+        let mut saved = |choice: Option<bool>| {
+            fixture.settings.overlay_enabled = choice;
+            let (_, id) = fixture.export("Game");
+            refresh_all_at(&fixture.root).unwrap();
+            profile_io::universal(&fixture.profiles(), &id).unwrap().unwrap()
+        };
+        let on = saved(Some(true));
+        assert!(on.command[0].ends_with(game_overlay::RUNNER));
+        assert_eq!(on.command[1..], ["--", MARKER]);
+        assert_eq!(on.environment["PELI_OVERLAY_GENERAL"].as_deref(), Some("1"));
+        assert!(on.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+        let off = saved(Some(false));
+        assert_eq!(off.command, [MARKER]);
+        assert_eq!(off.environment["PELI_OVERLAY_DISABLED"].as_deref(), Some("1"));
+        assert!(!off.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+    }
+
+    #[test]
+    fn a_profile_survives_when_the_overlay_cannot_be_installed_again() {
+        let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+        let mut fixture = Fixture::new();
+        let (_, plain) = fixture.export("Plain");
+        fixture.settings.overlay_enabled = Some(true);
+        let (_, overlay) = fixture.export("Overlay");
+        let file = format!("{plain}.json");
+        fixture.rewrite(&plain, &file, |v| v["environment"] = serde_json::json!({}));
+        let kept = fs::read(fixture.profiles().join(format!("{overlay}.json"))).unwrap();
+
+        // Other people of this computer could change what the game loads from here.
+        let component = paths::app_path("Overlay").unwrap();
+        fs::set_permissions(&component, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = refresh_all_at(&fixture.root);
+        fs::set_permissions(&component, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let error = result.unwrap_err();
+        assert!(error.starts_with(&format!("{overlay}: ")) && !error.contains('\n'), "{error}");
+        let after = fs::read(fixture.profiles().join(format!("{overlay}.json"))).unwrap();
+        assert_eq!(after, kept);
+        let plain = profile_io::universal(&fixture.profiles(), &plain).unwrap().unwrap();
+        assert_eq!(plain.environment["FOO"].as_deref(), Some("bar"));
+    }
+
+    #[test]
     fn only_the_launcher_replaces_the_installed_helper() {
         let fixture = Fixture::new();
         fixture.export("Game");
@@ -296,32 +345,6 @@ mod tests {
         assert_eq!(installed(), HELPER);
         update_helper_at(&fixture.root, Some(b"#!/bin/sh\n# newer\n")).unwrap();
         assert_eq!(installed(), b"#!/bin/sh\n# newer\n");
-    }
-
-    #[test]
-    fn refreshing_keeps_the_addon_calls_written_by_another_version() {
-        let mut fixture = Fixture::new();
-        fixture.settings.addon_launch = serde_json::from_value(serde_json::json!({
-            "example": {"enabled": true, "group": null, "data": {}},
-        }))
-        .unwrap();
-        let (_, id) = fixture.export("Game");
-        let call = ["/data/pelirun", "--addon", "example", "/config", "0.5.5", "{}", "--"];
-        let file = format!("{id}.json");
-        fixture.rewrite(&id, &file, |v| {
-            let command = v["command"].as_array_mut().unwrap();
-            command.splice(0..0, call.map(serde_json::Value::from));
-        });
-        refresh_all_at(&fixture.root).unwrap();
-        let read = || profile_io::universal(&fixture.profiles(), &id).unwrap().unwrap();
-        assert_eq!(read().command[..7], call);
-        assert_eq!(read().command.len(), 8);
-        // Exporting again with the integration turned off drops its call.
-        let mut settings = fixture.settings.clone();
-        settings.addon_launch.get_mut("example").unwrap().enabled = false;
-        let game = fixture.base.join("Game");
-        export_launch_profile_at(&fixture.root, Some(HELPER), "Game", &game, &settings).unwrap();
-        assert_eq!(read().command.len(), 1);
     }
 
     #[test]
