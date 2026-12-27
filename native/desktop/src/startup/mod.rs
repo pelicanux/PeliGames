@@ -65,11 +65,12 @@ fn blocked(reason: Reason, requests: Option<OpenRequests>) -> Opening {
 }
 
 pub fn open(args: &[String]) -> Opening {
-    let invocation = instance::wait_for_restart_parent().and_then(|()| request::parse(args));
+    let invocation = instance::wait_for_restart_parent()
+        .and_then(|carried| request::parse(args).map(|invocation| (invocation, carried)));
     match invocation {
-        Ok(Invocation::Launcher(request)) => open_launcher(request),
-        Ok(Invocation::Shortcut(id)) => open_shortcut(&id),
-        Ok(Invocation::Monitor) => {
+        Ok((Invocation::Launcher(request), carried)) => open_launcher(request, carried),
+        Ok((Invocation::Shortcut(id), _)) => open_shortcut(&id),
+        Ok((Invocation::Monitor, _)) => {
             match open_services(false) {
                 Ok((profile, services)) => launch_request::run_monitor(&services, &profile.home),
                 Err(error) => launch_request::refuse_monitor(error.into()),
@@ -128,7 +129,8 @@ fn open_shortcut(id: &str) -> Opening {
     }
 }
 
-fn open_launcher(request: OpenRequest) -> Opening {
+/// `carried` are requests that the launcher before a restart accepted and did not deliver.
+fn open_launcher(request: OpenRequest, carried: Vec<OpenRequest>) -> Opening {
     // The first launch creates the folder that holds the ownership.
     let root = paths::launcher_root()
         .and_then(|root| profile::ensure_regular_directory(&root).map(|()| root));
@@ -143,7 +145,7 @@ fn open_launcher(request: OpenRequest) -> Opening {
                 OpenRequest::ShowGame(id) => pelinstall::report_for(&root, id),
                 _ => None,
             };
-            let requests = match owner.serve(request) {
+            let requests = match owner.serve(std::iter::once(request).chain(carried)) {
                 Ok(requests) => requests,
                 Err(error) => return blocked(Reason::Unavailable(error), None),
             };
@@ -166,12 +168,20 @@ fn open_launcher(request: OpenRequest) -> Opening {
                 }
             }
         }
-        Ok(None) => Opening::Done,
-        Err(error) => blocked(
-            Reason::Unavailable(format!("Não foi possível abrir o launcher: {error}")),
-            None,
-        ),
+        // Another launcher took the profile between the two processes.
+        Ok(None) => match carried
+            .iter()
+            .try_for_each(|request| instance::hand_over(&root, request))
+        {
+            Ok(()) => Opening::Done,
+            Err(error) => blocked(could_not_open(error), None),
+        },
+        Err(error) => blocked(could_not_open(error), None),
     }
+}
+
+fn could_not_open(error: String) -> Reason {
+    Reason::Unavailable(format!("Não foi possível abrir o launcher: {error}"))
 }
 
 type Claimed = (LauncherInstance, Result<Recovery, String>);
@@ -279,8 +289,7 @@ mod tests {
         let (owner, recovery) = claim(&root, &OpenRequest::Focus).unwrap().unwrap();
         assert_eq!(recovery, Ok(Recovery::Restored));
         assert!(root.join("keep.txt").exists());
-        let mut requests = owner.serve(OpenRequest::Focus).unwrap();
-        assert!(requests.received());
+        let mut requests = owner.serve([OpenRequest::Focus]).unwrap();
         let game = OpenRequest::ShowGame("/games/a.exe".into());
         assert!(claim(&root, &game).unwrap().is_none());
         assert!(requests.received());

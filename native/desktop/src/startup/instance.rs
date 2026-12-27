@@ -5,6 +5,7 @@
 //! same ones used by earlier launchers, which share this profile.
 use super::request::OpenRequest;
 use std::{
+    collections::VecDeque,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     os::{
@@ -20,9 +21,14 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+const SOCKET: &str = "launcher.sock";
+const NOT_READY: &str = "O launcher existente ainda não está pronto para receber pedidos.";
 const MESSAGE_LIMIT: u64 = 65536;
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(10);
 const RESTART_PARENT: &str = "PELIGAMES_RESTART_PARENT_PID";
+/// Accepted requests that the restarted launcher still has to deliver. An environment value,
+/// unlike an argument, cannot be read by other users: links may carry download tokens.
+const RESTART_REQUESTS: &str = "PELIGAMES_RESTART_REQUESTS";
 
 pub struct LauncherInstance {
     listener: UnixListener,
@@ -32,16 +38,38 @@ pub struct LauncherInstance {
     _lock: File,
 }
 
-/// Requests received by the owning launcher, starting with its own.
-pub struct OpenRequests(mpsc::UnboundedReceiver<OpenRequest>);
+/// Requests accepted by the owning launcher, starting with its own. They wait here until an
+/// open launcher takes them.
+pub struct OpenRequests {
+    receive: mpsc::UnboundedReceiver<OpenRequest>,
+    waiting: VecDeque<OpenRequest>,
+}
 
 impl OpenRequests {
     pub async fn next(&mut self) -> Option<OpenRequest> {
-        self.0.recv().await
+        match self.waiting.pop_front() {
+            Some(request) => Some(request),
+            None => self.receive.recv().await,
+        }
     }
-    /// Whether requests arrived since the last call. Their contents need an open launcher.
+    /// Whether requests arrived since the last call. They stay waiting.
     pub fn received(&mut self) -> bool {
-        std::iter::from_fn(|| self.0.try_recv().ok()).count() > 0
+        let before = self.waiting.len();
+        self.waiting
+            .extend(std::iter::from_fn(|| self.receive.try_recv().ok()));
+        self.waiting.len() > before
+    }
+    /// Refuses new requests and lists the waiting ones for the next process, which repeats the
+    /// launcher's own request from its arguments.
+    fn close(&mut self) -> Vec<Option<String>> {
+        self.receive.close();
+        self.received();
+        self.waiting
+            .iter()
+            .skip(1)
+            .filter(|request| **request != OpenRequest::Focus)
+            .map(OpenRequest::to_entry)
+            .collect()
     }
 }
 
@@ -64,6 +92,15 @@ fn send_at(socket: &Path, request: &OpenRequest) -> Result<bool, String> {
     serde_json::from_slice::<Result<(), String>>(&response)
         .map_err(|e| format!("Resposta inválida do launcher: {e}"))?
         .map(|()| true)
+}
+
+/// Hands a request to the launcher that owns this profile.
+pub(super) fn hand_over(root: &Path, request: &OpenRequest) -> Result<(), String> {
+    if send_at(&root.join(SOCKET), request)? {
+        Ok(())
+    } else {
+        Err(NOT_READY.into())
+    }
 }
 
 fn try_lock(root: &Path) -> Result<Option<File>, String> {
@@ -100,7 +137,7 @@ impl LauncherInstance {
         request: &OpenRequest,
         timeout: Duration,
     ) -> Result<Option<Self>, String> {
-        let socket = root.join("launcher.sock");
+        let socket = root.join(SOCKET);
         let deadline = Instant::now() + timeout;
         loop {
             // Atomic ownership also settles simultaneous launches from different buttons.
@@ -109,9 +146,7 @@ impl LauncherInstance {
             }
             let refusal = match send_at(&socket, request) {
                 Ok(true) => return Ok(None),
-                Ok(false) => {
-                    "O launcher existente ainda não está pronto para receber pedidos.".into()
-                }
+                Ok(false) => NOT_READY.into(),
                 Err(error) => error,
             };
             if Instant::now() >= deadline {
@@ -142,10 +177,12 @@ impl LauncherInstance {
         })
     }
 
-    /// Keeps ownership for the rest of the process and queues requests, starting with `first`.
-    pub fn serve(self, first: OpenRequest) -> Result<OpenRequests, String> {
+    /// Keeps ownership for the rest of the process and queues requests after its `own` ones.
+    pub fn serve(
+        self,
+        own: impl IntoIterator<Item = OpenRequest>,
+    ) -> Result<OpenRequests, String> {
         let (send, receive) = mpsc::unbounded_channel();
-        let _ = send.send(first);
         std::thread::Builder::new()
             .name("peligames-instance".into())
             .spawn(move || {
@@ -154,7 +191,10 @@ impl LauncherInstance {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(OpenRequests(receive))
+        Ok(OpenRequests {
+            receive,
+            waiting: own.into_iter().collect(),
+        })
     }
 }
 
@@ -206,9 +246,16 @@ pub(super) fn launcher_command() -> Result<Command, String> {
     Ok(command)
 }
 
-/// Starts this launcher again with the same request. The new process waits for this one to end.
-pub fn restart() -> Result<(), String> {
-    launcher_command()?
+/// Starts this launcher again with the same request and the ones still waiting. The new process
+/// waits for this one to end.
+pub fn restart(requests: Option<&mut OpenRequests>) -> Result<(), String> {
+    let mut command = launcher_command()?;
+    let waiting = requests.map(OpenRequests::close).unwrap_or_default();
+    if !waiting.is_empty() {
+        let waiting = serde_json::to_string(&waiting).map_err(|e| e.to_string())?;
+        command.env(RESTART_REQUESTS, waiting);
+    }
+    command
         .args(std::env::args_os().skip(1))
         .env(RESTART_PARENT, std::process::id().to_string())
         .spawn()
@@ -217,13 +264,18 @@ pub fn restart() -> Result<(), String> {
 }
 
 /// A deliberate restart waits for the old process to release its ownership. Ordinary open
-/// requests never use this path and always reuse the existing window.
-pub(super) fn wait_for_restart_parent() -> Result<(), String> {
+/// requests never use this path and always reuse the existing window. Returns the requests the
+/// old process accepted and could not deliver.
+pub(super) fn wait_for_restart_parent() -> Result<Vec<OpenRequest>, String> {
     let Some(value) = std::env::var_os(RESTART_PARENT) else {
-        return Ok(());
+        return Ok(Vec::new());
     };
+    let waiting = std::env::var(RESTART_REQUESTS).unwrap_or_default();
     // SAFETY: runs at the start of `main`, before any other thread exists.
-    unsafe { std::env::remove_var(RESTART_PARENT) };
+    unsafe {
+        std::env::remove_var(RESTART_PARENT);
+        std::env::remove_var(RESTART_REQUESTS);
+    }
     let pid: i32 = value
         .to_str()
         .and_then(|value| value.parse().ok())
@@ -239,7 +291,15 @@ pub(super) fn wait_for_restart_parent() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Ok(())
+    Ok(carried(&waiting))
+}
+
+fn carried(list: &str) -> Vec<OpenRequest> {
+    serde_json::from_str::<Vec<Option<String>>>(list)
+        .unwrap_or_default()
+        .into_iter()
+        .map(OpenRequest::from_entry)
+        .collect()
 }
 
 #[cfg(test)]
@@ -256,16 +316,47 @@ mod tests {
         LauncherInstance::claim_within(root, &request, Duration::from_millis(300))
     }
 
+    fn take(requests: &mut OpenRequests) -> Option<OpenRequest> {
+        requests.received();
+        requests.waiting.pop_front()
+    }
+
+    #[test]
+    fn requests_wait_for_the_launcher_even_across_a_restart() {
+        let root = profile();
+        let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
+        let mut requests = owner.serve([game("own")]).unwrap();
+        assert!(!requests.received());
+        let link = OpenRequest::AddonLink {
+            addon_id: "example-service".into(),
+            link: "scheme://host/path".into(),
+        };
+        for request in [link.clone(), OpenRequest::Focus, game("later")] {
+            assert!(claim(root.path(), request).unwrap().is_none());
+        }
+        // The notice only learns that something arrived.
+        assert!(requests.received());
+        assert!(!requests.received());
+        let list = serde_json::to_string(&requests.close()).unwrap();
+        assert_eq!(carried(&list), [link.clone(), game("later")]);
+        assert!(hand_over(root.path(), &game("lost")).is_err());
+        // A restart that failed keeps everything for the window that stays open.
+        for request in [game("own"), link, OpenRequest::Focus, game("later")] {
+            assert_eq!(take(&mut requests), Some(request));
+        }
+        assert_eq!(take(&mut requests), None);
+    }
+
     #[test]
     fn second_launcher_hands_its_request_to_the_first() {
         let root = profile();
         let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
-        let mut requests = owner.serve(game("first")).unwrap();
+        let mut requests = owner.serve([game("first")]).unwrap();
         assert!(claim(root.path(), game("second")).unwrap().is_none());
         assert!(claim(root.path(), OpenRequest::Focus).unwrap().is_none());
-        assert_eq!(requests.0.blocking_recv(), Some(game("first")));
-        assert_eq!(requests.0.blocking_recv(), Some(game("second")));
-        assert_eq!(requests.0.blocking_recv(), Some(OpenRequest::Focus));
+        assert_eq!(take(&mut requests), Some(game("first")));
+        assert_eq!(take(&mut requests), Some(game("second")));
+        assert_eq!(take(&mut requests), Some(OpenRequest::Focus));
     }
 
     #[test]
@@ -284,7 +375,7 @@ mod tests {
     fn a_launcher_without_a_window_refuses_instead_of_losing_the_request() {
         let root = profile();
         let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
-        drop(owner.serve(OpenRequest::Focus).unwrap());
+        drop(owner.serve([OpenRequest::Focus]).unwrap());
         let refused = claim(root.path(), game("lost")).err().unwrap();
         assert!(refused.contains("indisponível"), "{refused}");
     }
@@ -313,10 +404,10 @@ mod tests {
         fs::create_dir(&root).unwrap();
         let owner = claim(&root, OpenRequest::Focus).unwrap().unwrap();
         drop(previous);
-        let mut requests = owner.serve(OpenRequest::Focus).unwrap();
+        let mut requests = owner.serve([OpenRequest::Focus]).unwrap();
         assert!(claim(&root, game("delivered")).unwrap().is_none());
-        assert_eq!(requests.0.blocking_recv(), Some(OpenRequest::Focus));
-        assert_eq!(requests.0.blocking_recv(), Some(game("delivered")));
+        assert_eq!(take(&mut requests), Some(OpenRequest::Focus));
+        assert_eq!(take(&mut requests), Some(game("delivered")));
     }
 
     #[test]
@@ -334,7 +425,7 @@ mod tests {
     fn malformed_and_oversized_messages_are_refused() {
         let root = profile();
         let owner = claim(root.path(), OpenRequest::Focus).unwrap().unwrap();
-        let _requests = owner.serve(OpenRequest::Focus).unwrap();
+        let _requests = owner.serve([OpenRequest::Focus]).unwrap();
         for payload in [b"not json".to_vec(), vec![b' '; MESSAGE_LIMIT as usize + 1]] {
             let mut stream = UnixStream::connect(root.path().join("launcher.sock")).unwrap();
             stream.write_all(&payload).unwrap();

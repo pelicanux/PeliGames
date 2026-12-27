@@ -15,7 +15,8 @@ pub(super) const SIZE: Size<Pixels> = size(px(600.), px(490.));
 pub(super) struct NoticeWindow {
     reason: Reason,
     backups: Vec<String>,
-    /// Kept while this window stands for the launcher, so later launches bring it forward.
+    /// Kept while this window stands for the launcher: later launches bring it forward, and
+    /// what they asked for waits for the launcher.
     requests: Option<OpenRequests>,
     error: Option<String>,
     busy: bool,
@@ -191,17 +192,24 @@ impl NoticeWindow {
         action: impl FnOnce() -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
+        let mut requests = self.requests.take();
         self.busy = true;
         self.error = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = cx
+            let (result, requests) = cx
                 .background_executor()
-                .spawn(async move { action().and_then(|()| startup::restart()) })
+                .spawn(async move {
+                    let result = action().and_then(|()| startup::restart(requests.as_mut()));
+                    (result, requests)
+                })
                 .await;
             let _ = this.update(cx, |notice, cx| match result {
                 Ok(()) => cx.quit(),
-                Err(error) => notice.fail(error, cx),
+                Err(error) => {
+                    notice.requests = requests;
+                    notice.fail(error, cx);
+                }
             });
         })
         .detach();
