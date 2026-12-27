@@ -94,6 +94,37 @@ impl Drop for Fixture {
     }
 }
 #[test]
+fn dxvk_hdr_reaches_external_games_only_when_enabled() {
+    let f = Fixture::new("Faugus");
+    let target = LaunchTarget {
+        name: &f.game.name,
+        path: &f.game.path,
+        launcher: "Faugus",
+        app_id: Some("42"),
+        external_id: Some(&f.game.external_id),
+        ..Default::default()
+    };
+    for (enabled, expected) in [(false, None), (true, Some("1".into()))] {
+        let mut settings = AdvancedSettings::default();
+        settings.options.insert("dxvk_hdr".into(), enabled);
+        f.configure(settings, None).unwrap();
+        let command = external_launchers::build_launch_command(
+            &f.home,
+            &f.root,
+            &f.root,
+            &f.root.join("umu"),
+            &target,
+        )
+        .unwrap();
+        let value = command
+            .get_envs()
+            .find(|(key, _)| *key == "DXVK_HDR")
+            .and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()));
+        assert_eq!(value, expected);
+    }
+}
+
+#[test]
 fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
     let f = Fixture::new("Lutris");
     let data = f.home.join(".local/share/lutris");
