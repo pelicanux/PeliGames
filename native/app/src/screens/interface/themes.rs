@@ -3,7 +3,8 @@ use peligames_desktop::interface::InterfaceTheme;
 impl Shell {
     pub(super) fn interface_themes(&self, width: f32, scale: f32, cx: &mut Context<Self>) -> Div {
         let entitled = self.discord_entitled();
-        let active_theme = self.preferences.interface.effective_theme(entitled);
+        let transitioning = self.theme_transitioning(cx);
+        let active_theme = self.active_theme();
         let columns = if width <= 560. { 1. } else { 3. };
         let gap = if width <= 760. { 10. } else { 14. };
         let card_width = (width - gap * (columns - 1.)) / columns;
@@ -26,11 +27,7 @@ impl Shell {
                     )
                     .child(badge(
                         cx,
-                        match active_theme {
-                            InterfaceTheme::Standard => self.interface_text("standard"),
-                            InterfaceTheme::Hackerman => "Hackerman".into(),
-                            InterfaceTheme::NeonWave => "Neon Wave".into(),
-                        },
+                        self.theme_name(active_theme),
                     )),
             )
             .when(!entitled, |s| s.child(self.exclusive_notice(true, cx)))
@@ -82,17 +79,17 @@ impl Shell {
                             } else {
                                 palette(cx).card.into()
                             })
-                            .when(locked, |s| s.opacity(0.65))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |s, _, _, cx| {
-                                s.choose_theme(
-                                    match id {
-                                        "hackerman" => InterfaceTheme::Hackerman,
-                                        "neon-wave" => InterfaceTheme::NeonWave,
-                                        _ => InterfaceTheme::Standard,
-                                    },
-                                    cx,
-                                )
+                            .when(locked || transitioning, |s| s.opacity(0.65))
+                            .when(!locked && !transitioning, |s| {
+                                s.cursor_pointer().hover(|s| {
+                                    s.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.55))
+                                })
+                            })
+                            .when(locked, |s| {
+                                self.locked_theme_hint(s, format!("theme-lock-{id}"), cx)
+                            })
+                            .on_click(cx.listener(move |s, _, window, cx| {
+                                s.choose_theme(theme, window, cx)
                             }))
                             .child(
                                 div()
@@ -134,18 +131,35 @@ impl Shell {
                                         )
                                     })
                                     .when(id == "hackerman", |s| {
+                                        let (size, spacing) =
+                                            if width <= 760. { (20., 1.) } else { (24., 3.) };
                                         s.child(self.interface_samples.layer("hackerman"))
-                                            .font_family("Jersey 10")
-                                            .text_size(px(24. * scale))
-                                            .text_color(rgb(0x77bd8d))
-                                            .child(">_ HACKERMAN")
+                                            .font_family(typography::RETRO)
+                                            .text_size(px(size * scale))
+                                            .text_color(rgb(0x81b993))
+                                            .child(typography::spaced(">_ HACKERMAN", spacing))
                                     })
                                     .when(id == "neon-wave", |s| {
+                                        let (size, spacing, note) = if width <= 760. {
+                                            (13., 0.08, 16.)
+                                        } else {
+                                            (17., 0.15, 24.)
+                                        };
                                         s.child(self.interface_samples.layer("neon-wave"))
+                                            .gap(px(size * 0.4 * scale))
                                             .text_color(rgb(0xf3dbff))
                                             .font_weight(FontWeight::BOLD)
-                                            .text_size(px(17. * scale))
-                                            .child("NEON WAVE ♫")
+                                            .text_size(px(size * scale))
+                                            .child(typography::spaced(
+                                                "NEON WAVE",
+                                                size * spacing * scale,
+                                            ))
+                                            .child(
+                                                div()
+                                                    .text_size(px(note * scale))
+                                                    .text_color(rgb(0x79d8e9))
+                                                    .child("♫"),
+                                            )
                                     }),
                             )
                             .child(
@@ -185,5 +199,51 @@ impl Shell {
                     }),
                 ),
             )
+            .when(active_theme == InterfaceTheme::NeonWave, |s| {
+                s.child(self.neon_wave_preferences(scale, cx))
+            })
+            .when(active_theme == InterfaceTheme::Hackerman, |s| {
+                s.child(
+                    div()
+                        .debug_selector(|| "hackerman-palette-note".into())
+                        .mt(px(16.))
+                        .child(copy(
+                            cx,
+                            self.interface_text(
+                                "hackerman_uses_its_own_dark_palette_your_previous_colors_and_appearance_are_preserved_in",
+                            ),
+                            13. * scale,
+                        )),
+                )
+            })
+    }
+
+    pub(super) fn theme_name(&self, theme: InterfaceTheme) -> String {
+        match theme {
+            InterfaceTheme::Standard => self.interface_text("standard"),
+            InterfaceTheme::Hackerman => "Hackerman".into(),
+            InterfaceTheme::NeonWave => "Neon Wave".into(),
+        }
+    }
+
+    /// Says why the card cannot be chosen, as the title of the disabled button does.
+    fn locked_theme_hint(
+        &self,
+        card: Stateful<Div>,
+        key: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let anchor = self
+            .hints
+            .register(key.clone(), self.pref_text("exclusiveThemesHint"));
+        card.child(crate::widgets::hint::anchor(anchor))
+            .on_hover(cx.listener(move |s, over, _, cx| {
+                if *over {
+                    s.begin_hint(&key, false, cx);
+                } else {
+                    s.hints.leave(&key);
+                }
+                cx.notify();
+            }))
     }
 }

@@ -1,6 +1,7 @@
 //! Native preference switch; dimensions from preferences.css.
 use super::palette;
 use gpui::{prelude::*, *};
+use peligames_desktop::interface::InterfaceTheme;
 pub fn row(cx: &App, id: &'static str, title: String, hint: String, on: bool) -> Stateful<Div> {
     div()
         .id(id)
@@ -20,10 +21,11 @@ pub fn row(cx: &App, id: &'static str, title: String, hint: String, on: bool) ->
                 .rounded_full()
                 .border_1()
                 .border_color(rgba(0xffffff33))
-                .bg(if on {
-                    rgb(palette(cx).accent)
-                } else {
-                    rgba(0xffffff1f)
+                .bg(match (palette(cx).theme, on) {
+                    (InterfaceTheme::Hackerman, true) => rgb(palette(cx).tones.button),
+                    (InterfaceTheme::Hackerman, false) => rgb(0x35523e),
+                    (_, true) => rgb(palette(cx).accent),
+                    (_, false) => rgba(0xffffff1f),
                 })
                 .child(
                     div()

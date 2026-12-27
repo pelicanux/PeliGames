@@ -1,3 +1,4 @@
+pub mod accent_tones;
 pub mod artwork;
 pub mod brand;
 pub mod background;
@@ -6,6 +7,7 @@ pub mod dialog;
 pub mod hint;
 pub mod icons;
 pub mod input;
+pub mod motion;
 pub mod nav_subtitle;
 pub mod scrollbar;
 pub mod selection;
@@ -15,6 +17,7 @@ pub mod theme;
 pub mod typography;
 pub mod theme_sample;
 pub mod toggle;
+pub mod window_control;
 use gpui::{prelude::*, *};
 pub use theme::palette;
 pub fn button(cx: &App, id: impl Into<ElementId>, label: impl IntoElement) -> Stateful<Div> {

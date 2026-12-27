@@ -611,7 +611,7 @@ impl Element for TextElement {
                         point(left + cursor_pos, bounds.top()),
                         size(px(2.), bounds.bottom() - bounds.top()),
                     ),
-                    style.color,
+                    super::palette(cx).caret.map_or(style.color, Into::into),
                 )),
             )
         } else {

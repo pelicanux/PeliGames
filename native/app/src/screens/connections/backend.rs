@@ -17,6 +17,8 @@ pub struct Runtime {
     pub task: Option<Task<()>>,
     pub benefit_task: Option<Task<()>>,
     pub last_discord_refresh: Option<Instant>,
+    /// Whether the saved benefit was read since the launcher opened.
+    pub benefits_checked: bool,
     pub window_active: bool,
     pub presence: Option<peligames_desktop::connections::Presence>,
 }
@@ -50,6 +52,7 @@ impl Runtime {
             task: None,
             benefit_task: None,
             last_discord_refresh: None,
+            benefits_checked: false,
             window_active: true,
             presence: None,
         }
@@ -103,8 +106,14 @@ impl Shell {
         changed
     }
 
+    fn finish_benefits_check(&mut self, cx: &mut Context<Self>) {
+        self.connections.benefits_checked = true;
+        self.apply_interface_palette(cx);
+    }
+
     pub(crate) fn refresh_discord_benefits_on_startup(&mut self, cx: &mut Context<Self>) {
         if cfg!(test) {
+            self.finish_benefits_check(cx);
             return;
         }
         let host = self.services.clone();
@@ -118,17 +127,16 @@ impl Shell {
                 .await;
             let should_refresh = this
                 .update(cx, |s, cx| {
+                    let mut has_account = false;
                     if let Ok(summary) = cached {
-                        let has_account = matches!(
+                        has_account = matches!(
                             &summary.status,
                             AccountStatus::Discord(st) if st.account.is_some() || st.pending
                         );
                         s.apply_connection_summary(Service::Discord, summary, cx);
-                        cx.notify();
-                        has_account
-                    } else {
-                        false
                     }
+                    s.finish_benefits_check(cx);
+                    has_account
                 })
                 .unwrap_or(false);
             if !should_refresh {

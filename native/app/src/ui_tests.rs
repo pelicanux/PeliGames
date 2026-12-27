@@ -563,7 +563,7 @@ fn interface_preferences_apply_immediately_and_survive_reopening(cx: &mut TestAp
     cx.run_until_parked();
     cx.update(|window, cx| {
         assert_eq!(palette(cx).accent, Accent::Green.color());
-        window.focus(&view.read(cx).interface_runtime.glass_focus);
+        window.focus(view.read(cx).interface_runtime.sliders.glass_focus());
     });
     cx.simulate_keystrokes("end");
     cx.run_until_parked();
