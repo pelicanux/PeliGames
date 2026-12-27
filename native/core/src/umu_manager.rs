@@ -14,6 +14,8 @@ use std::{
 
 const REPO: &str = "Open-Wine-Components/umu-launcher";
 const MAX_PACKAGE: u64 = 16 * 1024 * 1024;
+const STAGING: &str = ".download-";
+const MANIFEST: &str = ".current-";
 const CANCELLED: &str = "Preparação do UMU cancelada.";
 
 /// Polled while waiting for the network or for another installation.
@@ -238,8 +240,22 @@ async fn download() -> Result<Package, String> {
     })
 }
 
+/// Staging files of an installation cut short by a crash or power loss. Only with the
+/// lock held: nobody else is installing.
+fn remove_leftovers(base: &Path) {
+    for entry in fs::read_dir(base).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with(STAGING) {
+            let _ = fs::remove_dir_all(entry.path());
+        } else if name.starts_with(MANIFEST) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn install(base: &Path, package: Package) -> Result<PathBuf, String> {
-    let staging = Staging(base.join(format!(".download-{}", uuid::Uuid::new_v4())));
+    let staging = Staging(base.join(format!("{STAGING}{}", uuid::Uuid::new_v4())));
     fs::create_dir(&staging.0).map_err(|e| e.to_string())?;
     extract(&package.bytes, &staging.0)?;
     let executable_hash = format!(
@@ -251,7 +267,7 @@ fn install(base: &Path, package: Package) -> Result<PathBuf, String> {
         fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
     fs::rename(&staging.0, &dest).map_err(|e| e.to_string())?;
-    let manifest = base.join(format!(".current-{}.json", uuid::Uuid::new_v4()));
+    let manifest = base.join(format!("{MANIFEST}{}.json", uuid::Uuid::new_v4()));
     fs::write(
         &manifest,
         serde_json::to_vec_pretty(&Installed {
@@ -298,6 +314,7 @@ fn ensure_with(
     if let Some(path) = cached(base) {
         return Ok(path);
     }
+    remove_leftovers(base);
     if cancelled() {
         return Err(CANCELLED.into());
     }
@@ -491,6 +508,19 @@ mod tests {
         assert!(base.leftovers().is_empty());
         let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
         ensure_with(&base.0, &|| false, async { Ok(package("1.4.0", bytes)) }).unwrap();
+    }
+
+    #[test]
+    fn an_interrupted_installation_is_cleaned_up_by_the_next_one() {
+        let base = Base::new();
+        fs::create_dir_all(base.0.join(".download-crashed/umu")).unwrap();
+        fs::write(base.0.join(".current-crashed.json"), "{").unwrap();
+        fs::create_dir_all(base.0.join("1.3.0")).unwrap();
+        let bytes = archive(&[("umu/umu-run", ZIPAPP)]);
+        ensure_with(&base.0, &|| false, async { Ok(package("1.4.0", bytes)) }).unwrap();
+        let mut left = base.leftovers();
+        left.sort();
+        assert_eq!(left, ["1.3.0", "1.4.0", "current.json"]);
     }
 
     #[test]
