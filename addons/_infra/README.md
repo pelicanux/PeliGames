@@ -225,12 +225,17 @@ or depend on the launcher remaining open. Disabled packages, removed packages an
 versions whose files are gone bypass this entrypoint and the game opens normally;
 modified or incompatible active packages fail verification.
 
-The call goes outside every other wrapper, in direct launches, PeliRun profiles and
-Steam launch options:
+The call goes outside every other wrapper, in direct launches and in PeliRun profiles.
+Steam runs one of those profiles, so its launch options stay the same when the choice
+changes:
 
 ```text
 <pelirun> --addon <id> <launcher folder> <launcher version> <LaunchContext JSON> -- <original argv...>
 ```
+
+With several integrations in the same game, each one starts the next, in alphabetical order
+of identifier: the first is the outermost and the last receives the game's own command.
+Do not assume that the program after `--` is the game.
 
 A game whose settings select no integration keeps exactly the command it had. Launchers
 installed as Flatpak start their games without the call, or, in the case of Steam, cannot
@@ -245,15 +250,25 @@ finish a job, with:
 {"launch": {"selection": {"enabled": true, "data": {"any": "settings"}}}}
 ```
 
-`data` is a JSON object owned by the service, up to 32 KiB, and comes back unchanged
-except for `enabled`, which the host writes inside it to match the choice. It is what
-the launch entrypoint later receives in `LaunchContext.settings`. To turn the
-integration off, send `enabled: false` with the same `data`, so that its settings are
-kept. A game holds up to 16 integrations.
+`enabled` and `data` are both required. `data` is a JSON object owned by the service and
+comes back unchanged except for `enabled`, which the host writes inside it to match the
+choice. It is what the launch entrypoint later receives in `LaunchContext.settings`. To
+turn the integration off, send `enabled: false` with the same `data`, so that its settings
+are kept.
 
-The host refuses the choice, and shows the reason, when the package does not declare
-`native-launch`, the game is running, or the launcher cannot control how that game
-opens. Turning on a `frame-generation` package turns off every other one in the same
+The host refuses the choice, keeps what was saved and shows the reason when:
+
+- `enabled` is not a boolean or `data` is not an object;
+- `data`, with `enabled` inside, exceeds 32 KiB, or the game already holds 16 integrations;
+- the package is disabled or does not declare `native-launch`;
+- the game is running, or is the base of another copy and cannot be changed;
+- the launcher cannot control how that game opens.
+
+A game that used an old wrapper script of the integration arrives with `selection` already
+filled in: `data.legacy_profile` is the path of the script, whose `.json` neighbour holds the
+old settings. The first choice replaces it.
+
+Turning on a `frame-generation` package turns off every other one in the same
 game without discarding its settings; other categories can be combined.
 
 A `launch` answer with `line` instead of `selection` keeps its own meaning: it sets, or
@@ -263,7 +278,8 @@ and requires `game-files`.
 #### What the interface receives
 
 Packages that declare `native-launch` get a `launch` block in the
-[context](sdk/src/native_ui/launch.rs) of every view and action:
+[context](sdk/src/native_ui/launch.rs) of the views and actions opened from a game. Pages
+without a game, such as the preferences opened from the Add-on Hub, have no `launch`:
 
 | Field | Content |
 | --- | --- |
