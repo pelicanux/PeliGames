@@ -502,9 +502,26 @@ impl Panel {
             .into_any_element()
     }
 
+    /// Puts the saved number back after a refusal, so that leaving the field does not send
+    /// the refused one again. What the person typed meanwhile stays.
+    pub(in super::super) fn restore_refused_number(&self, refused: &Action, cx: &mut Context<Self>) {
+        if let Some(input) = self.inputs.get(&refused.id)
+            && let Some(saved) = self.input_synced.get(&refused.id)
+        {
+            input.update(cx, |input, cx| {
+                if input.emit_blur && refused.value.as_deref() == Some(input.content.trim()) {
+                    input.set_content(saved.clone(), cx);
+                }
+            });
+        }
+    }
+
     fn commit_numeric_input(&mut self, id: &str, cx: &mut Context<Self>) {
+        // A field also loses the focus when a refresh takes it off the screen; nobody asked
+        // to save what was in it.
         if let Some(input) = self.inputs.get(id)
             && self.action_enabled(id)
+            && self.view_input_ids().contains(id)
         {
             let value = input.read(cx).content.trim().to_owned();
             if self.input_synced.get(id) != Some(&value) {

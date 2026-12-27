@@ -45,7 +45,6 @@ pub(super) fn button_row(t: &Text) -> Control {
 }
 
 pub(super) fn page(screen: &Screen, game: &Game, level: Level) -> Subpage {
-    let refused = screen.service.native.place(game).refused;
     let t = screen.t;
     let options = game.options();
     let mut sections = vec![section(
@@ -59,8 +58,8 @@ pub(super) fn page(screen: &Screen, game: &Game, level: Level) -> Subpage {
         }],
     )];
     match level {
-        Level::Common => sections.extend(common(screen, &options, refused)),
-        Level::Advanced => sections.push(advanced(screen, &options.selection, refused)),
+        Level::Common => sections.extend(common(screen, &options)),
+        Level::Advanced => sections.push(advanced(screen, &options.selection)),
     }
     Subpage {
         title: t.get("more"),
@@ -82,7 +81,7 @@ fn section(title: String, controls: Vec<Control>) -> Section {
     }
 }
 
-fn common(screen: &Screen, options: &CaptureOptions, refused: u32) -> Vec<Section> {
+fn common(screen: &Screen, options: &CaptureOptions) -> Vec<Section> {
     let t = screen.t;
     let selection = &options.selection;
     let mut image = vec![
@@ -138,7 +137,6 @@ fn common(screen: &Screen, options: &CaptureOptions, refused: u32) -> Vec<Sectio
                 t.get("replay_seconds_hint"),
                 vec![number(
                     REPLAY_FIELD,
-                    refused,
                     options.replay_seconds.into(),
                     REPLAY_SECONDS,
                     1,
@@ -221,7 +219,7 @@ fn source_select(
     select(id, saved, choices)
 }
 
-fn advanced(screen: &Screen, selection: &Selection, refused: u32) -> Section {
+fn advanced(screen: &Screen, selection: &Selection) -> Section {
     let t = screen.t;
     let encoders = screen.service.native.encoders();
     let mut rows = vec![
@@ -263,7 +261,6 @@ fn advanced(screen: &Screen, selection: &Selection, refused: u32) -> Section {
             String::new(),
             vec![number(
                 BITRATE_FIELD,
-                refused,
                 selection.bitrate_kbps,
                 BITRATE_KBPS,
                 1000,
@@ -332,11 +329,10 @@ fn named_select(t: &Text, id: &str, prefix: &str, value: &str, values: &[&str]) 
     select(id, value, choices)
 }
 
-/// Saved when the person leaves the field or presses Enter, not at each digit. After a refusal
-/// the field gets a new id, so the launcher drops the refused text and shows the saved number.
-fn number(id: &str, refused: u32, value: u32, range: RangeInclusive<u32>, step: u32) -> Control {
+/// Saved when the person leaves the field or presses Enter, not at each digit.
+fn number(id: &str, value: u32, range: RangeInclusive<u32>, step: u32) -> Control {
     Control::OptionalNumberField {
-        id: format!("{id}.{refused}"),
+        id: id.into(),
         value: Some(value),
         min: *range.start(),
         max: *range.end(),

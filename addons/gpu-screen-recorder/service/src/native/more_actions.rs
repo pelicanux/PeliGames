@@ -36,12 +36,11 @@ pub(super) fn action(
     let number = |range: RangeInclusive<u32>| {
         let number = value.trim().parse().ok().filter(|n| range.contains(n));
         number.ok_or_else(|| {
-            service.native.go(game, |place| place.refused += 1);
             let (min, max) = (range.start().to_string(), range.end().to_string());
             error(t.with("number_refused", &[("min", &min), ("max", &max)]))
         })
     };
-    match id.rsplit_once('.').map_or(id, |(field, _)| field) {
+    match id {
         REPLAY_FIELD => {
             let seconds = number(REPLAY_SECONDS)? as u16;
             game.change(service, t, |options| options.replay_seconds = seconds)?;

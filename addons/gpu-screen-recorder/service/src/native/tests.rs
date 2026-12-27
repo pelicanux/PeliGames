@@ -90,17 +90,13 @@ impl Fixture {
         self.profile.call(&self.service, "native.action", request)
     }
 
-    /// Number field of the open page, whatever its current id is.
+    /// Number field of the open page.
     pub(super) fn field(&self, name: &str) -> Value {
         let view = serde_json::to_value(self.view()).unwrap();
-        let field = search(&view, &|id| id.starts_with(name));
+        let field = search(&view, &|id| id == name);
         field
             .unwrap_or_else(|| panic!("{name} is not on screen"))
             .clone()
-    }
-
-    pub(super) fn enter(&self, name: &str, value: &str) -> Result<Value, RpcError> {
-        self.act(self.field(name)["id"].as_str().unwrap(), Some(value))
     }
 
     /// Error of an action that runs as a job, as the launcher receives it.

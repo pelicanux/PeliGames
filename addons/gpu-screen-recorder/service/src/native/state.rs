@@ -24,8 +24,6 @@ const PANEL_CLOSED: Duration = Duration::from_secs(20);
 pub(super) struct Place {
     /// Page "More settings", when open.
     pub(super) more: Option<Level>,
-    /// Numbers refused in that page.
-    pub(super) refused: u32,
     /// Page of the videos tab, from zero.
     pub(super) page: usize,
     /// Video whose details are open.

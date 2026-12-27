@@ -91,6 +91,7 @@ impl Panel {
             self.context.clone(),
         );
         let current = self.session.clone();
+        let submitted = action.clone();
         let mutated = action.is_some();
         let changed_settings = mutated && !preview_request;
         let mochi = id == "dlssnr-mochizuki";
@@ -366,6 +367,9 @@ impl Panel {
                 let request = s.request.take();
                 // A failed job may already have applied part of its work.
                 let failed = result.is_err();
+                if failed && let Some(action) = &submitted {
+                    s.restore_refused_number(action, cx);
+                }
                 let refresh_failed_job = !model_setup && failed && request.as_ref().is_some_and(|request| request.job);
                 if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
@@ -592,7 +596,8 @@ impl Panel {
         cx.notify();
     }
 
-    pub(super) fn retain_view_inputs(&mut self) {
+    /// Text fields of the current view, in every tab and in the open page.
+    pub(super) fn view_input_ids(&self) -> std::collections::BTreeSet<String> {
         let mut keep = std::collections::BTreeSet::new();
         if let Some(view) = &self.view {
             for cat in &view.categories {
@@ -610,6 +615,11 @@ impl Panel {
                 }
             }
         }
+        keep
+    }
+
+    pub(super) fn retain_view_inputs(&mut self) {
+        let keep = self.view_input_ids();
         self.inputs.retain(|id, _| keep.contains(id));
         self.input_seed.retain(|id, _| keep.contains(id));
         self.input_synced.retain(|id, _| keep.contains(id));
