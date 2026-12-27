@@ -1,4 +1,5 @@
 //! Typed host facade for the shared add-on manager.
+pub use peligames_core::addon_launch::frame_generators;
 pub use peligames_core::addon_store::{
     Operation, Overview, Progress, Status, category, has_native_ui, local::Plan as LocalPlan,
 };

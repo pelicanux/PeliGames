@@ -167,6 +167,27 @@ fn switching_generators_turns_off_the_others_and_leaves_other_categories_alone()
 }
 
 #[test]
+fn the_generators_shown_as_turned_on_are_the_ones_the_game_opens_with() {
+    let f = Fixture::new();
+    f.install("first", FRAMES, true);
+    f.install("old", FRAMES, false);
+    f.install("clips", Some(Category::Captures), true);
+    let mut settings = AdvancedSettings::default();
+    assert!(frame_generators(&settings, &f.state()).is_empty());
+
+    select(&mut settings, f.root(), "clips", on(json!({}))).unwrap();
+    select(&mut settings, f.root(), "first", on(json!({}))).unwrap();
+    assert_eq!(frame_generators(&settings, &f.state()), [("first".into(), "first name".into())]);
+
+    // The format of older versions counts, and a disabled package does not.
+    let mut settings = AdvancedSettings::default();
+    settings.legacy_extensions.insert("old".into(), json!({"enabled": true}));
+    assert_eq!(frame_generators(&settings, &f.state()), [("old".into(), "old name".into())]);
+    fixture::enable(f.root(), "old", false);
+    assert!(frame_generators(&settings, &f.state()).is_empty());
+}
+
+#[test]
 fn two_generators_forced_into_the_settings_are_refused_at_launch() {
     let f = Fixture::new();
     f.install("first", FRAMES, true);

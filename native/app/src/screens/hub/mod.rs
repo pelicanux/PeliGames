@@ -323,6 +323,10 @@ impl Shell {
                 }).detach();
                 self.hub.native_panel=Some((id.clone(),view));
             }
+            if let Some((_, panel)) = &self.hub.native_panel {
+                let language = self.preferences.language.clone();
+                panel.update(cx, |panel, cx| panel.set_language(&language, cx));
+            }
             body=body.children(self.hub.native_panel.as_ref().map(|(_,panel)|panel.clone()));
         } else if self.hub.details.selected.is_some() {
             body=body.child(self.hub_details(width,cx));

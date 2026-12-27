@@ -2,7 +2,7 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "mangohud",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "name": "MangoHud",
   "summary": "Manage MangoHud monitoring, frame limits and benchmarks.",
   "author": "PeliGames contributors",

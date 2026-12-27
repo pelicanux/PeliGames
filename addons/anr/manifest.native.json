@@ -2,7 +2,7 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "anr",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "name": "Apex Neural Rendering (ANR)",
   "summary": "Neural frame generation (ANR FG), OptiScaler menu settings and nr-record capture/comparison.",
   "author": "PeliGames contributors",

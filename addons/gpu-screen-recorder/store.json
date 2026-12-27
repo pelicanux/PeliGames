@@ -9,13 +9,18 @@
       "Configure qualidade, áudio e atalhos de captura sem sair do aplicativo."
     ],
     "en": [
-      "Gameplay recording, instant replay and video library."
+      "Record the screen, save instant replays and organize your clips from PeliGames.",
+      "Set quality, audio and capture shortcuts without leaving the app."
     ]
   },
   "requirements": {
     "pt-BR": [
       "Codificador de vídeo compatível com a GPU e seus drivers.",
       "A captura depende das permissões e dos recursos disponíveis na sessão gráfica."
+    ],
+    "en": [
+      "A video encoder supported by your GPU and its drivers.",
+      "Capture depends on the permissions and features available in the graphical session."
     ]
   },
   "icon": "asset:addons/gpu-screen-recorder.png",

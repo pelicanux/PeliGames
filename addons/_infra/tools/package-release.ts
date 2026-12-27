@@ -26,6 +26,8 @@ for(const id of recipes){
  if(identity.id!==manifest.id||identity.version!==manifest.version||identity.entrypoints.ui!==manifest.entrypoints.ui)throw new Error(`Rebuild ${id} with --features native-ui before packaging`);
  await copyFile(binary,join(payload,manifest.entrypoints.service));
  await copyFile(join(source,manifest.entrypoints.ui),join(payload,manifest.entrypoints.ui));
+ // The store page travels with the package, so that an imported add-on has its icon and texts.
+ await copyFile(join(source,"store.json"),join(payload,"store.json"));
  await copyFile(join(root,"LICENSE"),join(payload,"LICENSE"));
  await cp(join(root,"licenses/upstream"),join(payload,"licenses/upstream"),{recursive:true});
  await copyFile(join(root,"licenses/generated/Rust-Dependencies.txt"),join(payload,"licenses/Rust-Dependencies.txt"));

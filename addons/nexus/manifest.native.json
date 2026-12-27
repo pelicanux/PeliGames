@@ -2,7 +2,7 @@
   "schema_version": 1,
   "host_api": 1,
   "id": "nexus",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "name": "Nexus Mods",
   "summary": "Manage Nexus Mods, collections, load order, FOMOD/BAIN installers, and mod backups.",
   "author": "PeliGames contributors",
