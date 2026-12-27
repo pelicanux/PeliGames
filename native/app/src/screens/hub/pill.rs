@@ -83,18 +83,24 @@ impl Shell {
         &mut self,
         id: &str,
         step: Step,
-        enabled: bool,
+        status: &Status,
         featured: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         // Where the installed add-ons are managed, the state of each one is its switch.
         let switch = self.hub.installed && !matches!(step, Step::Working(_));
         let state = if switch {
-            self.hub_card_switch(id, &step, enabled, cx).into_any_element()
+            self.hub_card_switch(id, &step, status.enabled, cx).into_any_element()
         } else {
-            self.hub_card_state(&step, cx).into_any_element()
+            self.hub_card_state(&step, status.enabled, cx).into_any_element()
         };
         let install = if featured { Fill::Solid } else { Fill::Tonal };
+        // The update takes the pill, and what is on can still be set up.
+        let settings = (switch
+            && matches!(step, Step::Update { .. })
+            && status.enabled
+            && status.configurable)
+            .then(|| self.hub_card_settings(id, cx));
         let pill = match step {
             Step::Update { .. } => Some(("update", Fill::Solid, Action::Install(id.into()))),
             Step::Enable if switch => None,
@@ -117,6 +123,7 @@ impl Shell {
             .justify_between()
             .gap(px(10.))
             .child(state)
+            .children(settings)
             .children(pill)
             .children(progress)
     }
@@ -133,7 +140,8 @@ impl Shell {
         let reduced = self.preferences.reduce_motion;
         let progress = self.hub.switches.sample(id, enabled, now, reduced);
         let update = match step {
-            Step::Update { from, to } => Some(format!("v{from} → v{to}")),
+            // The version in use is in the head of the card.
+            Step::Update { to, .. } => Some(format!("→ v{to}")),
             _ => None,
         };
         let color = if update.is_some() { p.accent } else { p.muted };
@@ -160,11 +168,12 @@ impl Shell {
         .child(div().flex_1().min_w_0().truncate().child(text))
     }
 
-    fn hub_card_state(&self, step: &Step, cx: &App) -> Div {
+    fn hub_card_state(&self, step: &Step, enabled: bool, cx: &App) -> Div {
         let p = palette(cx);
         let text = match step {
             Step::Working(work) => self.ht(work.label()),
-            Step::Update { from, to } => format!("v{from} → v{to}"),
+            Step::Update { from, to } if enabled => format!("v{from} → v{to}"),
+            Step::Update { from, to } => format!("{} · v{from} → v{to}", self.ht("disabled")),
             Step::Enable => self.ht("disabled"),
             Step::Configure | Step::Ready => self.ht("installed_state"),
             Step::Install { bytes } => format_transfer_bytes(*bytes as f64),
@@ -232,6 +241,29 @@ impl Shell {
         .text_color(color)
         .hover(move |d| d.bg(over))
         .focus(move |d| d.border_color(text))
+    }
+
+    /// The settings, while the pill has something more urgent to offer.
+    fn hub_card_settings(&mut self, id: &str, cx: &mut Context<Self>) -> Stateful<Div> {
+        let text = Hsla::from(rgb(palette(cx).text));
+        let label = self.ht("configure");
+        self.hub_base_control(
+            format!("hub-card-configure-{id}"),
+            String::new(),
+            Action::Configure(id.into()),
+            false,
+            cx,
+        )
+        .flex_shrink_0()
+        .size(px(32.))
+        .px_0()
+        .rounded_full()
+        .bg(text.opacity(0.08))
+        .border_color(transparent_black())
+        .hover(move |d| d.bg(text.opacity(0.14)))
+        .focus(move |d| d.border_color(text))
+        .tooltip(move |_, cx| cx.new(|_| controls::Tip(label.clone())).into())
+        .child(icon(cx, "hub-settings").size(px(15.)))
     }
 
     fn hub_card_progress(&self, id: &str, work: Work, cx: &App) -> Div {

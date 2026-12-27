@@ -145,7 +145,7 @@ impl Shell {
                 .map(|line| div().child(line)),
             );
         let foot = self
-            .hub_card_foot(&m.id, Step::of(&status, work), status.enabled, featured, cx)
+            .hub_card_foot(&m.id, Step::of(&status, work), &status, featured, cx)
             .relative()
             .mt_auto()
             .pt(px(6.));

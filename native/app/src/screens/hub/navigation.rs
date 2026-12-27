@@ -114,8 +114,8 @@ impl Shell {
             .gap(px(8.))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|s, _, _, cx| {
-                    s.hub.results = !s.hub.searched.is_empty();
+                cx.listener(move |s, _, _, cx| {
+                    s.hub.results = in_details && !s.hub.searched.is_empty();
                     cx.notify();
                 }),
             )

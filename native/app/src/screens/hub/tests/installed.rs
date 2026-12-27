@@ -151,3 +151,41 @@ fn a_version_of_the_previous_interface_is_not_a_choice(cx: &mut TestAppContext) 
     change(&shell, cx, |shell| previous(shell, "0.0.9"));
     assert!(cx.debug_bounds("hub-card-nexus").is_none());
 }
+
+#[gpui::test]
+fn an_update_does_not_take_the_settings_away(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("installed-update", cx);
+    change(&shell, cx, |shell| {
+        install(shell.hub.overview.as_mut().unwrap(), "nexus", &["0.0.9"]);
+    });
+    assert!(cx.debug_bounds("hub-card-action-nexus").is_some());
+    assert!(cx.debug_bounds("hub-card-configure-nexus").is_none(), "one pill in the store");
+    click(cx, "hub-view-installed_filter");
+    for width in [1600., 960., 760.] {
+        resize(cx, width, 640.);
+        let [card, switch, settings, update] = [
+            "hub-card-nexus",
+            "hub-card-enable-nexus",
+            "hub-card-configure-nexus",
+            "hub-card-action-nexus",
+        ]
+        .map(|id| cx.debug_bounds(id).unwrap());
+        assert!(
+            switch.right() <= settings.left()
+                && settings.right() <= update.left()
+                && update.right() < card.right(),
+            "at {width}: {switch:?} {settings:?} {update:?}"
+        );
+        // The rail and some of the text.
+        assert!(switch.size.width >= px(76.), "at {width}: {switch:?}");
+        assert_eq!(card.size.height, px(172.));
+    }
+    click(cx, "hub-card-configure-nexus");
+    shell.read_with(cx, |shell, _| assert_eq!(shell.hub.configure.as_deref(), Some("nexus")));
+    click(cx, "hub-back");
+    change(&shell, cx, |shell| {
+        let overview = shell.hub.overview.as_mut().unwrap();
+        overview.state.addons.get_mut("nexus").unwrap().enabled = false;
+    });
+    assert!(cx.debug_bounds("hub-card-configure-nexus").is_none(), "nothing to set up while off");
+}
