@@ -117,6 +117,21 @@ fn prepend(command: Command, helper: &Path, root: &Path, id: &str, context: &str
     wrapped
 }
 
+fn old_script(wrapper: &LaunchWrapper, root: &Path) -> bool {
+    wrapper.arguments.is_empty() && launch::legacy_path(root, Path::new(&wrapper.program))
+}
+
+/// Old wrapper scripts whose saved settings exist but cannot be read. Games open without them.
+pub fn unreadable_scripts<'a>(
+    settings: &'a AdvancedSettings,
+    root: &'a Path,
+) -> impl Iterator<Item = &'a LaunchWrapper> {
+    settings.wrappers.iter().filter(move |wrapper| {
+        old_script(wrapper, root)
+            && launch::legacy_profile(root, Path::new(&wrapper.program)).is_err()
+    })
+}
+
 /// Turns the wrapper scripts written by old versions into selections, so that a missing or
 /// disabled package is bypassed like any other. A script whose saved settings are gone or cannot
 /// be read belongs to no integration, and the game opens without it.
@@ -126,11 +141,11 @@ pub fn migrate(settings: &mut AdvancedSettings, root: &Path) {
     }
     let mut keep = Vec::new();
     for wrapper in std::mem::take(&mut settings.wrappers) {
-        let program = Path::new(&wrapper.program);
-        if !wrapper.arguments.is_empty() || !launch::legacy_path(root, program) {
+        if !old_script(&wrapper, root) {
             keep.push(wrapper);
             continue;
         }
+        let program = Path::new(&wrapper.program);
         let Some((id, mut data)) = launch::legacy_profile(root, program).ok().flatten() else {
             continue;
         };

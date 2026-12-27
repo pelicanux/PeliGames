@@ -274,6 +274,31 @@ fn a_script_with_unreadable_settings_does_not_keep_the_game_closed() {
 }
 
 #[test]
+fn a_choice_keeps_an_unreadable_script_turned_off() {
+    let f = Fixture::new();
+    f.install("frames", FRAMES, true);
+    let script = fixture::old_script(f.root(), "old");
+    let readable = fs::read(Path::new(&script).with_extension("json")).unwrap();
+    let mut settings = AdvancedSettings { wrappers: vec![wrapper(&script)], ..Default::default() };
+    assert_eq!(unreadable_scripts(&settings, f.root()).count(), 0);
+    fs::write(Path::new(&script).with_extension("json"), "{").unwrap();
+    assert_eq!(unreadable_scripts(&settings, f.root()).count(), 1);
+    for enabled in [true, false, true] {
+        let choice = Selection { enabled, data: json!({}) };
+        select(&mut settings, f.root(), "frames", choice).unwrap();
+        assert_eq!(settings.wrappers.len(), 1);
+        assert_eq!(settings.wrappers[0].program, script);
+        assert!(!settings.wrappers[0].enabled);
+    }
+    assert_eq!(f.wrap(&settings).unwrap()[2], "frames");
+    // Once it can be read again, it comes back as a choice that is off.
+    fs::write(Path::new(&script).with_extension("json"), readable).unwrap();
+    migrate(&mut settings, f.root());
+    assert!(settings.wrappers.is_empty());
+    assert!(!settings.addon_launch["old"].enabled && settings.addon_launch["frames"].enabled);
+}
+
+#[test]
 fn the_format_of_older_versions_is_read_and_replaced_on_the_first_save() {
     let f = Fixture::new();
     f.install("frames", FRAMES, true);

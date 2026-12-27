@@ -1,10 +1,10 @@
 //! Which installed integrations take part in opening a game, and what each one saved for it.
 //! Everything here follows the package manifests; no integration is known by name.
 mod chain;
-pub use chain::{migrate, takes_part, wrap};
+pub use chain::{migrate, takes_part, unreadable_scripts, wrap};
 
 use crate::{
-    advanced_settings::{AdvancedSettings, with_monitoring},
+    advanced_settings::{AdvancedSettings, LaunchWrapper, with_monitoring},
     analyzer, game_reset,
     paths::layout,
 };
@@ -106,6 +106,12 @@ pub fn select(
     let mut next = settings.clone();
     // An old script also carries the overlay, which must not leave together with it.
     migrate(&mut next, root);
+    // Nothing tells which integration an unreadable script belongs to. It stays, turned off.
+    next.wrappers.extend(
+        unreadable_scripts(settings, root)
+            .cloned()
+            .map(|script| LaunchWrapper { enabled: false, ..script }),
+    );
     if choice.enabled && exclusive(group.as_ref()) {
         for wrapper in &mut next.wrappers {
             wrapper.enabled &= !game_reset::frame_wrapper(&wrapper.program);

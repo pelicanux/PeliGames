@@ -9,7 +9,10 @@ use peligames_addon_kit::native_ui::{GraphicsDevice, Launch};
 use peligames_core::gpu;
 use peligames_core::{addon_launch, mangohud_config, steam};
 use serde_json::Value;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 /// Games that only exist in the library have no launch settings to change.
 fn supported(game: &LibraryGame) -> bool {
@@ -77,6 +80,31 @@ impl DesktopServices {
         addon_launch::select(&mut advanced, self.root(), addon_id, choice)?;
         self.save_launch_settings(sources, game, meta, advanced)?;
         Ok(())
+    }
+
+    /// Leaves in the launcher log why a game opens without the add-on it used to have.
+    pub(crate) fn log_unreadable_scripts(&self, home: &Path, game: &LibraryGame) {
+        if !supported(game) {
+            return;
+        }
+        let sources = Sources {
+            home: home.to_path_buf(),
+            peligames_config: home.join(".config/PeliGames"),
+        };
+        let Ok(settings) = self.game_advanced_settings(&sources, game) else {
+            return;
+        };
+        for script in addon_launch::unreadable_scripts(&settings, self.root()) {
+            if script.enabled {
+                self.log_launcher(
+                    "WARN",
+                    &format!(
+                        "{} vai abrir sem o add-on de um perfil antigo que não pôde ser lido: {}",
+                        game.info.name, script.program
+                    ),
+                );
+            }
+        }
     }
 
     /// What an add-on that takes part in launches may know about this game.

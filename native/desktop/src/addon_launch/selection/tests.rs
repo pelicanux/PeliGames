@@ -6,8 +6,8 @@ use peligames_addon_kit::{
     package,
 };
 use peligames_core::{
-    addon_store::Operation, execution_registry, external_launchers::lutris_fixture, launch_profiles::profile_io::universal,
-    library::GameInfo,
+    addon_store::Operation, execution_registry, external_launchers::lutris_fixture,
+    launch_profiles::profile_io::universal, library::GameInfo, paths::layout,
 };
 use serde_json::json;
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, sync::Arc};
@@ -81,6 +81,21 @@ impl Fixture {
         self.run(Operation::Import(file, package::digest(&bytes)));
         self.run(Operation::Enable(id.into(), true));
     }
+    /// Leaves the game as a version that still used wrapper scripts did.
+    fn old_script(&self, id: &str, game: &LibraryGame) -> PathBuf {
+        let script = self.host.root().join("components/FrameGeneration/profiles/old-game.sh");
+        fs::create_dir_all(script.parent().unwrap()).unwrap();
+        let saved = json!({"backend": id, "enabled": true, "overlay_enabled": true});
+        fs::write(script.with_extension("json"), saved.to_string()).unwrap();
+        let meta = self.host.game_metadata(&self.sources, game).unwrap();
+        let old = serde_json::from_value(json!({
+            "schema_version": 2,
+            "wrappers": [{"program": script, "arguments": "", "enabled": true}],
+        }))
+        .unwrap();
+        self.host.save_launch_settings(&self.sources, game, meta, old).unwrap();
+        script
+    }
     fn select(&self, id: &str, game: &LibraryGame, enabled: bool) -> Result<(), String> {
         let answer = json!({"enabled": enabled, "data": {"multiplier": 2}});
         self.host.select_addon_launch(id, &self.sources, game, &answer)
@@ -143,18 +158,8 @@ fn an_old_script_reaches_the_addon_as_the_choice_it_really_is() {
     let f = Fixture::new();
     f.install("frames", true);
     f.install("other", true);
-    let script = f.host.root().join("components/FrameGeneration/profiles/old-game.sh");
-    fs::create_dir_all(script.parent().unwrap()).unwrap();
-    let saved = json!({"backend": "frames", "enabled": true, "overlay_enabled": true});
-    fs::write(script.with_extension("json"), saved.to_string()).unwrap();
     for game in [f.game(), f.external()] {
-        let meta = f.host.game_metadata(&f.sources, &game).unwrap();
-        let old = serde_json::from_value(json!({
-            "schema_version": 2,
-            "wrappers": [{"program": script, "arguments": "", "enabled": true}],
-        }))
-        .unwrap();
-        f.host.save_launch_settings(&f.sources, &game, meta, old).unwrap();
+        let script = f.old_script("frames", &game);
         let launch = f.context("frames", &game);
         let own = launch.selection.unwrap();
         assert!(own.enabled);
@@ -168,6 +173,40 @@ fn an_old_script_reaches_the_addon_as_the_choice_it_really_is() {
         assert!(settings().wrappers.is_empty());
         assert_eq!(settings().overlay_enabled, Some(true));
         assert_eq!(f.context("frames", &game).selection.unwrap().data["multiplier"], 2);
+    }
+}
+
+#[test]
+fn opening_a_game_logs_only_the_old_scripts_that_cannot_be_read() {
+    let f = Fixture::new();
+    f.install("frames", true);
+    let warnings = || {
+        let log = fs::read_to_string(layout::join(f.host.root(), "launcher.log"));
+        log.unwrap_or_default().matches("perfil antigo que não pôde ser lido").count()
+    };
+    let open = |game: &LibraryGame| {
+        let mut game = game.clone();
+        if game.external_id.is_none() {
+            return f.host.log_unreadable_scripts(&f.sources.home, &game);
+        }
+        // The whole route, with a launcher that nothing can open.
+        game.info.launcher = "Fixture".into();
+        f.host.start_game(&f.sources.home, &game).unwrap_err();
+    };
+    for (game, before) in [(f.game(), 0), (f.external(), 1)] {
+        open(&game);
+        let script = f.old_script("frames", &game);
+        open(&game);
+        assert_eq!(warnings(), before);
+        fs::write(script.with_extension("json"), "{").unwrap();
+        open(&game);
+        assert_eq!(warnings(), before + 1);
+        // Choosing again settles it, and the script is not lost.
+        f.select("frames", &game, true).unwrap();
+        open(&game);
+        assert_eq!(warnings(), before + 1);
+        let saved = f.host.game_advanced_settings(&f.sources, &game).unwrap();
+        assert_eq!(saved.wrappers[0].program, script.to_str().unwrap());
     }
 }
 
