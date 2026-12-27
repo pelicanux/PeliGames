@@ -127,7 +127,7 @@ fn per_game_downloads_claim_waiting_and_hide_history() {
     }
     assert_eq!(claimed.game_id.as_deref(), Some(gid.as_str()));
     assert_ne!(claimed.status, "waiting");
-    let dl_cat_json = serde_json::to_string(&view.categories[2]).unwrap();
+    let dl_cat_json = shown(&view, "downloads");
     assert!(dl_cat_json.contains("Mod 42"));
     assert!(dl_cat_json.contains("status-card"));
     assert!(!dl_cat_json.contains("dl.receive_nxm"));
@@ -165,7 +165,7 @@ fn per_game_downloads_claim_waiting_and_hide_history() {
     // Clear live queue to simulate fresh session restart while disk history persists
     crate::commands::nexus_downloads::clear_for_test();
     let restarted = call_view(&mut svc, &host, &ctx);
-    let hist_json = serde_json::to_string(&restarted.categories[2]).unwrap();
+    let hist_json = shown(&restarted, "downloads");
     assert!(!hist_json.contains("Histórico de downloads"));
     assert!(!hist_json.contains("Mod 42"));
     assert!(!hist_json.contains("Mod 99"));

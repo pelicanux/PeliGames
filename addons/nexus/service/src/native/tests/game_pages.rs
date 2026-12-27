@@ -21,17 +21,16 @@ fn hub_has_three_pages_and_a_game_only_shows_what_is_its_own() {
     let game = call_view(&mut svc, &fixture.host, &fixture.game);
     assert_eq!(
         ids(&game),
-        ["mods", "collections", "downloads", "order", "profiles", "diagnostics", "management", "usage"]
+        ["mods", "downloads", "order", "profiles", "diagnostics", "usage", "management"]
     );
     let mods_cat = &game.categories[0];
     assert!(matches!(
         mods_cat.sections[0].controls.first(),
         Some(ui::Control::EmptyState { title, subtitle, actions })
             if title == "Nenhum mod instalado"
-                && subtitle == "Procure no catálogo do Nexus ou instale um arquivo baixado."
-                && actions.len() == 2
-                && actions[0].id == "mods.tile.catalog.empty"
-                && actions[1].id == "mods.import"
+                && subtitle.contains("não é preciso conta")
+                && actions.iter().map(|tile| tile.id.as_str()).collect::<Vec<_>>()
+                    == ["mods.tile.catalog.empty", "mods.import", "collection.open"]
     ));
 
     // The reset shortcut of the launcher lands here: everything is visible at once.

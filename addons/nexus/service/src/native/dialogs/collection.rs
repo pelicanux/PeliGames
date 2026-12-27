@@ -1,10 +1,10 @@
-//! Nexus Collections dialog & inline section: link/nxm input, revision plan with required/optional mods & FOMOD replay.
+//! Nexus Collections dialog: link/nxm input, revision plan with required/optional mods & FOMOD replay.
 use crate::commands::api::{self, AccountState, GameView};
 use crate::native::{Service, UiState, UiText, rpc_err, state::Subpage};
-use peligames_addon_kit::native_ui::{Category, Choice, Control, Section, Subpage as UiSubpage};
+use peligames_addon_kit::native_ui::{Choice, Control, Section, Subpage as UiSubpage};
 use serde_json::{Value, json};
 
-pub(crate) fn section(
+fn section(
     t: &UiText,
     state: &UiState,
     game: &GameView,
@@ -111,38 +111,6 @@ pub(crate) fn section(
         title: t.pick("Coleção Nexus", "Nexus Collection").into(),
         columns: false,
         controls,
-    }
-}
-
-pub(crate) fn category(
-    t: &UiText,
-    state: &UiState,
-    game: &GameView,
-    account: &AccountState,
-) -> Category {
-    let sections = if account.account.is_none() {
-        vec![Section {
-            title: String::new(),
-            columns: false,
-            controls: vec![crate::native::connection::account_gate_callout(t, account)],
-        }]
-    } else {
-        vec![section(t, state, game, account)]
-    };
-
-    Category {
-        id: "collections".into(),
-        label: t.pick("Coleções", "Collections").into(),
-        icon: "menu-cube".into(),
-        hint: t
-            .pick(
-                "Importe e instale coleções completas do Nexus Mods para este jogo.",
-                "Import and install complete Nexus Mods collections for this game.",
-            )
-            .into(),
-        enabled: true,
-        hide_header: false,
-        sections,
     }
 }
 

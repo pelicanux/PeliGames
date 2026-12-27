@@ -152,6 +152,13 @@ pub(crate) enum Subpage {
     },
 }
 
+impl Subpage {
+    /// Full-window pages of the Nexus site: catalog, one mod and its files.
+    pub fn is_online(&self) -> bool {
+        matches!(self, Self::Catalog | Self::AssociateGame { .. } | Self::ModDetail(_) | Self::DownloadQueue(_))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct CatalogDraft {
     pub feed: String,
@@ -212,12 +219,7 @@ pub(crate) struct UiState {
     pub error: Option<String>,
     pub last_report_path: Option<String>,
     pub filter_fast_refresh: bool,
-    pub cached_filter_view: Option<(
-        String,
-        crate::commands::api::GameView,
-        Vec<peligames_addon_kit::native_ui::Category>,
-        Option<u64>,
-    )>,
+    pub(super) cached_page: Option<super::view::CachedPage>,
     pub labels: super::label_refresh::LabelRefresh,
     pub cached_log_view: Option<super::log_refresh::Cached>,
 }
@@ -244,7 +246,7 @@ impl Default for UiState {
             error: None,
             last_report_path: None,
             filter_fast_refresh: false,
-            cached_filter_view: None,
+            cached_page: None,
             labels: Default::default(),
             cached_log_view: None,
             pending_select_category: None,

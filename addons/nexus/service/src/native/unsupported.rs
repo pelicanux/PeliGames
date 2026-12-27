@@ -1,5 +1,18 @@
 //! Page of a game the add-on has no mod module for.
 use super::*;
+use crate::commands::nexus_local::ContextSupport;
+
+/// The name the launcher shows, or the best one the folder offers.
+pub(super) fn game_name(t: &UiText, context: &ui::Context, support: &ContextSupport) -> String {
+    context
+        .game_name
+        .as_deref()
+        .filter(|name| !name.trim().is_empty())
+        .or(support.detected_name.as_deref())
+        .or_else(|| support.directory.file_name().and_then(|name| name.to_str()))
+        .unwrap_or(t.pick("Este jogo", "This game"))
+        .to_owned()
+}
 
 fn disabled_category(id: &str, label: &str, icon: &str, hint: &str) -> ui::Category {
     ui::Category {

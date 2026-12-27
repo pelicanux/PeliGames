@@ -124,7 +124,7 @@ pub fn send_cli_nxm(raw_url: &str) -> Result<(), String> {
     let (domain, category) = if let Ok(req) = nxm::parse(raw_url) {
         (Some(req.domain), "downloads")
     } else if let Ok(col) = nexus_collections::parse_reference(raw_url) {
-        (col.domain, "collections")
+        (col.domain, "mods")
     } else {
         nxm::parse(raw_url)?;
         unreachable!()

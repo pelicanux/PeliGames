@@ -51,7 +51,7 @@ fn an_open_log_follows_the_file_and_keeps_its_end() {
     assert!(svc.state.cached_log_view.is_some());
     let view = call_view(&mut svc, &host, &ctx);
     assert_eq!(last(&shown(&view).0), "1300");
-    assert_eq!(view.categories.len(), 8);
+    assert_eq!(view.categories.len(), 7);
 
     call_action(&mut svc, &host, &ctx, "logs.more", None);
     let (text, more, latest) = shown(&call_view(&mut svc, &host, &ctx));

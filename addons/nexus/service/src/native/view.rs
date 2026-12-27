@@ -1,358 +1,292 @@
 //! Builds what the host draws for the Hub and game pages.
 use super::*;
+use peligames_addon_kit::native_ui::{Category, Control, Subpage as UiSubpage};
+
+/// The last complete page: typing in the search only draws the mod list again.
+#[derive(Clone)]
+pub(crate) struct CachedPage {
+    game: api::GameView,
+    warning: Option<Control>,
+    categories: Vec<Category>,
+    refresh_ms: Option<u64>,
+}
+
+/// What the pages of a game show besides the game itself.
+#[derive(Default)]
+struct GameData {
+    plugins: Option<Value>,
+    loot: Option<Value>,
+    archives: Option<Value>,
+    profiles: Option<Value>,
+    saves: Option<Value>,
+    checks: Option<Value>,
+    overrides: Vec<(String, String, Vec<String>)>,
+    deploy_options: Vec<(crate::commands::nexus_deploy_methods::Method, bool, String)>,
+    backups: Value,
+}
+
+impl GameData {
+    fn read(rt: &tokio::runtime::Runtime, game_id: &str) -> Self {
+        Self {
+            plugins: rt.block_on(api::plugins(game_id)).ok(),
+            loot: rt.block_on(api::loot_status(game_id)).ok(),
+            archives: rt.block_on(api::archive_order(game_id)).ok(),
+            profiles: rt.block_on(api::user_profiles(game_id)).ok(),
+            saves: rt.block_on(api::saves(game_id)).ok(),
+            checks: rt.block_on(api::game_checks(game_id)).ok(),
+            overrides: rt.block_on(api::mod_overrides(game_id)).unwrap_or_default(),
+            deploy_options: rt.block_on(api::deploy_options(game_id)).unwrap_or_default(),
+            backups: rt.block_on(api::backup_status(Some(game_id))).unwrap_or_default(),
+        }
+    }
+}
+
+fn finish(view: View) -> Result<Value, RpcError> {
+    ui::validate(&view).map_err(|e| rpc_err(&e))?;
+    serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()))
+}
+
+fn page(categories: Vec<Category>, refresh_ms: Option<u64>) -> View {
+    View {
+        title: "Nexus Mods".into(),
+        categories,
+        select_category: None,
+        subpage: None,
+        notice: None,
+        refresh_ms,
+    }
+}
 
 impl Service {
     pub(super) fn build_view(&mut self, req: ui::Request) -> Result<Value, RpcError> {
         let t = UiText::from_lang(&req.context.language);
-        let fast_filter = self.state.filter_fast_refresh;
-        self.state.filter_fast_refresh = false;
-        if fast_filter
-            && !tauri_shim::collection_requested()
-            && self.state.subpage.is_none()
-            && self.state.pending_select_category.is_none()
-        {
-            if let Some((cached_gid, cached_game, mut cached_categories, cached_refresh)) =
-                self.state.cached_filter_view.clone()
-            {
-                if self.state.active_game_id.as_deref() == Some(cached_gid.as_str())
-                    && !cached_categories.is_empty()
-                {
-                    cached_categories[0] = mods_tab::category(&t, &self.state, &cached_game);
-                    let view = View {
-                        title: "Nexus Mods".into(),
-                        categories: cached_categories,
-                        select_category: None,
-                        subpage: None,
-                        notice: None,
-                        refresh_ms: cached_refresh,
-                    };
-                    ui::validate(&view).map_err(|e| rpc_err(&e))?;
-                    return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
-                }
-            }
+        if let Some(view) = self.filtered_view(&t) {
+            return finish(view);
         }
         if let Some(view) = self.refreshed_log_view(&t, &req.context) {
-            ui::validate(&view).map_err(|e| rpc_err(&e))?;
-            return serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()));
+            return finish(view);
         }
-        let account = self
-            .rt
-            .block_on(api::account_state())
-            .map_err(|e| rpc_err(&e))?;
-
-        let is_settings = req.context.directory.is_none() && req.context.game_id.is_none();
-        let mut categories = Vec::new();
-        let mut subpage = None;
-        let mut notice = None;
-        let mut select_category = None;
-        let mut refresh_ms;
-
-        if is_settings {
-            let (_downloads, r_ms) = collect_downloads_and_refresh(&account);
-            refresh_ms = r_ms;
-            select_category = self.state.pending_select_category.take();
-            self.state.cached_filter_view = None;
-            let backup_settings = self.rt.block_on(api::backup_settings()).unwrap_or_default();
-            let backup_list = self.rt.block_on(api::backup_status(None)).unwrap_or_default();
-            categories = hub::categories(&t, &account, &backup_settings, &backup_list);
+        let account = self.rt.block_on(api::account_state()).map_err(|e| rpc_err(&e))?;
+        let mut view = if req.context.directory.is_none() && req.context.game_id.is_none() {
+            self.hub_view(&t, &account)
         } else {
-            let support = self
-                .rt
-                .block_on(api::inspect_context_support(&req.context))
-                .map_err(|e| rpc_err(&e))?;
-            if let Some(sup) = support.filter(|s| !s.supported && !s.has_existing_mods) {
-                let (_downloads, r_ms) = collect_downloads_and_refresh(&account);
-                refresh_ms = r_ms;
-                self.state.active_game_id = None;
-                self.state.subpage = None;
-                self.state.cached_filter_view = None;
-                self.state.pending_select_category = None;
-                let game_name = req
-                    .context
-                    .game_name
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty())
-                    .or(sup.detected_name.as_deref())
-                    .map(|s| s.to_string())
-                    .unwrap_or_else(|| {
-                        sup.directory
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("Este jogo")
-                            .to_string()
-                    });
-                categories = unsupported::categories(&t, &account, &game_name, &sup.directory);
+            self.game_view(&t, &req.context, &account)?
+        };
+        if let Some(error) = self.state.error.take().or_else(tauri_shim::last_error) {
+            tauri_shim::clear_last_error();
+            view.notice = Some(format!("{} {error}", t.pick("Aviso:", "Notice:")));
+        } else if let Some(note) = self.state.note.take() {
+            view.notice = Some(note);
+        }
+        finish(view)
+    }
+
+    /// The cached page with the mod list for the text being typed.
+    fn filtered_view(&mut self, t: &UiText) -> Option<View> {
+        if !std::mem::take(&mut self.state.filter_fast_refresh)
+            || tauri_shim::collection_requested()
+            || self.state.subpage.is_some()
+            || self.state.pending_select_category.is_some()
+        {
+            return None;
+        }
+        let CachedPage { game, warning, mut categories, refresh_ms } = self
+            .state
+            .cached_page
+            .clone()
+            .filter(|cached| self.state.active_game_id.as_deref() == Some(cached.game.id.as_str()))?;
+        let mods = categories.iter_mut().find(|category| category.id == mods_tab::ID)?;
+        *mods = mods_tab::category(t, &self.state, &game, warning);
+        Some(page(categories, refresh_ms))
+    }
+
+    fn hub_view(&mut self, t: &UiText, account: &api::AccountState) -> View {
+        self.state.cached_page = None;
+        let settings = self.rt.block_on(api::backup_settings()).unwrap_or_default();
+        let backups = self.rt.block_on(api::backup_status(None)).unwrap_or_default();
+        let categories = hub::categories(t, account, &settings, &backups);
+        View {
+            select_category: self.state.pending_select_category.take(),
+            ..page(categories, collect_downloads_and_refresh(account).1)
+        }
+    }
+
+    fn game_view(
+        &mut self,
+        t: &UiText,
+        context: &ui::Context,
+        account: &api::AccountState,
+    ) -> Result<View, RpcError> {
+        let support = self.rt.block_on(api::inspect_context_support(context)).map_err(|e| rpc_err(&e))?;
+        if let Some(support) = support.filter(|support| !support.supported && !support.has_existing_mods) {
+            self.state.active_game_id = None;
+            let name = unsupported::game_name(t, context, &support);
+            return Ok(self.without_mods(account, unsupported::categories(t, account, &name, &support.directory)));
+        }
+        let game_id = self.rt.block_on(api::ensure_game(context)).map_err(|e| rpc_err(&e))?;
+        let Some(game) = game_id.and_then(|id| self.current_game(&id)) else {
+            let mut view = self.without_mods(
+                account,
+                vec![game_management::account_only(t, account), diagnostics_tab::usage_category(t)],
+            );
+            view.notice = Some(
+                t.pick(
+                    "Selecione a pasta do jogo para gerenciar mods pelo Nexus.",
+                    "Select the game directory to manage Nexus mods.",
+                )
+                .into(),
+            );
+            return Ok(view);
+        };
+        Ok(self.mods_view(t, context, account, &game))
+    }
+
+    /// A game the add-on cannot manage keeps nothing of the previous one on screen.
+    fn without_mods(&mut self, account: &api::AccountState, categories: Vec<Category>) -> View {
+        self.state.pending_select_category = None;
+        self.state.subpage = None;
+        self.state.cached_page = None;
+        page(categories, collect_downloads_and_refresh(account).1)
+    }
+
+    fn current_game(&mut self, game_id: &str) -> Option<api::GameView> {
+        let read = |service: &Self| service.rt.block_on(api::get_game(game_id)).ok().flatten();
+        let game = read(self)?;
+        if self.refresh_labels(&game) { read(self) } else { Some(game) }
+    }
+
+    fn mods_view(
+        &mut self,
+        t: &UiText,
+        context: &ui::Context,
+        account: &api::AccountState,
+        game: &api::GameView,
+    ) -> View {
+        self.sync_active_game(&game.id);
+        if let Some(reference) = tauri_shim::take_collection_request() {
+            self.state.collection.reference = reference;
+            self.state.subpage = Some(Subpage::Collection);
+        }
+        if self.state.launch_synced_game.as_deref() != Some(&game.id) {
+            self.state.launch_draft = game.launch_options.clone().unwrap_or_default();
+            self.state.launch_synced_game = Some(game.id.clone());
+        }
+        api::claim_waiting_downloads(&game.id, &catalog::browse::effective_domain(game));
+        let (downloads, refresh_ms) = collect_downloads_and_refresh(account);
+        let mut refresh_ms = refresh_ms.or(self.state.labels.working().then_some(900));
+
+        let select_category = self
+            .state
+            .pending_select_category
+            .take()
+            .or_else(|| tauri_shim::take_category_redirect(&game.id));
+        if select_category.as_deref() == Some("downloads")
+            && self.state.subpage.as_ref().is_some_and(|subpage| subpage.is_online() || matches!(subpage, Subpage::Collection))
+        {
+            self.state.subpage = None;
+        }
+
+        let open = match &self.state.install_sequence {
+            Some(sequence) => sequence.background.clone(),
+            None => self.state.subpage.clone(),
+        };
+        // An online page covers the whole window: nothing behind it is read.
+        let covered = open.as_ref().is_some_and(Subpage::is_online);
+        let data = if covered { GameData::default() } else { GameData::read(&self.rt, &game.id) };
+        let warning = dialogs::game_checks::warning(t, game, data.checks.as_ref());
+        let mut categories = vec![
+            mods_tab::category(t, &self.state, game, warning.clone()),
+            downloads_tab::category(t, Some(game), &downloads),
+            order_tab::category(
+                t,
+                &self.state,
+                game,
+                data.plugins.as_ref(),
+                data.loot.as_ref(),
+                data.archives.as_ref(),
+                data.checks.as_ref(),
+            ),
+            profiles_tab::category(t, &self.state, game, data.profiles.as_ref(), data.saves.as_ref()),
+            diagnostics_tab::diagnostics_category(t, &self.state, game, &data.deploy_options),
+            diagnostics_tab::usage_category(t),
+            game_management::category(t, account, game, &data.backups),
+        ];
+
+        if let Some(Subpage::Logs { tab, .. }) = &open {
+            let interval = tab.refresh_ms();
+            self.cache_log_view(context, game, &categories, refresh_ms);
+            refresh_ms = refresh_ms.or(Some(interval));
+        }
+        let mut subpage = open.map(|open| self.subpage(t, account, game, open, &data));
+        if let Some(dialog) = install_sequence::dialog_section(t, self, game) {
+            if let Some(page) = &mut subpage {
+                for section in &mut page.sections {
+                    section.controls.retain(|control| !matches!(control, Control::Dialog { .. }));
+                }
+                page.sections.push(dialog);
             } else {
-                let game_id = self
-                    .rt
-                    .block_on(api::ensure_game(&req.context))
-                    .map_err(|e| rpc_err(&e))?;
-                let read_game =
-                    |svc: &Self| game_id.as_deref().and_then(|id| svc.rt.block_on(api::get_game(id)).ok().flatten());
-                let mut game = read_game(self);
-                if game.as_ref().is_some_and(|game| self.refresh_labels(game)) {
-                    game = read_game(self);
-                }
-                if let Some(ref g) = game {
-                    self.sync_active_game(&g.id);
-                    if let Some(reference) = tauri_shim::take_collection_request() {
-                        self.state.collection.reference = reference;
-                        self.state.subpage = Some(Subpage::Collection);
+                for category in &mut categories {
+                    if matches!(category.id.as_str(), mods_tab::ID | "downloads") {
+                        category.sections.push(dialog.clone());
                     }
-                    if self.state.launch_synced_game.as_deref() != Some(&g.id) {
-                        self.state.launch_draft = g.launch_options.clone().unwrap_or_default();
-                        self.state.launch_synced_game = Some(g.id.clone());
-                    }
-
-                    let effective_dom = catalog::browse::effective_domain(g);
-                    api::claim_waiting_downloads(&g.id, &effective_dom);
-                    let (downloads, r_ms) =
-                        collect_downloads_and_refresh(&account);
-                    refresh_ms = r_ms.or(self.state.labels.working().then_some(900));
-
-                    select_category = self
-                        .state
-                        .pending_select_category
-                        .take()
-                        .or_else(|| tauri_shim::take_category_redirect(&g.id));
-                    if select_category.as_deref() == Some("downloads")
-                        && matches!(
-                            self.state.subpage,
-                            Some(
-                                Subpage::Catalog
-                                    | Subpage::AssociateGame { .. }
-                                    | Subpage::ModDetail(_)
-                                    | Subpage::DownloadQueue(_)
-                                    | Subpage::Collection
-                            )
-                        )
-                    {
-                        self.state.subpage = None;
-                    }
-
-                    let underlying = if let Some(sequence) = &self.state.install_sequence {
-                        sequence.background.clone()
-                    } else {
-                        self.state.subpage.clone()
-                    };
-                    let fast_catalog = matches!(
-                        underlying,
-                        Some(
-                            Subpage::Catalog
-                                | Subpage::AssociateGame { .. }
-                                | Subpage::ModDetail(_)
-                                | Subpage::DownloadQueue(_)
-                        )
-                    );
-                    let (
-                    plugins_v,
-                    loot_v,
-                    archive_v,
-                    profiles_v,
-                    saves_v,
-                    checks_v,
-                    overrides,
-                    deploy_opts,
-                    backup_list,
-                ) = if fast_catalog {
-                    (
-                        None,
-                        None,
-                        None,
-                        None,
-                        None,
-                        None,
-                        Vec::new(),
-                        Vec::new(),
-                        Value::Null,
-                    )
-                } else {
-                    (
-                        self.rt.block_on(api::plugins(&g.id)).ok(),
-                        self.rt.block_on(api::loot_status(&g.id)).ok(),
-                        self.rt.block_on(api::archive_order(&g.id)).ok(),
-                        self.rt.block_on(api::user_profiles(&g.id)).ok(),
-                        self.rt.block_on(api::saves(&g.id)).ok(),
-                        self.rt.block_on(api::game_checks(&g.id)).ok(),
-                        self.rt
-                            .block_on(api::mod_overrides(&g.id))
-                            .unwrap_or_default(),
-                        self.rt
-                            .block_on(api::deploy_options(&g.id))
-                            .unwrap_or_default(),
-                        self.rt
-                            .block_on(api::backup_status(Some(&g.id)))
-                            .unwrap_or_default(),
-                    )
-                };
-
-                categories.push(mods_tab::category(&t, &self.state, g));
-                categories.push(dialogs::collection::category(&t, &self.state, g, &account));
-                categories.push(downloads_tab::category(&t, Some(g), &downloads));
-                categories.push(order_tab::category(
-                    &t,
-                    &self.state,
-                    g,
-                    plugins_v.as_ref(),
-                    loot_v.as_ref(),
-                    archive_v.as_ref(),
-                    checks_v.as_ref(),
-                ));
-                categories.push(profiles_tab::category(
-                    &t,
-                    &self.state,
-                    g,
-                    profiles_v.as_ref(),
-                    saves_v.as_ref(),
-                ));
-                categories.push(diagnostics_tab::diagnostics_category(
-                    &t,
-                    &self.state,
-                    g,
-                    &deploy_opts,
-                ));
-                categories.push(game_management::category(&t, &account, g, &backup_list));
-                categories.push(diagnostics_tab::usage_category(&t));
-
-                subpage = match underlying {
-                    Some(Subpage::Catalog) => Some(catalog::browse::subpage(
-                        &t,
-                        &mut self.state,
-                        &self.rt,
-                        g,
-                        &account,
-                    )),
-                    Some(Subpage::AssociateGame { filter, games }) => {
-                        Some(catalog::browse::associate_subpage(&t, g, &filter, &games))
-                    }
-                    Some(Subpage::ModDetail(draft)) => {
-                        Some(catalog::detail::subpage(&t, g, &draft))
-                    }
-                    Some(Subpage::DownloadQueue(draft)) => {
-                        Some(catalog::queue_dialog::subpage(&t, g, &draft))
-                    }
-                    Some(Subpage::ModInspector { mod_id }) => {
-                        Some(mod_dialogs::inspector_subpage(
-                            &t,
-                            g,
-                            &mod_id,
-                            &overrides,
-                            checks_v.as_ref(),
-                        ))
-                    }
-                    Some(Subpage::Fomod(draft)) => {
-                        Some(mod_dialogs::fomod_subpage(&t, &self.rt, g, &draft))
-                    }
-                    Some(Subpage::ManualRoot { mod_id, source }) => {
-                        Some(mod_dialogs::manual_root_subpage(
-                            &t, &self.rt, g, &mod_id, &source,
-                        ))
-                    }
-                    Some(Subpage::Profiles {
-                        editing_id,
-                        editing_name,
-                        removing_id,
-                    }) => Some(dialogs::profiles::subpage(
-                        &t,
-                        &self.state,
-                        g,
-                        profiles_v.as_ref(),
-                        editing_id.as_deref(),
-                        &editing_name,
-                        removing_id.as_deref(),
-                    )),
-                    Some(Subpage::Logs { tab, limit_lines }) => {
-                        self.cache_log_view(&req.context, g, &categories, refresh_ms);
-                        refresh_ms = refresh_ms.or(Some(tab.refresh_ms()));
-                        let content = dialogs::logs::load_content(&self.rt, &g.id, &tab, &t);
-                        Some(dialogs::logs::subpage(&t, g, &tab, limit_lines, &content))
-                    }
-                    Some(Subpage::Collection) => {
-                        Some(dialogs::collection::subpage(&t, &self.state, g, &account))
-                    }
-                    Some(Subpage::LoadOrder) => {
-                        let view = self
-                            .rt
-                            .block_on(api::load_order(&g.id))
-                            .unwrap_or_else(|_| json!({ "entries": [] }));
-                        Some(dialogs::bg3::subpage(&t, g, &view))
-                    }
-                    Some(Subpage::Saves(draft)) => {
-                        let sv = saves_v.unwrap_or_else(|| json!({ "saves": [] }));
-                        Some(dialogs::saves::subpage(&t, g, &sv, &draft))
-                    }
-                    Some(Subpage::DownloadRequirements {
-                        title,
-                        domain,
-                        mod_id,
-                        requirements,
-                    }) => Some(downloads_tab::requirements_subpage(
-                        &t,
-                        g,
-                        &title,
-                        &domain,
-                        mod_id,
-                        &requirements,
-                    )),
-                    None => None,
-                };
-                if let Some(dialog) = install_sequence::dialog_section(&t, self, g) {
-                    if let Some(page) = &mut subpage {
-                        for section in &mut page.sections {
-                            section.controls.retain(|control| !matches!(control, peligames_addon_kit::native_ui::Control::Dialog { .. }));
-                        }
-                        page.sections.push(dialog);
-                    } else {
-                        for category in &mut categories {
-                            if matches!(category.id.as_str(), "mods" | "downloads") {
-                                category.sections.push(dialog.clone());
-                            }
-                        }
-                    }
-                }
-                if subpage.is_none() && !fast_catalog && self.state.install_sequence.is_none() {
-                    self.state.cached_filter_view =
-                        Some((g.id.clone(), g.clone(), categories.clone(), refresh_ms));
-                } else {
-                    self.state.cached_filter_view = None;
-                }
-                } else {
-                    let (_downloads, r_ms) =
-                        collect_downloads_and_refresh(&account);
-                    refresh_ms = r_ms;
-                    self.state.pending_select_category = None;
-                    self.state.subpage = None;
-                    self.state.cached_filter_view = None;
-                    notice = Some(
-                        t.pick(
-                            "Selecione a pasta do jogo para gerenciar mods pelo Nexus.",
-                            "Select the game directory to manage Nexus mods.",
-                        )
-                        .into(),
-                    );
-                    categories.push(game_management::account_only(&t, &account));
-                    categories.push(diagnostics_tab::usage_category(&t));
                 }
             }
         }
-
-        if let Some(err) = self.state.error.take().or_else(tauri_shim::last_error) {
-            tauri_shim::clear_last_error();
-            notice = Some(format!("{} {err}", t.pick("Aviso:", "Notice:")));
-        } else if let Some(msg) = self.state.note.take() {
-            notice = Some(msg);
-        }
-
-        let view = View {
-            title: "Nexus Mods".into(),
-            categories,
-            select_category,
-            subpage,
-            notice,
+        self.state.cached_page = (subpage.is_none() && self.state.install_sequence.is_none()).then(|| CachedPage {
+            game: game.clone(),
+            warning,
+            categories: categories.clone(),
             refresh_ms,
-        };
-        ui::validate(&view).map_err(|e| rpc_err(&e))?;
-        serde_json::to_value(view).map_err(|e| rpc_err(&e.to_string()))
+        });
+        View { select_category, subpage, ..page(categories, refresh_ms) }
+    }
+
+    fn subpage(
+        &mut self,
+        t: &UiText,
+        account: &api::AccountState,
+        game: &api::GameView,
+        open: Subpage,
+        data: &GameData,
+    ) -> UiSubpage {
+        match open {
+            Subpage::Catalog => catalog::browse::subpage(t, &mut self.state, &self.rt, game, account),
+            Subpage::AssociateGame { filter, games } => catalog::browse::associate_subpage(t, game, &filter, &games),
+            Subpage::ModDetail(draft) => catalog::detail::subpage(t, game, &draft),
+            Subpage::DownloadQueue(draft) => catalog::queue_dialog::subpage(t, game, &draft),
+            Subpage::ModInspector { mod_id } => {
+                mod_dialogs::inspector_subpage(t, game, &mod_id, &data.overrides, data.checks.as_ref())
+            }
+            Subpage::Fomod(draft) => mod_dialogs::fomod_subpage(t, &self.rt, game, &draft),
+            Subpage::ManualRoot { mod_id, source } => {
+                mod_dialogs::manual_root_subpage(t, &self.rt, game, &mod_id, &source)
+            }
+            Subpage::Profiles { editing_id, editing_name, removing_id } => dialogs::profiles::subpage(
+                t,
+                &self.state,
+                game,
+                data.profiles.as_ref(),
+                editing_id.as_deref(),
+                &editing_name,
+                removing_id.as_deref(),
+            ),
+            Subpage::Logs { tab, limit_lines } => {
+                let content = dialogs::logs::load_content(&self.rt, &game.id, &tab, t);
+                dialogs::logs::subpage(t, game, &tab, limit_lines, &content)
+            }
+            Subpage::Collection => dialogs::collection::subpage(t, &self.state, game, account),
+            Subpage::LoadOrder => {
+                let order = self.rt.block_on(api::load_order(&game.id)).unwrap_or_else(|_| json!({ "entries": [] }));
+                dialogs::bg3::subpage(t, game, &order)
+            }
+            Subpage::Saves(draft) => {
+                let empty = json!({ "saves": [] });
+                dialogs::saves::subpage(t, game, data.saves.as_ref().unwrap_or(&empty), &draft)
+            }
+            Subpage::DownloadRequirements { title, domain, mod_id, requirements } => {
+                downloads_tab::requirements_subpage(t, game, &title, &domain, mod_id, &requirements)
+            }
+        }
     }
 }
 
@@ -360,14 +294,8 @@ fn collect_downloads_and_refresh(
     account: &api::AccountState,
 ) -> (Vec<crate::commands::nexus_downloads::Download>, Option<u64>) {
     let downloads = api::list_downloads().unwrap_or_default();
-    let active_dl = downloads
-        .iter()
-        .any(|download| downloads_tab::is_active_status(&download.status));
-    let watcher_active = api::is_watch_running();
-    let refresh_ms = if account.pending || active_dl || watcher_active {
-        Some(900)
-    } else {
-        None
-    };
-    (downloads, refresh_ms)
+    let changing = account.pending
+        || api::is_watch_running()
+        || downloads.iter().any(|download| downloads_tab::is_active_status(&download.status));
+    (downloads, changing.then_some(900))
 }

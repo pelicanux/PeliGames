@@ -253,7 +253,7 @@ pub fn receive(app: &crate::tauri::AppHandle, value: &str) -> Result<(), String>
     result
 }
 fn receive_inner(app: &crate::tauri::AppHandle, value: &str) -> Result<(), String> {
-    // Collection links open the collection tab on the owning game.
+    // Collection links open the collection page, over Mods, on the owning game.
     if value.starts_with("nxm://") {
         if let Ok(col) = super::nexus_collections::parse_reference(value) {
             let _ = app.emit("nexus-collection-request", value.to_string());
@@ -263,15 +263,15 @@ fn receive_inner(app: &crate::tauri::AppHandle, value: &str) -> Result<(), Strin
                         "nexus",
                         Some(&dir),
                         host_id.as_deref(),
-                        "collections",
+                        "mods",
                     );
                 } else {
-                    crate::nxm_ipc::notify_host_navigation("nexus", None, None, "collections");
+                    crate::nxm_ipc::notify_host_navigation("nexus", None, None, "mods");
                 }
             } else {
-                crate::nxm_ipc::notify_host_navigation("nexus", None, None, "collections");
+                crate::nxm_ipc::notify_host_navigation("nexus", None, None, "mods");
             }
-            crate::tauri::request_category_redirect(None, "collections");
+            crate::tauri::request_category_redirect(None, "mods");
             return Ok(());
         }
     }

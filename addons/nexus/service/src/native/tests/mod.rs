@@ -70,9 +70,14 @@ pub(super) fn finish_job(svc: &mut Service, host: &Value, ctx: &Value, id: &str,
 }
 
 pub(super) fn installed_rows(view: &View) -> Vec<(String, String, Option<ui::ReorderItem>)> {
-    let Some(ui::Control::Split { left, .. }) = view.categories[0].sections[0].controls.first() else {
-        panic!("mods dashboard expected");
-    };
+    let left = view.categories[0].sections[0]
+        .controls
+        .iter()
+        .find_map(|control| match control {
+            ui::Control::Split { left, .. } => Some(left),
+            _ => None,
+        })
+        .expect("mod list");
     left.iter()
         .find_map(|control| match control {
             ui::Control::ScrollList { items, .. } => Some(items),

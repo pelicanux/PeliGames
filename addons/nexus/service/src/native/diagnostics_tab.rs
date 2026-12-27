@@ -79,27 +79,6 @@ pub(super) fn diagnostics_category(
                 submit_label: t.pick("Salvar", "Save").into(),
                 enabled: !game.running,
             },
-            Control::Row {
-                label: t.pick("Iniciar jogo com perfil de mods ativo", "Launch game with active mods").into(),
-                text: String::new(),
-                controls: vec![if game.running {
-                    Control::Button {
-                        id: "diag.stop_game".into(),
-                        label: t.pick("Encerrar processo", "Stop game").into(),
-                        enabled: true,
-                        danger: true,
-                        confirmation: None,
-                    }
-                } else {
-                    Control::Button {
-                        id: "diag.launch_game".into(),
-                        label: t.pick("Executar com mods", "Launch with mods").into(),
-                        enabled: true,
-                        danger: false,
-                        confirmation: None,
-                    }
-                }],
-            },
         ],
     });
 
@@ -253,18 +232,6 @@ pub(super) fn handle_action(
                 .map_err(|e| rpc_err(&e))?;
             svc.state.launch_draft = val.to_string();
             svc.state.note = Some(t.pick("Opções salvas.", "Options saved.").into());
-            Ok(Some(json!({ "ok": true })))
-        }
-        "diag.launch_game" => {
-            svc.rt
-                .block_on(api::launch_game(game_id))
-                .map_err(|e| rpc_err(&e))?;
-            Ok(Some(json!({ "ok": true })))
-        }
-        "diag.stop_game" => {
-            svc.rt
-                .block_on(api::stop_game(game_id))
-                .map_err(|e| rpc_err(&e))?;
             Ok(Some(json!({ "ok": true })))
         }
         "diag.read_loader" | "diag.read_crash" => {

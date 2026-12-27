@@ -15,24 +15,20 @@ impl Service {
         let t = UiText::from_lang(&req.context.language);
         let val = action.value.clone().unwrap_or_default();
 
-        if matches!(id, "mods.filter" | "mods.search.toggle") {
-            if let Some((cached_gid, _, _, _)) = &self.state.cached_filter_view {
-                if self.state.active_game_id.as_deref() == Some(cached_gid.as_str()) {
-                    if id == "mods.filter" {
-                        self.state.mod_filter = val;
-                    } else {
-                        self.state.mod_search_open = !self.state.mod_search_open;
-                        if !self.state.mod_search_open {
-                            self.state.mod_filter.clear();
-                        }
-                    }
-                    self.state.filter_fast_refresh = true;
-                    return Ok(json!({"ok": true}));
+        if matches!(id, "mods.filter" | "mods.search.toggle") && self.state.cached_page.is_some() {
+            if id == "mods.filter" {
+                self.state.mod_filter = val;
+            } else {
+                self.state.mod_search_open = !self.state.mod_search_open;
+                if !self.state.mod_search_open {
+                    self.state.mod_filter.clear();
                 }
             }
+            self.state.filter_fast_refresh = true;
+            return Ok(json!({"ok": true}));
         }
         self.state.filter_fast_refresh = false;
-        self.state.cached_filter_view = None;
+        self.state.cached_page = None;
         self.state.cached_log_view = None;
 
         if id == "dialog.close" {

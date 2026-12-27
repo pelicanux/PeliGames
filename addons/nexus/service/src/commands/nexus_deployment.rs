@@ -842,7 +842,7 @@ fn launch_with(game: &NexusGame, tool: Option<&super::nexus_modules::GameTool>) 
     } else if let Some(executable) = module.mod_launch_executable.as_deref().filter(|path| visible.join(path).is_file()) { executable
     } else {module.launch_executable.as_deref().unwrap_or(&module.executable)};
     if ["dragonageinquisition","starwarsbattlefront22017"].contains(&module.domain.as_str()) && !installed.files.is_empty() && tool.is_none() {
-        return Err("Estes pacotes precisam ser aplicados no Frosty/DAI Mod Manager. Use o botão do gerenciador na aba Mods.".into());
+        return Err("Estes pacotes precisam ser aplicados no Frosty/DAI Mod Manager. Abra o gerenciador em Avançado.".into());
     }
     let launcher = tool.map(|tool| tool.executable.as_str()).unwrap_or(launcher);
     // Module paths come from Windows; use the on-disk spelling of the executable.
