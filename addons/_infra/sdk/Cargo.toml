@@ -3,7 +3,12 @@ name = "peligames-addon-kit"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "Package contracts and transactional storage for PeliGames add-ons"
+description = "Contract, service loop, packaging and checks for PeliGames add-ons"
+repository = "https://github.com/pelicanux/PeliGames"
+documentation = "https://github.com/pelicanux/PeliGames/tree/main/addons/_infra"
+readme = "../README.md"
+keywords = ["peligames", "addon", "launcher", "games", "linux"]
+categories = ["games", "development-tools"]
 
 [features]
 default = ["packages"]
@@ -11,6 +16,8 @@ packages = ["dep:sha2", "dep:zip"]
 jobs = ["dep:tokio"]
 fixture = ["packages"]
 runtime = ["packages", "dep:tokio", "dep:libc"]
+# Commands of `peligames-addon` for people who write add-ons.
+tool = ["runtime"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -27,3 +34,11 @@ libc = { version = "0.2", optional = true }
 name = "peligames-addon"
 path = "src/main.rs"
 required-features = ["packages"]
+
+[[test]]
+name = "tutorial"
+required-features = ["tool"]
+
+[[test]]
+name = "check"
+required-features = ["tool", "fixture"]
