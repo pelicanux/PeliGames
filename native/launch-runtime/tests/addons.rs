@@ -185,6 +185,50 @@ fn a_version_that_vanished_from_disk_opens_the_game_without_the_integration() {
 }
 
 #[test]
+fn a_profile_opens_the_game_when_the_integration_and_the_overlay_are_both_gone() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let service = f.install("0.1.0", true);
+    let folder = f.0.join("Peli Run");
+    fs::create_dir_all(folder.join("profiles")).unwrap();
+    let helper = folder.join("pelirun");
+    fs::copy(env!("CARGO_BIN_EXE_pelirun"), &helper).unwrap();
+    let overlay = f.0.join("overlay/peligames-overlay-run");
+    fs::create_dir(overlay.parent().unwrap()).unwrap();
+    fs::write(&overlay, "#!/bin/sh\nprintf 'overlay\\n'\nshift\nexec \"$@\"\n").unwrap();
+    fs::set_permissions(&overlay, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut words: Vec<_> = f.command().get_args().map(|word| word.to_str().unwrap().to_owned()).collect();
+    words.insert(0, helper.to_str().unwrap().into());
+    words.extend([overlay.to_str().unwrap().into(), "--".into(), "__PELIGAMES_COMMAND__".into()]);
+    let profile = folder.join("profiles/fixture-game.json");
+    let content = serde_json::json!({
+        "version": 2, "id": "fixture-game", "installation": f.0, "command": words,
+        "environment": {"PELI_OVERLAY_GENERAL": "1"}, "extra_args": ["last arg"],
+    });
+    fs::write(&profile, content.to_string()).unwrap();
+    fs::set_permissions(profile, fs::Permissions::from_mode(0o600)).unwrap();
+    let opened = || {
+        let script = "printf '%s\\n' \"${FIXTURE_VERSION-none}\" \"${PELI_OVERLAY_GENERAL-none}\" \"$@\"";
+        let output = Command::new(&helper)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &f.0)
+            .args(["--profile", "fixture-game", "--", "/bin/sh", "-c", script, "game", "first arg"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        // The service prints its context first.
+        let text = String::from_utf8(output.stdout).unwrap();
+        text.lines().filter(|line| !line.starts_with('{')).map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(opened(), ["overlay", "0.1.0", "1", "first arg", "last arg"]);
+    fs::remove_dir_all(overlay.parent().unwrap()).unwrap();
+    assert_eq!(opened(), ["0.1.0", "none", "first arg", "last arg"]);
+    fs::remove_dir_all(service.parent().unwrap().parent().unwrap()).unwrap();
+    assert_eq!(opened(), ["none", "none", "first arg", "last arg"]);
+}
+
+#[test]
 fn tampered_payload_or_missing_capability_never_starts_a_game() {
     for native in [true, false] {
         let f = Fixture::new();
