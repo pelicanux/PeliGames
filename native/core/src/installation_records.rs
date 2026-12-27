@@ -173,6 +173,10 @@ pub fn validate_available_name<A: Metadata + Default, P: Metadata, K: Metadata +
         )? else {
             continue;
         };
+        // A folder kept on disk after its game left the library does not hold the name.
+        if record.entries.is_empty() {
+            continue;
+        }
         if let Some(existing) = std::iter::once(record.name.as_str())
             .chain(record.entries.iter().map(|entry| entry.name.as_str()))
             .find(|existing| existing.trim().to_lowercase() == name)
@@ -450,6 +454,37 @@ pub fn record_of_at<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
         }
     }
     Ok(None)
+}
+
+/// Saves the cover of one entry, also over the choices kept for later scans.
+pub fn set_cover_at<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
+    index: &Path,
+    path: &str,
+    cover: &str,
+) -> Result<(), String> {
+    with_library_lock(index, || {
+        let (_, mut record) = record_of_at::<A, P, K>(index, path)?
+            .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
+        let entry = record
+            .entries
+            .iter_mut()
+            .find(|entry| entry.path == path)
+            .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
+        entry.cover_url = Some(cover.into());
+        match record.overrides.iter_mut().find(|item| item.source == path) {
+            Some(custom) => custom.cover_url = Some(cover.into()),
+            None => record.overrides.push(EntryOverride {
+                cover_url: entry.cover_url.clone(),
+                advanced: Some(entry.advanced.clone()),
+                prefix: Some(entry.prefix.clone()),
+                source: entry.path.clone(),
+                name: entry.name.clone(),
+                proton: entry.proton.clone(),
+                executable: entry.executable.clone(),
+            }),
+        }
+        crate::installation_registry::store(index, &record)
+    })
 }
 
 /// Locates the selected entry and its owning installation folder from `index`.

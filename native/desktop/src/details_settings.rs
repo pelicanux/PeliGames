@@ -16,7 +16,7 @@ pub use peligames_core::{
     launch_profiles::Export as PeliRunExport,
 };
 use peligames_core::{
-    executable_icon, execution, game_settings, installation_records, installation_validation, paths, umu_manager,
+    desktop_shortcuts, executable_icon, execution, game_settings, installation_records, installation_validation, paths, umu_manager,
     uninstall,
 };
 use std::{
@@ -252,7 +252,7 @@ impl DesktopServices {
             .ok_or("Área de trabalho indisponível.")?;
         let launcher = crate::launch_request::shortcut_launcher()?;
         let icon = self.shortcut_icon(Path::new(&entry.executable));
-        game_settings::write_desktop_shortcut_at(
+        desktop_shortcuts::write_at(
             &desktop,
             &entry.name,
             &entry.path,

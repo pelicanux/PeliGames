@@ -3,13 +3,14 @@
 use crate::{
     execution::ExecutionPaths,
     installation_layout,
-    installation_paths::folder_name,
     installation_records::{
         self, InstallationRecord, InstalledEntry, destinations, write_json,
     },
     installation_registry, installation_targets,
-    installation_validation::{InstallationRequest, append_windows_file, native_wine, validate_executable, validate_proton, wine_environment},
-    paths, umu_manager,
+    installation_validation::{InstallationRequest, append_windows_file, native_wine, validate_executable, validate_proton},
+    paths,
+    prefix_preparation::{self, CANCELLED, check_cancelled},
+    prefix_processes::{self, Ended},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,8 +20,8 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
-    sync::atomic::{AtomicBool, Ordering},
+    process::{Command, Stdio},
+    sync::atomic::AtomicBool,
     time::Duration,
 };
 use walkdir::WalkDir;
@@ -37,6 +38,8 @@ const TRUSTED_HOSTS: &[&str] = &[
     "ubi.com",
     "ubisoft.com",
 ];
+pub const NO_EXECUTABLE: &str =
+    "Nenhum executável instalado foi encontrado no prefixo após a instalação.";
 const HELPER_TOKENS: &[&str] = &[
     "unins",
     "uninstall",
@@ -163,7 +166,10 @@ pub struct InstallationOutcome {
     pub prefix: String,
     pub executable: String,
     pub log_path: PathBuf,
+    /// Executables registered in the library; none when the installer left no program.
     pub entries: usize,
+    /// The installer finished, but the library did not register it.
+    pub library_error: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -487,52 +493,55 @@ pub fn inspect_dropped_executables(
         .collect())
 }
 
-/// Checks for Inno Setup signature bytes inside `.exe` installers and suggests an initial Windows path.
-pub fn inno_destination(executable: &Path, name: &str) -> Result<Option<String>, String> {
-    let mut file = File::open(executable).map_err(|e| e.to_string())?;
-    let mut buffer = Vec::new();
-    std::io::Read::by_ref(&mut file)
-        .take(512 * 1024)
-        .read_to_end(&mut buffer)
-        .map_err(|e| e.to_string())?;
-    let is_inno = buffer
-        .windows(10)
-        .any(|window| window.eq_ignore_ascii_case(b"Inno Setup"));
-    if !is_inno {
-        return Ok(None);
-    }
-    let clean = folder_name(name);
-    if clean.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(format!("/DIR=C:\\Games\\{clean}")))
-}
-
-fn check_cancelled(cancel: &AtomicBool) -> Result<(), String> {
-    if cancel.load(Ordering::Relaxed) {
-        Err("Instalação cancelada pelo usuário.".into())
-    } else {
-        Ok(())
-    }
-}
-
-fn wait_cancellable(child: &mut Child, cancel: &AtomicBool) -> Result<(), String> {
+// Inno Setup accepts /DIR; its data header is looked for before supplying that option.
+fn inno_destination(executable: &Path, name: &str) -> Result<Option<String>, String> {
+    const MARKER: &[u8] = b"Inno Setup Setup Data (";
+    let mut file = File::open(executable)
+        .map_err(|e| e.to_string())?
+        .take(16 * 1024 * 1024);
+    let mut window = Vec::new();
+    let mut buffer = [0u8; 65536];
     loop {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("Instalação cancelada pelo usuário.".into());
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            return Ok(None);
         }
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) if status.success() => return Ok(()),
-            Some(status) => {
-                return Err(format!(
-                    "O instalador terminou com código de saída {}.",
-                    status.code().unwrap_or(-1)
-                ));
+        window.extend_from_slice(&buffer[..count]);
+        if window.windows(MARKER.len()).any(|bytes| bytes == MARKER) {
+            break;
+        }
+        window.drain(..window.len().saturating_sub(MARKER.len() - 1));
+    }
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
             }
-            None => std::thread::sleep(Duration::from_millis(80)),
-        }
+        })
+        .take(120)
+        .collect();
+    let clean = clean.trim_matches(['.', ' ']);
+    let folder = if clean.is_empty() { "Programa" } else { clean };
+    Ok(Some(format!("/DIR=C:\\Games\\{folder}")))
+}
+
+/// Runs an installer or a prefix tool until it and the programs it opened end.
+fn run_cancellable(
+    command: Command,
+    prefix: &Path,
+    executable: &Path,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    match prefix_processes::run(command, prefix, executable, true, cancel)? {
+        Ended::Cancelled => Err(CANCELLED.into()),
+        Ended::Exited(status) if status.success() => Ok(()),
+        Ended::Exited(status) => Err(format!(
+            "O instalador terminou com código de saída {}.",
+            status.code().unwrap_or(-1)
+        )),
     }
 }
 
@@ -543,49 +552,25 @@ fn build_install_command(
     prefix: &Path,
     logs: &Path,
     name: &str,
-    new_prefix: bool,
     cancel: &AtomicBool,
 ) -> Result<Command, String> {
-    let extension = extension_lower(executable);
-    let wine = native_wine(proton);
-    let mut command = match wine.as_deref() {
-        Some(bin) => Command::new(bin),
-        None => {
-            let umu = umu_manager::resolve(&paths.umu_runners, &paths.home, &|| {
-                cancel.load(Ordering::Relaxed)
-            });
-            check_cancelled(cancel)?;
-            Command::new(umu?)
-        }
-    };
+    let mut command = prefix_preparation::runner_command(paths, proton, prefix, logs, cancel)?;
     append_windows_file(&mut command, executable);
-    if new_prefix && extension == "exe"
-        && let Some(dir_arg) = inno_destination(executable, name)?
+    if extension_lower(executable) == "exe"
+        && let Some(destination) = inno_destination(executable, name)?
     {
-        command.arg(dir_arg);
+        command.arg(destination);
     }
-    let parent = executable
-        .parent()
-        .ok_or("Diretório do instalador indisponível.")?;
-    command
-        .current_dir(parent)
-        .env("WINEPREFIX", prefix)
-        .env("PROTONPATH", proton)
-        .env("GAMEID", "umu-default")
-        .env("STORE", "none")
-        .env("PROTON_VERB", "waitforexitandrun")
-        .env("PROTON_LOG", "0")
-        .env("PROTON_LOG_DIR", logs)
-        .env_remove("UMU_NO_PROTON")
-        .env_remove("UMU_NO_RUNTIME")
-        .stdin(Stdio::null());
-    if wine.is_some() {
-        wine_environment(&mut command, proton, prefix);
-    }
+    command.current_dir(
+        executable
+            .parent()
+            .ok_or("Diretório do instalador indisponível.")?,
+    );
     Ok(command)
 }
 
 /// Registers newly discovered executables from `directory` into `installed-destinations.json`.
+/// A game without any keeps its registration, so its folder can be reused; a launcher does not.
 pub fn scan_and_register_at<S, P, K>(
     index: &Path,
     request: &InstallationRequest,
@@ -630,14 +615,19 @@ where
         [] => false,
     };
     let preferred = preferred_executable.filter(|path| path.is_file());
-    let primary = preferred.or_else(|| scored.first().map(|(_, path)| path.as_path()))
-        .ok_or("Nenhum executável instalado foi encontrado no prefixo após a instalação.")?
-        .to_path_buf();
-    let mut candidates = vec![primary.clone()];
-    candidates.extend(scored.into_iter().map(|(_, path)| path).filter(|path| path != &primary));
+    let primary = preferred
+        .or_else(|| scored.first().map(|(_, path)| path.as_path()))
+        .map(Path::to_path_buf);
     if let Some(id) = launcher_id {
-        write_launcher_marker(&prefix, id, &primary)?;
+        write_launcher_marker(&prefix, id, primary.as_deref().ok_or(NO_EXECUTABLE)?)?;
     }
+    let mut candidates: Vec<_> = primary.iter().cloned().collect();
+    candidates.extend(
+        scored
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| Some(path) != primary.as_ref()),
+    );
     let dir_str = directory.to_string_lossy().into_owned();
     let prefix_str = prefix.to_string_lossy().into_owned();
     let proton_str = paths::migrated_runner_path(&request.proton);
@@ -750,41 +740,27 @@ where
     let created_identity = fs::symlink_metadata(&directory)
         .map(|m| (m.dev(), m.ino())).map_err(|e| e.to_string())?;
     let log_path = directory.join("logs/installer.log");
+    // What the runner itself put in a new prefix, known only once the installer starts.
+    let mut runner_files = None;
     let preparation = (|| -> Result<BTreeSet<PathBuf>, String> {
     let logs = directory.join("logs");
     fs::create_dir_all(&prefix)
         .and_then(|_| fs::create_dir_all(&logs))
         .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
+    // A new prefix is first created silently, so what Proton itself adds never looks like
+    // the installed game.
+    if !prefix_preparation::initialized(&prefix) {
+        prefix_preparation::update(paths, &proton, &prefix, &log_path, name, cancel)?;
+    }
     let mut baseline = prefix_executables(&prefix);
     if directory != prefix {
         baseline.extend(prefix_executables(&directory));
     }
-    let mut log = File::create(&log_path).map_err(|e| e.to_string())?;
-    writeln!(
-        log,
-        "PeliGames: {}\nProton: {}\nPrefix: {}\nInstaller: {}",
-        name,
-        proton.display(),
-        prefix.display(),
-        executable.display()
-    )
-    .map_err(|e| e.to_string())?;
-    let stderr = log.try_clone().map_err(|e| e.to_string())?;
-    let mut command = build_install_command(
-        paths,
-        &proton,
-        &executable,
-        &prefix,
-        &logs,
-        name,
-        !owned_before,
-        cancel,
-    )?;
-    command.stdout(Stdio::from(log)).stderr(Stdio::from(stderr));
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("Não foi possível iniciar o instalador: {e}"))?;
-    wait_cancellable(&mut child, cancel)?;
+    runner_files = Some(baseline.clone());
+    let mut command =
+        build_install_command(paths, &proton, &executable, &prefix, &logs, name, cancel)?;
+    prefix_preparation::log_to(&mut command, &log_path, name, &proton, &prefix, &executable)?;
+    run_cancellable(command, &prefix, &executable, cancel)?;
     check_cancelled(cancel)?;
     Ok(baseline)
     })();
@@ -797,15 +773,17 @@ where
                 m.is_dir() && !m.file_type().is_symlink()
                     && (m.dev(), m.ino()) == created_identity
             });
+            let nothing_installed = runner_files
+                .is_none_or(|files| prefix_executables(&prefix).is_subset(&files));
             if !owned_before && unchanged && installation_layout::owned(&directory)
-                && prefix_executables(&prefix).is_empty()
+                && nothing_installed
             {
                 let _ = fs::remove_dir_all(&directory);
             }
             return Err(error);
         }
     };
-    let entries = scan_and_register_at::<S, P, K>(
+    let registered = scan_and_register_at::<S, P, K>(
         index,
         &InstallationRequest {
             name: name.into(),
@@ -817,7 +795,12 @@ where
         &baseline,
         None,
         launcher_id,
-    )?;
+    );
+    let (entries, library_error) = match registered {
+        Ok(entries) => (entries, None),
+        Err(error) if launcher_id.is_none() => (Vec::new(), Some(error)),
+        Err(error) => return Err(error),
+    };
     let primary_exe = entries
         .first()
         .map(|e| e.executable.clone())
@@ -829,6 +812,7 @@ where
         executable: primary_exe,
         log_path,
         entries: entries.len(),
+        library_error,
     })
 }
 
@@ -931,10 +915,13 @@ fn apply_winetricks_dependencies(
     if let Some(bin) = wine {
         command.env("WINE", bin);
     }
-    let mut child = command.spawn().map_err(|e| {
-        format!("winetricks indisponível para instalar dependências opcionais: {e}")
-    })?;
-    wait_cancellable(&mut child, cancel)
+    run_cancellable(command, prefix, Path::new("winetricks"), cancel).map_err(|error| {
+        if error == CANCELLED {
+            error
+        } else {
+            format!("Não foi possível instalar as dependências opcionais: {error}")
+        }
+    })
 }
 
 /// Installs an official launcher from its pinned recipe with optional dependencies.
@@ -1068,6 +1055,11 @@ mod tests {
         make_executable(
             &runner.join("bin/wine"),
             r#"#!/bin/sh
+if [ "$1" = wineboot ]; then
+  mkdir -p "$WINEPREFIX/drive_c/Program Files (x86)/Steam"
+  printf 'MZ' > "$WINEPREFIX/drive_c/Program Files (x86)/Steam/steam.exe"
+  exit 0
+fi
 mkdir -p "$WINEPREFIX/drive_c/Games/MyRPG"
 printf 'MZ' > "$WINEPREFIX/drive_c/Games/MyRPG/MyRPG.exe"
 printf 'MZ' > "$WINEPREFIX/drive_c/Games/MyRPG/unins000.exe"
@@ -1076,7 +1068,7 @@ printf 'installed\n'
         );
         make_executable(&runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n");
         fs::create_dir_all(installer.parent().unwrap()).unwrap();
-        fs::write(&installer, b"MZfake-inno").unwrap();
+        fs::write(&installer, b"MZfake").unwrap();
 
         let index = crate::paths::layout::join(&config, "installed-destinations.json");
         let exec_paths = ExecutionPaths::at(&config, &home);
@@ -1106,6 +1098,20 @@ printf 'installed\n'
     }
 
     #[test]
+    fn only_inno_setup_receives_an_initial_folder() {
+        let file = std::env::temp_dir().join(format!("peligames-inno-{}.exe", uuid::Uuid::new_v4()));
+        let mut bytes = vec![0u8; 65530];
+        bytes.extend_from_slice(b"Inno Setup Setup Data (6.2.0)");
+        fs::write(&file, &bytes).unwrap();
+        let destination = |name| inno_destination(&file, name).unwrap();
+        assert_eq!(destination("A: Game?."), Some("/DIR=C:\\Games\\A_ Game_".into()));
+        assert_eq!(destination(" . "), Some("/DIR=C:\\Games\\Programa".into()));
+        fs::write(&file, b"MZ made with Inno Setup").unwrap();
+        assert_eq!(destination("Game"), None);
+        fs::remove_file(file).unwrap();
+    }
+
+    #[test]
     fn installer_cancellation_stops_process_and_cleans_empty_claimed_folder() {
         let root = std::env::temp_dir().join(format!(
             "peligames-core-cancel-{}",
@@ -1127,7 +1133,7 @@ printf 'installed\n'
         let cancel_trigger = cancel.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(120));
-            cancel_trigger.store(true, Ordering::Relaxed);
+            cancel_trigger.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         let err = run_installer_at::<AdvancedSettings, GameProfile, ProfileKind>(
             &index,
@@ -1162,7 +1168,6 @@ printf 'installed\n'
             &root.join("prefix"),
             &root.join("logs"),
             "Fixture",
-            false,
             &AtomicBool::new(true),
         )
         .unwrap_err();
@@ -1216,6 +1221,7 @@ printf 'installed\n'
         make_executable(
             &runner.join("bin/wine"),
             r#"#!/bin/sh
+[ "$1" = wineboot ] && exit 0
 mkdir -p "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher"
 printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe"
 "#,

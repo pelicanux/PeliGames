@@ -2,7 +2,10 @@
 use super::{DesktopServices, installation, library::LibraryGame};
 pub use peligames_core::uninstall::UninstallOptions;
 use peligames_core::{installation_records, installation_registry, paths};
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 mod cleanup;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +64,19 @@ pub fn target_for_game(root: &Path, game: &LibraryGame) -> Result<UninstallTarge
     }
 }
 
+/// Folders that may hold shortcuts. The desktop configured in the session only counts for the
+/// real home, so an isolated profile never reaches it.
+pub(crate) fn shortcut_directories(home: &Path) -> Vec<PathBuf> {
+    let mut shortcuts = peligames_core::desktop_shortcuts::directories(home);
+    if dirs::home_dir().as_deref() == Some(home) {
+        shortcuts.extend(dirs::desktop_dir());
+        shortcuts.extend(dirs::data_local_dir().map(|directory| directory.join("applications")));
+        shortcuts.sort();
+        shortcuts.dedup();
+    }
+    shortcuts
+}
+
 pub struct UninstallResult {
     pub games: Vec<LibraryGame>,
     /// Workspace keys that can be cleared when the user chose to remove settings.
@@ -85,13 +101,7 @@ pub fn uninstall_peligames(
 ) -> Result<UninstallResult, String> {
     let index = paths::layout::join(root, "installed-destinations.json");
     let logs_base = paths::layout::join(root, "game-logs");
-    let mut shortcuts = peligames_core::uninstall::shortcut_directories(Some(home));
-    if dirs::home_dir().as_deref() == Some(home) {
-        shortcuts.extend(dirs::desktop_dir());
-        shortcuts.extend(dirs::data_local_dir().map(|directory| directory.join("applications")));
-        shortcuts.sort();
-        shortcuts.dedup();
-    }
+    let shortcuts = shortcut_directories(home);
     let inventory = options
         .remove_settings
         .then(|| cleanup::Inventory::read(root))
@@ -242,7 +252,7 @@ mod tests {
             (path2.as_str(), &shared_icon),
             ("peligames:other-game", &shared_icon),
         ] {
-            peligames_core::game_settings::write_desktop_shortcut_at(
+            peligames_core::desktop_shortcuts::write_at(
                 &desktop,
                 "Game",
                 entry,

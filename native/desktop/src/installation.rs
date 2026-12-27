@@ -29,7 +29,7 @@ use std::{
 pub struct Settings(pub BTreeMap<String, serde_json::Value>);
 pub type Entry = records::InstalledEntry<Settings, GameProfile>;
 pub type Record = records::InstallationRecord<Settings, GameProfile, ProfileKind>;
-fn index(root: &Path) -> PathBuf {
+pub(crate) fn index(root: &Path) -> PathBuf {
     paths::layout::join(root, "installed-destinations.json")
 }
 pub(crate) fn view(entry: Entry) -> LibraryGame {
@@ -161,15 +161,28 @@ impl DesktopServices {
         request: InstallationRequest,
         cancel: Arc<AtomicBool>,
     ) -> Result<(InstallationOutcome, Vec<LibraryGame>), String> {
-        let paths = self.execution_paths(home);
-        let outcome = game_installation::run_installer_at::<Settings, GameProfile, ProfileKind>(
+        let outcome = self.run_installer(home, request, &cancel)?;
+        if let Some(error) = outcome.library_error {
+            return Err(error);
+        }
+        if outcome.entries == 0 {
+            return Err(game_installation::NO_EXECUTABLE.into());
+        }
+        Ok((outcome, self.library()?))
+    }
+    pub(crate) fn run_installer(
+        &self,
+        home: &Path,
+        request: InstallationRequest,
+        cancel: &AtomicBool,
+    ) -> Result<InstallationOutcome, String> {
+        game_installation::run_installer_at::<Settings, GameProfile, ProfileKind>(
             &index(self.root()),
-            &paths,
+            &self.execution_paths(home),
             request,
             None,
-            &cancel,
-        )?;
-        Ok((outcome, self.library()?))
+            cancel,
+        )
     }
     pub fn installation_executables(&self, directory: &Path) -> Result<Vec<ExecutableCandidate>, String> {
         let Some(record) = registry::read::<Record>(&index(self.root()), directory)? else {
@@ -284,6 +297,7 @@ mod tests {
             runner.join("bin/wine"),
             r#"#!/bin/sh
 set -eu
+[ "$1" = wineboot ] && exit 0
 mkdir -p "$WINEPREFIX/drive_c/Program Files/7-Zip"
 cd "$WINEPREFIX/drive_c/Program Files/7-Zip"
 printf 'MZmain' > 7zFM.exe
@@ -356,6 +370,7 @@ REG
         std::fs::write(
             runner.join("bin/wine"),
             r#"#!/bin/sh
+[ "$1" = wineboot ] && exit 0
 mkdir -p "$WINEPREFIX/drive_c/App"
 printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
 "#,

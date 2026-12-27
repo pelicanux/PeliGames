@@ -149,7 +149,7 @@ impl DesktopServices {
                 .as_deref()
                 .ok_or("Identificação externa ausente.")?
         );
-        peligames_core::game_settings::write_desktop_shortcut_at(
+        peligames_core::desktop_shortcuts::write_at(
             &desktop,
             &game.info.name,
             &identity,

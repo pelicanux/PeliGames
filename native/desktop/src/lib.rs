@@ -18,6 +18,7 @@ pub mod launch_request;
 pub mod library;
 pub mod nav_hover;
 pub mod openrgb;
+pub mod pelinstall;
 pub mod preferences;
 pub mod dock;
 pub mod profile;
