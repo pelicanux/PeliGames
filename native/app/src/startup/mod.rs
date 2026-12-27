@@ -4,6 +4,7 @@ mod notice_window;
 use crate::{
     state::Shell,
     widgets::{self, theme},
+    window_identity,
 };
 use gpui::{prelude::*, *};
 use notice_window::NoticeWindow;
@@ -83,6 +84,7 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
             window_decorations: Some(WindowDecorations::Client),
+            app_id: Some(window_identity::LAUNCHER.into()),
             window_min_size: Some(size(px(960.), px(640.))),
             ..Default::default()
         },
@@ -136,6 +138,7 @@ fn open_notice(blocked: Blocked, cx: &mut App) -> anyhow::Result<AnyWindowHandle
             is_resizable: false,
             titlebar: None,
             window_decorations: Some(WindowDecorations::Client),
+            app_id: Some(window_identity::LAUNCHER.into()),
             ..Default::default()
         },
         move |window, cx| {
