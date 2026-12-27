@@ -1,4 +1,4 @@
-use crate::{profiles, versions, Settings};
+use crate::{files, profiles, versions, Failure, Settings};
 use std::path::Path;
 pub struct State {
     pub settings: Settings,
@@ -6,10 +6,14 @@ pub struct State {
     pub versions: Vec<versions::Installed>,
 }
 pub fn inspect(storage: &Path, key: &str, profile: Option<&Path>) -> Result<State, String> {
-    peligames_addon_kit::files::check_directory(storage)?;
+    files::check_directory(storage)?;
     let settings = match profile {
         Some(path) => profiles::read(storage, path)?,
-        None => profiles::selected(storage, key)?.unwrap_or_default(),
+        None => match profiles::selected(storage, key) {
+            // Reset stays within reach, and the next save replaces the unreadable file.
+            Err(error) if error == Failure::Profile.code() => Settings::default(),
+            saved => saved?.unwrap_or_default(),
+        },
     };
     let mut settings: Settings = settings;
     if settings.backend != "mako" {

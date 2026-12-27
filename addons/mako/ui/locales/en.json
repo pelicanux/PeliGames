@@ -156,6 +156,8 @@
   "failure.current_version": "This is the current version. Download another one before removing only this one.",
   "failure.in_use": "A game uses this version of MAKO. Turn MAKO off in that game before removing it.",
   "failure.runtime_missing": "The downloaded MAKO is missing or incomplete. Download it again in Manage.",
+  "failure.folder": "The folder where MAKO keeps its files was replaced by a link or a file. Put the original folder back and try again.",
+  "failure.extract": "MAKO was downloaded but could not be extracted. Check the free disk space and download it again.",
   "failure.component_folder": "The MAKO folder is not as expected and nothing was deleted. Check the folder in Manage.",
   "failure.settings": "This value is not accepted. Choose another one.",
   "failure.profile": "The MAKO settings saved for this game could not be used. Use Reset and turn it on again.",

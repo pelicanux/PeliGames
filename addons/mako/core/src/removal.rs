@@ -1,13 +1,9 @@
 //! Remove only explicitly named runtime directories, never game data or profiles.
-use crate::Failure;
+use crate::{files::ensure_unloaded, Failure};
 use std::{
     fs,
     path::{Path, PathBuf},
 };
-/// A runtime that a game has loaded must stay where it is.
-pub(crate) fn ensure_unloaded(paths: &[PathBuf]) -> Result<(), String> {
-    peligames_addon_kit::files::ensure_unmapped(paths).map_err(|_| Failure::Loaded.into())
-}
 pub fn remove_runtime(storage: &Path, backend: &str) -> Result<(), String> {
     if backend != "mako" {
         return Err("Unknown frame generation component".into());

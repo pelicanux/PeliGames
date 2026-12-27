@@ -1,4 +1,4 @@
-use crate::{release, removal::ensure_unloaded, validate_runtime_at, versions, Failure};
+use crate::{files, release, validate_runtime_at, versions, Failure};
 use peligames_archive::unpack_tar_xz as unpack;
 use sha2::{Digest, Sha256};
 use std::{
@@ -116,20 +116,17 @@ pub async fn install(
     let mut installed_release = selected_release.clone();
     installed_release.hash = Some(downloaded_hash);
     let result = tokio::task::spawn_blocking(move || {
-        peligames_addon_kit::files::safe_directory(&storage, true)?;
-        let _lock = peligames_mod_config::DirectoryLock::acquire(&storage)?;
+        files::safe_directory(&storage)?;
+        let _lock = files::lock(&storage)?;
         let destination = versions::location(&storage, &backend, &installed_release.version)?;
-        peligames_addon_kit::files::safe_directory(
-            destination.parent().ok_or(Failure::ComponentFolder)?,
-            true,
-        )?;
+        files::safe_directory(destination.parent().ok_or(Failure::ComponentFolder)?)?;
         fs::create_dir_all(storage.clone()).map_err(|e| e.to_string())?;
         let stage = storage
             .clone()
             .join(format!(".install-mako-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&stage).map_err(|e| e.to_string())?;
         let result = (|| {
-            unpack(&bytes, &stage)?;
+            unpack(&bytes, &stage).map_err(|_| Failure::Extract)?;
             validate_runtime_at(&stage, &backend).map_err(|_| Failure::Package)?;
             install_progress(InstallProgress {
                 phase: "installing",
@@ -150,7 +147,7 @@ pub async fn install(
                 .join(format!(".previous-mako-{}", uuid::Uuid::new_v4()));
             let replacing = destination.exists();
             if replacing {
-                ensure_unloaded(std::slice::from_ref(&destination))?;
+                files::ensure_unloaded(std::slice::from_ref(&destination))?;
                 fs::rename(&destination, &previous).map_err(|e| e.to_string())?;
             }
             if let Err(error) = fs::rename(&stage, &destination) {

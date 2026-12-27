@@ -1,4 +1,4 @@
-use crate::{lossless_dll, snapshots, validate_runtime_at, versions, Failure, Settings};
+use crate::{files, lossless_dll, snapshots, validate_runtime_at, versions, Failure, Settings};
 use crate::{profile_key, write};
 use std::{
     fs,
@@ -116,7 +116,7 @@ pub fn update_live(
     active_profile: String,
     settings: Settings,
 ) -> Result<(), String> {
-    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    let _guard = files::lock(storage)?;
     crate::settings::check_settings(&settings)?;
     let script = Path::new(&active_profile);
     let profiles = storage.join("profiles");
@@ -199,8 +199,8 @@ pub fn update_live(
 }
 
 pub fn selection_file(profiles: &Path, key: &str, label: &str) -> Result<PathBuf, String> {
-    peligames_addon_kit::files::safe_directory(profiles, true)?;
-    peligames_addon_kit::files::safe_directory(&profiles.join("selections"), true)?;
+    files::safe_directory(profiles)?;
+    files::safe_directory(&profiles.join("selections"))?;
     let base = peligames_mod_config::names::allocate(
         &profiles.join("selections"),
         label,
@@ -236,12 +236,12 @@ pub fn checked_profile(storage: &Path, script: &Path) -> Result<PathBuf, String>
     {
         return Err(Failure::Profile.into());
     }
-    peligames_addon_kit::files::check_directory(&parent)?;
+    files::check_directory(&parent)?;
     Ok(script.with_extension("json"))
 }
 pub fn read(storage: &Path, script: &Path) -> Result<Settings, String> {
     let path = checked_profile(storage, script)?;
-    serde_json::from_slice(&read_profile_bytes(&path)?).map_err(|e| e.to_string())
+    serde_json::from_slice(&read_profile_bytes(&path)?).map_err(|_| Failure::Profile.into())
 }
 pub fn prepare(
     storage: &Path,
@@ -251,8 +251,8 @@ pub fn prepare(
     mut settings: Settings,
     previous: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    peligames_addon_kit::files::safe_directory(storage, true)?;
-    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    files::safe_directory(storage)?;
+    let _guard = files::lock(storage)?;
     crate::settings::check_settings(&settings)?;
     if settings.runtime_version.is_empty() {
         settings.runtime_version = versions::current(storage, "mako")?;
@@ -295,7 +295,7 @@ pub fn prepare(
         serde_json::to_string(&settings).map_err(|e| e.to_string())?
     ));
     let profiles = storage.join("profiles");
-    peligames_addon_kit::files::safe_directory(&profiles, true)?;
+    files::safe_directory(&profiles)?;
     let base = match reused {
         Some(path) => path.with_extension(""),
         None => peligames_mod_config::names::allocate(&profiles, label, &identity)?,
@@ -324,7 +324,7 @@ pub fn prepare(
 
 /// Turns MAKO off for a game that stopped using this profile without going through `prepare`.
 pub fn retire(storage: &Path, key: &str, script: &Path) -> Result<(), String> {
-    let _guard = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    let _guard = files::lock(storage)?;
     snapshots::retire(&storage.join("profiles"), key, Some(script))
 }
 
@@ -332,8 +332,8 @@ pub fn retire(storage: &Path, key: &str, script: &Path) -> Result<(), String> {
 pub fn selected(storage: &Path, key: &str) -> Result<Option<Settings>, String> {
     let profiles = storage.join("profiles");
     let identity = profile_key(key);
-    peligames_addon_kit::files::check_directory(&profiles)?;
-    peligames_addon_kit::files::check_directory(&profiles.join("selections"))?;
+    files::check_directory(&profiles)?;
+    files::check_directory(&profiles.join("selections"))?;
     let legacy = profiles.join(format!("{identity}.selection.json"));
     let path = peligames_mod_config::names::find(&profiles.join("selections"), &identity)
         .map(|base| base.with_extension("json"))
@@ -341,7 +341,7 @@ pub fn selected(storage: &Path, key: &str) -> Result<Option<Settings>, String> {
         .or_else(|| legacy.is_file().then_some(legacy));
     path.map(|path| {
         let bytes = read_profile_bytes(&path)?;
-        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+        serde_json::from_slice(&bytes).map_err(|_| Failure::Profile.into())
     })
     .transpose()
 }

@@ -30,6 +30,8 @@ failures! {
     CurrentVersion => "failure.current_version",
     InUse => "failure.in_use",
     RuntimeMissing => "failure.runtime_missing",
+    Folder => "failure.folder",
+    Extract => "failure.extract",
     ComponentFolder => "failure.component_folder",
     Settings => "failure.settings",
     Profile => "failure.profile",

@@ -210,3 +210,41 @@ fn being_turned_off_by_the_host_frees_the_runtime_and_keeps_the_settings() {
     assert_eq!(saved.mako_fg_mode, "quality");
     assert_eq!(saved.frame_generation_model, "mako-fg");
 }
+
+#[test]
+fn unreadable_settings_leave_the_reset_within_reach() {
+    let mut host = Host::enabled();
+    let selections = host.files.0.join("profiles/selections");
+    for entry in fs::read_dir(selections).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "json")
+        {
+            fs::write(path, "{").unwrap();
+        }
+    }
+    let profile = host.selection()["data"]["profile"].as_str().unwrap();
+    fs::write(Path::new(profile).with_extension("json"), "{").unwrap();
+    shows(&host.view(), "reset", &["reset.open"]);
+    host.act("reset.open", "").unwrap();
+    host.act("reset.confirm", "").unwrap();
+    assert_eq!(host.selection()["enabled"], false);
+    host.act("game.enabled", "true").unwrap();
+    assert!(host.saved().enabled);
+}
+
+#[test]
+fn a_replaced_component_folder_is_explained_in_the_language_of_the_request() {
+    let host = Host::enabled();
+    let link = host.files.0.join("link");
+    std::os::unix::fs::symlink(host.files.0.join("mako"), &link).unwrap();
+    let call = |language: &str| {
+        let request = json!({"context": {"language": language}, "action": null});
+        let host_facts = json!({"component_directory": link});
+        let params = json!({"host": host_facts, "request": request});
+        host.service.handle("native.view", params).unwrap_err()
+    };
+    assert!(call("pt-BR").message.contains("Devolva a pasta original"));
+    assert!(call("en").message.contains("Put the original folder back"));
+}

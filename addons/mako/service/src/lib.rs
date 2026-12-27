@@ -43,7 +43,13 @@ impl Service {
     pub fn handle(&self, method: &str, params: Value) -> Result<Value, RpcError> {
         let ServiceCall { host, request }: ServiceCall<Value> = decode(params)?;
         let root = host.component_directory;
-        peligames_addon_kit::files::check_directory(&root).map_err(error)?;
+        peligames_mako::files::check_directory(&root).map_err(|e| {
+            let text = match request["context"]["language"].as_str() {
+                Some(language) => native::Text::new(language),
+                None => native::Text::system(),
+            };
+            error(text.explain(&e))
+        })?;
         match method {
             "native.view" => native::view(self, &root, decode(request)?),
             "native.action" => native::action(self, &root, decode(request)?),

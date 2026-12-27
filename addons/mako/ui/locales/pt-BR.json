@@ -156,6 +156,8 @@
   "failure.current_version": "Esta é a versão em uso. Baixe outra antes de remover só esta.",
   "failure.in_use": "Um jogo usa esta versão do MAKO. Desligue o MAKO nesse jogo antes de remover.",
   "failure.runtime_missing": "O MAKO baixado está faltando ou incompleto. Baixe de novo em Gerenciar.",
+  "failure.folder": "A pasta onde o MAKO guarda os arquivos foi trocada por um atalho ou por um arquivo. Devolva a pasta original e tente de novo.",
+  "failure.extract": "O MAKO foi baixado, mas não pôde ser extraído. Confira o espaço livre no disco e baixe de novo.",
   "failure.component_folder": "A pasta do MAKO não está como o esperado e nada foi apagado. Confira a pasta em Gerenciar.",
   "failure.settings": "Este valor não é aceito. Escolha outro.",
   "failure.profile": "Os ajustes salvos do MAKO neste jogo não puderam ser usados. Use Redefinir e ligue de novo.",

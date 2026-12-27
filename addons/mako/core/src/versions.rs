@@ -1,6 +1,6 @@
 //! Stable release discovery and immutable runtime history. Updating never rewrites
 //! a runtime referenced by a game's launch profile.
-use super::{release, removal::ensure_unloaded, validate_runtime_at, Failure, Settings};
+use super::{files, release, validate_runtime_at, Failure, Settings};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::{fs, path::PathBuf};
@@ -43,7 +43,7 @@ pub fn builtin(backend: &str) -> Result<Release, String> {
 fn base(storage: &Path, backend: &str) -> Result<PathBuf, String> {
     release(backend)?;
     let path = storage.join(backend);
-    peligames_addon_kit::files::check_directory(&path)?;
+    files::check_directory(&path)?;
     Ok(path)
 }
 fn valid(backend: &str, r: &Release) -> bool {
@@ -291,7 +291,7 @@ pub fn installed(storage: &Path, backend: &str) -> Result<Vec<Installed>, String
     Ok(all)
 }
 pub fn remove_backup(storage: &Path, backend: String, version: String) -> Result<(), String> {
-    let _lock = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    let _lock = files::lock(storage)?;
     if current(storage, &backend)? == version {
         return Err(Failure::CurrentVersion.into());
     }
@@ -299,13 +299,13 @@ pub fn remove_backup(storage: &Path, backend: String, version: String) -> Result
         return Err(Failure::InUse.into());
     }
     let path = location(storage, &backend, &version)?;
-    peligames_addon_kit::files::check_directory(&path)?;
-    ensure_unloaded(std::slice::from_ref(&path))?;
+    files::check_directory(&path)?;
+    files::ensure_unloaded(std::slice::from_ref(&path))?;
     fs::remove_dir_all(path).map_err(|e| e.to_string())
 }
 pub fn uninstall(storage: &Path, backend: String) -> Result<(), String> {
     release(&backend)?;
-    let _lock = peligames_mod_config::DirectoryLock::acquire(storage)?;
+    let _lock = files::lock(storage)?;
     for runtime in installed(storage, &backend)? {
         if referenced(storage, &backend, &runtime.version)? {
             return Err(Failure::InUse.into());

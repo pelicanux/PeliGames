@@ -76,12 +76,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     Ok(command)
 }
 pub fn run(args: impl Iterator<Item = OsString>) -> Result<(), String> {
-    let language = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|value| !value.is_empty())
-        .unwrap_or_default();
-    start(args).map_err(|e| Text::new(&language).explain(&e))
+    start(args).map_err(|e| Text::system().explain(&e))
 }
 
 fn start(mut args: impl Iterator<Item = OsString>) -> Result<(), String> {

@@ -47,7 +47,8 @@ impl Game {
         }
         let name = context.game_name.clone().unwrap_or_else(|| "MAKO".into());
         let state = mako::game::inspect(root, key, profile.as_deref())?;
-        let stored = selection.is_some() || mako::profiles::selected(root, key)?.is_some();
+        let stored = selection.is_some()
+            || mako::profiles::selected(root, key).map_or(true, |saved| saved.is_some());
         let mut game = Self {
             key: key.clone(),
             name,

@@ -20,6 +20,15 @@ impl Text {
         })
     }
 
+    /// The language of the session, for errors outside a request of the interface.
+    pub(crate) fn system() -> Self {
+        let language = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .find(|value| !value.is_empty());
+        Self::new(&language.unwrap_or_default())
+    }
+
     pub(super) fn get(self, key: &'static str) -> &'static str {
         let found = self.0.get(key).map(String::as_str);
         debug_assert!(found.is_some(), "missing MAKO text: {key}");

@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 pub mod failure;
+pub mod files;
 pub use failure::Failure;
 pub mod settings;
 pub use settings::Settings;
@@ -50,7 +51,7 @@ pub fn find_lossless_dll(libraries: &[PathBuf]) -> Option<PathBuf> {
 }
 pub fn validate_runtime_at(path: &Path, backend: &str) -> Result<(), String> {
     release(backend)?;
-    peligames_addon_kit::files::check_directory(path)?;
+    files::check_directory(path)?;
     let files = &[
         "bin/mako-launch",
         "bin/mako-cli",
