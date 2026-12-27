@@ -4,18 +4,15 @@ use peligames_addon_kit::native_ui::{Launch, Selection};
 use peligames_afmf::Settings;
 use peligames_mangohud_layers as mangohud;
 
-/// Settings saved for the game. Values this version cannot use become the defaults.
+/// Settings saved for the game, read as the launch entrypoint does.
 pub(super) fn settings(launch: Option<&Launch>) -> Settings {
-    let Some(selection) = launch.and_then(|launch| launch.selection.as_ref()) else {
-        return Settings::default();
-    };
-    let saved = serde_json::from_value::<Settings>(selection.data.clone()).ok();
-    Settings {
-        enabled: selection.enabled,
-        ..saved
-            .filter(|saved| saved.validate().is_ok())
-            .unwrap_or_default()
-    }
+    launch
+        .and_then(|launch| launch.selection.as_ref())
+        .map(|selection| Settings {
+            enabled: selection.enabled,
+            ..Settings::from_saved(&selection.data)
+        })
+        .unwrap_or_default()
 }
 
 /// Asks the launcher to save the settings; the launch entrypoint receives the same data.

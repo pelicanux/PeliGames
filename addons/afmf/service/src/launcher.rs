@@ -12,9 +12,7 @@ pub fn command(context: LaunchContext, original: Vec<OsString>) -> Result<Comman
     if !context.component_directory.is_absolute() {
         return Err("Invalid component directory".into());
     }
-    let mut settings: Settings =
-        serde_json::from_value(context.settings).map_err(|error| error.to_string())?;
-    settings.validate()?;
+    let mut settings = Settings::from_saved(&context.settings);
     if settings.enabled && !management::state(&context.component_directory)?.ready {
         eprintln!("AFMF: runtime unavailable; starting the game without frame generation");
         settings.enabled = false;

@@ -111,6 +111,40 @@ fn choices_made_on_the_screens_reach_the_game() {
 }
 
 #[test]
+fn a_game_opens_with_what_the_screens_show_for_unusable_settings() {
+    let mut game = Game {
+        files: Fixture::new(),
+        service: Service::new().unwrap(),
+        selection: None,
+    };
+    game.files.runtime("1.3.1");
+    for data in [
+        json!({"enabled": true, "performance_mode": "balanced", "min_fps": 45}),
+        json!({"enabled": true, "min_fps": 300}),
+        json!({"enabled": true, "min_fps": "45"}),
+    ] {
+        game.selection = Some(Selection {
+            enabled: true,
+            data,
+        });
+        let request = json!({"context": game.context(), "action": null});
+        let call = json!({"host": {"component_directory": game.files.0}, "request": request});
+        let view = game.service.handle("native.view", call).unwrap();
+        let (main, options) = (&view["categories"][0], &view["categories"][1]);
+        assert!(main.to_string().contains("Applies the next time"));
+        assert!(options.to_string().contains("\"value\":30"));
+        let environment = game.environment();
+        for expected in [
+            "AFMF_ENABLE=1",
+            "AFMF_PERFORMANCE_MODE=auto",
+            "AFMF_MIN_FPS=30",
+        ] {
+            assert!(environment.contains(&expected.into()), "{environment:?}");
+        }
+    }
+}
+
+#[test]
 fn the_binary_tells_which_package_it_was_built_for() {
     let output = Command::new(env!("CARGO_BIN_EXE_peligames-afmf-service"))
         .arg("--package-info")
