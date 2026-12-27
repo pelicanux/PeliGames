@@ -973,11 +973,11 @@ mod tests {
         for raw in [
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../addons/optiscaler/manifest.json"
+                "/../../addons/optiscaler/manifest.native.json"
             )),
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../addons/anr/manifest.json"
+                "/../../addons/anr/manifest.native.json"
             )),
         ] {
             let manifest: peligames_addon_kit::manifest::Manifest =

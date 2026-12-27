@@ -69,8 +69,7 @@ impl Shell {
                     .filter_map(|i| i.selected.as_ref().and_then(|v| i.versions.get(v)))
                     .map(|v| &v.manifest)
                     .filter(|m| {
-                        (cfg!(test)
-                            || m.entrypoints.ui.as_deref() == Some("ui/index.native.json"))
+                        peligames_desktop::addons::has_native_ui(m)
                             && m.contributions.iter().any(|c| {
                                 matches!(
                                     c.target,
@@ -709,11 +708,11 @@ mod interaction_tests {
         for raw in [
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../addons/optiscaler/manifest.json"
+                "/../../addons/optiscaler/manifest.native.json"
             )),
             include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../addons/anr/manifest.json"
+                "/../../addons/anr/manifest.native.json"
             )),
         ] {
             let manifest: peligames_addon_kit::manifest::Manifest =

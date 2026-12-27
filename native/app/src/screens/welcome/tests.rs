@@ -58,7 +58,7 @@ fn the_steps_move_with_the_buttons_and_the_indicators(cx: &mut TestAppContext) {
     shell.read_with(cx, |shell, _| {
         assert!(shell.preferences.welcome_completed);
         // Without a choice of add-ons yet, the Hub explains itself.
-        assert!(shell.route == Route::AddonHub && shell.hub.guide);
+        assert!(shell.route == Route::AddonHub && shell.hub.guide.is_open());
     });
     shell.update(cx, |shell, cx| shell.greet(false, cx));
     cx.run_until_parked();
@@ -110,7 +110,7 @@ fn each_shortcut_opens_its_page(cx: &mut TestAppContext) {
         assert!(shown(cx).is_empty());
         shell.read_with(cx, |shell, _| match page {
             Some(page) => assert!(shell.route == Route::Settings && shell.settings_page == page),
-            None => assert!(shell.route == Route::AddonHub && !shell.hub.guide),
+            None => assert!(shell.route == Route::AddonHub && !shell.hub.guide.is_open()),
         });
     }
     open(&shell, cx);
