@@ -229,6 +229,70 @@ fn a_profile_opens_the_game_when_the_integration_and_the_overlay_are_both_gone()
 }
 
 #[test]
+fn an_epic_game_opens_through_the_integration_and_without_it_once_disabled() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    f.install("0.1.0", true);
+    let prefix = f.0.join("compat/game/pfx");
+    fs::create_dir_all(&prefix).unwrap();
+    let proton = f.0.join("Epic Proton");
+    let script = "#!/bin/sh\nprintf '%s\\n' \"${FIXTURE_VERSION-none}\" \"$@\"\n";
+    fs::write(&proton, script).unwrap();
+    fs::set_permissions(&proton, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut words = vec![env!("CARGO_BIN_EXE_pelirun").to_owned()];
+    words.extend(f.command().get_args().map(|word| word.to_str().unwrap().to_owned()));
+    words.push("__PELIGAMES_EPIC_PROTON__".into());
+    let routes = f.0.join("routes.json");
+    let content = serde_json::json!({"game": {
+        "id": "game", "compat": f.0.join("compat/game"), "prefix": prefix, "executable": null,
+        "proton": null, "command": words, "environment": {}, "arguments": ["last arg"],
+        "legacy_adapter": "",
+    }});
+    fs::write(&routes, content.to_string()).unwrap();
+    fs::set_permissions(&routes, fs::Permissions::from_mode(0o600)).unwrap();
+    let opened = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_pelirun"))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &f.0)
+            .env("WINEPREFIX", &prefix)
+            .arg("--epic-runtime")
+            .arg(&routes)
+            .arg("--")
+            .arg(&proton)
+            .args(["run", "game.exe"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        // The service prints its context first.
+        let text = String::from_utf8(output.stdout).unwrap();
+        text.lines().filter(|line| !line.starts_with('{')).map(str::to_owned).collect::<Vec<_>>()
+    };
+    assert_eq!(opened(), ["0.1.0", "run", "game.exe", "last arg"]);
+    f.store().enable("fixture-native", false, HOST, PLATFORM).unwrap();
+    assert_eq!(opened(), ["none", "run", "game.exe", "last arg"]);
+}
+
+#[test]
+fn a_sandbox_that_cannot_see_the_launcher_folder_opens_the_game_without_the_integration() {
+    let f = Fixture::new();
+    f.install("0.1.0", true);
+    let hidden = f.0.join("not visible here");
+    let mut words: Vec<_> = f.command().get_args().map(|word| word.to_owned()).collect();
+    assert_eq!(words[2], f.0);
+    words[2] = hidden.clone().into();
+    let output = Command::new(env!("CARGO_BIN_EXE_pelirun"))
+        .args(words)
+        .args(["/bin/sh", "-c", "printf '%s|%s' \"${FIXTURE_VERSION-none}\" \"$1\"; exit 19", "game", "an arg"])
+        .env_remove("FIXTURE_VERSION")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(19), "{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(output.stdout, b"none|an arg");
+    assert!(!hidden.exists());
+}
+
+#[test]
 fn tampered_payload_or_missing_capability_never_starts_a_game() {
     for native in [true, false] {
         let f = Fixture::new();

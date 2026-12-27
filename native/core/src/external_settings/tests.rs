@@ -530,6 +530,16 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
     assert!(f.configure(overlay, None).unwrap_err().contains("Flatpak"));
 }
 
+fn with_addon(enabled: bool) -> AdvancedSettings {
+    serde_json::from_value(serde_json::json!({
+        "schema_version": 2,
+        "addon_launch": {"frames": {
+            "enabled": enabled, "group": "frame-generation", "data": {"enabled": enabled},
+        }},
+    }))
+    .unwrap()
+}
+
 #[test]
 fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
     use crate::addon_launch::fixture;
@@ -541,14 +551,7 @@ fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
     let category = peligames_addon_kit::manifest::Category::FrameGeneration;
     fixture::install(&launcher, "frames", Some(category), true);
     let configured = |enabled: bool| {
-        let advanced = serde_json::from_value(serde_json::json!({
-            "schema_version": 2,
-            "addon_launch": {"frames": {
-                "enabled": enabled, "group": "frame-generation", "data": {"enabled": enabled},
-            }},
-        }))
-        .unwrap();
-        let saved = f.configure(advanced, None).unwrap();
+        let saved = f.configure(with_addon(enabled), None).unwrap();
         let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
         let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
         (export.line, profile.unwrap().unwrap().command)
@@ -560,6 +563,75 @@ fn steam_options_stay_fixed_while_the_profile_follows_the_selected_addon() {
     assert!(line.contains("/Peli Run/pelirun' --profile "), "{line}");
     assert_eq!(line_with_addon, line);
     assert_eq!(Path::new(&chain[0]), f.profiles.join("pelirun"));
+    assert_eq!(chain[1..3], ["--addon", "frames"]);
+    assert_eq!(chain[7..], plain);
+    assert_eq!(off, plain);
+}
+
+#[test]
+fn flatpak_steam_calls_the_pelirun_that_it_can_reach() {
+    use crate::addon_launch::fixture;
+    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+    let launcher = paths::app_root().unwrap();
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    let sandbox = f.home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::rename(f.home.join(".local/share/Steam"), &sandbox).unwrap();
+    f.game.flatpak = true;
+    f.game.external_id = "Steam:flatpak:42".into();
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher, "frames", Some(category), true);
+    let saved = f.configure(with_addon(true), None).unwrap();
+    let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+    let profile = profile_io::universal(Path::new(&export.profiles), &export.id);
+    fixture::clear(&launcher);
+    let command = profile.unwrap().unwrap().command;
+    // Outside its data the sandbox sees nothing; PeliRun then opens the game without the add-on.
+    let helper = steam::flatpak_directory(&f.home).unwrap().join("pelirun");
+    assert_eq!(Path::new(&command[0]), helper);
+    assert!(helper.is_file());
+    assert_eq!(command[1..3], ["--addon", "frames"]);
+    assert_eq!(command[7..], [crate::launch_profiles::profile::MARKER]);
+}
+
+#[test]
+fn an_epic_game_follows_the_selected_addon() {
+    use crate::addon_launch::fixture;
+    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+    let launcher = paths::app_root().unwrap();
+    let mut f = Fixture::new("Epic Games");
+    f.game.app_id = Some("space:item:game".into());
+    f.game.external_id = "Epic Games:native:epic:space:item:game".into();
+    let root = f.home.join(".local/share/com.epicgames.eglv2");
+    let runtime = root.join("compat/runtime/GE-Proton1");
+    fs::create_dir_all(&runtime).unwrap();
+    fs::create_dir_all(root.join("compat/compatdata/game/pfx")).unwrap();
+    fs::write(runtime.join("proton"), "#!/bin/sh\nexit 0\n").unwrap();
+    let installed = serde_json::json!({
+        "installationId": "one", "namespace": "space", "itemId": "item", "artifactId": "game",
+        "platform": "Windows", "complete": true, "dir": f.game.path, "launchExecutable": "game.exe",
+    });
+    let header = r#"{"version":1,"entries":1,"writtenAt":"2026-11-16T00:00:00Z"}"#;
+    fs::write(root.join("installations.jsonl"), format!("{header}\n{installed}\n")).unwrap();
+    let route = |enabled: bool| {
+        f.configure(with_addon(enabled), None).unwrap();
+        let routes = fs::read(root.join(".peligames-runtime/routes.json")).unwrap();
+        let routes: serde_json::Value = serde_json::from_slice(&routes).unwrap();
+        let command = routes["space:item:game"]["command"].clone();
+        serde_json::from_value::<Vec<String>>(command).unwrap()
+    };
+    let before = route(true);
+    let category = peligames_addon_kit::manifest::Category::FrameGeneration;
+    fixture::install(&launcher, "frames", Some(category), true);
+    let plain = route(false);
+    let chain = route(true);
+    let off = route(false);
+    fixture::clear(&launcher);
+    assert_eq!(plain, ["__PELIGAMES_EPIC_PROTON__"]);
+    assert_eq!(before, plain);
+    let helper = crate::launch_profiles::default_root().unwrap().join("pelirun");
+    assert_eq!(Path::new(&chain[0]), helper);
     assert_eq!(chain[1..3], ["--addon", "frames"]);
     assert_eq!(chain[7..], plain);
     assert_eq!(off, plain);
