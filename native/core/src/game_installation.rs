@@ -126,6 +126,31 @@ pub struct LauncherRecipe {
     pub dependencies: Vec<LauncherDependency>,
     #[serde(default)]
     pub mitigations: Vec<LauncherMitigation>,
+    pub executable: LauncherExecutable,
+}
+
+/// Where the installer leaves the program of the launcher, inside the prefix.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LauncherExecutable {
+    pub relative_paths: Vec<String>,
+}
+
+impl LauncherExecutable {
+    /// The only program the recipe expects in `prefix`, never one that a link takes outside it.
+    fn find(&self, prefix: &Path) -> Option<PathBuf> {
+        let root = prefix.canonicalize().ok()?;
+        let found: BTreeMap<PathBuf, PathBuf> = self
+            .relative_paths
+            .iter()
+            .filter_map(|relative| {
+                let path = prefix.join(relative);
+                let real = path.canonicalize().ok().filter(|real| real.starts_with(&root))?;
+                validate_executable(real.to_str()?).ok()?;
+                Some((real, path))
+            })
+            .collect();
+        (found.len() == 1).then(|| found.into_values().next()).flatten()
+    }
 }
 
 #[derive(Deserialize)]
@@ -542,13 +567,13 @@ fn build_install_command(
 }
 
 /// Registers newly discovered executables from `directory` into `installed-destinations.json`.
-/// A game without any keeps its registration, so its folder can be reused; a launcher does not.
+/// A game without any keeps its registration, so its folder can be reused. Of a launcher, given by
+/// its recipe and program, only that program is registered: its helpers are not games.
 pub fn scan_and_register_at<S, P, K>(
     index: &Path,
     request: &InstallationRequest,
     baseline: &BTreeSet<PathBuf>,
-    preferred_executable: Option<&Path>,
-    launcher_id: Option<&str>,
+    launcher: Option<(&LauncherRecipe, &Path)>,
 ) -> Result<Vec<InstalledEntry<S, P>>, String>
 where
     S: installation_records::Metadata + Default,
@@ -557,15 +582,20 @@ where
 {
     let directory = Path::new(&request.directory);
     let prefix = installation_layout::prefix_for(directory);
-    let mut candidates = discover_game_executables(&prefix, baseline);
-    if prefix != directory {
-        for extra in discover_game_executables(directory, baseline) {
-            if !candidates.contains(&extra) {
-                candidates.push(extra);
+    let candidates = if let Some((_, executable)) = launcher {
+        vec![executable.to_path_buf()]
+    } else {
+        let mut candidates = discover_game_executables(&prefix, baseline);
+        if prefix != directory {
+            for extra in discover_game_executables(directory, baseline) {
+                if !candidates.contains(&extra) {
+                    candidates.push(extra);
+                }
             }
         }
-    }
-    candidates.retain(|candidate| candidate != Path::new(&request.executable));
+        candidates.retain(|candidate| candidate != Path::new(&request.executable));
+        candidates
+    };
     let hints = installation_targets::discover(&prefix);
     let largest = candidates.iter().filter_map(|path| fs::metadata(path).ok())
         .map(|metadata| metadata.len()).max().unwrap_or_default();
@@ -586,27 +616,16 @@ where
         [(first, _), (second, _), ..] => *first >= 30 && first - second >= 25,
         [] => false,
     };
-    let preferred = preferred_executable.filter(|path| path.is_file());
-    let primary = preferred
-        .or_else(|| scored.first().map(|(_, path)| path.as_path()))
-        .map(Path::to_path_buf);
-    if let Some(id) = launcher_id {
-        write_launcher_marker(&prefix, id, primary.as_deref().ok_or(NO_EXECUTABLE)?)?;
+    if let Some((recipe, executable)) = launcher {
+        write_launcher_marker(&prefix, &recipe.id, executable)?;
     }
-    let mut candidates: Vec<_> = primary.iter().cloned().collect();
-    candidates.extend(
-        scored
-            .into_iter()
-            .map(|(_, path)| path)
-            .filter(|path| Some(path) != primary.as_ref()),
-    );
     let dir_str = directory.to_string_lossy().into_owned();
     let prefix_str = prefix.to_string_lossy().into_owned();
     let proton_str = paths::migrated_runner_path(&request.proton);
-    let entries: Vec<InstalledEntry<S, P>> = candidates
+    let entries: Vec<InstalledEntry<S, P>> = scored
         .into_iter()
         .enumerate()
-        .map(|(idx, exe)| {
+        .map(|(idx, (_, exe))| {
             let entry_name = if idx == 0 {
                 request.name.clone()
             } else {
@@ -622,7 +641,7 @@ where
                 .unwrap_or_else(|| dir_str.clone());
             InstalledEntry {
                 discovery_source: hints.get(&exe).map(|hint| hint.source.clone()),
-                recommended: idx == 0 && (preferred.is_some() || clearly_recommended),
+                recommended: idx == 0 && clearly_recommended,
                 shortcut: None,
                 profile: None,
                 launch_arguments: Vec::new(),
@@ -646,7 +665,7 @@ where
         installer: request.executable.clone(),
         cover_url: request.cover_url.clone(),
         entries: entries.clone(),
-        selected_executable: preferred.map(|path| path.to_string_lossy().into_owned()),
+        selected_executable: launcher.map(|(_, path)| path.to_string_lossy().into_owned()),
         overrides: Vec::new(),
         baseline: baseline
             .iter()
@@ -663,7 +682,7 @@ where
         profile_kind: K::default(),
     };
     installation_records::with_library_lock(index, || {
-        if launcher_id.is_none() {
+        if launcher.is_none() {
             installation_records::validate_available_name::<S, P, K>(
                 index, &request.name, Some(directory),
             )?;
@@ -682,7 +701,7 @@ pub fn run_installer_at<S, P, K>(
     index: &Path,
     paths: &ExecutionPaths,
     request: InstallationRequest,
-    launcher_id: Option<&str>,
+    launcher: Option<&LauncherRecipe>,
     cancel: &AtomicBool,
 ) -> Result<InstallationOutcome, String>
 where
@@ -701,7 +720,7 @@ where
         return Err("Informe uma pasta de destino absoluta.".into());
     }
     let proton = validate_proton(request.proton.trim())?;
-    if launcher_id.is_none() {
+    if launcher.is_none() {
         installation_records::validate_available_name::<S, P, K>(index, name, Some(&directory))?;
     }
     let owned_before = directory.exists()
@@ -755,6 +774,18 @@ where
             return Err(error);
         }
     };
+    let program = match launcher {
+        Some(recipe) => Some((
+            recipe,
+            recipe.executable.find(&prefix).ok_or_else(|| {
+                format!(
+                    "A instalação encerrou, mas o executável do launcher não foi confirmado. O prefixo e os logs foram preservados em {}.",
+                    directory.display()
+                )
+            })?,
+        )),
+        None => None,
+    };
     let registered = scan_and_register_at::<S, P, K>(
         index,
         &InstallationRequest {
@@ -765,12 +796,11 @@ where
             cover_url: request.cover_url.clone(),
         },
         &baseline,
-        None,
-        launcher_id,
+        program.as_ref().map(|(recipe, path)| (*recipe, path.as_path())),
     );
     let (entries, library_error) = match registered {
         Ok(entries) => (entries, None),
-        Err(error) if launcher_id.is_none() => (Vec::new(), Some(error)),
+        Err(error) if launcher.is_none() => (Vec::new(), Some(error)),
         Err(error) => return Err(error),
     };
     let primary_exe = entries
@@ -880,13 +910,13 @@ where
         index,
         paths,
         InstallationRequest {
-            name: recipe.name,
+            name: recipe.name.clone(),
             directory: directory.to_string_lossy().into_owned(),
             executable: installer.path.to_string_lossy().into_owned(),
             proton: proton.to_string_lossy().into_owned(),
             cover_url: None,
         },
-        Some(&recipe.id),
+        Some(&recipe),
         cancel,
     )
 }
@@ -1109,21 +1139,29 @@ printf 'installed\n'
         let _ = fs::remove_dir_all(root);
     }
 
-    /// Installs Ubisoft Connect from a local file whose signer is `organization`.
+    const UBISOFT: &str = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe";
+
+    /// Installs Ubisoft Connect from a local file whose signer is `organization`. Its installer
+    /// leaves `program`, relative to `drive_c`, and a larger helper beside it.
     fn install_signed_launcher(
         root: &Path,
         organization: &str,
+        program: &str,
     ) -> Result<InstallationOutcome, String> {
         let config = root.join("config/PeliGames");
         let runner = root.join("GE-test");
         let installer = root.join("UbisoftConnectInstaller.exe");
         make_executable(
             &runner.join("bin/wine"),
-            r#"#!/bin/sh
+            &format!(
+                r#"#!/bin/sh
 [ "$1" = wineboot ] && exit 0
-mkdir -p "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher"
-printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe"
-"#,
+program="$WINEPREFIX/drive_c/{program}"
+mkdir -p "$(dirname "$program")"
+printf 'MZ' > "$program"
+printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
+"#
+            ),
         );
         make_executable(&runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n");
         fs::create_dir_all(&config).unwrap();
@@ -1160,8 +1198,11 @@ printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/U
             "peligames-core-launcher-{}",
             uuid::Uuid::new_v4()
         ));
-        let outcome = install_signed_launcher(&root, "Ubisoft Entertainment SA").unwrap();
+        let outcome =
+            install_signed_launcher(&root, "Ubisoft Entertainment SA", UBISOFT).unwrap();
         let dest = root.join("Launchers/Ubisoft");
+        assert_eq!(Path::new(&outcome.executable), dest.join("drive_c").join(UBISOFT));
+        assert_eq!(outcome.entries, 1, "helpers are not games");
         assert!(is_launcher_prefix(&dest, Some(&outcome.executable)));
         assert!(dest.join(LAUNCHER_MARKER).is_file());
         let record: serde_json::Value =
@@ -1179,12 +1220,56 @@ printf 'MZ' > "$WINEPREFIX/drive_c/Program Files/Ubisoft/Ubisoft Game Launcher/U
     }
 
     #[test]
+    fn a_launcher_outside_the_expected_folder_is_not_registered() {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-core-launcher-missing-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let error =
+            install_signed_launcher(&root, "Ubisoft Entertainment SA", "Other/UbisoftConnect.exe")
+                .unwrap_err();
+        assert!(error.contains("o executável do launcher não foi confirmado"), "{error}");
+        let dest = root.join("Launchers/Ubisoft");
+        assert!(dest.join("drive_c/Other/UbisoftConnect.exe").is_file(), "nothing is deleted");
+        assert!(!dest.join(LAUNCHER_MARKER).exists() && !dest.join("installation.json").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_launcher_program_must_be_unique_valid_and_inside_the_prefix() {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-launcher-program-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let prefix = root.join("prefix");
+        fs::create_dir_all(prefix.join("1.0")).unwrap();
+        fs::write(root.join("Outside.exe"), b"MZ").unwrap();
+        fs::write(prefix.join("1.0/App.exe"), b"MZ").unwrap();
+        fs::write(prefix.join("Other.exe"), b"MZ").unwrap();
+        fs::write(prefix.join("Text.exe"), b"text").unwrap();
+        std::os::unix::fs::symlink("1.0", prefix.join("current")).unwrap();
+        std::os::unix::fs::symlink(root.join("Outside.exe"), prefix.join("Link.exe")).unwrap();
+        let find = |paths: &[&str]| {
+            LauncherExecutable { relative_paths: paths.iter().map(|p| p.to_string()).collect() }
+                .find(&prefix)
+        };
+        assert_eq!(find(&["Missing.exe", "Other.exe"]), Some(prefix.join("Other.exe")));
+        assert_eq!(find(&["current/App.exe"]), Some(prefix.join("current/App.exe")));
+        assert!(find(&["1.0/App.exe", "current/App.exe"]).is_some(), "the same program");
+        assert_eq!(find(&["1.0/App.exe", "Other.exe"]), None);
+        for rejected in ["Missing.exe", "Text.exe", "Link.exe", "../Outside.exe"] {
+            assert_eq!(find(&[rejected]), None, "{rejected}");
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn launcher_installer_of_another_publisher_never_starts() {
         let root = std::env::temp_dir().join(format!(
             "peligames-core-launcher-rejected-{}",
             uuid::Uuid::new_v4()
         ));
-        let error = install_signed_launcher(&root, "Attacker").unwrap_err();
+        let error = install_signed_launcher(&root, "Attacker", UBISOFT).unwrap_err();
         assert!(error.contains("Nenhum executável foi iniciado."), "{error}");
         assert!(!root.join("Launchers").exists());
         let _ = fs::remove_dir_all(&root);

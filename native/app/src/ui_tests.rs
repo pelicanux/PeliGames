@@ -2199,7 +2199,7 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
     std::fs::create_dir_all(runner.join("bin")).unwrap();
     std::fs::write(
         runner.join("bin/wine"),
-        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\nmkdir -p \"$WINEPREFIX/drive_c/EA\"\nprintf 'MZ' > \"$WINEPREFIX/drive_c/EA/EADesktop.exe\"\n",
+        "#!/bin/sh\n[ \"$1\" = wineboot ] && exit 0\ncd \"$WINEPREFIX\"\nfolder='drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop'\nmkdir -p \"$folder\"\nprintf 'MZ' > \"$folder/EALauncher.exe\"\n",
     )
     .unwrap();
     std::fs::write(runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n").unwrap();

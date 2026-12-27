@@ -369,8 +369,12 @@ REG
             runner.join("bin/wine"),
             r#"#!/bin/sh
 [ "$1" = wineboot ] && exit 0
-mkdir -p "$WINEPREFIX/drive_c/App"
-printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
+case "$1" in
+  *EAappInstaller.exe) program="Program Files/Electronic Arts/EA Desktop/EA Desktop/EALauncher.exe" ;;
+  *) program=App/PlayTarget.exe ;;
+esac
+mkdir -p "$(dirname "$WINEPREFIX/drive_c/$program")"
+printf 'MZ' > "$WINEPREFIX/drive_c/$program"
 "#,
         )
         .unwrap();
@@ -398,6 +402,8 @@ printf 'MZ' > "$WINEPREFIX/drive_c/App/PlayTarget.exe"
         assert_eq!(lib1.len(), 1);
         assert_eq!(lib1[0].category, None);
 
+        let installer = root.join("EAappInstaller.exe");
+        std::fs::write(&installer, b"MZinstaller").unwrap();
         let (_, lib2) = service
             .install_launcher(
                 &home,
