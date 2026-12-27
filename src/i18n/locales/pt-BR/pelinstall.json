@@ -137,5 +137,7 @@
   "close_older_peligames_versions_and_the_games_it_opened": "Feche versões antigas do PeliGames e os jogos abertos por ele, depois tente de novo.",
   "try_again": "Tentar de novo",
   "please_wait": "Aguarde…",
-  "review_before_continuing": "Confira antes de continuar"
+  "review_before_continuing": "Confira antes de continuar",
+  "proton_ge_is_not_installed_download_it": "O Proton-GE não está instalado. Baixe-o pelo PeliGames no link abaixo.",
+  "proton_ge_is_not_installed_download_it_or_search_steam": "O Proton-GE não está instalado. No link abaixo você pode baixá-lo pelo PeliGames ou ativar a busca das versões que a Steam já tem."
 }
