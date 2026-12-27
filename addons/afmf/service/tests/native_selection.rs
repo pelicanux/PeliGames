@@ -145,6 +145,37 @@ fn a_game_opens_with_what_the_screens_show_for_unusable_settings() {
 }
 
 #[test]
+fn a_choice_made_by_an_old_version_opens_the_game_and_is_replaced_by_the_first_one() {
+    let mut game = Game {
+        files: Fixture::new(),
+        service: Service::new().unwrap(),
+        selection: None,
+    };
+    game.files.runtime("1.3.1");
+    let own = json!({"enabled": true, "min_fps": 45, "pacing": false});
+    let script =
+        json!({"enabled": true, "legacy_profile": "/old/game.sh", "overlay_enabled": false});
+    for (data, min_fps, pacing) in [(own, 45, "1"), (script, 30, "0")] {
+        game.selection = Some(Selection {
+            enabled: true,
+            data,
+        });
+        let environment = game.environment();
+        assert!(environment.contains(&"AFMF_ENABLE=1".into()));
+        assert!(environment.contains(&format!("AFMF_MIN_FPS={min_fps}")));
+
+        // Pacing was off in the first one and on, the default, in the other.
+        let value = if pacing == "1" { "on" } else { "off" };
+        game.act("game.tuning.pacing", value);
+        let environment = game.environment();
+        assert!(environment.contains(&format!("AFMF_PACING={pacing}")));
+        assert!(environment.contains(&format!("AFMF_MIN_FPS={min_fps}")));
+        let saved = game.selection.as_ref().unwrap();
+        assert!(saved.enabled && saved.data.get("legacy_profile").is_none());
+    }
+}
+
+#[test]
 fn the_binary_tells_which_package_it_was_built_for() {
     let output = Command::new(env!("CARGO_BIN_EXE_peligames-afmf-service"))
         .arg("--package-info")
