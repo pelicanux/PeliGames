@@ -7,7 +7,8 @@ supplies game persistence and PeliRun facilities through the SDK.
 
 ## Use
 
-Enable the AFMF add-on in the Add-on Hub, then open a game → Frame generation → AFMF.
+Import the `.pg` package in the Add-on Hub, or use a published catalog package when
+available, and enable it. Then open a game → Frame generation → AFMF.
 The first time it opens in **Manage**: choose **Download** once for every game. The
 page then changes to **In this game**, where one switch turns AFMF on. Open the game
 through PeliGames as usual; there is no command or variable to copy.
@@ -39,8 +40,13 @@ settings are read through the generic host migration port and saved under the
 integration's identifier. The original runtime manifest remains unchanged;
 launch preparation creates a private manifest with an absolute library path.
 
-A version with incomplete files is listed apart and can only be removed. A download
-uses the newest compatible release, or 1.3.1 when the catalog does not answer.
+A version with incomplete files is listed apart and has to be removed before it is
+downloaded again. The first download uses the newest compatible release, or 1.3.1 when
+the catalog does not answer. An update downloads the version that the page offered and
+never replaces the one in use with an older one.
+
+Saved settings that this version cannot use become the defaults, on the screens and at
+launch alike.
 
 ## Service contract
 
@@ -101,8 +107,8 @@ cargo build --release --locked --manifest-path addons/afmf/service/Cargo.toml --
 ```
 
 `peligames-afmf-service --package-info` prints the manifest that the binary was built
-for. See the [package kit](../_infra/README.md) for packaging. The catalog entry has
-no artifact until a package is published and verified.
+for. See the [package kit](../_infra/README.md) for packaging. Add the catalog entry
+only with a published artifact and its verified size and SHA-256.
 
 The afmf-linux runtime retains its own license and notices. The integration's
 source uses the repository license.
