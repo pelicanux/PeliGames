@@ -10,7 +10,7 @@ use std::{
     os::{
         fd::AsRawFd,
         unix::{
-            fs::{FileTypeExt, OpenOptionsExt, PermissionsExt},
+            fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
             net::{UnixListener, UnixStream},
         },
     },
@@ -27,6 +27,8 @@ const RESTART_PARENT: &str = "PELIGAMES_RESTART_PARENT_PID";
 pub struct LauncherInstance {
     listener: UnixListener,
     socket: PathBuf,
+    /// Tells this socket apart from one that another launcher created at the same address.
+    created: (u64, u64),
     _lock: File,
 }
 
@@ -131,9 +133,11 @@ impl LauncherInstance {
         let listener = UnixListener::bind(&socket).map_err(|e| e.to_string())?;
         fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))
             .map_err(|e| e.to_string())?;
+        let created = file_identity(&socket).map_err(|e| e.to_string())?;
         Ok(Self {
             listener,
             socket,
+            created,
             _lock: lock,
         })
     }
@@ -155,9 +159,17 @@ impl LauncherInstance {
 }
 
 impl Drop for LauncherInstance {
+    /// The profile folder may have been replaced meanwhile, and the new one taken by another
+    /// launcher. While the folder is the same, the lock keeps every other launcher out.
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.socket);
+        if file_identity(&self.socket).is_ok_and(|current| current == self.created) {
+            let _ = fs::remove_file(&self.socket);
+        }
     }
+}
+
+fn file_identity(path: &Path) -> std::io::Result<(u64, u64)> {
+    fs::symlink_metadata(path).map(|meta| (meta.dev(), meta.ino()))
 }
 
 fn answer(mut stream: UnixStream, requests: &mpsc::UnboundedSender<OpenRequest>) {
@@ -289,6 +301,22 @@ mod tests {
         // It never served: the pending connection is dropped together with the ownership.
         drop(owner);
         assert!(waiting.join().unwrap().unwrap().is_some());
+    }
+
+    #[test]
+    fn leaving_a_replaced_profile_keeps_the_socket_of_its_new_owner() {
+        let home = profile();
+        let (root, aside) = (home.path().join("PeliGames"), home.path().join("replaced"));
+        fs::create_dir(&root).unwrap();
+        let previous = claim(&root, OpenRequest::Focus).unwrap().unwrap();
+        fs::rename(&root, &aside).unwrap();
+        fs::create_dir(&root).unwrap();
+        let owner = claim(&root, OpenRequest::Focus).unwrap().unwrap();
+        drop(previous);
+        let mut requests = owner.serve(OpenRequest::Focus).unwrap();
+        assert!(claim(&root, game("delivered")).unwrap().is_none());
+        assert_eq!(requests.0.blocking_recv(), Some(OpenRequest::Focus));
+        assert_eq!(requests.0.blocking_recv(), Some(game("delivered")));
     }
 
     #[test]
