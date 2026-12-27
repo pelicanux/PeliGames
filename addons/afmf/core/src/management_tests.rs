@@ -162,3 +162,42 @@ fn runtime_cannot_be_removed_while_a_native_process_maps_its_library() {
     management::remove(&f.0, "1.3.1").unwrap();
     assert!(!path.exists());
 }
+#[test]
+fn incomplete_versions_are_reported_and_can_be_removed() {
+    let f = Fixture::new();
+    let path = f.runtime("1.3.1");
+    fs::remove_file(path.join("afmf-linux.json")).unwrap();
+    let state = management::state(&f.0).unwrap();
+    assert!(!state.ready && state.versions.is_empty());
+    assert_eq!(state.damaged, ["1.3.1"]);
+    assert_eq!(state.downloadable(), "1.3.1");
+    assert!(management::remove(&f.0, "1.3.1")
+        .unwrap()
+        .damaged
+        .is_empty());
+    assert!(!path.exists());
+}
+#[test]
+fn a_newer_major_release_is_never_the_one_to_download() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.0.join("afmf")).unwrap();
+    let release = |version: &str| {
+        serde_json::json!({"checked":0,"release":{
+            "version":version,
+            "url":format!("https://github.com/serialexperimentslainnnn/afmf-linux/releases/download/v{version}/afmf-linux-{version}-x86_64.tar.xz"),
+            "hash":"0".repeat(64),
+        }})
+        .to_string()
+    };
+    for (latest, expected) in [("1.4.0", "1.4.0"), ("2.0.0", "1.3.1")] {
+        fs::write(f.0.join("afmf/release.json"), release(latest)).unwrap();
+        let state = management::state(&f.0).unwrap();
+        assert_eq!(state.latest, latest);
+        assert_eq!(state.downloadable(), expected);
+        assert_eq!(
+            download::release(&f.0, Some(expected)).unwrap().version,
+            expected
+        );
+    }
+    assert!(download::release(&f.0, Some("2.0.0")).is_err());
+}
