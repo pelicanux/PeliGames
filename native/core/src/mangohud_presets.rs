@@ -94,7 +94,7 @@ mod tests {
         let mut items = vec![];
         let mut s = mangohud_config::defaults();
         let blocks: Vec<serde_json::Value> =
-            serde_json::from_str(include_str!("../../../src/config/mangohudLayout.json")).unwrap();
+            serde_json::from_str(include_str!("../config/mangohudLayout.json")).unwrap();
         let order = blocks
             .iter()
             .rev()

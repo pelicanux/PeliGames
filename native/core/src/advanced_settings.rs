@@ -42,7 +42,7 @@ pub struct OptionSpec {
 
 /// Bundled catalog of per-game advanced options from `src/config/advancedOptions.json`.
 pub fn catalog() -> Vec<OptionSpec> {
-    serde_json::from_str(include_str!("../../../src/config/advancedOptions.json"))
+    serde_json::from_str(include_str!("../config/advancedOptions.json"))
         .expect("invalid bundled advanced options")
 }
 
@@ -344,7 +344,7 @@ impl AdvancedSettings {
             return Err("Configuração de DLL inválida.".into());
         }
         let rules: Rules =
-            serde_json::from_str(include_str!("../../../src/config/advancedRules.json"))
+            serde_json::from_str(include_str!("../config/advancedRules.json"))
                 .expect("invalid bundled advanced rules");
         for [id, dependency, message] in rules.dependencies {
             if self.on(&id) && !self.on(&dependency) {

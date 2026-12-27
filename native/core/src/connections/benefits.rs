@@ -38,7 +38,7 @@ pub fn verify(status: &Status, now: u64) -> Option<Claims> {
         return None;
     }
     let key: Key = serde_json::from_str(include_str!(
-        "../../../../src/theme/discordEntitlementKey.json"
+        "../../config/discordEntitlementKey.json"
     ))
     .ok()?;
     if key.kty != "EC" || key.crv != "P-256" {

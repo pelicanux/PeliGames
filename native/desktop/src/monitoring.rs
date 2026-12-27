@@ -68,7 +68,7 @@ pub struct EditorData {
 pub fn specs() -> Vec<Spec> {
     static DATA: std::sync::OnceLock<Vec<Spec>> = std::sync::OnceLock::new();
     DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../src/config/mangohudOptions.json"))
+        serde_json::from_str(include_str!("../../core/config/mangohudOptions.json"))
             .expect("MangoHUD catalog")
     })
     .clone()
@@ -76,7 +76,7 @@ pub fn specs() -> Vec<Spec> {
 pub fn blocks() -> Vec<Block> {
     static DATA: std::sync::OnceLock<Vec<Block>> = std::sync::OnceLock::new();
     DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../src/config/mangohudLayout.json"))
+        serde_json::from_str(include_str!("../../core/config/mangohudLayout.json"))
             .expect("MangoHUD layout")
     })
     .clone()
@@ -84,7 +84,7 @@ pub fn blocks() -> Vec<Block> {
 pub fn editor() -> EditorData {
     static DATA: std::sync::OnceLock<EditorData> = std::sync::OnceLock::new();
     DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../src/config/mangohudEditor.json"))
+        serde_json::from_str(include_str!("../../core/config/mangohudEditor.json"))
             .expect("MangoHUD editor")
     })
     .clone()

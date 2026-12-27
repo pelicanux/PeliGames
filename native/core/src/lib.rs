@@ -81,10 +81,8 @@ pub mod addon_store;
 pub mod reports;
 pub mod storage;
 
-#[path="../../../src-tauri/src/core/pe_imports.rs"]
-mod pe_imports;
-#[path="../../../src-tauri/src/core/game_executable.rs"]
 mod game_executable;
+mod pe_imports;
 pub mod game_mod_paths;
 
 mod prefix_preparation;
