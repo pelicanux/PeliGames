@@ -2,6 +2,8 @@ use super::{Action, Control, DesktopServices, Panel, View, ui};
 use gpui::{
     AppContext, Context, Focusable, InteractiveElement, Modifiers, Styled, TestAppContext, point, px, size,
 };
+mod panes;
+
 fn fixture(cx: &mut Context<Panel>) -> (std::path::PathBuf, Panel) {
     let root =
         std::env::temp_dir().join(format!("peligames-native-addon-ui-{}", std::process::id()));

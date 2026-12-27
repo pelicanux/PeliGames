@@ -21,9 +21,10 @@ pub fn save(
             service.saving_preset = id == "profile.open-save";
             return Ok(());
         }
+        "profile.select-preset" if value.is_empty() => return desktop.monitoring_unload_preset(),
         "profile.select-preset" => {
-            service.selected_preset = value.to_owned();
-            return Ok(());
+            settings = desktop.monitoring_load_preset(value)?;
+            return refresh_preview(service, desktop, &settings);
         }
         "profile.save" => {
             let name = value.trim();
@@ -35,26 +36,10 @@ pub fn save(
             return Ok(());
         }
         "profile.remove" => {
-            if !service.selected_preset.is_empty() {
-                desktop.monitoring_remove_preset(service.selected_preset.clone())?;
-                service.selected_preset.clear();
+            if let Some(preset) = desktop.monitoring_loaded_preset()? {
+                desktop.monitoring_remove_preset(preset.name)?;
             }
             return Ok(());
-        }
-        "profile.apply" => {
-            let preset = desktop
-                .monitoring_presets()?
-                .into_iter()
-                .find(|preset| preset.name == service.selected_preset)
-                .ok_or("Perfil indisponível.")?;
-            let existing = settings;
-            settings = monitoring::defaults();
-            settings.extend(preset.settings);
-            for key in ["launcher_enabled", "launcher_sync_system"] {
-                if let Some(value) = existing.get(key) {
-                    settings.insert(key.into(), value.clone());
-                }
-            }
         }
         "profile.style" => {
             if !monitoring::editor()
@@ -64,6 +49,8 @@ pub fn save(
             {
                 return Err("Estilo inválido.".into());
             }
+            // Another starting point, not a change to the preset that was loaded.
+            desktop.monitoring_unload_preset()?;
             settings = monitoring::apply_preset(value, &settings);
         }
         "profile.layout" => {
@@ -80,7 +67,10 @@ pub fn save(
             settings.insert("launcher_hud_order".into(), json!(value));
             settings.insert("launcher_hud_custom_order".into(), json!(""));
         }
-        "profile.reset" => settings = monitoring::defaults(),
+        "profile.reset" => {
+            desktop.monitoring_unload_preset()?;
+            settings = monitoring::defaults();
+        }
         "profile.reset-appearance" => settings = monitoring::appearance_defaults(&settings),
         "profile.move-group" | "profile.move-block" => {
             let (from, to) = value.split_once(':').ok_or("Ordem inválida.")?;
@@ -188,8 +178,16 @@ pub fn save(
         }
     }
     desktop.monitoring_save(&settings)?;
+    refresh_preview(service, desktop, &settings)
+}
+
+fn refresh_preview(
+    service: &Service,
+    desktop: &DesktopServices,
+    settings: &Settings,
+) -> Result<(), String> {
     if service.preview {
-        desktop.monitoring_update_preview(&settings)?;
+        desktop.monitoring_update_preview(settings)?;
     }
     Ok(())
 }

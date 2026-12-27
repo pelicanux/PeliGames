@@ -3,6 +3,8 @@ mod editor;
 mod game;
 mod preview;
 mod profile;
+#[cfg(test)]
+mod tests;
 mod view;
 
 use editor::EditorTab;
@@ -27,7 +29,6 @@ struct Service {
     hub_tab: EditorTab,
     game_tab: EditorTab,
     saving_preset: bool,
-    selected_preset: String,
     game_id: Option<String>,
     gpus: Option<Vec<peligames_desktop::monitoring::GpuInfo>>,
 }
