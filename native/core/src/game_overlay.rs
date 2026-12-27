@@ -196,6 +196,10 @@ fn mirror_preferences(root: &Path, sandbox: &Path) -> Result<(), String> {
     }
 }
 
+/// Held by the tests that install into the launcher folder, which the whole test process shares.
+#[cfg(test)]
+pub(crate) static LAUNCHER_FOLDER: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 #[path = "game_overlay/tests.rs"]
 mod tests;

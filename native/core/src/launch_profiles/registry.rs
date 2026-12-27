@@ -174,8 +174,11 @@ mod tests {
     use super::*;
     use crate::{
         advanced_settings::AdvancedSettings,
-        launch_profiles::{UNIVERSAL_VERSION, export_launch_profile_at, find},
+        game_overlay,
+        launch_profiles::{UNIVERSAL_VERSION, export_launch_profile_at, find, profile::MARKER},
+        paths,
     };
+    use std::os::unix::fs::PermissionsExt;
 
     const HELPER: &[u8] = b"#!/bin/sh\n";
 
@@ -285,6 +288,52 @@ mod tests {
         assert_eq!(old.environment["FOO"].as_deref(), Some("bar"));
         assert_eq!(old.source["flatpak"], true);
         assert_eq!(old.app_id, 42);
+    }
+
+    #[test]
+    fn the_overlay_leaves_a_profile_when_it_is_turned_off() {
+        let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+        let mut fixture = Fixture::new();
+        let mut saved = |choice: Option<bool>| {
+            fixture.settings.overlay_enabled = choice;
+            let (_, id) = fixture.export("Game");
+            refresh_all_at(&fixture.root).unwrap();
+            profile_io::universal(&fixture.profiles(), &id).unwrap().unwrap()
+        };
+        let on = saved(Some(true));
+        assert!(on.command[0].ends_with(game_overlay::RUNNER));
+        assert_eq!(on.command[1..], ["--", MARKER]);
+        assert_eq!(on.environment["PELI_OVERLAY_GENERAL"].as_deref(), Some("1"));
+        assert!(on.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+        let off = saved(Some(false));
+        assert_eq!(off.command, [MARKER]);
+        assert_eq!(off.environment["PELI_OVERLAY_DISABLED"].as_deref(), Some("1"));
+        assert!(!off.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+    }
+
+    #[test]
+    fn a_profile_survives_when_the_overlay_cannot_be_installed_again() {
+        let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+        let mut fixture = Fixture::new();
+        let (_, plain) = fixture.export("Plain");
+        fixture.settings.overlay_enabled = Some(true);
+        let (_, overlay) = fixture.export("Overlay");
+        let file = format!("{plain}.json");
+        fixture.rewrite(&plain, &file, |v| v["environment"] = serde_json::json!({}));
+        let kept = fs::read(fixture.profiles().join(format!("{overlay}.json"))).unwrap();
+
+        // Other people of this computer could change what the game loads from here.
+        let component = paths::app_path("Overlay").unwrap();
+        fs::set_permissions(&component, fs::Permissions::from_mode(0o755)).unwrap();
+        let result = refresh_all_at(&fixture.root);
+        fs::set_permissions(&component, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let error = result.unwrap_err();
+        assert!(error.starts_with(&format!("{overlay}: ")) && !error.contains('\n'), "{error}");
+        let after = fs::read(fixture.profiles().join(format!("{overlay}.json"))).unwrap();
+        assert_eq!(after, kept);
+        let plain = profile_io::universal(&fixture.profiles(), &plain).unwrap().unwrap();
+        assert_eq!(plain.environment["FOO"].as_deref(), Some("bar"));
     }
 
     #[test]

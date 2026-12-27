@@ -967,6 +967,50 @@ mod tests {
     }
 
     #[test]
+    fn the_overlay_is_the_last_tool_before_the_game() {
+        let mangohud = std::env::temp_dir()
+            .join(format!("peligames-command-order-{}", uuid::Uuid::new_v4()));
+        let overlay = Overlay {
+            runner: "/c/peligames-overlay-run".into(),
+            root: "/c".into(),
+        };
+        // Gamescope and MangoHud refuse each other, and the unfocused limit brings MangoHud.
+        let gamescope = serde_json::json!({
+            "launch_backend": "gamescope",
+            "gamescope": {"model_version": 2, "adaptive_sync": true},
+        });
+        let limiter = serde_json::json!({"background_fps": 30});
+        for (mut settings, tools) in [
+            (gamescope, ["/tools/gamescope", "/tools/gamemoderun"]),
+            (limiter, ["/tools/mangohud", "/tools/gamemoderun"]),
+        ] {
+            settings["schema_version"] = 2.into();
+            settings["overlay_enabled"] = true.into();
+            settings["options"] = serde_json::json!({"gamemode": true});
+            settings["wrappers"] = serde_json::json!([
+                {"program": "own-tool", "arguments": "--flag", "enabled": true},
+            ]);
+            let command = configured_launch_command_at(
+                &mangohud,
+                Path::new("/usr/bin/umu-run"),
+                Some(&serde_json::from_value(settings).unwrap()),
+                Some(&overlay),
+                |tool| Ok(Path::new("/tools").join(tool)),
+            );
+            let words = words(&command.unwrap());
+            assert_eq!(words[..2], ["/tools/own-tool", "--flag"]);
+            let end = words.len() - 3;
+            let found: Vec<_> = words[2..end]
+                .iter()
+                .filter(|word| word.starts_with("/tools/"))
+                .collect();
+            assert_eq!(found, tools);
+            assert_eq!(words[end..], ["/c/peligames-overlay-run", "--", "/usr/bin/umu-run"]);
+        }
+        let _ = std::fs::remove_dir_all(&mangohud);
+    }
+
+    #[test]
     fn an_unpublished_overlay_leaves_the_command_of_the_other_tools() {
         let mut command = std::process::Command::new("/usr/bin/gamemoderun");
         command

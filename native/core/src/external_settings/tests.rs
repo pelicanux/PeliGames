@@ -456,14 +456,19 @@ fn flatpak_steam_keeps_its_runtime_and_proton_mapping_separate() {
 
 #[test]
 fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
+    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
     let mut f = Fixture::new("Steam");
     f.steam();
     let overlay = AdvancedSettings {
         overlay_enabled: Some(true),
         ..Default::default()
     };
-    let profile = |f: &Fixture| {
-        let saved = f.configure(overlay.clone(), None).unwrap();
+    let turned_off = AdvancedSettings {
+        overlay_enabled: Some(false),
+        ..Default::default()
+    };
+    let profile = |f: &Fixture, settings: &AdvancedSettings| {
+        let saved = f.configure(settings.clone(), None).unwrap();
         let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
         let folder = Path::new(&export.profiles).to_path_buf();
         // Refreshing at startup must not move it back to the launcher folder.
@@ -475,14 +480,21 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
         assert_eq!(profile.command[marker - 1], "--");
         PathBuf::from(&profile.command[marker - 2])
     };
+    let without_overlay = |profile: &crate::launch_profiles::profile::Profile| {
+        assert_eq!(profile.command, [crate::launch_profiles::profile::MARKER]);
+        assert!(!profile.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+        assert_eq!(profile.environment["PELI_OVERLAY_GENERAL"].as_deref(), Some("0"));
+        assert_eq!(profile.environment["PELI_OVERLAY_DISABLED"].as_deref(), Some("1"));
+    };
     let launcher = paths::app_root().unwrap();
-    let native = profile(&f);
+    let native = profile(&f, &overlay);
     assert!(runner(&native).starts_with(&launcher));
     assert!(runner(&native).is_file());
     assert_eq!(
         native.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
         launcher.to_str()
     );
+    without_overlay(&profile(&f, &turned_off));
 
     let sandbox = f
         .home
@@ -493,13 +505,15 @@ fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
     f.game.external_id = "Steam:flatpak:42".into();
     let folder = steam::flatpak_directory(&f.home).unwrap();
     assert!(folder.starts_with(sandbox.canonicalize().unwrap()));
-    let sandboxed = profile(&f);
+    let sandboxed = profile(&f, &overlay);
     assert!(runner(&sandboxed).starts_with(&folder));
     assert!(runner(&sandboxed).is_file());
     assert_eq!(
         sandboxed.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
         folder.to_str()
     );
+    without_overlay(&profile(&f, &turned_off));
+    profile(&f, &overlay);
 
     // MangoHud would come from this computer, where that Steam cannot run it.
     let limited = AdvancedSettings {

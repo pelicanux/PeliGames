@@ -6,7 +6,7 @@ use std::{fs, io::Read, path::Path};
 mod physical_key;
 
 pub(super) const PREFERENCES: &str = "frame-overlay.json";
-const PREFERENCES_LIMIT: u64 = 65536;
+pub(super) const PREFERENCES_LIMIT: u64 = 65536;
 const DEFAULT_SHORTCUT: &str = "F8";
 
 pub(super) fn read_preferences(root: &Path) -> Result<Option<Vec<u8>>, String> {

@@ -1,4 +1,4 @@
-use super::*;
+use super::{shortcut::PREFERENCES_LIMIT, *};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 #[cfg(not(feature = "game-overlay"))]
