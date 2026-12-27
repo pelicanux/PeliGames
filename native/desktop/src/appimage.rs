@@ -23,15 +23,19 @@ impl DesktopServices {
         let result = (|| {
             let image =
                 pelinstall::running_appimage().ok_or("O PeliGames não está rodando como AppImage.")?;
-            let command = appimage::install(&image, &Layout::of_user(self.root())?, ICON)?;
+            let start = |command: &Path| {
+                crate::startup::start_updated(command).map_err(|error| {
+                    format!(
+                        "PeliGames instalado em {}, mas não foi possível abri-lo: {error}",
+                        command.display()
+                    )
+                })
+            };
+            let layout = Layout::of_user(self.root())?;
+            let command = appimage::install(&image, &layout, ICON, &start)?;
             // The AppImage file is gone: the games' shortcuts now start the installed command.
             self.redirect_program_shortcuts(home, &command);
-            crate::startup::start_updated(&command).map_err(|error| {
-                format!(
-                    "PeliGames instalado em {}, mas não foi possível abri-lo: {error}",
-                    command.display()
-                )
-            })
+            Ok(())
         })();
         self.log_result("Instalação do AppImage", &result);
         result

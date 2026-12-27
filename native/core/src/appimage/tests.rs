@@ -58,6 +58,11 @@ fn no_staging_left(layout: &Layout) -> bool {
         .all(|file| !file.unwrap().file_name().to_string_lossy().starts_with('.'))
 }
 
+fn opens(command: &Path) -> Result<(), String> {
+    assert!(is_file(command));
+    Ok(())
+}
+
 #[test]
 fn installing_extracts_the_appimage_with_its_command_and_menu_entries() {
     use std::os::unix::fs::PermissionsExt;
@@ -68,7 +73,7 @@ fn installing_extracts_the_appimage_with_its_command_and_menu_entries() {
     symlink("PeliGames.AppImage", layout.bin.join("peligames")).unwrap();
     let source = folder.image("PeliGames-x86_64.AppImage", "1");
 
-    let command = install(&source, &layout, b"<svg/>").unwrap();
+    let command = install(&source, &layout, b"<svg/>", &opens).unwrap();
     assert_eq!(command, layout.command());
     let app = layout.root().join("app");
     assert_eq!(read(app.join("version")), "1");
@@ -88,7 +93,7 @@ fn installing_extracts_the_appimage_with_its_command_and_menu_entries() {
     assert!(no_staging_left(&layout));
 
     // Installing again keeps the version it replaced.
-    install(&folder.image("again.AppImage", "2"), &layout, b"<svg/>").unwrap();
+    install(&folder.image("again.AppImage", "2"), &layout, b"<svg/>", &opens).unwrap();
     assert_eq!(read(app.join("version")), "2");
     assert_eq!(read(layout.root().join("app.previous/version")), "1");
 }
@@ -98,15 +103,15 @@ fn a_failed_installation_changes_nothing_and_keeps_the_appimage() {
     let folder = Folder::new("failure");
     let layout = folder.layout();
     let broken = folder.program("broken.AppImage", "echo sem espaço >&2; exit 1");
-    let error = install(&broken, &layout, b"").unwrap_err();
+    let error = install(&broken, &layout, b"", &opens).unwrap_err();
     assert_eq!(error, "Não foi possível extrair o AppImage: sem espaço");
     assert!(broken.is_file() && no_staging_left(&layout));
     assert!(!layout.command().exists() && !layout.applications().exists());
 
     // One without contents is refused too, and an installed version survives it.
-    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"").unwrap();
+    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"", &opens).unwrap();
     let empty = folder.program("empty.AppImage", "mkdir squashfs-root");
-    assert!(install(&empty, &layout, b"").is_err());
+    assert!(install(&empty, &layout, b"", &opens).is_err());
     assert_eq!(read(layout.root().join("app/version")), "1");
     assert!(empty.is_file() && no_staging_left(&layout));
 
@@ -114,8 +119,26 @@ fn a_failed_installation_changes_nothing_and_keeps_the_appimage() {
     let blocked = folder.image("blocked.AppImage", "2");
     fs::remove_dir_all(layout.applications()).unwrap();
     fs::write(layout.applications(), "").unwrap();
-    assert!(install(&blocked, &layout, b"").is_err());
+    assert!(install(&blocked, &layout, b"", &opens).is_err());
     assert!(blocked.is_file());
+}
+
+#[test]
+fn an_installed_copy_that_does_not_open_keeps_the_appimage() {
+    let folder = Folder::new("start");
+    let layout = folder.layout();
+    let image = folder.image("PeliGames.AppImage", "1");
+    fs::create_dir_all(&layout.bin).unwrap();
+    let old = layout.bin.join("PeliGames.AppImage");
+    fs::write(&old, "0.3.2").unwrap();
+    let refused = |_: &Path| Err("permission denied".into());
+    let error = install(&image, &layout, b"", &refused).unwrap_err();
+    assert_eq!(error, "permission denied");
+    assert!(image.is_file() && old.is_file());
+
+    // The same file installs once the copy can open.
+    install(&image, &layout, b"", &opens).unwrap();
+    assert!(!image.exists() && !old.exists());
 }
 
 #[test]
@@ -124,7 +147,7 @@ fn the_terminal_command_of_the_user_is_never_replaced() {
     let layout = folder.layout();
     fs::create_dir_all(&layout.bin).unwrap();
     fs::write(layout.bin.join("peligames"), "own").unwrap();
-    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"").unwrap();
+    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"", &opens).unwrap();
     assert_eq!(read(layout.bin.join("peligames")), "own");
     let removal = Removal::installed(&layout).unwrap();
     assert!(!removal.paths().contains(&layout.bin.join("peligames")));
@@ -152,7 +175,7 @@ fn exec(command: &Path) -> String {
 fn a_removal_lists_only_what_belongs_to_the_installation() {
     let folder = Folder::new("removal");
     let layout = folder.layout();
-    let command = install(&folder.image("PeliGames.AppImage", "1"), &layout, b"").unwrap();
+    let command = install(&folder.image("PeliGames.AppImage", "1"), &layout, b"", &opens).unwrap();
     let desktop = folder.0.join("Desktop");
     let game = desktop.join("game.desktop");
     shortcut(&game, &format!("{} --launch-game \"/games/a.exe\"", exec(&command)));
@@ -184,7 +207,7 @@ fn a_removal_lists_only_what_belongs_to_the_installation() {
 fn removing_an_opened_appimage_keeps_the_installed_one() {
     let folder = Folder::new("loose");
     let layout = folder.layout();
-    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"").unwrap();
+    install(&folder.image("PeliGames.AppImage", "1"), &layout, b"", &opens).unwrap();
     let image = folder.image("PeliGames.AppImage", "2");
     let game = folder.0.join("Desktop/game.desktop");
     shortcut(&game, &format!("{} --launch-game a", exec(&image)));
@@ -233,7 +256,7 @@ fn a_profile_inside_the_installation_refuses_to_install_and_to_remove() {
             profile,
             ..layout.clone()
         };
-        assert!(install(&image, &overlapping, b"").unwrap_err().contains("XDG"));
+        assert!(install(&image, &overlapping, b"", &opens).unwrap_err().contains("XDG"));
         assert!(image.is_file() && !root.exists());
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("accounts.json"), "keep").unwrap();
@@ -245,6 +268,6 @@ fn a_profile_inside_the_installation_refuses_to_install_and_to_remove() {
         profile: folder.0.join("share/PeliGames-profile"),
         ..layout
     };
-    install(&image, &apart, b"").unwrap();
+    install(&image, &apart, b"", &opens).unwrap();
     assert!(Removal::installed(&apart).is_ok());
 }

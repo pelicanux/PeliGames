@@ -84,9 +84,15 @@ pub(crate) fn command_in(root: &Path) -> PathBuf {
     root.join("peligames")
 }
 
-/// Installs the AppImage file `source`, with its menu entries, and returns the command to start.
-/// The file is only removed once everything else is in place, so a failure can be tried again.
-pub fn install(source: &Path, layout: &Layout, icon: &[u8]) -> Result<PathBuf, String> {
+/// Installs the AppImage file `source`, with its menu entries, and calls `start` with the command
+/// of the installed copy. The file is only removed once that copy starts, so a failure can be tried
+/// again.
+pub fn install(
+    source: &Path,
+    layout: &Layout,
+    icon: &[u8],
+    start: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     layout.check_profile()?;
     let root = layout.root();
     let app = extract(source, &root)
@@ -95,8 +101,13 @@ pub fn install(source: &Path, layout: &Layout, icon: &[u8]) -> Result<PathBuf, S
     write_command(&app, &root, &command)?;
     link_command(&command, &layout.bin);
     register(layout, icon)?;
-    if !source.starts_with(&root) && is_file(source) {
-        let _ = fs::remove_file(source);
+    start(&command)?;
+    if !source.starts_with(&root) {
+        remove_file(source);
+    }
+    // A test release installed the AppImage file itself here.
+    for name in ["PeliGames.AppImage", "PeliGames.AppImage.previous"] {
+        remove_file(&layout.bin.join(name));
     }
     Ok(command)
 }
@@ -123,13 +134,6 @@ fn link_command(command: &Path, bin: &Path) {
     };
     if free {
         let _ = symlink(command, &link);
-    }
-    // A test release installed the AppImage file itself here.
-    for name in ["PeliGames.AppImage", "PeliGames.AppImage.previous"] {
-        let file = bin.join(name);
-        if is_file(&file) {
-            let _ = fs::remove_file(file);
-        }
     }
 }
 
@@ -193,6 +197,12 @@ fn resolved(path: &Path) -> Result<PathBuf, String> {
     let real = existing.canonicalize().map_err(|error| error.to_string())?;
     // Joining nothing would leave a slash at the end.
     Ok(real.join(rest).components().collect())
+}
+
+fn remove_file(path: &Path) {
+    if is_file(path) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 fn is_file(path: &Path) -> bool {
