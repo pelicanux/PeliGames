@@ -82,7 +82,7 @@ impl Panel {
                     .into_any_element()
             }
             Control::Select { id, label, value, choices, enabled } => {
-                self.render_select(id, label, value, choices, enabled, cx)
+                self.render_select(id, label, value, choices, enabled, SelectWidth::Field, cx)
             }
             Control::Switch { appearance, id, label, hint, enabled, checked, on, off } => {
                 self.render_switch(appearance, id, label, hint, enabled, checked, on, off, cx)
@@ -220,7 +220,8 @@ impl Panel {
         }
     }
 
-    fn render_select(&mut self, id: String, label: String, value: String, choices: Vec<ui::Choice>, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_select(&mut self, id: String, label: String, value: String, choices: Vec<ui::Choice>, enabled: bool, width: SelectWidth, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         let enabled = enabled && self.action_enabled(&id);
         let value = self.selected.get(&id).cloned().unwrap_or(value);
@@ -232,8 +233,9 @@ impl Panel {
         let btn_w = self.field_width().min(320.);
         let text_w = (btn_w - 42.).max(140.);
         let expandable = self.in_expandable_item;
+        let fits_content = width == SelectWidth::Content;
         div()
-            .when(expandable, |d| d.w(px(btn_w)).max_w_full())
+            .when(expandable && !fits_content, |d| d.w(px(btn_w)).max_w_full())
             .py(px(6.))
             .flex()
             .flex_col()
@@ -246,17 +248,17 @@ impl Panel {
                     .when(self.in_expandable_item, |d| d.bg(self.expandable_button_fill(cx)))
                     .debug_selector({ let id = id.clone(); move || format!("native-select-{id}") })
                     .relative()
-                    .w(px(btn_w))
+                    .when(!fits_content, |d| d.w(px(btn_w)))
                     .max_w_full()
                     .justify_between()
                     .when(is_open, |d| d.border_color(rgb(p.accent)).bg(accent.opacity(0.14)))
                     .when(!enabled, |d| d.opacity(0.45))
-                    .child(div().when(expandable, |d| d.flex_1()).when(!expandable, |d| d.w(px(text_w))).min_w_0().text_left().truncate().child(display))
+                    .child(div().when(expandable && !fits_content, |d| d.flex_1()).when(!expandable && !fits_content, |d| d.w(px(text_w))).min_w_0().text_left().truncate().child(display))
                     .child(icon(cx, "chevronDown").size(px(12.)).flex_shrink_0().text_color(rgb(if is_open { p.accent } else { p.text })))
                     .child(selection::anchor_tracker(tracker))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         if enabled {
-                            s.menu = if s.menu.as_ref().is_some_and(|m| m.0 == id) { None } else { Some((id.clone(), value.clone(), choices.clone(), anchor.clone())) };
+                            s.menu = if s.menu.as_ref().is_some_and(|m| m.0 == id) { None } else { Some((id.clone(), value.clone(), choices.clone(), anchor.clone(), width)) };
                             cx.notify();
                         }
                     })),

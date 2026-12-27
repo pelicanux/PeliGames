@@ -86,6 +86,97 @@ fn columns_match_the_original_and_dropdown_does_not_grow_the_layout(cx: &mut Tes
     std::fs::remove_dir_all(root.unwrap()).unwrap();
 }
 #[gpui::test]
+fn page_size_select_is_as_wide_as_its_label_and_so_is_its_menu(cx: &mut TestAppContext) {
+    let mut root = None;
+    let (_view, cx) = cx.add_window_view(|_, cx| {
+        let (r, mut p) = fixture(cx);
+        root = Some(r);
+        let mut view = (**p.view.as_ref().unwrap()).clone();
+        view.categories[0].sections[0].controls = vec![Control::Pagination {
+            page: 1,
+            total_pages: 3,
+            prev_id: "page_prev".into(),
+            next_id: "page_next".into(),
+            page_size_id: Some("page_size".into()),
+            page_size: Some("20".into()),
+            page_sizes: [20, 30, 40, 50]
+                .map(|n| ui::Choice {
+                    value: n.to_string(),
+                    label: format!("{n} por página"),
+                })
+                .into(),
+            enabled: true,
+        }];
+        p.view = Some(view.into());
+        p
+    });
+    cx.update(|w, _| w.activate_window());
+    cx.simulate_resize(size(px(1000.), px(700.)));
+    cx.run_until_parked();
+    let select = cx.debug_bounds("native-select-page_size").unwrap();
+    assert!(
+        select.size.width > px(60.) && select.size.width < px(180.),
+        "the page size select must hug its label: {select:?}"
+    );
+    cx.simulate_click(select.center(), Modifiers::default());
+    cx.run_until_parked();
+    let menu = cx.debug_bounds("native-dropdown").unwrap();
+    assert!(
+        menu.size.width >= select.size.width && menu.size.width < px(240.),
+        "the page size menu must stay compact: {menu:?} for {select:?}"
+    );
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+#[gpui::test]
+fn a_hero_carrying_the_page_title_replaces_the_text_header(cx: &mut TestAppContext) {
+    fn with_page(panel: &mut Panel, hero_title: &str) {
+        let mut view = (**panel.view.as_ref().unwrap()).clone();
+        view.subpage = Some(ui::Subpage {
+            title: "Lazy Builder".into(),
+            subtitle: "Palworld".into(),
+            breadcrumbs: Vec::new(),
+            back_id: "back".into(),
+            back_label: "Voltar".into(),
+            fullscreen: true,
+            sections: vec![ui::Section {
+                title: String::new(),
+                columns: false,
+                controls: vec![Control::MediaHero {
+                    title: hero_title.into(),
+                    subtitle: "Author · 1.0".into(),
+                    hint: String::new(),
+                    image_url: None,
+                    actions: Vec::new(),
+                }],
+            }],
+        });
+        panel.view = Some(view.into());
+    }
+    let mut root = None;
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let (r, mut p) = fixture(cx);
+        root = Some(r);
+        p.set_host_back_navigation(true);
+        with_page(&mut p, "Lazy Builder");
+        p
+    });
+    cx.update(|w, _| w.activate_window());
+    cx.simulate_resize(size(px(1000.), px(700.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("native-media-hero-title").is_some());
+    assert!(
+        cx.debug_bounds("native-subpage-title").is_none(),
+        "the page title must not be repeated above a hero that already shows it"
+    );
+    view.update(cx, |p, cx| {
+        with_page(p, "Another heading");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("native-subpage-title").is_some());
+    std::fs::remove_dir_all(root.unwrap()).unwrap();
+}
+#[gpui::test]
 fn a_save_leaves_other_controls_interactive(cx: &mut TestAppContext) {
     let mut root = None;
     let (view, cx) = cx.add_window_view(|_, cx| {

@@ -20,6 +20,15 @@ pub enum Event {
     SubpageChanged,
 }
 impl EventEmitter<Event> for Panel {}
+/// How wide a select button and its menu are drawn.
+#[derive(Clone, Copy, PartialEq)]
+enum SelectWidth {
+    /// The width of a form field.
+    Field,
+    /// Just wide enough for the selected label, as in compact toolbars and footers.
+    Content,
+}
+
 pub struct Panel {
     host: DesktopServices,
     id: String,
@@ -58,7 +67,7 @@ pub struct Panel {
     log: Option<controls::log_viewer::LogLines>,
     reduce_motion: bool,
     media: media_cache::MediaCache,
-    menu: Option<(String, String, Vec<ui::Choice>, Rc<Cell<Bounds<Pixels>>>)>,
+    menu: Option<(String, String, Vec<ui::Choice>, Rc<Cell<Bounds<Pixels>>>, SelectWidth)>,
     confirmation: Option<String>,
     capturing: Option<String>,
     capture_xkb: bool,
@@ -500,7 +509,20 @@ impl Panel {
             content = content.child(crumbs);
         }
 
-        let show_header = !sub.title.is_empty() || !sub.subtitle.is_empty()
+        // A page that opens with a hero carrying its own title is already headed by it.
+        let hero_is_heading = sub
+            .sections
+            .first()
+            .and_then(|section| section.controls.first())
+            .is_some_and(|control| {
+                matches!(control, Control::MediaHero { title, .. } if *title == sub.title)
+            });
+        let (page_title, page_subtitle) = if hero_is_heading {
+            Default::default()
+        } else {
+            (sub.title, sub.subtitle)
+        };
+        let show_header = !page_title.is_empty() || !page_subtitle.is_empty()
             || !(sub.fullscreen && self.host_back_navigation);
         let back_id = sub.back_id.clone();
         let mut header = div()
@@ -516,18 +538,21 @@ impl Panel {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(
-                        div()
-                            .text_size(px(if sub.fullscreen { 22. } else { 16. }))
-                            .font_weight(FontWeight::BOLD)
-                            .child(sub.title),
-                    )
-                    .when(!sub.subtitle.is_empty(), |d| {
+                    .when(!page_title.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .debug_selector(|| "native-subpage-title".into())
+                                .text_size(px(if sub.fullscreen { 22. } else { 16. }))
+                                .font_weight(FontWeight::BOLD)
+                                .child(page_title),
+                        )
+                    })
+                    .when(!page_subtitle.is_empty(), |d| {
                         d.child(
                             div()
                                 .text_size(px(12.5))
                                 .text_color(rgb(p.muted))
-                                .child(sub.subtitle),
+                                .child(page_subtitle),
                         )
                     }),
             );

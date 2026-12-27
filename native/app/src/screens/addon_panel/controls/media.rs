@@ -536,10 +536,17 @@ impl Panel {
             .min_w(px(220.))
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .child(div().text_size(px(18.)).font_weight(FontWeight::BOLD).child(title))
+            .gap(px(8.))
+            .child(
+                div()
+                    .debug_selector(|| "native-media-hero-title".into())
+                    .text_size(px(26.))
+                    .line_height(relative(1.2))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title),
+            )
             .when(!subtitle.is_empty(), |d| {
-                d.child(div().text_size(px(12.5)).text_color(rgb(p.muted)).child(subtitle))
+                d.child(div().text_size(px(15.)).text_color(rgb(p.muted)).child(subtitle))
             });
         if !actions.is_empty() {
             let mut row = div().flex().flex_wrap().items_center().gap(px(8.));
@@ -558,7 +565,7 @@ impl Panel {
             .py(px(8.))
             .flex()
             .flex_wrap()
-            .items_center()
+            .items_start()
             .gap(px(16.))
             .child(thumb)
             .child(right)
@@ -585,14 +592,13 @@ impl Panel {
         let mut left = div().flex().items_center().gap(px(8.));
         if let Some(ps_id) = page_size_id {
             if !page_sizes.is_empty() {
-                left = left.child(self.control(
-                    Control::Select {
-                        id: ps_id,
-                        label: String::new(),
-                        value: page_size.unwrap_or_default(),
-                        choices: page_sizes,
-                        enabled,
-                    },
+                left = left.child(self.render_select(
+                    ps_id,
+                    String::new(),
+                    page_size.unwrap_or_default(),
+                    page_sizes,
+                    enabled,
+                    SelectWidth::Content,
                     cx,
                 ));
             }

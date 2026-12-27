@@ -186,7 +186,7 @@ impl Panel {
     }
 
     pub(super) fn dropdown(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (id, current_value, choices, anchor) = self.menu.clone()?;
+        let (id, current_value, choices, anchor, width) = self.menu.clone()?;
         let p = palette(cx);
         let accent = Hsla::from(rgb(p.accent));
         let estimated_height = (choices.len() as f32 * 34. + 12.).clamp(48., 220.);
@@ -195,7 +195,9 @@ impl Panel {
             .map(|c| c.label.chars().count())
             .max()
             .unwrap_or(16);
-        let min_menu_w = (longest_chars as f32 * 7.4 + 54.).clamp(240., 380.);
+        let fits_content = width == SelectWidth::Content;
+        let min_menu_w = (longest_chars as f32 * 7.4 + 54.)
+            .clamp(if fits_content { 0. } else { 240. }, 380.);
         let layout = selection::bounded_dropdown_layout(
             anchor.get(),
             window.viewport_size(),
@@ -208,7 +210,7 @@ impl Panel {
         } else {
             f32::from(anchor.get().top() - root.top()) - layout.max_height - 6.
         };
-        let text_w = (layout.width - 52.).max(120.);
+        let text_w = (layout.width - 52.).max(if fits_content { 0. } else { 120. });
         let mut menu = selection::compact_surface(cx, "native-dropdown".into(), layout.width)
             .debug_selector(|| "native-dropdown".into())
             .absolute()
