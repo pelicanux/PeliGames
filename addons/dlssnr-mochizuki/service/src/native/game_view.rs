@@ -1,12 +1,14 @@
 //! Per-game draft, controls and scoped mutations.
 mod install_options;
+mod logs;
 #[cfg(test)]
 mod tests;
+mod tuning;
 
 use super::TITLE;
 use super::{
-    button, category, choice, error, game, launch, row, text, Category, Choice, Control, RpcError,
-    Service, Text, Value,
+    button, category, choice, error, game, launch, row, row_with_hint, text, Category, Choice,
+    Control, RpcError, Service, Text, Value,
 };
 use peligames_addon_kit::native_ui::{Context, RadioChoice, SwitchStyle};
 use peligames_dlssnr_mochizuki::{runtime, script_runner::default_menu_shortcut};
@@ -50,6 +52,7 @@ pub(super) struct Draft {
     level: Option<u8>,
     optiscaler_dll: Option<String>,
     log: String,
+    logs: Option<PathBuf>,
     removal: Option<RemovalPrompt>,
 }
 
@@ -482,6 +485,7 @@ pub(super) fn categories(
         label: "PeliRun".into(),
         enabled: context.game_id.is_some() && enabled,
     }];
+    usage.extend(logs::controls(t, root, &game, enabled));
     if !game.draft.log.is_empty() {
         usage.push(text(
             t.get("log"),
@@ -522,6 +526,9 @@ pub(super) fn categories(
             )],
         ),
     ];
+    categories[1]
+        .sections
+        .extend(tuning::sections(t, &game, enabled));
     if let Some(prompt) = game
         .draft
         .removal
@@ -618,13 +625,10 @@ fn pills(
 }
 
 fn destination(t: &Text, directory: &Path, enabled: bool) -> Control {
-    Control::SettingRow {
-        label: t.get("destination"),
-        hint: directory.to_string_lossy().into_owned(),
-        reorder: None,
-        marker: None,
-        icon: String::new(),
-        controls: [
+    row_with_hint(
+        t.get("destination"),
+        directory.to_string_lossy().into_owned(),
+        [
             ("choose-destination", "change_destination"),
             ("open-destination", "open"),
             ("copy-destination", "copy"),
@@ -636,18 +640,11 @@ fn destination(t: &Text, directory: &Path, enabled: bool) -> Control {
             enabled: id != "choose-destination" || enabled,
         })
         .collect(),
-    }
+    )
 }
 
 fn annotated_row(label: String, hint: String, control: Control) -> Control {
-    Control::SettingRow {
-        label,
-        hint,
-        reorder: None,
-        marker: None,
-        icon: String::new(),
-        controls: vec![control],
-    }
+    row_with_hint(label, hint, vec![control])
 }
 
 fn switch(id: &str, label: String, hint: String, checked: bool, enabled: bool) -> Control {
@@ -683,10 +680,14 @@ pub(super) fn action(
         .as_deref()
         .ok_or_else(|| error(t.get("choose_destination")))?;
     let mut current = inspect(service, &root, &context, directory)?;
+    if id == logs::COLLECT {
+        return logs::collect(service, root, &context, current, directory);
+    }
     let mut draft = current.draft.clone();
     let mut mutation = None;
     let mut response = Value::Null;
     match id {
+        _ if tuning::owns(id) => mutation = Some(tuning::action(&current, id, &value)?),
         "game.bits" if current.available_bits.contains(&value) => {
             draft.bits = Some(value);
             draft.model = None;

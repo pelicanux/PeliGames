@@ -1,7 +1,7 @@
 //! Shared backend management and inline model setup.
 use super::{
-    bounded, button, category, error, runtime, Category, Control, RpcError, Service, Text,
-    Value,
+    bounded, button, category, error, lumenite_copy, row_with_hint, runtime, Category, Control,
+    RpcError, Service, Text, Value,
 };
 use peligames_addon_kit::{
     native_ui::{ChoiceFile, Context, RadioChoice, StatusTone},
@@ -130,6 +130,7 @@ pub(super) fn management(
             vec![picker(t, "runtime.import", "import", true, &[], !blocked)],
         ),
         row(t, "component_folder", "component_hint", folder(t, state)),
+        lumenite_copy::control(t, root, !blocked),
         row(
             t,
             "remove_local",
@@ -239,7 +240,14 @@ fn wizard_controls(
             stretch: true,
             confirmation: None,
         }],
-        right: vec![picker(t, "runtime.import", "local_files", true, &[], !blocked)],
+        right: vec![picker(
+            t,
+            "runtime.import",
+            "local_files",
+            true,
+            &[],
+            !blocked,
+        )],
         left_percent: 50,
     });
     if Path::new(&state.directory).is_dir() {
@@ -411,14 +419,7 @@ fn picker(
 }
 
 fn row(t: &Text, key: &str, hint: &str, controls: Vec<Control>) -> Control {
-    Control::SettingRow {
-        label: t.get(key),
-        hint: t.get(hint),
-        reorder: None,
-        marker: None,
-        icon: String::new(),
-        controls,
-    }
+    row_with_hint(t.get(key), t.get(hint), controls)
 }
 
 pub(super) fn action(
@@ -454,7 +455,11 @@ pub(super) fn action(
     if matches!(id, PICK_BIN | PICK_DLL) {
         let path = PathBuf::from(value);
         let extract = id == PICK_DLL;
-        let extensions = if extract { DLL_EXTENSIONS } else { BIN_EXTENSIONS };
+        let extensions = if extract {
+            DLL_EXTENSIONS
+        } else {
+            BIN_EXTENSIONS
+        };
         if !path.is_absolute()
             || !path.is_file()
             || !path

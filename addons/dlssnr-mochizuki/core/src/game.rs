@@ -1,6 +1,7 @@
 use crate::{
     detection,
     install_record::InstallRecord,
+    lumenite_cache::LumeniteCache,
     networks::{self, NeuralModel},
     neural_config,
     neural_models::{self, ORIGINAL, SMALL},
@@ -8,7 +9,7 @@ use crate::{
     quality::{self, OptimizedNetwork, Quality},
     runtime,
     script_runner::{self, InstallExtras},
-    settings,
+    settings, support_logs, tuning,
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
@@ -28,6 +29,8 @@ pub struct State {
     pub small_optimized: bool,
     pub optimized: bool,
     pub lumenite: bool,
+    /// The backend can pack the game's logs.
+    pub logs: bool,
     pub optimized_layers: Option<u8>,
     /// Levels of the optimized networks: the installed game's, else the
     /// backend's defaults. Absent when neither has them.
@@ -41,6 +44,8 @@ pub struct State {
     pub route: Option<String>,
     pub shortcut: String,
     pub lumenite_selected: bool,
+    /// NR Control settings of the installed game.
+    pub tuning: Vec<tuning::Setting>,
 }
 pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, String> {
     validate_directory(directory)?;
@@ -106,6 +111,7 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
             }),
         optimized: networks::original_optimized(&script),
         lumenite: script_runner::supports_lumenite(&script),
+        logs: support_logs::supported(&script),
         optimized_layers: quality::read(&ini, OptimizedNetwork::Original)
             .map(|quality| quality.level),
         quality: quality(OptimizedNetwork::Original),
@@ -124,6 +130,7 @@ pub fn inspect(root: &Path, directory: &Path, bits: &str) -> Result<State, Strin
         route,
         shortcut,
         lumenite_selected: settings::lumenite_selected(directory)?,
+        tuning: settings::tuning(directory),
     })
 }
 fn validate_directory(directory: &Path) -> Result<(), String> {
@@ -162,6 +169,10 @@ pub enum Action {
         level: u8,
         #[serde(default)]
         network: OptimizedNetwork,
+    },
+    Tuning {
+        setting: String,
+        value: String,
     },
     Shortcut {
         key: String,
@@ -235,6 +246,7 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
                     renodx: Some(renodx),
                     lumenite: Some(lumenite),
                     optiscaler_dll,
+                    lumenite_cache: Some(&LumeniteCache::new(root)),
                 },
             )?;
             // Settings edits acquire their own lock. Release the install lock first.
@@ -273,6 +285,11 @@ pub fn mutate(root: &Path, directory: &Path, bits: &str, action: Action) -> Resu
         Action::Optimized { level, network } => {
             drop(_lock);
             settings::set_optimized_layers(directory, network, level)?;
+            Ok(String::new())
+        }
+        Action::Tuning { setting, value } => {
+            drop(_lock);
+            settings::set_tuning(directory, &setting, &value)?;
             Ok(String::new())
         }
         Action::Shortcut { key, route } => {

@@ -1,10 +1,13 @@
 //! Independent DLSSNR Mochizuki implementation. No Tauri or launcher imports.
+pub mod backend_inventory;
 pub mod backend_package;
 pub mod backend_release;
 pub mod backend_source;
 pub mod detection;
 pub mod game;
 pub mod install_record;
+pub mod installer_package;
+pub mod lumenite_cache;
 pub mod networks;
 pub mod neural_config;
 pub mod neural_models;
@@ -13,3 +16,5 @@ pub mod quality;
 pub mod runtime;
 pub mod script_runner;
 pub mod settings;
+pub mod support_logs;
+pub mod tuning;

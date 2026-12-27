@@ -1,6 +1,7 @@
 //! GPUI entry point for the existing Mochizuki backend.
 mod game_view;
 mod launch;
+mod lumenite_copy;
 mod setup;
 
 use super::{bounded, encode, error, game, runtime, RpcError, Service, Value};
@@ -139,6 +140,10 @@ pub(super) fn action(
             })?;
             Ok(json!({"job": id}))
         }
+        lumenite_copy::REMOVE => {
+            lumenite_copy::remove(&root)?;
+            Ok(Value::Null)
+        }
         _ => {
             if !setup::configured(&runtime::state(&root).map_err(error)?) {
                 return Err(error(t.get("setup_required")));
@@ -192,12 +197,16 @@ fn choice(value: &str, label: String) -> Choice {
 }
 
 fn row(label: String, control: Control) -> Control {
+    row_with_hint(label, String::new(), vec![control])
+}
+
+fn row_with_hint(label: String, hint: String, controls: Vec<Control>) -> Control {
     Control::SettingRow {
         label,
-        hint: String::new(),
+        hint,
         reorder: None,
         marker: None,
         icon: String::new(),
-        controls: vec![control],
+        controls,
     }
 }
