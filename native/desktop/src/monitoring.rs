@@ -321,6 +321,7 @@ impl DesktopServices {
     pub fn monitoring_profile(&self) -> Result<Profile, String> {
         peligames_core::mangohud_config::load_from(&self.monitoring_directory()?)
     }
+    /// Saves the profile in use, and the loaded preset along with it.
     pub fn monitoring_save(&self, settings: &Settings) -> Result<String, String> {
         self.check_overlay_shortcut(settings)?;
         let dir = self.monitoring_directory()?;
@@ -330,6 +331,8 @@ impl DesktopServices {
             .ok_or("Pasta de configuração indisponível.")?
             .join("MangoHud");
         let path = peligames_core::mangohud_config::save_at(&dir, &system, settings)?;
+        peligames_core::mangohud_presets::update_loaded_in(&dir, settings)
+            .map_err(|error| format!("MangoHUD salvo, mas não foi possível atualizar o preset carregado: {error}"))?;
         // Exported profiles carry the panel configuration of each game.
         self.refresh_pelirun_profiles().map_err(|error| {
             format!("MangoHUD salvo, mas não foi possível atualizar os perfis PeliRun: {error}")
@@ -345,6 +348,41 @@ impl DesktopServices {
         settings: Settings,
     ) -> Result<Vec<Preset>, String> {
         peligames_core::mangohud_presets::save_to(&self.monitoring_directory()?, name, settings)
+    }
+    /// The preset that changes to the profile in use are also saved in.
+    pub fn monitoring_loaded_preset(&self) -> Result<Option<Preset>, String> {
+        peligames_core::mangohud_presets::loaded_from(&self.monitoring_directory()?)
+    }
+    /// Replaces the profile in use with a preset, which stays loaded.
+    pub fn monitoring_load_preset(&self, name: &str) -> Result<Settings, String> {
+        let preset = self
+            .monitoring_presets()?
+            .into_iter()
+            .find(|preset| preset.name == name)
+            .ok_or("Esse preset não existe mais.")?;
+        let mut current = self.monitoring_profile()?.settings;
+        let mut next = defaults();
+        for (key, value) in preset.settings {
+            if next.contains_key(&key) {
+                next.insert(key, value);
+            }
+        }
+        for key in ["launcher_enabled", "launcher_sync_system"] {
+            if let Some(value) = current.remove(key) {
+                next.insert(key.into(), value);
+            }
+        }
+        peligames_core::mangohud_config::validate(&next)?;
+        self.check_overlay_shortcut(&next)?;
+        // If saving stops halfway, no preset may follow a profile that is not its own.
+        self.monitoring_unload_preset()?;
+        self.monitoring_save(&next)?;
+        peligames_core::mangohud_presets::mark_loaded_in(&self.monitoring_directory()?, Some(name))?;
+        Ok(next)
+    }
+    /// Later changes stay in the profile in use; the preset keeps what it has.
+    pub fn monitoring_unload_preset(&self) -> Result<(), String> {
+        peligames_core::mangohud_presets::mark_loaded_in(&self.monitoring_directory()?, None)
     }
     pub fn monitoring_remove_preset(&self, name: String) -> Result<Vec<Preset>, String> {
         peligames_core::mangohud_presets::remove_from(&self.monitoring_directory()?, name)
@@ -528,6 +566,66 @@ mod tests {
         assert!(position.iter().any(|s| s.key == "position"));
         let disable_words = super::search_options("desabilitar vram");
         assert!(disable_words.iter().any(|s| s.key == "vram"));
+    }
+    #[test]
+    fn a_loaded_preset_replaces_the_profile_and_keeps_later_changes() {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-monitoring-preset-{}",
+            uuid_free_suffix()
+        ));
+        let host = DesktopServices::open(root.join("home/.config/PeliGames")).unwrap();
+        let profile = || host.monitoring_profile().unwrap().settings;
+        let preset = |name: &str| {
+            let list = host.monitoring_presets().unwrap();
+            list.into_iter().find(|preset| preset.name == name).unwrap().settings
+        };
+        let loaded = || host.monitoring_loaded_preset().unwrap().map(|preset| preset.name);
+
+        let mut averages = defaults();
+        averages.insert("fps_metrics".into(), "avg".into());
+        host.monitoring_save_preset("Médias".into(), averages).unwrap();
+        let mut plain = defaults();
+        plain.insert("fps_metrics".into(), "".into());
+        plain.insert("launcher_enabled".into(), true.into());
+        host.monitoring_save_preset("Simples".into(), plain.clone()).unwrap();
+        host.monitoring_save(&plain).unwrap();
+
+        host.monitoring_load_preset("Médias").unwrap();
+        assert_eq!(profile()["fps_metrics"], "avg");
+        assert_eq!(profile()["launcher_enabled"], true, "activation is not part of a preset");
+        assert_eq!(loaded().as_deref(), Some("Médias"));
+
+        let mut changed = profile();
+        changed.insert("fps_limit".into(), 90.into());
+        host.monitoring_save(&changed).unwrap();
+        assert_eq!(preset("Médias")["fps_limit"], 90);
+        assert_eq!(preset("Simples")["fps_limit"], defaults()["fps_limit"]);
+
+        assert!(host.monitoring_load_preset("Ausente").is_err());
+        assert_eq!(loaded().as_deref(), Some("Médias"));
+        assert_eq!(profile(), changed);
+
+        host.monitoring_unload_preset().unwrap();
+        host.monitoring_save(&defaults()).unwrap();
+        assert_eq!(preset("Médias")["fps_limit"], 90);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn a_preset_that_cannot_be_saved_leaves_the_loaded_one_in_place() {
+        let root = std::env::temp_dir().join(format!(
+            "peligames-monitoring-refused-{}",
+            uuid_free_suffix()
+        ));
+        let host = DesktopServices::open(root.join("home/.config/PeliGames")).unwrap();
+        let mut reserved = defaults();
+        // The overlay answers to F8 until the person chooses another key.
+        reserved.insert("toggle_hud".into(), "F8".into());
+        host.monitoring_save_preset("Reservado".into(), reserved).unwrap();
+        host.monitoring_save_preset("Em uso".into(), defaults()).unwrap();
+        assert!(host.monitoring_load_preset("Reservado").is_err());
+        assert_eq!(host.monitoring_loaded_preset().unwrap().unwrap().name, "Em uso");
+        assert_eq!(host.monitoring_profile().unwrap().settings, defaults());
+        std::fs::remove_dir_all(root).unwrap();
     }
     fn uuid_free_suffix() -> String {
         format!(
