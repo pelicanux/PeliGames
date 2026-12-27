@@ -56,7 +56,7 @@ Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/
 
 - RPM e DEB instalam os binários `peligames` e `pelinstall` em `/opt/PeliGames`, com comandos em `/usr/bin` e atalhos nos diretórios de aplicativos do sistema. Pelo terminal, use `peligames` ou `pelinstall /caminho/programa.exe`.
 - AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Ele funciona direto, mas também pode ser instalado no seu usuário, como fazem o Gear Lever e o AppManager.
-- O AppImage leva o próprio WebKitGTK (2.52) e precisa de glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite. Os pacotes DEB e RPM têm o mesmo requisito.
+- O AppImage precisa de glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite. Os pacotes DEB e RPM têm o mesmo requisito.
 - Para abrir um executável Windows no instalador: `./PeliGames.AppImage --install /caminho/programa.exe` (depois de instalado, `peligames --install /caminho/programa.exe`).
 
 ### Instalar o AppImage
@@ -239,30 +239,16 @@ O PeliGames instala mods do Nexus Mods em **215 jogos**, com módulos baseados n
 
 ## Compilar a partir do código
 
-1. Instale as dependências de sistema do Tauri 2:
-   - Debian/Ubuntu: `sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
-   - Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` e `sudo dnf group install c-development`
-2. Instale o [Rust](https://rustup.rs) e o [Bun](https://bun.sh).
-   O auxiliar da Steam exige também `rustup target add x86_64-unknown-linux-musl` (em ARM64, use `aarch64-unknown-linux-musl`).
-3. Baixe o código e as dependências da interface:
-   ```
-   git clone https://github.com/pelicanux/PeliGames.git
-   cd PeliGames
-   bun install
-   cargo fetch --locked --manifest-path src-tauri/launch-runtime/Cargo.toml
-   ```
-4. Compile a interface (gera também os ícones):
-   ```
-   bash scripts/license-notices.sh
-   bun run build
-   ```
-5. Compile os dois executáveis, com a interface embutida:
-   ```
-   cargo build --release --bins --features custom-protocol --manifest-path src-tauri/Cargo.toml
-   ```
-6. Os executáveis ficam em `src-tauri/target/release/`: `peligames` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador.
+A compilação é feita em Ubuntu 24.04 ou mais novo, no sistema ou em um contêiner. Depois de instalar os [requisitos](docs/compilation.md#o-que-o-contêiner-precisa-ter) e baixar as dependências:
 
-Para gerar pacotes (AppImage, DEB e RPM) em `src-tauri/target/release/bundle/`, use `bun run tauri build`.
+```sh
+git clone https://github.com/pelicanux/PeliGames.git
+cd PeliGames
+scripts/build-release.sh none                # somente os executáveis
+scripts/build-release.sh deb,rpm,appimage    # também os pacotes
+```
+
+O resultado fica em `Release/`: `peligames` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador. O [guia de compilação](docs/compilation.md) explica os requisitos, a compilação em contêiner e cada pacote.
 
 Para contribuir com novos idiomas, consulte o [guia de tradução da interface](docs/translations.md).
 
