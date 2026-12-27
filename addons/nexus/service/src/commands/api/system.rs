@@ -156,10 +156,12 @@ pub fn nxm_handler_registered() -> bool {
     let Ok(content) = std::fs::read_to_string(path) else {
         return false;
     };
-    let Ok(binary) = crate::core::pelinstall::launcher_binary() else {
-        return false;
-    };
-    nxm_desktop_matches_binary(&content, &binary)
+    use crate::core::pelinstall::{launcher_binary, link_command, link_launcher};
+    if let Some(launcher) = link_launcher() {
+        return link_command(Some(&launcher))
+            .is_ok_and(|command| content.lines().any(|line| line.trim() == format!("Exec={command}")));
+    }
+    launcher_binary().is_ok_and(|binary| nxm_desktop_matches_binary(&content, &binary))
 }
 
 pub async fn launch_game(game_id: &str) -> Result<(), String> {

@@ -663,6 +663,30 @@ pub mod pelinstall {
         std::env::current_exe().map_err(|e| e.to_string())
     }
 
+    /// Launcher that started this service and opens itself for links, when it supports that.
+    pub fn link_launcher() -> Option<PathBuf> {
+        std::env::var_os(peligames_addon_kit::protocol::LAUNCHER_ENV)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.is_file())
+    }
+
+    /// Desktop command that receives a link: through the launcher, which opens if needed, or
+    /// directly on this service when the launcher does not transport links.
+    pub fn link_command(launcher: Option<&std::path::Path>) -> Result<String, String> {
+        // xdg-utils 1.2.1 checks only the first word of Exec without unquoting it.
+        // A fixed env executable keeps that check valid and preserves quoted paths.
+        Ok(match launcher {
+            Some(launcher) => format!(
+                "/usr/bin/env {} --addon-link nexus %u",
+                exec_arg(&launcher.to_string_lossy())?
+            ),
+            None => format!(
+                "/usr/bin/env {} --nxm %u",
+                exec_arg(&launcher_binary()?.to_string_lossy())?
+            ),
+        })
+    }
+
     pub fn exec_arg(value: &str) -> Result<String, String> {
         if value.contains(['\0', '\n', '\r']) {
             return Err("Caminho inválido para o atalho.".into());
