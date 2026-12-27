@@ -17,6 +17,8 @@ use std::{
 
 mod epic;
 mod running;
+#[cfg(any(test, feature = "test-profile"))]
+pub mod lutris_fixture;
 pub use running::check_launcher_closed;
 pub(crate) use epic::epic_native_root_for;
 pub use epic::{

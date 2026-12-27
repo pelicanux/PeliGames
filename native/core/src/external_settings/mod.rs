@@ -113,43 +113,36 @@ fn custom_options(advanced: &AdvancedSettings) -> Result<std::process::Command, 
     }
     Ok(command)
 }
-/// Validate and persist a patch without sending an external identity to the PeliGames installation registry.
-pub fn configure(
-    root: &Path,
-    reference: &Path,
-    home: &Path,
-    profiles: &Path,
-    helper: Option<&[u8]>,
-    game: &DiscoveredExternalGame,
-    advanced: AdvancedSettings,
-    proton_patch: Option<&str>,
-    directory_patch: Option<&str>,
-) -> Result<SavedExternalSettings, String> {
-    configure_with(
-        root,
-        reference,
-        home,
-        profiles,
-        helper,
-        game,
-        advanced,
-        proton_patch,
-        directory_patch,
-        |base, home| crate::umu_manager::resolve(base, home, &|| false),
-    )
+/// The runner chosen for a game, with the UMU it needs in Lutris. The default changes nothing.
+#[derive(Default)]
+pub struct RunnerChange<'a> {
+    proton: Option<&'a str>,
+    umu: Option<PathBuf>,
 }
-fn configure_with(
+/// Comes before `configure` and outside any lock: `resolve_umu` may download, and neither saving
+/// other games nor opening Steam games may wait for it.
+pub fn prepare_runner<'a>(
     root: &Path,
-    reference: &Path,
     home: &Path,
-    profiles: &Path,
-    helper: Option<&[u8]>,
     game: &DiscoveredExternalGame,
-    advanced: AdvancedSettings,
-    proton_patch: Option<&str>,
-    directory_patch: Option<&str>,
+    advanced: &AdvancedSettings,
+    proton: Option<&'a str>,
     resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
-) -> Result<SavedExternalSettings, String> {
+) -> Result<RunnerChange<'a>, String> {
+    check(game, advanced, proton)?;
+    let umu = match proton {
+        Some(proton) if game.launcher == "Lutris" => {
+            runner::lutris_umu_with(home, root, game, proton, resolve_umu)?
+        }
+        _ => None,
+    };
+    Ok(RunnerChange { proton, umu })
+}
+fn check(
+    game: &DiscoveredExternalGame,
+    advanced: &AdvancedSettings,
+    proton_patch: Option<&str>,
+) -> Result<(), String> {
     advanced.validate()?;
     if advanced.overlay_enabled == Some(true)
         && !game_overlay::reaches_launcher(&game.launcher, game.flatpak)
@@ -164,13 +157,22 @@ fn configure_with(
             "Este jogo usa a versão nativa de Linux. A troca de Proton está desabilitada.".into(),
         );
     }
-    // Saving other games and opening Steam games wait for LOCK: never download under it.
-    let umu = match proton_patch {
-        Some(proton) if game.launcher == "Lutris" => {
-            runner::lutris_umu_with(home, root, game, proton, resolve_umu)?
-        }
-        _ => None,
-    };
+    Ok(())
+}
+/// Validate and persist a patch without sending an external identity to the PeliGames installation registry.
+pub fn configure(
+    root: &Path,
+    reference: &Path,
+    home: &Path,
+    profiles: &Path,
+    helper: Option<&[u8]>,
+    game: &DiscoveredExternalGame,
+    advanced: AdvancedSettings,
+    runner_change: RunnerChange<'_>,
+    directory_patch: Option<&str>,
+) -> Result<SavedExternalSettings, String> {
+    let RunnerChange { proton: proton_patch, umu } = runner_change;
+    check(game, &advanced, proton_patch)?;
     let _guard = LOCK.lock().map_err(|_| "Configurações ocupadas.")?;
     let path = paths::layout::join(root, "external-game-settings.json");
     let mut records = read(&path)?;

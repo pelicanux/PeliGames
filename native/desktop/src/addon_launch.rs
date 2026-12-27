@@ -111,7 +111,7 @@ impl DesktopServices {
         advanced: AdvancedSettings,
     ) -> Result<LibraryGame, String> {
         if game.external_id.is_some() {
-            return self.configure_external_details(sources, game, advanced, None, None);
+            return self.configure_external_details(sources, game, advanced, Default::default(), None);
         }
         self.update_game_settings(EntrySettings {
             path: game.id().into(),

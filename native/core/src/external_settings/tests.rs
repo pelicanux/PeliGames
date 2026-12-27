@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     addon_launch::fixture::{self, SharedLauncher},
-    external_launchers::{self, LaunchTarget},
+    external_launchers::{self, LaunchTarget, lutris_fixture},
     launch_profiles::profile_io,
 };
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
@@ -47,6 +47,16 @@ impl Fixture {
         advanced: AdvancedSettings,
         proton: Option<&str>,
     ) -> Result<SavedExternalSettings, String> {
+        self.configure_with(advanced, proton, |_, _| panic!("no UMU is needed"))
+    }
+    fn configure_with(
+        &self,
+        advanced: AdvancedSettings,
+        proton: Option<&str>,
+        resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
+    ) -> Result<SavedExternalSettings, String> {
+        let runner =
+            prepare_runner(&self.root, &self.home, &self.game, &advanced, proton, resolve_umu)?;
         configure(
             &self.root,
             &self.root,
@@ -55,7 +65,7 @@ impl Fixture {
             Some(b"#!/bin/sh\nexit 0\n"),
             &self.game,
             advanced,
-            proton,
+            runner,
             None,
         )
     }
@@ -129,39 +139,18 @@ fn dxvk_hdr_reaches_external_games_only_when_enabled() {
 #[test]
 fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
     let f = Fixture::new("Lutris");
-    let data = f.home.join(".local/share/lutris");
-    let config = f.home.join(".config/lutris/games/fixture.yml");
-    fs::create_dir_all(&data).unwrap();
-    rusqlite::Connection::open(data.join("pga.db"))
-        .unwrap()
-        .execute_batch(
-            "CREATE TABLE games (id INTEGER, name TEXT, configpath TEXT, installed INTEGER);
-             INSERT INTO games VALUES (42, 'Fixture Game', 'fixture', 1);",
-        )
-        .unwrap();
+    let config = lutris_fixture::register(&f.home);
     let proton = f.runner("GE-Proton").to_string_lossy().into_owned();
     let change = |resolve: &dyn Fn(&Path, &Path) -> Result<PathBuf, String>| {
-        configure_with(
-            &f.root,
-            &f.root,
-            &f.home,
-            &f.profiles,
-            None,
-            &f.game,
-            AdvancedSettings::default(),
-            Some(&proton),
-            None,
-            resolve,
-        )
+        f.configure_with(AdvancedSettings::default(), Some(&proton), resolve)
     };
 
     // A game that cannot be configured downloads nothing.
     let error = change(&|_, _| panic!("nothing to download")).unwrap_err();
     assert!(error.contains("Configuração Lutris ausente"), "{error}");
 
-    fs::create_dir_all(config.parent().unwrap()).unwrap();
-    let before = "game:\n  exe: /fixture.exe\nwine:\n  version: old\n";
-    fs::write(&config, before).unwrap();
+    lutris_fixture::configure(&config);
+    let before = fs::read_to_string(&config).unwrap();
     change(&|_, _| Err("sem conexão".into())).unwrap_err();
     assert_eq!(fs::read_to_string(&config).unwrap(), before);
     assert!(load_from(&f.root, &f.root, &f.game.external_id).unwrap().is_none());
@@ -659,7 +648,7 @@ fn epic_flatpak_refuses_what_it_cannot_apply_and_keeps_its_files() {
         None,
         &f.game,
         AdvancedSettings::default(),
-        None,
+        RunnerChange::default(),
         folder.to_str(),
     )
     .unwrap();

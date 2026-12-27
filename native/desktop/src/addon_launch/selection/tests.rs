@@ -6,7 +6,7 @@ use peligames_addon_kit::{
     package,
 };
 use peligames_core::{
-    addon_store::Operation, execution_registry, launch_profiles::profile_io::universal,
+    addon_store::Operation, execution_registry, external_launchers::lutris_fixture, launch_profiles::profile_io::universal,
     library::GameInfo,
 };
 use serde_json::json;
@@ -198,6 +198,53 @@ fn a_screen_with_old_settings_does_not_undo_the_choice_nor_an_addon_with_an_old_
         assert!(!f.context("frames", &game).selection.unwrap().enabled);
     }
     assert_eq!(f.host.library().unwrap()[0].info.name, "New Name");
+}
+
+#[test]
+fn a_runner_that_needs_a_download_does_not_hold_the_other_games() {
+    let f = Fixture::new();
+    f.install("frames", true);
+    lutris_fixture::configure(&lutris_fixture::register(&f.sources.home));
+    let other = f.game();
+    let mut lutris = f.external();
+    lutris.info.launcher = "Lutris".into();
+    lutris.info.app_id = Some("42".into());
+    lutris.external_id = Some("Lutris:native:42".into());
+    let edited = EntrySettings {
+        path: lutris.id().into(),
+        name: lutris.info.name.clone(),
+        proton: f.base.path().join("runner").to_string_lossy().into_owned(),
+        executable: String::new(),
+        prefix: None,
+        advanced: Some(f.host.game_advanced_settings(&f.sources, &lutris).unwrap()),
+    };
+    let mut resolved = false;
+    f.host
+        .configure_details_with(&f.sources, &lutris, edited, None, |_, _| {
+            // Another thread chooses for both games while this one would be downloading.
+            let (done, chosen) = std::sync::mpsc::channel();
+            let (host, sources) = (f.host.clone(), f.sources.clone());
+            let games = [other.clone(), lutris.clone()];
+            std::thread::spawn(move || {
+                let answer = json!({"enabled": true, "data": {}});
+                for game in games {
+                    let _ = done.send(host.select_addon_launch("frames", &sources, &game, &answer));
+                }
+            });
+            for _ in 0..2 {
+                chosen.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
+            }
+            resolved = true;
+            Ok("/fixture/umu-run".into())
+        })
+        .unwrap();
+    assert!(resolved);
+    // The choice made meanwhile is not lost, and the runner was saved too.
+    for game in [&other, &lutris] {
+        assert!(f.context("frames", game).selection.unwrap().enabled);
+    }
+    let meta = f.host.game_metadata(&f.sources, &lutris).unwrap();
+    assert!(meta.proton.unwrap().ends_with("/runner"));
 }
 
 #[test]
