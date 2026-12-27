@@ -80,8 +80,8 @@ impl Fixture {
             ..Preferences::default()
         };
         cx.update(|cx| theme::install(&preferences, cx));
-        let (view, cx) = cx
-            .add_window_view(|window, cx| Assistant::new(installer, preferences, window, cx));
+        let (view, cx) =
+            cx.add_window_view(|window, cx| Assistant::new(installer, preferences, window, cx));
         cx.simulate_resize(size(px(560.), px(720.)));
         view.update(cx, |assistant, _| {
             // Covers come from the network, which tests never use.

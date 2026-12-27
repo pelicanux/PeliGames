@@ -177,7 +177,9 @@ impl Assistant {
         let entry = self.target().filter(|_| self.step == Step::Start);
         let name = [
             self.name(cx),
-            entry.map(|entry| entry.program.name.clone()).unwrap_or_default(),
+            entry
+                .map(|entry| entry.program.name.clone())
+                .unwrap_or_default(),
             file_name(&self.file).to_owned(),
         ]
         .into_iter()

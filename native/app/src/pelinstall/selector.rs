@@ -39,7 +39,10 @@ impl Assistant {
                     .enumerate()
                     .map(|(index, found)| {
                         let program = &found.program;
-                        (program.id.clone(), format!("{}. {}", index + 1, program.name))
+                        (
+                            program.id.clone(),
+                            format!("{}. {}", index + 1, program.name),
+                        )
                     })
                     .collect(),
                 self.target().map(|target| target.program.id.as_str()),
@@ -192,12 +195,8 @@ impl Assistant {
     ) -> Option<AnyElement> {
         let selector = self.selector.open?;
         let options = self.options(selector);
-        let layout = bounded_dropdown_layout(
-            self.selector.anchor.get(),
-            window.viewport_size(),
-            260.,
-            0.,
-        );
+        let layout =
+            bounded_dropdown_layout(self.selector.anchor.get(), window.viewport_size(), 260., 0.);
         let menu = compact_surface(cx, "installer-selector-menu".into(), layout.width)
             .debug_selector(|| "installer-selector-menu".into())
             .absolute()
@@ -215,26 +214,34 @@ impl Assistant {
                 assistant.selector.open = None;
                 cx.notify();
             }))
-            .children(options.items.into_iter().enumerate().map(|(index, (_, label))| {
-                compact_option(
-                    div()
-                        .id(("installer-selector-option", index))
-                        .debug_selector(move || format!("installer-selector-option-{index}"))
-                        .flex()
-                        .flex_shrink_0()
-                        .cursor_pointer(),
-                    label,
-                    options.selected == Some(index),
-                    look.scale,
-                    cx,
-                )
-                .when(index == self.selector.highlighted, |option| {
-                    option.bg(look.accent(0.22))
-                })
-                .on_click(cx.listener(move |assistant, _, _, cx| {
-                    assistant.select(selector, index, cx)
-                }))
-            }));
+            .children(
+                options
+                    .items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, (_, label))| {
+                        compact_option(
+                            div()
+                                .id(("installer-selector-option", index))
+                                .debug_selector(move || {
+                                    format!("installer-selector-option-{index}")
+                                })
+                                .flex()
+                                .flex_shrink_0()
+                                .cursor_pointer(),
+                            label,
+                            options.selected == Some(index),
+                            look.scale,
+                            cx,
+                        )
+                        .when(index == self.selector.highlighted, |option| {
+                            option.bg(look.accent(0.22))
+                        })
+                        .on_click(cx.listener(
+                            move |assistant, _, _, cx| assistant.select(selector, index, cx),
+                        ))
+                    }),
+            );
         Some(menu.into_any_element())
     }
 

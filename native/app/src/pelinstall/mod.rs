@@ -1,11 +1,15 @@
 //! Pelinstall: the installation assistant, opened for a Windows file or by itself.
+mod actions;
 mod card;
 mod dialogs;
 mod finish;
 mod flow;
+mod folders;
 mod form;
+mod leaving;
 mod location;
 mod look;
+mod operation;
 mod proton;
 mod selector;
 mod settings_menu;
@@ -315,9 +319,7 @@ impl Assistant {
             &self.scrolls[list as usize],
             0.,
             move |assistant: &mut Self, near, _| assistant.scrolls[list as usize].hover = near,
-            move |assistant: &mut Self, y, _| {
-                assistant.scrolls[list as usize].start_thumb_drag(y)
-            },
+            move |assistant: &mut Self, y, _| assistant.scrolls[list as usize].start_thumb_drag(y),
             self.preferences.reduce_motion,
             cx,
         )
@@ -439,6 +441,7 @@ impl Render for Assistant {
                     .children(self.scrollbar("installer-body", List::Body, cx)),
             )
             .children(layers)
+            .children(crate::screens::window_frame::resize_handles(window))
     }
 }
 

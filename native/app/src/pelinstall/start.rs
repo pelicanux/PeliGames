@@ -72,12 +72,7 @@ impl Assistant {
         }
     }
 
-    fn entry_actions(
-        &self,
-        target: &Match,
-        look: Look,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn entry_actions(&self, target: &Match, look: Look, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let program = &target.program;
         let mut detail = program.prefix.clone();
         if !program.proton.is_empty() {
@@ -134,9 +129,9 @@ impl Assistant {
                 state,
             )
             .when(enabled, |card| {
-                card.on_click(cx.listener(|assistant, _, window, cx| {
-                    assistant.begin_repair(window, cx)
-                }))
+                card.on_click(
+                    cx.listener(|assistant, _, window, cx| assistant.begin_repair(window, cx)),
+                )
             }),
             look.card(
                 "installer-duplicate",
@@ -146,9 +141,9 @@ impl Assistant {
                 state,
             )
             .when(enabled, |card| {
-                card.on_click(cx.listener(|assistant, _, window, cx| {
-                    assistant.begin_copy(window, cx)
-                }))
+                card.on_click(
+                    cx.listener(|assistant, _, window, cx| assistant.begin_copy(window, cx)),
+                )
             }),
             look.card(
                 "installer-game-settings",
@@ -174,9 +169,9 @@ impl Assistant {
                 },
             )
             .when(enabled, |card| {
-                card.on_click(cx.listener(|assistant, _, window, cx| {
-                    assistant.ask_uninstall(window, cx)
-                }))
+                card.on_click(
+                    cx.listener(|assistant, _, window, cx| assistant.ask_uninstall(window, cx)),
+                )
             }),
         ]));
         content
@@ -245,7 +240,8 @@ impl Assistant {
     }
 
     fn set_name(&self, name: String, cx: &mut Context<Self>) {
-        self.name.update(cx, |input, cx| input.set_content(name, cx));
+        self.name
+            .update(cx, |input, cx| input.set_content(name, cx));
     }
 
     pub(super) fn back_to_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {

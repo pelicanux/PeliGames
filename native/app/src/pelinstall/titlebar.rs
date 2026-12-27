@@ -68,13 +68,11 @@ impl Assistant {
                 .bg(look.card)
                 .hover(move |button| button.border_color(look.accent(0.6)))
                 .tooltip(hint::label(self.text("open_peligames")))
-                .child(
-                    wordmark("Peli", "Games", look).text_size(if narrow {
-                        look.rem(1.25)
-                    } else {
-                        px(24.)
-                    }),
-                )
+                .child(wordmark("Peli", "Games", look).text_size(if narrow {
+                    look.rem(1.25)
+                } else {
+                    px(24.)
+                }))
                 .when(!self.launcher_opening, |button| {
                     button.on_click(cx.listener(|assistant, _, window, cx| {
                         assistant.open_launcher_from_title(window, cx)

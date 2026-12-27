@@ -1,7 +1,8 @@
 //! Colors, measures and controls of `pelinstall.css` (`pi-*`).
 use crate::widgets::{
     facets::{self, Shade},
-    icons, palette, theme::mix_rgb,
+    icons, palette,
+    theme::mix_rgb,
 };
 use gpui::{prelude::*, *};
 

@@ -98,7 +98,11 @@ mod tests {
     fn a_default_folder_only_serves_the_name_it_was_reserved_for() {
         let mut location = Location::default();
         let revision = location.begin_default();
-        assert!(location.finish_default(revision, "One", "/g/One".into()).is_empty());
+        assert!(
+            location
+                .finish_default(revision, "One", "/g/One".into())
+                .is_empty()
+        );
         assert_eq!(location.directory("One").as_deref(), Some("/g/One"));
         assert_eq!(location.directory("Two"), None);
 

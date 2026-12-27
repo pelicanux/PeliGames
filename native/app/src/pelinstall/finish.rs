@@ -11,7 +11,10 @@ use std::time::Duration;
 
 /// Path of a program as Windows shows it inside the prefix.
 fn shown_in_prefix(executable: &str, prefix: &str) -> String {
-    match executable.strip_prefix(prefix).filter(|_| !prefix.is_empty()) {
+    match executable
+        .strip_prefix(prefix)
+        .filter(|_| !prefix.is_empty())
+    {
         Some(inside) => match inside.strip_prefix("/drive_c/") {
             Some(file) => format!("C:/{file}"),
             None => inside.into(),
@@ -99,9 +102,9 @@ impl Assistant {
         )
         .flex_1()
         .when(!self.cancelling, |button| {
-            button.on_click(cx.listener(|assistant, _, window, cx| {
-                assistant.ask_cancel(false, window, cx)
-            }))
+            button.on_click(
+                cx.listener(|assistant, _, window, cx| assistant.ask_cancel(false, window, cx)),
+            )
         })
     }
 
@@ -269,9 +272,11 @@ impl Assistant {
                     unavailable,
                 )
                 .when(!unavailable, |button| {
-                    button.on_click(cx.listener(|assistant, _, window, cx| {
-                        assistant.create_shortcut(window, cx)
-                    }))
+                    button.on_click(
+                        cx.listener(|assistant, _, window, cx| {
+                            assistant.create_shortcut(window, cx)
+                        }),
+                    )
                 })
                 .into_any_element(),
             );
@@ -324,7 +329,11 @@ impl Assistant {
                 String::new(),
             ));
         }
-        if let Some(log) = self.outcome.as_ref().and_then(|outcome| outcome.log.as_ref()) {
+        if let Some(log) = self
+            .outcome
+            .as_ref()
+            .and_then(|outcome| outcome.log.as_ref())
+        {
             let log = log.to_string_lossy().into_owned();
             notes.push(
                 div()

@@ -121,8 +121,7 @@ impl Assistant {
             return None;
         }
         let viewport = window.viewport_size();
-        let (window_width, window_height) =
-            (f32::from(viewport.width), f32::from(viewport.height));
+        let (window_width, window_height) = (f32::from(viewport.width), f32::from(viewport.height));
         let trigger = self.settings.trigger.get();
         let width = (260. * look.scale).min(window_width - MARGIN * 2.).max(0.);
         let height = f32::from(self.settings.height.get().size.height);
