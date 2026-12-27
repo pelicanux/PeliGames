@@ -13,7 +13,7 @@ mod vdf;
 
 use crate::{
     advanced_settings::AdvancedSettings, external_launchers::DiscoveredExternalGame,
-    installation_validation, paths,
+    game_overlay, installation_validation, paths,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -151,8 +151,13 @@ fn configure_with(
     resolve_umu: impl FnOnce(&Path, &Path) -> Result<PathBuf, String>,
 ) -> Result<SavedExternalSettings, String> {
     advanced.validate()?;
-    if game.flatpak && advanced.overlay_enabled == Some(true) {
+    if advanced.overlay_enabled == Some(true)
+        && !game_overlay::reaches_launcher(&game.launcher, game.flatpak)
+    {
         return Err("O overlay interno ainda não está disponível no Flatpak.".into());
+    }
+    if advanced.background_fps.is_some() && !game_overlay::limits_unfocused_fps(game.flatpak) {
+        return Err("O limite de FPS sem foco ainda não está disponível no Flatpak.".into());
     }
     if game.native_linux && proton_patch.is_some() {
         return Err(
@@ -191,7 +196,11 @@ fn configure_with(
             }
             Some(runner.to_string_lossy().into_owned())
         }
-        None => previous.proton.clone().or_else(|| game.proton.clone()),
+        None if matches!(game.launcher.as_str(), "Steam" | "Epic Games") => {
+            previous.proton.clone().or_else(|| game.proton.clone())
+        }
+        // The runner of the source launcher is not an adjustment made here.
+        None => previous.proton.clone(),
     };
     let directory = match directory_patch {
         Some(value) => {

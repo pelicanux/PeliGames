@@ -13,6 +13,7 @@ pub(crate) mod material;
 mod motion;
 mod options;
 mod overlay;
+mod overlay_status;
 mod overview;
 mod pelirun;
 mod play_arcade;
@@ -1389,6 +1390,9 @@ mod corner_tests;
 #[cfg(all(test, feature = "ui-tests"))]
 #[path = "details/geometry_tests.rs"]
 mod geometry_tests;
+#[cfg(all(test, feature = "ui-tests"))]
+#[path = "details/overlay_tests.rs"]
+mod overlay_tests;
 #[cfg(all(test, feature = "ui-tests"))]
 #[path = "details/overview_layout_tests.rs"]
 mod overview_layout_tests;

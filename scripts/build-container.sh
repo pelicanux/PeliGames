@@ -75,7 +75,7 @@ printf 'Compilando no container %s (%s tarefas). Log: %s\n' "$container" "$jobs"
 podman exec --user "$(id -u):$(id -g)" --workdir "$root" \
   --env "TZ=$host_timezone" --env "CARGO_BUILD_JOBS=$jobs" \
   --env "PELIGAMES_APPIMAGE_RUNTIME=${PELIGAMES_APPIMAGE_RUNTIME:-}" "$container" bash -c \
-  'unset PELIGAMES_LAUNCH_HELPER; exec bash scripts/build-release.sh "$1"' \
+  'unset PELIGAMES_OVERLAY_BUNDLE PELIGAMES_LAUNCH_HELPER; exec bash scripts/build-release.sh "$1"' \
   peligames-build "$formats" >>"$log" 2>&1
 if [[ $mode == all ]]; then bash "$root/scripts/release-checksums.sh" >>"$log" 2>&1; fi
 artifacts=(peligames pelinstall)

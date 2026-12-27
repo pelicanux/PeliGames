@@ -1,6 +1,6 @@
 //! Lifecycle of PeliGames-owned Wine/Proton executions and tracked Steam/external game sessions.
 use crate::{
-    bounded_logs, execution_registry, game_logs,
+    bounded_logs, execution_registry, game_logs, game_overlay,
     game_profiles::{self, GameProfile, ProfileKind},
     installation_records::{self, InstallationRecord, InstalledEntry},
     installation_registry,
@@ -142,10 +142,12 @@ fn prepare_peligames_launch_with(
 
     settings.validate_runner(&proton_path)?;
 
+    let overlay = game_overlay::prepare(&settings, &paths.root)?;
     let mut command = crate::advanced_settings::configured_launch_command_at(
         &paths.mangohud,
         &backend,
         Some(&settings),
+        overlay.as_ref(),
         resolve_wrapper,
     )?;
     peligames_mod_config::process::host_environment(&mut command);
@@ -1244,6 +1246,73 @@ python3 -c 'import os, time; os.execv("/bin/sleep", ["fixture.exe", "0.9"])'
             |tool| Err(format!("{tool} ausente")),
         );
         assert_eq!(missing.err().unwrap(), "gamemoderun ausente");
+    }
+
+    #[test]
+    fn the_overlay_goes_right_before_the_runner_and_only_when_turned_on() {
+        let temp = TempDir::new("peligames-exec-overlay");
+        let (paths, path, game_dir) =
+            register_fixture_game(&temp, "Overlay Game", "#!/bin/sh\nexit 0\n");
+        let launch = |settings: serde_json::Value| {
+            save_options(&paths, &game_dir, settings);
+            prepare_peligames_launch_with(
+                &paths,
+                &path,
+                None,
+                &[],
+                || panic!("UMU is not needed"),
+                |tool| Ok(Path::new("/tools").join(tool)),
+            )
+            .map(|prepared| prepared.command)
+        };
+        let words = |command: &Command| -> Vec<String> {
+            std::iter::once(command.get_program())
+                .chain(command.get_args())
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect()
+        };
+        let variable = |command: &Command, name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+        };
+        let root = paths.root.to_string_lossy().into_owned();
+
+        let on = launch(serde_json::json!({
+            "overlay_enabled": true, "background_fps": 30, "options": {"gamemode": true}
+        }))
+        .unwrap();
+        let on_words = words(&on);
+        let runner = on_words
+            .iter()
+            .position(|word| word.ends_with("/peligames-overlay-run"))
+            .unwrap();
+        assert!(Path::new(&on_words[runner]).starts_with(&paths.root));
+        assert!(Path::new(&on_words[runner]).is_file());
+        assert!(on_words[..runner].contains(&"/tools/gamemoderun".to_string()));
+        assert_eq!(on_words[runner + 1], "--");
+        assert!(on_words[runner + 2].ends_with("wine-runner/bin/wine"));
+        assert_eq!(variable(&on, "PELI_OVERLAY_GENERAL").as_deref(), Some("1"));
+        assert_eq!(variable(&on, "PELI_OVERLAY_DISABLED").as_deref(), Some("0"));
+        assert_eq!(variable(&on, "PELI_OVERLAY_CONFIG_ROOT"), Some(root));
+        assert_eq!(variable(&on, "PELI_OVERLAY_BACKGROUND_FPS").as_deref(), Some("30"));
+
+        for settings in [
+            serde_json::json!({}),
+            serde_json::json!({"overlay_enabled": false}),
+        ] {
+            let off = launch(settings).unwrap();
+            assert!(!words(&off).iter().any(|word| word.ends_with("/peligames-overlay-run")));
+            assert_eq!(variable(&off, "PELI_OVERLAY_CONFIG_ROOT"), None);
+        }
+
+        // The person is told why, instead of the game opening without what was asked.
+        let component = paths::layout::join(&paths.root, "Overlay");
+        fs::remove_dir_all(&component).unwrap();
+        std::os::unix::fs::symlink(&temp.0, &component).unwrap();
+        let error = launch(serde_json::json!({"overlay_enabled": true})).unwrap_err();
+        assert!(error.contains("permissões privadas"), "{error}");
     }
 
     #[test]

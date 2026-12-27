@@ -176,6 +176,7 @@ fn launch(routes: &Path, original: &OsStr, arguments: Vec<OsString>) -> Command 
         &mut route.environment,
         crate::release_features::enabled(),
     );
+    crate::release_features::drop_missing_overlay(&mut route.command, &mut route.environment);
     let mut words: Vec<OsString> = route
         .command
         .iter()

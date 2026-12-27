@@ -15,6 +15,8 @@ use std::{
 };
 
 mod epic;
+mod running;
+pub use running::check_launcher_closed;
 pub(crate) use epic::epic_native_root_for;
 pub use epic::{
     EpicRoot, epic, epic_command, epic_installations, epic_launch_uri, epic_parts, epic_roots,

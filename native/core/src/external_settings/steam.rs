@@ -50,6 +50,10 @@ fn steam_directory(home: &Path, flatpak: bool) -> Result<PathBuf, String> {
     }
     Ok(roots.remove(0).join("config/peligames-launcher"))
 }
+/// The PeliRun folder inside Flatpak Steam, once Steam has been opened there.
+pub fn flatpak_directory(home: &Path) -> Option<PathBuf> {
+    steam_directory(home, true).ok()
+}
 fn profile_root(
     home: &Path,
     profiles: &Path,
@@ -86,14 +90,17 @@ pub fn prepare_at(
         })
         .transpose()?
         .flatten();
-    let exported = launch_profiles::export_with_proton_at(
+    let exported = launch_profiles::export_at(
         &root,
         helper,
         &game.name,
         Path::new(&game.path),
         &settings.advanced,
-        Some(selected),
-        legacy.as_ref(),
+        Some(launch_profiles::SteamOrigin {
+            proton: selected,
+            legacy: legacy.as_ref(),
+            flatpak: game.flatpak,
+        }),
     )?;
     // An existing --app command still points at this reference. Preserve it on migration.
     {

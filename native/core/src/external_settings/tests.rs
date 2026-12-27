@@ -4,6 +4,7 @@ use crate::{
     launch_profiles::profile_io,
 };
 use std::{os::unix::fs::PermissionsExt, path::PathBuf};
+const HELPER: &[u8] = b"#!/bin/sh\nexit 0\n";
 struct Fixture {
     home: PathBuf,
     root: PathBuf,
@@ -190,7 +191,8 @@ fn lutris_gets_umu_without_blocking_steam_games_during_the_download() {
 
 #[test]
 fn external_settings_survive_reload_and_reach_launcher_command() {
-    let f = Fixture::new("Faugus");
+    let mut f = Fixture::new("Faugus");
+    f.game.proton = Some("/runners/chosen-in-the-source".into());
     let mut settings = AdvancedSettings::default();
     settings.launch_options = Some("FIXTURE_ENV=works".into());
     settings.overlay_enabled = Some(false);
@@ -200,6 +202,7 @@ fn external_settings_survive_reload_and_reach_launcher_command() {
         .unwrap();
     assert_eq!(saved.advanced.launch_options, settings.launch_options);
     assert_eq!(saved.advanced.overlay_enabled, Some(false));
+    assert_eq!(saved.proton, None);
     let target = LaunchTarget {
         name: &f.game.name,
         path: &f.game.path,
@@ -449,6 +452,82 @@ fn flatpak_steam_keeps_its_runtime_and_proton_mapping_separate() {
         runner.to_string_lossy()
     );
     assert!(!native.exists());
+}
+
+#[test]
+fn steam_profiles_run_the_overlay_from_a_folder_that_steam_can_read() {
+    let _folder = game_overlay::LAUNCHER_FOLDER.lock().unwrap();
+    let mut f = Fixture::new("Steam");
+    f.steam();
+    let overlay = AdvancedSettings {
+        overlay_enabled: Some(true),
+        ..Default::default()
+    };
+    let turned_off = AdvancedSettings {
+        overlay_enabled: Some(false),
+        ..Default::default()
+    };
+    let profile = |f: &Fixture, settings: &AdvancedSettings| {
+        let saved = f.configure(settings.clone(), None).unwrap();
+        let export = steam::prepare_at(&f.home, &f.profiles, Some(HELPER), &f.game, &saved).unwrap();
+        let folder = Path::new(&export.profiles).to_path_buf();
+        // Refreshing at startup must not move it back to the launcher folder.
+        crate::launch_profiles::refresh_all_at(folder.parent().unwrap()).unwrap();
+        profile_io::universal(&folder, &export.id).unwrap().unwrap()
+    };
+    let runner = |profile: &crate::launch_profiles::profile::Profile| {
+        let marker = profile.command.len() - 1;
+        assert_eq!(profile.command[marker - 1], "--");
+        PathBuf::from(&profile.command[marker - 2])
+    };
+    let without_overlay = |profile: &crate::launch_profiles::profile::Profile| {
+        assert_eq!(profile.command, [crate::launch_profiles::profile::MARKER]);
+        assert!(!profile.environment.contains_key("PELI_OVERLAY_CONFIG_ROOT"));
+        assert_eq!(profile.environment["PELI_OVERLAY_GENERAL"].as_deref(), Some("0"));
+        assert_eq!(profile.environment["PELI_OVERLAY_DISABLED"].as_deref(), Some("1"));
+    };
+    let launcher = paths::app_root().unwrap();
+    let native = profile(&f, &overlay);
+    assert!(runner(&native).starts_with(&launcher));
+    assert!(runner(&native).is_file());
+    assert_eq!(
+        native.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
+        launcher.to_str()
+    );
+    without_overlay(&profile(&f, &turned_off));
+
+    let sandbox = f
+        .home
+        .join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    fs::create_dir_all(sandbox.parent().unwrap()).unwrap();
+    fs::rename(f.home.join(".local/share/Steam"), &sandbox).unwrap();
+    f.game.flatpak = true;
+    f.game.external_id = "Steam:flatpak:42".into();
+    let folder = steam::flatpak_directory(&f.home).unwrap();
+    assert!(folder.starts_with(sandbox.canonicalize().unwrap()));
+    let sandboxed = profile(&f, &overlay);
+    assert!(runner(&sandboxed).starts_with(&folder));
+    assert!(runner(&sandboxed).is_file());
+    assert_eq!(
+        sandboxed.environment["PELI_OVERLAY_CONFIG_ROOT"].as_deref(),
+        folder.to_str()
+    );
+    without_overlay(&profile(&f, &turned_off));
+    profile(&f, &overlay);
+
+    // MangoHud would come from this computer, where that Steam cannot run it.
+    let limited = AdvancedSettings {
+        background_fps: Some(0),
+        ..overlay.clone()
+    };
+    assert!(f.configure(limited, None).unwrap_err().contains("Flatpak"));
+    let saved = load_from(&f.root, &f.root, &f.game.external_id).unwrap().unwrap();
+    assert_eq!(saved.advanced.background_fps, None);
+
+    // Every other sandbox still refuses it.
+    f.game.launcher = "Heroic".into();
+    f.game.external_id = "Heroic:flatpak:42".into();
+    assert!(f.configure(overlay, None).unwrap_err().contains("Flatpak"));
 }
 
 #[test]

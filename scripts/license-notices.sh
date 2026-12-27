@@ -4,11 +4,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 metadata=$(mktemp -d /tmp/peligames-license-metadata-XXXXXX)
 trap 'rm -rf "$metadata"' EXIT
-# PeliRun is embedded in the launcher and has its own locked Cargo graph.
+# PeliRun and the in-game overlay are embedded in the launcher, each with its own locked graph.
 pelirun=$(find "$root" -path '*/launch-runtime/Cargo.toml' -not -path '*/target/*' -print -quit)
 [[ -n $pelirun ]] || { echo 'Código do PeliRun (launch-runtime) não encontrado.' >&2; exit 1; }
 files=()
-for manifest in "$root/native/Cargo.toml" "$pelirun"; do
+overlay="$root/tools/game-overlay"
+for manifest in "$root/native/Cargo.toml" "$pelirun" "$overlay/Cargo.toml" "$overlay/audit/Cargo.toml"; do
   file="$metadata/${#files[@]}.json"
   cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-unknown-linux-gnu \
     --manifest-path "$manifest" > "$file"

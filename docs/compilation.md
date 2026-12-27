@@ -22,12 +22,13 @@ Outras opções:
 
 ### O que o contêiner precisa ter
 
-- Rust com o alvo `x86_64-unknown-linux-musl`, Clang 21 ou superior e Bun. O Bun reúne os avisos de licença das dependências e lê a versão fixada do verificador de instaladores.
+- Rust com os alvos `x86_64-unknown-linux-gnu` e `x86_64-unknown-linux-musl`, Clang 21 ou superior e Bun. O Bun reúne os avisos de licença das dependências e lê a versão fixada do verificador de instaladores.
 - Pacotes de desenvolvimento: `build-essential cmake git pkg-config libglib2.0-dev libasound2-dev liblzma-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev zlib1g-dev`. Com `libva-dev`, a transmissão de tela também pode usar a codificação de vídeo da GPU.
 - As dependências Rust no cache, pois o Cargo compila sem acessar a rede:
 
   ```sh
-  for manifest in native/Cargo.toml */launch-runtime/Cargo.toml; do
+  for manifest in native/Cargo.toml */launch-runtime/Cargo.toml \
+      tools/game-overlay/Cargo.toml tools/game-overlay/audit/Cargo.toml; do
     cargo fetch --locked --manifest-path "$manifest"
   done
   ```
@@ -84,6 +85,8 @@ tail -f Release/compilacao.log
 scripts/build-release.sh deb,rpm        # executáveis e os formatos escolhidos
 scripts/build-release.sh none           # somente os executáveis
 ```
+
+O overlay dos jogos, em `tools/game-overlay`, é compilado e incorporado junto com o launcher, em Linux x86_64. Para usar arquivos já compilados, informe a pasta em `PELIGAMES_OVERLAY_BUNDLE`; ela precisa conter `peligames-overlay-run`, `libpeligames_game_overlay.so` e `libpeligames_overlay_audit.so` da mesma versão.
 
 Para reaproveitar uma cópia extraída da biblioteca WebRTC, em vez de baixá-la a cada compilação, informe a pasta em `LK_CUSTOM_WEBRTC`.
 
