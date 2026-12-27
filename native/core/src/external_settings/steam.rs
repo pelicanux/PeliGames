@@ -160,10 +160,19 @@ fn linked_line(
         }
     })
 }
+/// The game's launch options, with a renamed profile's former name read as the current one.
+fn launch_options(
+    config: &str,
+    game: &DiscoveredExternalGame,
+    profiles: &Path,
+) -> Result<String, String> {
+    let line = steam_options::read_launch_options(config, app(game)?)?;
+    Ok(launch_profiles::current_line(profiles, &line))
+}
 pub fn linked(home: &Path, game: &DiscoveredExternalGame, export: &Export) -> Result<bool, String> {
     let (_, text) = current(home, game)?;
     Ok(linked_line(
-        &steam_options::read_launch_options(&text, app(game)?)?,
+        &launch_options(&text, game, Path::new(&export.profiles))?,
         Some(&export.line),
         game,
         home,
@@ -173,12 +182,13 @@ pub(super) fn already_linked(home: &Path, profiles: &Path, game: &DiscoveredExte
     let Ok((_, config)) = current(home, game) else {
         return false;
     };
-    let Ok(id) = app(game) else { return false };
-    let Ok(actual) = steam_options::read_launch_options(&config, id) else {
+    let Ok(root) = profile_root(home, profiles, game) else {
         return false;
     };
-    let command = profile_root(home, profiles, game)
-        .and_then(|root| launch_profiles::existing_command(&root, Path::new(&game.path)))
+    let Ok(actual) = launch_options(&config, game, &root.join("profiles")) else {
+        return false;
+    };
+    let command = launch_profiles::existing_command(&root, Path::new(&game.path))
         .ok()
         .flatten();
     linked_line(&actual, command.as_deref(), game, home)
@@ -202,7 +212,7 @@ pub(super) fn manual_line(
     export: &Export,
 ) -> Result<String, String> {
     let (_, config) = current(home, game)?;
-    let actual = steam_options::read_launch_options(&config, app(game)?)?;
+    let actual = launch_options(&config, game, Path::new(&export.profiles))?;
     if linked_line(&actual, Some(&export.line), game, home) {
         Ok(actual)
     } else {
@@ -224,7 +234,7 @@ pub fn before_launch(
     }
     let exported = prepare_at(home, profiles, None, game, settings)?;
     let (path, text) = current(home, game)?;
-    let actual = steam_options::read_launch_options(&text, app(game)?)?;
+    let actual = launch_options(&text, game, Path::new(&exported.profiles))?;
     let proton_pending = flatpak_proton_pending(home, game, settings);
     if linked_line(&actual, Some(&exported.line), game, home) && !proton_pending {
         return Ok(());
@@ -250,6 +260,38 @@ pub fn before_launch(
         return Err("A Steam foi aberta durante a operação. Tente novamente.".into());
     }
     super::runner::save(&path, &text, &after)
+}
+
+/// Steam folders with profiles: the Flatpak ones and those written by older versions.
+fn each_directory(
+    home: &Path,
+    action: impl Fn(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let errors: Vec<_> = [false, true]
+        .into_iter()
+        .filter_map(|flatpak| steam_directory(home, flatpak).ok())
+        .filter_map(|root| action(&root).err())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+pub fn refresh_all(home: &Path) -> Result<(), String> {
+    each_directory(home, launch_profiles::refresh_all_at)
+}
+pub fn update_helpers(home: &Path) -> Result<(), String> {
+    each_directory(home, |root| launch_profiles::update_helper_at(root, None))
+}
+
+/// The integration-owned options of the profile already linked to Steam.
+pub fn mod_options(
+    home: &Path,
+    profiles: &Path,
+    game: &DiscoveredExternalGame,
+) -> Result<Option<String>, String> {
+    launch_profiles::mod_options_at(&profile_root(home, profiles, game)?, Path::new(&game.path))
 }
 
 /// Update only the integration-owned options in the profile already linked to Steam.

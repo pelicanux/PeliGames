@@ -1,7 +1,10 @@
 //! Launcher-neutral PeliRun profiles stored under `$XDG_DATA_HOME/pelirun`.
-#[path = "launch_profiles/mod_options.rs"]
 mod mod_options;
+mod registry;
+mod retained;
 pub use mod_options::merge as merge_mod_options;
+pub(crate) use registry::current_line;
+pub use registry::{refresh_all_at, remove_installation_at, update_helper_at};
 #[path = "../../../src-tauri/launch-runtime/src/profile.rs"]
 pub mod profile;
 #[path = "../../../src-tauri/launch-runtime/src/profile_io.rs"]
@@ -284,6 +287,7 @@ fn build_profile(
     advanced.validate()?;
     let mut effective = advanced.clone();
     effective.launch_options = mod_options::merge(advanced.launch_options.as_deref(), None, mods)?;
+    let retained = retained::take(previous, &mut effective);
     let mut command =
         crate::advanced_settings::configured_launch_command(Path::new(MARKER), Some(&effective))?;
     mangohud_config::apply_game_logs(&mut command, name, advanced.mangohud_preset.as_ref())?;
@@ -297,7 +301,7 @@ fn build_profile(
         launch_environment::apply(&mut command, &overrides);
         extra_args = parsed.args;
     }
-    let environment = command
+    let mut environment = command
         .get_envs()
         .map(|(k, v)| {
             (
@@ -306,6 +310,11 @@ fn build_profile(
             )
         })
         .collect::<BTreeMap<_, _>>();
+    let mut words = std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    retained.restore(&mut words, &mut environment);
     let mut source = serde_json::to_value(SourceMetadata {
         kind: SOURCE_KIND,
         name,
@@ -321,15 +330,37 @@ fn build_profile(
         app_id: 0,
         id: None,
         installation: None,
-        command: std::iter::once(command.get_program())
-            .chain(command.get_args())
-            .map(|w| w.to_string_lossy().into_owned())
-            .collect(),
+        command: words,
         environment,
         extra_args,
         source,
         steam_proton,
     })
+}
+
+/// Builds the command again from what the profile itself saved.
+fn rebuild(previous: &Profile, mods: Option<&str>) -> Result<Profile, String> {
+    if previous.source["kind"] != SOURCE_KIND {
+        return Err("Origem do perfil PeliRun inválida.".into());
+    }
+    let advanced: AdvancedSettings =
+        serde_json::from_value(previous.source["advanced"].clone()).map_err(|e| e.to_string())?;
+    let name = previous.source["name"].as_str().unwrap_or("Game");
+    let mut next = build_profile(name, &advanced, mods, Some(previous))?;
+    next.version = previous.version;
+    next.app_id = previous.app_id;
+    next.id = previous.id.clone();
+    next.installation = previous.installation.clone();
+    next.source["flatpak"] = (previous.source["flatpak"] == true).into();
+    Ok(next)
+}
+
+fn write_profile(path: &Path, profile: &Profile) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(profile).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err("Perfil PeliRun muito grande.".into());
+    }
+    atomic_write(path, &bytes, 0o600)
 }
 
 pub(crate) fn existing_command(root: &Path, path: &Path) -> Result<Option<String>, String> {
@@ -354,7 +385,7 @@ pub fn export_launch_profile(
     export_launch_profile_at(&root, None, name, installation_path, advanced)
 }
 
-/// Isolated export helper taking an explicit PeliRun root and optional helper bytes.
+/// Exports or refreshes a launcher-neutral PeliRun profile in the given PeliRun root.
 pub fn export_launch_profile_at(
     root: &Path,
     helper_bytes: Option<&[u8]>,
@@ -415,12 +446,8 @@ pub(crate) fn export_with_proton_at(
     profile.id = Some(id.clone());
     profile.installation = Some(installation);
     profile.validate_id(&id)?;
-    let bytes = serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err("Perfil PeliRun muito grande.".into());
-    }
     let binary = helper_at(root, helper_bytes)?;
-    atomic_write(&directory.join(format!("{id}.json")), &bytes, 0o600)?;
+    write_profile(&directory.join(format!("{id}.json")), &profile)?;
     let executable = binary
         .to_str()
         .ok_or("Caminho PeliRun não usa UTF-8.")?
@@ -436,10 +463,7 @@ pub(crate) fn export_with_proton_at(
 }
 
 /// Refresh an existing profile; editing a game must not create an unrelated launcher link.
-pub fn refresh(installation: &Path, name: &str, advanced: &AdvancedSettings) -> Result<(), String> {
-    refresh_at(&default_root()?, installation, name, advanced)
-}
-pub(crate) fn refresh_at(
+pub fn refresh_at(
     root: &Path,
     installation: &Path,
     name: &str,
@@ -510,6 +534,15 @@ mod tests {
     }
 }
 
+/// The mod-owned part of an existing profile.
+pub(crate) fn mod_options_at(root: &Path, installation: &Path) -> Result<Option<String>, String> {
+    let key = canonical_installation(installation)?
+        .to_string_lossy()
+        .into_owned();
+    Ok(find(&root.join("profiles"), &key)?
+        .and_then(|profile| profile.source["mod_options"].as_str().map(str::to_owned)))
+}
+
 /// Update the mod-owned part of an existing profile, preserving user options and runner.
 pub fn set_mod_options_at(
     root: &Path,
@@ -523,23 +556,10 @@ pub fn set_mod_options_at(
         .into_owned();
     let directory = root.join("profiles");
     let previous = find(&directory, &key)?.ok_or("Prepare the PeliRun profile first")?;
-    let advanced: AdvancedSettings =
-        serde_json::from_value(previous.source["advanced"].clone()).map_err(|e| e.to_string())?;
-    let mut next = build_profile(
-        previous.source["name"].as_str().unwrap_or("Game"),
-        &advanced,
-        line,
-        Some(&previous),
-    )?;
-    let id = previous.id.clone().ok_or("Missing profile identity")?;
-    next.id = Some(id.clone());
-    next.installation = Some(key);
+    let next = rebuild(&previous, line)?;
+    let id = next.id.clone().ok_or("Missing profile identity")?;
     next.validate_id(&id)?;
-    let bytes = serde_json::to_vec_pretty(&next).map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return Err("Profile is too large".into());
-    }
-    atomic_write(&directory.join(format!("{id}.json")), &bytes, 0o600)
+    write_profile(&directory.join(format!("{id}.json")), &next)
 }
 
 #[cfg(test)]
