@@ -1,12 +1,7 @@
 //! Technical snapshots: fixed log files, allowlisted settings and the shared redactor.
-#[path = "../../../../src-tauri/src/commands/feature_reports/files.rs"]
 mod files;
-#[path = "../../../../src-tauri/src/core/report_privacy.rs"]
 pub mod privacy;
-#[path = "../../../../src-tauri/src/commands/feature_reports/projection.rs"]
 mod projection;
-// Also used by the legacy adapter and forthcoming neural add-on reports.
-pub use projection::{neural_settings_snapshot, same_installation};
 pub mod delivery;
 mod system;
 use serde_json::Value;
@@ -36,9 +31,10 @@ pub fn export(
 ) -> Result<Report, String> {
     use files::{section, technical};
     let mut content = format!(
-        "PELIGAMES — RELATÓRIO\nJogo: {}\nÁrea: {}\nLauncher: PeliGames GPUI experimental\nOrigem: {}\n\nAjustes configurados; não comprovam ativação no jogo. Logs podem pertencer à última execução.\n",
+        "PELIGAMES — RELATÓRIO\nJogo: {}\nÁrea: {}\nLauncher: PeliGames {}\nOrigem: {}\n\nAjustes configurados; não comprovam ativação no jogo. Logs podem pertencer à última execução.\n",
         context.name.replace(['\n', '\r'], " "),
         context.category,
+        env!("CARGO_PKG_VERSION"),
         context.launcher
     );
     system::system(&mut content);

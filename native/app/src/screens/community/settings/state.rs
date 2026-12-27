@@ -33,7 +33,6 @@ pub struct SettingsModalState {
     pub mic_test_stop: Option<Arc<AtomicBool>>,
     pub mic_meter: VoiceMeter,
     pub recording_shortcut: Option<&'static str>, // "microphone" | "deafen"
-    pub shortcut_draft: String,
     pub shortcut_error: Option<String>,
     pub shortcut_status: Option<String>,
     pub applying_shortcuts: bool,
@@ -115,7 +114,6 @@ impl Shell {
                 mode: self.preferences.matrix.noise_mode(),
             },
             recording_shortcut: None,
-            shortcut_draft: String::new(),
             shortcut_error: None,
             shortcut_status: None,
             applying_shortcuts: false,

@@ -55,53 +55,6 @@ pub fn row(cx: &App, id: &'static str, title: String, hint: String, on: bool) ->
         )
 }
 
-/// Preservation choices use a checkbox on the right, as MaintenancePreferences.
-pub fn keep(cx: &App, id: &'static str, title: String, hint: String, on: bool) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .focusable()
-        .py(px(16.))
-        .flex()
-        .items_center()
-        .gap(px(24.))
-        .cursor_pointer()
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .mt(px(5.))
-                        .text_size(px(13.))
-                        .line_height(px(19.5))
-                        .text_color(rgb(palette(cx).muted))
-                        .child(hint),
-                ),
-        )
-        .child(
-            div()
-                .size(px(18.))
-                .flex_shrink_0()
-                .rounded(px(3.))
-                .border_1()
-                .border_color(palette(cx).line)
-                .bg(if on { rgb(palette(cx).accent) } else { rgba(0) })
-                .text_color(rgb(0xffffff))
-                .text_size(px(13.))
-                .flex()
-                .justify_center()
-                .items_center()
-                .child(if on { "✓" } else { "" }),
-        )
-}
-
 pub fn option(cx: &App, id: impl Into<ElementId>, on: bool, disabled: bool) -> Stateful<Div> {
     let colors = palette(cx);
     div()

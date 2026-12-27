@@ -17,6 +17,12 @@ if [ -z "${CXX:-}" ] && [ -x /usr/bin/clang++-21 ] && [ -x /usr/bin/clang-21 ]; 
   export CC=/usr/bin/clang-21
   export CXX=/usr/bin/clang++-21
 fi
+# Embedded to check the launcher installers. `build` prepares it once.
+verifier=$CARGO_TARGET_DIR/installer-verifier/osslsigncode.gz
+if [ "${1:-check}" = build ] && [ ! "$verifier" -nt scripts/installer-verifier.json ]; then
+  bash scripts/installer-verifier.sh "${verifier%/*}"
+fi
+if [ -f "$verifier" ]; then export PELIGAMES_INSTALLER_VERIFIER="$verifier"; fi
 case "${1:-check}" in
   check) exec nice -n 19 ionice -c3 cargo check --locked --manifest-path native/Cargo.toml --workspace ;;
   test) exec nice -n 19 ionice -c3 cargo test --locked --manifest-path native/Cargo.toml -p peligames-core -p peligames-desktop -p peligames-scene --lib ;;

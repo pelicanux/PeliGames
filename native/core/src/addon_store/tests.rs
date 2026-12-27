@@ -29,8 +29,8 @@ impl Fixture {
         let payload = self.0.join(format!("payload-{version}"));
         fs::create_dir_all(payload.join("ui")).unwrap();
         fs::write(
-            payload.join("ui/index.js"),
-            "export function createAddon(host) { return host; }",
+            payload.join("ui/index.native.json"),
+            r#"{"schema_version":1}"#,
         )
         .unwrap();
         fs::write(payload.join("LICENSE"), "GPL-3.0-only fixture").unwrap();

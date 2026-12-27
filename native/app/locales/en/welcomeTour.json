@@ -35,11 +35,11 @@
   "the_peligames_terminal_command_becomes_available_the_appimage_file_is_removed_after_inst": "The peligames terminal command becomes available. The AppImage file is removed after installation.",
   "maintenance_location": "Prefer to do this later? The option is also in Settings → Maintenance.",
   "view_in_settings": "View in settings",
-  "set_up_drives_and_add_more_options": "Set up drive automount and add more options through the Add-on Hub.",
+  "set_up_drives_and_add_more_options": "Set up your drives and add options from the Add-on Hub.",
   "more_options_with_add_ons": "More options with add-ons",
-  "peligames_can_gain_many_extra_options": "PeliGames can gain many extra options through add-ons. Open the Add-on Hub, see what is available and install only what you want to use.",
-  "options_holds_proton_launch_and_advanced_settings": "Options holds Proton, launch and advanced settings for the game; Reset has its own tab.",
-  "installed_add_ons_open_their_own_tabs": "Installed add-ons open their own tabs inside the game.",
-  "badges_below_the_name_summarize_enabled_options": "Badges below the name summarize enabled profile options.",
+  "peligames_can_gain_many_extra_options": "PeliGames can gain many extra options. See what is in the Add-on Hub and install only what you want to use.",
+  "options_holds_proton_launch_and_advanced_settings": "Options holds Proton, launch and game settings.",
+  "installed_add_ons_open_their_own_tabs": "Installed add-ons show up in tabs of their own.",
+  "badges_below_the_name_summarize_enabled_options": "Badges below the name show what is enabled.",
   "matrix_and_discord_connections": "Matrix and Discord connections."
 }

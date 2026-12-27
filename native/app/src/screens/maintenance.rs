@@ -178,17 +178,15 @@ impl Shell {
                 .on_click(cx.listener(|s, _, _, cx| {
                     let next = !s.maintenance.channel.unwrap_or(false);
                     match s.services.set_experimental_updates(next) {
-                        Ok(()) => s.maintenance.channel = Some(next),
+                        Ok(()) => {
+                            s.maintenance.channel = Some(next);
+                            s.launcher_updates
+                                .update(cx, |updater, cx| updater.check(true, cx));
+                        }
                         Err(e) => s.message = Some(e),
                     }
                     cx.notify();
                 })),
-            )
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(rgb(palette(cx).muted))
-                    .child(self.i18n.section("native-maintenance", "updater_pending")),
             );
         let reset = section(
             cx,

@@ -1,8 +1,19 @@
 # Tradução da interface
 
-O PeliGames usa i18next e react-i18next com catálogos JSON locais. O idioma inicial é **Automático (sistema)**; uma escolha manual nas configurações, no instalador ou nas boas-vindas fica salva. No Linux, a detecção considera o idioma de mensagens (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES` e `LANG`), com fallback para a preferência do navegador integrado. Preferências antigas `pt` continuam válidas como `pt-BR`.
+Os textos do PeliGames ficam em catálogos JSON, um por área: `native/app/locales/<idioma>/<área>.json`. Inglês (`en`) é a referência e português brasileiro usa `pt-BR`. Uma mensagem ausente no idioma escolhido aparece em inglês.
 
-Os catálogos ficam em `src/i18n/locales/<idioma>/<área>.json`. Inglês (`en`) é a referência; português brasileiro usa `pt-BR`. Somente o catálogo inglês e o idioma selecionado precisam ser carregados. O carregamento é reutilizado nas próximas trocas. Se um catálogo falhar, a escolha anterior é preservada; na inicialização, a interface pode usar inglês.
+O idioma é escolhido nas configurações do launcher. Dados fornecidos por jogos, nomes de mods, conversas e conteúdo de serviços externos mantêm o idioma original.
+
+## Corrigir uma tradução
+
+Edite a mensagem no catálogo do idioma, sem mudar a chave, e confira com o [Bun](https://bun.sh):
+
+```sh
+bun run i18n:check
+bun run i18n:test
+```
+
+A verificação aponta chaves ausentes ou desconhecidas, textos vazios e variáveis diferentes das do inglês. Preserve variáveis como `{{name}}`, nomes de teclas e termos técnicos.
 
 ## Acrescentar um idioma
 
@@ -12,9 +23,7 @@ Use uma identificação BCP 47, como `es`, `fr` ou `zh-Hans`. Exporte um kit par
 bun run i18n:export es /tmp/peligames-es-kit
 ```
 
-Cada mensagem do kit contém `source`, para contexto, e `translation`, para preencher. Preserve as variáveis como `{{name}}`, os nomes de teclas e os termos técnicos. Não altere `source`; se ele ficou desatualizado, exporte outro kit. Novos textos devem usar chaves estáveis e variáveis nomeadas, evitando montar frases traduzidas por concatenação.
-
-No arquivo `language.json`, configure o nome nativo, a direção e os aliases:
+Cada mensagem do kit contém `source`, para contexto, e `translation`, para preencher. Não altere `source`; se ele ficou desatualizado, exporte outro kit. No arquivo `language.json`, configure o nome nativo, a direção e os aliases:
 
 ```json
 {
@@ -25,27 +34,21 @@ No arquivo `language.json`, configure o nome nativo, a direção e os aliases:
 }
 ```
 
-`published: false` permite guardar uma tradução em andamento sem oferecê-la no seletor. Mude para `true` depois da revisão; a validação exigirá todas as mensagens e as formas plurais necessárias àquele idioma. Para idiomas escritos da direita para a esquerda, use `direction: "rtl"` e confira também o layout.
-
-Importe e valide:
+`published: false` permite guardar uma tradução em andamento. Mude para `true` depois da revisão; a validação passa a exigir todas as mensagens e as formas plurais do idioma. Importe e valide:
 
 ```sh
 bun run i18n:import es /tmp/peligames-es-kit
 bun run i18n:check
-bun run i18n:test
-bun run i18n:audit
 ```
 
-A importação verifica chaves, variáveis e metadados antes de gravar os catálogos. O registro dos idiomas, os tipos das chaves e os carregadores são gerados por `bun run i18n:generate`, também executado em `dev` e `build`. Não edite os arquivos `*.generated.ts` manualmente. Um idioma publicado entra nos seletores pelos metadados; não é necessário adicionar opções em componentes React.
+A importação verifica chaves, variáveis e metadados antes de gravar os catálogos. Os catálogos são embutidos no programa por `native/app/src/i18n.rs`, que hoje inclui inglês e português; um idioma novo também precisa ser acrescentado ali e no seletor de idioma.
 
 ## Usar mensagens no código
 
-```tsx
-const {t, language} = useI18n();
-const label = t("settings", "language");
-const amount = new Intl.NumberFormat(language).format(value);
+Acrescente a chave ao catálogo da área em todos os idiomas e leia a mensagem pela seção:
+
+```rust
+let label = self.i18n.section("settings", "language");
 ```
 
-Para novas mensagens, use `t("área", "chave", {name})` e `{{name}}` no JSON. Plurais seguem as regras do idioma: por exemplo, `item_one` e `item_other` são chamados por `t("área", "item", {count})`. Outros idiomas podem exigir `zero`, `two`, `few` e `many`; o kit inclui as formas necessárias. Serviços sem React podem receber o idioma e usar `translator(language)`.
-
-Mensagens ausentes usam o catálogo inglês. Dados fornecidos por jogos, nomes de mods, conversas e conteúdo de serviços externos mantêm seu idioma original. Ainda existem textos fixos de telas antigas e mensagens livres do backend a migrar; acrescentar um catálogo não traduz automaticamente esses conteúdos. `i18n:audit` lista possíveis textos visíveis ainda fixos para orientar essa migração e rejeita condicionais binárias de português/inglês. Nomes técnicos também podem aparecer nesse relatório e exigem revisão humana. Erros técnicos devem preservar seus detalhes e, nas novas APIs, oferecer códigos e parâmetros para a interface localizar a mensagem.
+Uma área nova é um par de arquivos (`en` e `pt-BR`) registrado em `native/app/src/i18n.rs`. Use chaves estáveis e variáveis nomeadas, evitando montar frases traduzidas por concatenação. Erros técnicos devem preservar seus detalhes. Add-ons mantêm os próprios catálogos dentro do pacote.

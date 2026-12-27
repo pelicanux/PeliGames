@@ -2,12 +2,12 @@
 # Extrai os fatos das extensões Vortex e gera o relatório comparativo.
 # Uso: tools/vortex-import/run.sh [--emit] [DIR_DAS_FONTES]
 # Sem diretório, usa (e baixa, se preciso) o cache das revisões de sources.txt.
-# --emit regrava src-tauri/resources/nexus-games/<família>-vortex*.json.
+# --emit regrava addons/nexus/resources/nexus-games/<família>-vortex*.json.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 EMIT=()
-if [[ "${1:-}" == "--emit" ]]; then shift; EMIT=(--emit src-tauri/resources/nexus-games); fi
+if [[ "${1:-}" == "--emit" ]]; then shift; EMIT=(--emit addons/nexus/resources/nexus-games); fi
 SRC="${1:-$(tools/vortex-import/fetch-sources.sh)}"
 if (( ${#EMIT[@]} )); then
   # Listas públicas do Nexus (sem chave de API) para validar domínio e extensão publicada.
@@ -29,4 +29,4 @@ done
 rm -rf tools/vortex-import/generated
 tools/vortex-import/target/release/peligames-vortex-import "${args[@]}" "${EMIT[@]}" \
   --overrides tools/vortex-import/overrides.json \
-  --modules src-tauri/resources/nexus-games --out tools/vortex-import/generated
+  --modules addons/nexus/resources/nexus-games --out tools/vortex-import/generated

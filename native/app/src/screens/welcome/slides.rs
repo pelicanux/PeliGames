@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn the_hub_page_opens_the_hub() {
         let content = Slide::Addons.content(&Translations::new("pt-BR"));
-        assert_eq!(content.title, "Mais opções com os add-ons");
+        assert_eq!(content.title, "Mais opções com add-ons");
         assert_eq!(
             content.action,
             Some(("Abrir Add-on Hub".into(), Destination::AddonHub))

@@ -75,10 +75,8 @@ CARGO_BUILD_JOBS=8 cargo test --manifest-path addons/afmf/core/Cargo.toml
 CARGO_BUILD_JOBS=8 cargo test --manifest-path addons/afmf/service/Cargo.toml
 ```
 
-Build the service on the supported Linux baseline. Stage it at
-`bin/afmf-service` and build `ui/src/index.tsx` with `_infra/tools/build-ui.ts`
-into `ui/index.js`. Include applicable license notices and `LICENSE`, then use
-the SDK package tool with `manifest.json`. Only add a catalog artifact after
+The current launcher draws add-on interfaces natively, and this integration does not
+have a native interface yet; until then it cannot be packaged for use. Only add a catalog artifact after
 publishing and verifying the actual archive. No AFMF package is currently
 published in the bundled catalog.
 

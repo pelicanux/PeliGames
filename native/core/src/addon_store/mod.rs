@@ -1,11 +1,14 @@
 //! Existing add-on catalog and package transactions, independent of the GUI host.
 pub mod catalog;
 mod download;
+#[path = "../../../launch-runtime/src/host_version.rs"]
+mod host_version;
 mod install;
 pub mod local;
 mod native;
 use crate::paths::layout;
 pub use download::{Progress, download};
+pub use host_version::ADDON_HOST_VERSION;
 pub use install::install;
 use peligames_addon_kit::{
     catalog::{Catalog, Entry},

@@ -1,4 +1,4 @@
-//! Game analysis extracted from the existing host; cache root is explicit.
+//! Game analysis; the cache root is explicit.
 use serde::{Deserialize, Serialize};
 use std::{
     fs,

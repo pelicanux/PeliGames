@@ -1,7 +1,7 @@
 //! Experimental Epic integration. The running client keeps owning authentication and launch.
 //! Its shared Proton entry point dispatches using immutable per-game prefix/executable metadata.
 use super::ConfiguredGame as ExternalGame;
-#[path = "../../../../src-tauri/launch-runtime/src/epic_contract.rs"]
+#[path = "../../../launch-runtime/src/epic_contract.rs"]
 mod native;
 use native::{MARKER, Route, Runtime, SENTINEL, hash};
 use std::{

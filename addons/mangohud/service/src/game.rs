@@ -187,14 +187,14 @@ fn copy(pt: bool, key: &str) -> String {
     let translations = if pt {
         PT.get_or_init(|| {
             serde_json::from_str(include_str!(
-                "../../../../src/i18n/locales/pt-BR/ui-game-performance-panel.json"
+                "../../../../native/app/locales/pt-BR/ui-game-performance-panel.json"
             ))
             .expect("Portuguese monitoring translations")
         })
     } else {
         EN.get_or_init(|| {
             serde_json::from_str(include_str!(
-                "../../../../src/i18n/locales/en/ui-game-performance-panel.json"
+                "../../../../native/app/locales/en/ui-game-performance-panel.json"
             ))
             .expect("English monitoring translations")
         })

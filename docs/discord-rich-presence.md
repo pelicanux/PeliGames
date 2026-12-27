@@ -1,5 +1,7 @@
 # Atividade do PeliGames no Discord
 
+> **PeliGames 0.6:** a presença depende da [captura de gameplay](gameplay-capture.md), que ainda não está disponível na interface nativa. O guia descreve o PeliGames 0.5.5.
+
 Em **Configurações → Conexões → Discord**, ative **Mostrar gravação e replay no Discord**. O recurso começa desligado.
 
 O Discord desktop precisa estar aberto com o compartilhamento de atividades permitido nas configurações de privacidade. A presença usa a conta aberta nesse aplicativo; ela é independente da conta vinculada no PeliGames para verificar benefícios. Não exige token de bot nem senha.
@@ -25,7 +27,5 @@ Preferências antigas são lidas sem reativar o compartilhamento de capturas de 
 ## Aplicação Discord
 
 O recurso reutiliza o ID público da aplicação Discord do projeto. O nome e o ícone exibidos pelo Discord vêm da configuração dessa aplicação no Developer Portal. Os mantenedores podem substituir o ID na compilação com `PELIGAMES_DISCORD_APPLICATION_ID`; isso não é uma configuração exigida de quem instala o launcher.
-
-A prévia no navegador simula os controles e não publica atividade. O compartilhamento efetivo depende do aplicativo desktop compilado e do Discord aberto.
 
 Referências: [protocolo oficial de Rich Presence](https://github.com/discord/discord-rpc/blob/master/documentation/hard-mode.md) e [atividades por aplicação](https://discord.com/developers/docs/slayer-sdk/classdiscordpp_1_1UserHandle.html).

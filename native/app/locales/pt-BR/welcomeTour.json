@@ -35,11 +35,11 @@
   "the_peligames_terminal_command_becomes_available_the_appimage_file_is_removed_after_inst": "O comando peligames fica disponível no terminal. O arquivo AppImage é removido após a instalação.",
   "maintenance_location": "Prefere fazer isso depois? A opção também fica em Configurações → Manutenção.",
   "view_in_settings": "Ver nas configurações",
-  "set_up_drives_and_add_more_options": "Configure a automontagem dos discos e adicione mais opções pelo Add-on Hub.",
-  "more_options_with_add_ons": "Mais opções com os add-ons",
-  "peligames_can_gain_many_extra_options": "O PeliGames pode receber várias opções extras por add-ons. Abra o Add-on Hub, veja o que está disponível e instale só o que quiser usar.",
-  "options_holds_proton_launch_and_advanced_settings": "Em Opções ficam o Proton, a inicialização e os ajustes avançados do jogo; Redefinir tem sua própria aba.",
-  "installed_add_ons_open_their_own_tabs": "Os add-ons instalados abrem suas próprias abas dentro do jogo.",
-  "badges_below_the_name_summarize_enabled_options": "As pílulas abaixo do nome resumem as opções habilitadas no perfil.",
+  "set_up_drives_and_add_more_options": "Prepare seus discos e adicione opções pelo Add-on Hub.",
+  "more_options_with_add_ons": "Mais opções com add-ons",
+  "peligames_can_gain_many_extra_options": "O PeliGames pode ganhar várias opções extras. Veja o que há no Add-on Hub e instale só o que quiser usar.",
+  "options_holds_proton_launch_and_advanced_settings": "Opções reúne o Proton, a inicialização e os ajustes do jogo.",
+  "installed_add_ons_open_their_own_tabs": "Os add-ons instalados aparecem em abas próprias.",
+  "badges_below_the_name_summarize_enabled_options": "As pílulas abaixo do nome mostram o que está ativado.",
   "matrix_and_discord_connections": "Conexões com Matrix e Discord."
 }

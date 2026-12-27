@@ -1,15 +1,10 @@
-//! Bounded offline reader: same documents and pagination limits as LicenseNoticesReader.
+//! Bounded offline reader of the license documents shipped with the launcher.
 pub fn notices() -> Vec<String> {
     let documents = [
         (
             "PeliGames",
             "GPL-3.0-only · © 2026 Pelicano",
             include_str!("../../../LICENSE"),
-        ),
-        (
-            "React · Motion · Tauri APIs",
-            "Interface",
-            "Gerado ao empacotar o PeliGames: licenses/generated/Frontend-Dependencies.txt",
         ),
         (
             "Verificação dos instaladores",
@@ -39,7 +34,17 @@ pub fn notices() -> Vec<String> {
         (
             "Jersey 10",
             "OFL-1.1 · The Soft Type Project Authors",
-            include_str!("../../../public/fonts/jersey-10/OFL.txt"),
+            include_str!("../../app/assets/fonts/jersey-10/OFL.txt"),
+        ),
+        (
+            "Inter",
+            "OFL-1.1 · The Inter Project Authors",
+            include_str!("../../app/assets/fonts/inter/OFL.txt"),
+        ),
+        (
+            "Oxanium",
+            "OFL-1.1 · The Oxanium Project Authors",
+            include_str!("../../app/assets/fonts/oxanium/OFL.txt"),
         ),
         (
             "AppImage · Linux",

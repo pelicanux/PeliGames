@@ -2,7 +2,7 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.5.5 experimental:** automatic interface language from the system and translation catalogues, adjustable cover size, built-in verification of launcher installers, and a fix for the DLSSNR-AMD missing-model error. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md). Capture, frame generation and the overlay are experimental; compatibility depends on the game, GPU, Proton and desktop environment. See the [usage and limitations guide](docs/overlay.md).
+> **0.6 experimental:** the interface is now native, without WebKit, and add-ons have screens of their own. Frame generation (MAKO and AFMF), the overlay and gameplay capture are not available in this version yet; the guides for them describe PeliGames 0.5.5. See the [0.5.5 release notes (Portuguese)](docs/releases/0.5.5.md).
 
 <p align="center"><a href="README.md">Português</a> · <strong>English</strong></p>
 
@@ -20,7 +20,7 @@ To share a topic, follow its link and copy the page address, or right-click and 
 
 - [How it works](#how-it-works)
 - [Installation](#installation)
-  - [Installing the AppImage](#installing-the-appimage)
+  - [Removing the AppImage](#removing-the-appimage)
 - [Nexus Mods](#nexus-mods)
 - [MAKO frame generation and PeliGames overlay](#mako-frame-generation-and-peligames-overlay)
 - [DLSS 5 Neural Rendering on AMD cards (DLSSNR)](#dlss-5-neural-rendering-on-amd-cards-dlssnr)
@@ -47,29 +47,22 @@ To share a topic, follow its link and copy the page address, or right-click and 
 2. **Installing Windows games and programs:** pick the installer (`.exe` or `.msi`), a name, a folder and a Proton version. PeliGames prepares the prefix, runs the installer and finds the game's executable by itself. When several executables are possible, it asks.
 3. **Launchers (EA app, Battle.net, Ubisoft Connect, Epic):** games installed from inside a launcher appear under **Programs**, ready to open directly. When one of them is added to the library, it gets a profile of its own (separate prefix, Proton and mods) without duplicating the launcher's files.
 4. **Nexus Mods:** in **Mods → Nexus Mods**, add the game, pick mods from the catalog (or import an archive) and click **Install**. PeliGames checks the requirements, runs the FOMOD installer when there is one and deploys the files following the game's rules, the same ones the Vortex game extensions use. Enabling, disabling and removing mods never changes the game's original files. See the [supported games](docs/supported-games.md).
-5. **Problems:** **Report error**, in the DLSSNR-AMD, frame generation, performance, captures, options and advanced tabs, gathers technical settings and logs for that area. Nexus mod reports remain available. Check the filtered text with **Review submission**, then confirm to publish in the Discord support forum; no video, audio or screenshots are attached. Launcher errors also show up in the notification bell.
+5. **Problems:** **Report error**, in the game's details, gathers technical settings and logs for that area. Nexus mod reports remain available. Check the filtered text with **Review submission**, then confirm to publish in the Discord support forum; no video, audio or screenshots are attached. Launcher errors also show up in the notification bell.
 
 ## Installation
 
 Download the AppImage, RPM or DEB from [Releases](https://github.com/pelicanux/PeliGames/releases).
 
 - RPM and DEB install the `peligames` and `pelinstall` binaries in `/opt/PeliGames`, with commands in `/usr/bin` and shortcuts in the system application folders. From a terminal, use `peligames` or `pelinstall /path/to/program.exe`.
-- The AppImage contains both modules. Make it executable and open it. It runs as is, but it can also be installed for your user, as Gear Lever and AppManager do.
-- The AppImage carries its own WebKitGTK (2.52) and needs glibc 2.39 or newer: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 and later, Arch, CachyOS, Nobara and Bazzite. The DEB and RPM packages have the same requirement.
-- To open a Windows executable in the installer: `./PeliGames.AppImage --install /path/to/program.exe` (once installed, `peligames --install /path/to/program.exe`).
+- The AppImage contains both modules. Make it executable and open it. It works as it is, or choose **Install now** when PeliGames asks: its shortcuts show up in the applications menu and the `peligames` command in the terminal, with no password. The downloaded file is removed afterwards. The option is also in **Settings → Maintenance**.
+- The AppImage needs glibc 2.39 or newer: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 and later, Arch, CachyOS, Nobara and Bazzite. The DEB and RPM packages have the same requirement.
+- To open a Windows executable in the installer: `./PeliGames.AppImage --install /path/to/program.exe` (with DEB or RPM, `peligames --install /path/to/program.exe`).
 
-### Installing the AppImage
+### Removing the AppImage
 
-On the first start, the welcome screen offers **Install and open**. The same button is under **Settings → Tools** for anyone who skipped it. No root or FUSE is needed:
+In **Settings → Maintenance**, use **Uninstall AppImage**. PeliGames shows what will be deleted and closes to finish. Your games, accounts and settings stay.
 
-- the AppImage's contents are extracted to `~/.local/share/PeliGames/app` and run from there, which starts faster than the compressed file;
-- `~/.local/share/PeliGames/peligames` is the command shortcuts use, and `~/.local/bin/peligames` links to it for the terminal (a `peligames` file of your own there is never replaced);
-- PeliGames and Pelinstall show up in the applications menu, under Games; game shortcuts and Nexus links now open the installed copy;
-- the downloaded `.AppImage` file is removed after extraction.
-
-Updates download the new AppImage, extract it alongside and swap the `app` folder. The previous version stays in `app.previous` until the new one opens, and comes back on its own if the new one fails to start.
-
-To uninstall, delete `~/.local/share/PeliGames`, the `~/.local/bin/peligames` link and the `peligames-*.desktop` and `pelinstall-appimage.desktop` shortcuts in `~/.local/share/applications`. The launcher's data is kept apart, in `~/.config/PeliGames`.
+If it no longer opens, delete `~/.local/share/PeliGames`, the `~/.local/bin/peligames` link and the `peligames-*.desktop` and `pelinstall-appimage.desktop` shortcuts in `~/.local/share/applications`. The launcher's data is kept apart, in `~/.config/PeliGames`.
 
 Proton, UMU and Winetricks are downloaded when needed. Settings, tools, mods and interface data live in `~/.config/PeliGames`; delete that folder to start from scratch. Prefixes and games stay in the folders the user chose. SteamGridDB covers need an optional personal key, set in Preferences.
 
@@ -86,6 +79,8 @@ Support depends on the game and on the package layout. The API key is stored onl
 Under **Settings → Tools** you can create a ZIP backup of the games with Nexus mods installed, or restore one saved on another disk. The per-game recovery option keeps a hidden `.peligames` folder on the games' disk, so the records come back after rescanning on another distribution.
 
 ## MAKO frame generation and PeliGames overlay
+
+> Available in PeliGames 0.5.5, not yet in the native interface of 0.6.
 
 Open **Library → Game details → Frame generation**. Install MAKO from **Settings → Mods → MAKO**, provide your own public Steam Lossless Scaling installation (`Lossless.dll`), and enable it for the game. Changes save automatically. Multipliers (2×–5×), adaptive target FPS, motion scale and the lightweight model can be adjusted from the launcher while a game is running with MAKO.
 
@@ -226,28 +221,18 @@ PeliGames installs Nexus Mods mods in **215 games**, with modules based on the V
 
 ## Building from source
 
-1. Install the Tauri 2 system dependencies:
-   - Debian/Ubuntu: `sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`
-   - Fedora: `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel` and `sudo dnf group install c-development`
-2. Install [Rust](https://rustup.rs) and [Bun](https://bun.sh).
-3. Get the code and the interface dependencies:
-   ```
-   git clone https://github.com/pelicanux/PeliGames.git
-   cd PeliGames
-   bun install
-   ```
-4. Build the interface (it also generates the icons):
-   ```
-   bash scripts/license-notices.sh
-   bun run build
-   ```
-5. Build both executables, with the interface embedded:
-   ```
-   cargo build --release --bins --features custom-protocol --manifest-path src-tauri/Cargo.toml
-   ```
-6. The executables are in `src-tauri/target/release/`: `peligames` opens the launcher and `pelinstall /path/to/program.exe` opens the installer.
+Build on Ubuntu 24.04 or newer, on the system or in a container. After installing the [requirements](docs/compilation.md) (in Portuguese) and fetching the dependencies:
 
-To build packages (AppImage, DEB and RPM) in `src-tauri/target/release/bundle/`, use `bun run tauri build`.
+```sh
+git clone https://github.com/pelicanux/PeliGames.git
+cd PeliGames
+scripts/build-release.sh none                # executables only
+scripts/build-release.sh deb,rpm,appimage    # packages too
+```
+
+The results are in `Release/`: `peligames` opens the launcher and `pelinstall /path/to/program.exe` opens the installer.
+
+The code layout is in [native/README.md](native/README.md); to create an add-on, see the [add-on kit](addons/_infra/README.md).
 
 To contribute interface translations, see the [translation guide](docs/translations.md).
 

@@ -12,6 +12,7 @@ pub mod input;
 pub mod motion;
 pub mod nav_subtitle;
 pub mod neon;
+pub mod progress_ring;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
@@ -56,22 +57,6 @@ pub fn panel(cx: &App) -> Div {
         .flex()
         .flex_col()
         .gap_3()
-}
-pub fn row(cx: &App, title: impl IntoElement, description: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .py_3()
-        .border_b_1()
-        .border_color(rgb(palette(cx).border))
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-        .child(
-            div()
-                .text_size(px(12.))
-                .text_color(rgb(palette(cx).muted))
-                .child(description),
-        )
 }
 
 pub fn format_transfer_bytes(value: f64) -> String {

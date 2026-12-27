@@ -2,7 +2,7 @@
 // Verifica se as extensões Vortex usadas pelos módulos mudaram desde a revisão fixada.
 //
 // Lê as revisões de duas fontes: `sources.txt` e as URLs `github.com/<dono>/<repo>/blob/<commit>/…`
-// citadas em `sources` e `vortex_evidence` dos recursos de `src-tauri/resources/nexus-games`.
+// citadas em `sources` e `vortex_evidence` dos recursos de `addons/nexus/resources/nexus-games`.
 // Para cada repositório, compara a revisão fixada com a atual pela API pública do GitHub
 // e relata, por módulo, os arquivos alterados da extensão que ele usa, as extensões novas
 // e se a mudança parece só cosmética (comentários, versão, changelog).
@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 const HERE = import.meta.dir;
-const RESOURCES = join(HERE, "..", "..", "src-tauri", "resources", "nexus-games");
+const RESOURCES = join(HERE, "..", "..", "addons", "nexus", "resources", "nexus-games");
 const BLOB = /^https:\/\/github\.com\/([^/\s"]+)\/([^/\s"]+)\/blob\/([0-9a-f]{40})\/([^\s"#?]+)/;
 const API = "https://api.github.com";
 // Linhas que não mudam regra: comentários, versão e metadados.

@@ -20,7 +20,7 @@ use extract::{extract_extension, GameFacts};
 
 const USAGE: &str = "Uso:
   peligames-vortex-import --source NOME=DIR [--source NOME=DIR ...] \\
-      [--modules src-tauri/resources/nexus-games] [--out tools/vortex-import/generated] \\
+      [--modules addons/nexus/resources/nexus-games] [--out tools/vortex-import/generated] \\
       [--evidence NOME=URL_BASE ...] [--emit DIR] [--nexus-index GAMES.json MANIFESTO.json] \\
       [--overrides tools/vortex-import/overrides.json]
 
@@ -51,7 +51,7 @@ fn is_generated(file: &str) -> bool {
 
 fn parse_args() -> Result<Args, String> {
     let mut sources = Vec::new();
-    let mut modules = PathBuf::from("src-tauri/resources/nexus-games");
+    let mut modules = PathBuf::from("addons/nexus/resources/nexus-games");
     let mut out = PathBuf::from("tools/vortex-import/generated");
     let mut evidence = std::collections::BTreeMap::new();
     let mut emit = None;

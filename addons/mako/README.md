@@ -23,8 +23,8 @@ the game to close. Requires Vulkan and compatible graphics hardware. Flatpak
 launchers require a matching MAKO extension and access to the profiles and DLL;
 the support check shows the required user commands without changing permissions.
 
-The distributable is a ZIP with the compiled service, bundled UI, translations,
-manifest and license. Local experimental ZIPs can be imported from the add-on
-store. The runtime download is separate from the add-on package.
+The current launcher draws add-on interfaces natively, and this integration does not
+have a native interface yet; until then it cannot be packaged for use. The runtime
+download is separate from the add-on package.
 
 Project: [MAKO](https://github.com/eugeniosegala/MAKO).

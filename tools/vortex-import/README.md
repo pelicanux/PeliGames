@@ -2,7 +2,7 @@
 
 Extrai, por análise estática, os fatos declarativos das extensões de jogos do
 Vortex e compara com os módulos Nexus do PeliGames
-(`src-tauri/resources/nexus-games`). **Nenhum código das extensões é
+(`addons/nexus/resources/nexus-games`). **Nenhum código das extensões é
 executado** e nenhum módulo do launcher é alterado.
 
 ```sh
@@ -56,12 +56,12 @@ tools/vortex-import/run.sh --emit
 ```
 
 Regrava, para cada família (`unreal`, `unity`, `re_engine`),
-`src-tauri/resources/nexus-games/<família>-vortex.json` (módulos com `family`) e
+`addons/nexus/resources/nexus-games/<família>-vortex.json` (módulos com `family`) e
 `<família>-vortex-route-cases.json` (proveniência e casos sintéticos de rota). A unicidade de identidade é verificada entre todas as famílias e os
-módulos existentes. Confira os perfis de família em `src-tauri/src/core/nexus_modules.rs`. Baixa as listas públicas de jogos do
+módulos existentes. Confira os perfis de família em `addons/nexus/service/src/commands/nexus_modules.rs`. Baixa as listas públicas de jogos do
 Nexus e de extensões Vortex (sem chave de API) para validar domínio e extensão.
 Jogos com módulo próprio nunca são substituídos. Depois de gerar, rode os testes
-do `src-tauri`: a matriz de rotas e a unicidade de identidade precisam passar.
+do serviço em `addons/nexus/service`: a matriz de rotas e a unicidade de identidade precisam passar.
 
 ## Ajustes manuais e versão dos módulos
 
@@ -89,7 +89,7 @@ página do Nexus) e do MelonLoader, agrupados como alternativas.
 bun tools/vortex-import/check-updates.ts --output /tmp/peligames-updates.md [--git]
 ```
 
-- **Fontes:** o `sources.txt` mais todas as URLs `github.com/<dono>/<repo>/blob/<commit>/…` citadas em `sources` e `vortex_evidence` dos recursos (`src-tauri/resources/nexus-games/*.json`). Um repositório renomeado é seguido pela própria comparação.
+- **Fontes:** o `sources.txt` mais todas as URLs `github.com/<dono>/<repo>/blob/<commit>/…` citadas em `sources` e `vortex_evidence` dos recursos (`addons/nexus/resources/nexus-games/*.json`). Um repositório renomeado é seguido pela própria comparação.
 - **Relatório, por repositório:**
   - commits novos e link do diff;
   - por extensão alterada, os módulos que a usam e os arquivos mudados;

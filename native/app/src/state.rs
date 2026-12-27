@@ -36,6 +36,7 @@ pub struct Shell {
     pub protons: Entity<crate::screens::protons::Manager>,
     pub(crate) appimage: Entity<crate::screens::appimage::Integration>,
     pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
+    pub(crate) launcher_updates: Entity<crate::screens::chrome::updates::Updater>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
     pub interface_tab: crate::screens::interface::InterfaceTab,
@@ -219,6 +220,7 @@ impl Shell {
         let protons = crate::screens::protons::attach(&services, cx);
         let appimage = crate::screens::appimage::attach(&services, &isolated_home, window, cx);
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
+        let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
         let mut shell = Self {
             services,
             isolated_home,
@@ -250,6 +252,7 @@ impl Shell {
             protons,
             appimage,
             welcome,
+            launcher_updates,
             disks: crate::screens::disks::State::new(cx),
             interface_runtime: crate::screens::interface::backend::Runtime::new(cx),
             interface_samples: Default::default(),

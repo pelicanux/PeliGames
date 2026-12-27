@@ -2,14 +2,14 @@ use std::{env, fs, io::Write, path::Path, path::PathBuf};
 
 fn main() -> std::io::Result<()> {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
-    let public = root.join("../../public");
+    let assets = root.join("assets");
     let mut output = fs::File::create(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("embedded_assets.rs"),
     )?;
     writeln!(output, "pub const ASSETS: &[(&str, &[u8])] = &[")?;
-    embed(&root.join("assets/shell"), Path::new(""), &mut output)?;
-    embed(&public.join("addons"), Path::new("addons"), &mut output)?;
-    embed(&root.join("assets/welcome"), Path::new("welcome"), &mut output)?;
+    embed(&assets.join("shell"), Path::new(""), &mut output)?;
+    embed(&assets.join("addons"), Path::new("addons"), &mut output)?;
+    embed(&assets.join("welcome"), Path::new("welcome"), &mut output)?;
     writeln!(output, "];")
 }
 
