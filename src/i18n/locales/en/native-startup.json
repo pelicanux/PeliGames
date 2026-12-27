@@ -1,0 +1,7 @@
+{
+  "could_not_open": "PeliGames did not open",
+  "could_not_run": "Could not run",
+  "unsupported_request": "PeliGames does not recognize this open request: {value}",
+  "game_not_found": "The requested game was not found in the library. Update the shortcut in PeliGames.",
+  "link_not_delivered": "The {addon} add-on did not receive the link. Check in the Add-on Hub that it is installed and enabled."
+}

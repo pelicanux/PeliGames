@@ -216,6 +216,16 @@ impl Shell {
         panel.into_any_element()
     }
 
+    /// Whether the details page is open on the game at this library position.
+    pub(crate) fn showing_details_of(&self, index: usize) -> bool {
+        matches!(self.route, Route::Game(_))
+            && self.games.get(index).is_some_and(|target| {
+                self.details_runtime.selected.as_ref().is_some_and(|shown| {
+                    shown.id() == target.id() && shown.info.launcher == target.info.launcher
+                })
+            })
+    }
+
     pub(crate) fn open_game_addon_tab(
         &mut self,
         index: usize,
@@ -226,14 +236,7 @@ impl Shell {
         let Some(target_game) = self.games.get(index).cloned() else {
             return;
         };
-        let same_game = matches!(self.route, Route::Game(_))
-            && self
-                .details_runtime
-                .selected
-                .as_ref()
-                .is_some_and(|g| {
-                    g.id() == target_game.id() && g.info.launcher == target_game.info.launcher
-                });
+        let same_game = self.showing_details_of(index);
         if same_game {
             self.details_runtime.motion.closing = None;
             self.details_runtime

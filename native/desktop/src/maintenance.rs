@@ -222,27 +222,111 @@ pub fn append_launcher_log(root: &Path, level: &str, message: &str) {
         }
     }
 }
+/// What an interrupted profile reset left for this startup.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Recovery {
+    None,
+    /// The previous files are back in place of the folder this process had opened.
+    Restored,
+    /// The reset itself finished; only its old copies could not be removed yet.
+    CleanupFailed(String),
+}
+
 /// Recover interrupted transactions before any service recreates the profile.
-pub fn recover_pending(root: &Path) -> Result<(), String> {
-    let plan = scope(root)?;
-    if !plan.journal.join("reset.json").exists() {
-        return Ok(());
+pub fn recover_pending(root: &Path) -> Result<Recovery, String> {
+    if !reset_pending(root)? {
+        return Ok(Recovery::None);
     }
+    let plan = scope(root)?;
     let _lock = engine::disk_lock(&plan.journal)?;
-    if !plan.journal.join("reset.json").exists() {
-        return Ok(());
+    if !reset_pending(root)? {
+        return Ok(Recovery::None);
     }
     let mut j = load(&plan)?;
     if j.phase == engine::Phase::Committed {
-        return engine::collect(&plan.journal, &j);
+        return Ok(match engine::collect(&plan.journal, &j) {
+            Ok(()) => Recovery::None,
+            Err(error) => Recovery::CleanupFailed(error),
+        });
     }
-    engine::restore(&plan.journal, &mut j)?;
+    if let Err(error) = engine::restore(&plan.journal, &mut j) {
+        j.phase = engine::Phase::Recovery;
+        j.error = Some(error.clone());
+        engine::save(&plan.journal, &j)?;
+        return Err(error);
+    }
     // Keep the replaced tree for manual recovery; never erase files created after interruption.
-    fs::remove_file(plan.journal.join("reset.json")).map_err(|e| e.to_string())
+    fs::remove_file(plan.journal.join("reset.json")).map_err(|e| e.to_string())?;
+    Ok(Recovery::Restored)
+}
+
+pub fn reset_pending(root: &Path) -> Result<bool, String> {
+    Ok(engine::exists(&scope(root)?.journal.join("reset.json")))
+}
+
+/// Copies of the previous files that an interrupted reset still keeps.
+pub fn reset_backups(root: &Path) -> Vec<PathBuf> {
+    scope(root)
+        .and_then(|plan| load(&plan))
+        .map(|journal| {
+            let backups = journal.entries.into_iter().map(|entry| entry.backup);
+            backups.filter(|path| engine::exists(path)).collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Opens with the new profile. The previous files stay until `confirm_new_profile`.
+pub fn keep_new_profile(root: &Path) -> Result<(), String> {
+    let plan = scope(root)?;
+    let _lock = engine::disk_lock(&plan.journal)?;
+    let mut journal = load(&plan)?;
+    if !matches!(
+        journal.phase,
+        engine::Phase::Recovery | engine::Phase::Checking
+    ) {
+        return Err("Recuperação indisponível nesta etapa.".into());
+    }
+    if (journal.preserve_accounts || journal.preserve_games || journal.preserve_mangohud)
+        && journal.phase == engine::Phase::Recovery
+    {
+        return Err("A preservação de contas, jogos ou perfis pode ter sido interrompida. Restaure os arquivos anteriores e tente redefinir novamente para manter os dados com segurança.".into());
+    }
+    // A partially completed rename must be recovered, not treated as a clean profile.
+    if journal.entries.iter().any(|entry| !engine::exists(&entry.backup)) {
+        return Err("A renomeação foi interrompida. Restaure os arquivos anteriores antes de tentar novamente.".into());
+    }
+    journal.phase = engine::Phase::Checking;
+    journal.error = None;
+    engine::save(&plan.journal, &journal)
+}
+
+/// Commits a new profile that opened correctly and removes the previous files.
+pub fn confirm_new_profile(root: &Path) -> Result<(), String> {
+    let plan = scope(root)?;
+    let _lock = engine::disk_lock(&plan.journal)?;
+    let mut journal = load(&plan)?;
+    if journal.phase != engine::Phase::Checking {
+        return Err("Aguarde a validação da nova inicialização.".into());
+    }
+    // Prove the recreated profile is a real, writable directory on disk.
+    if !fs::symlink_metadata(root).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink()) {
+        return Err("A nova pasta de configuração não foi criada; cópia antiga preservada.".into());
+    }
+    let probe = root.join(format!(".reset-health-{}", journal.id));
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+        .and_then(|file| file.sync_all())
+        .and_then(|()| fs::remove_file(&probe))
+        .map_err(|e| e.to_string())?;
+    journal.phase = engine::Phase::Committed;
+    engine::save(&plan.journal, &journal)?;
+    engine::collect(&plan.journal, &journal)
 }
 
 #[cfg(test)]
-mod interruption_tests {
+pub(crate) mod interruption_tests {
     use super::*;
     #[test]
     fn interrupted_staging_restores_original_data_and_tampered_journal_is_refused() {
@@ -263,12 +347,63 @@ mod interruption_tests {
         engine::save(&plan.journal, &journal).unwrap();
         engine::stage(&plan.journal, &mut journal).unwrap();
         assert!(!root.exists());
-        recover_pending(&root).unwrap();
+        assert_eq!(recover_pending(&root).unwrap(), Recovery::Restored);
+        assert_eq!(recover_pending(&root).unwrap(), Recovery::None);
         assert_eq!(
             fs::read_to_string(root.join("keep.txt")).unwrap(),
             "original"
         );
         assert!(!plan.journal.join("reset.json").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    /// A temporary home whose profile was moved aside by a reset that never finished.
+    pub(crate) fn interrupted_reset(name: &str) -> (PathBuf, PathBuf, engine::Journal) {
+        let home = std::env::temp_dir().join(format!("peligames-{name}-{}", std::process::id()));
+        let root = home.join(".config/PeliGames");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("keep.txt"), "original").unwrap();
+        let plan = scope(&root).unwrap();
+        fs::create_dir_all(&plan.journal).unwrap();
+        let mut journal = engine::new_journal(&[root.to_string_lossy().into_owned()]);
+        engine::stage(&plan.journal, &mut journal).unwrap();
+        fs::create_dir_all(&root).unwrap();
+        (home, root, journal)
+    }
+
+    /// The restoration cannot finish: something else took the discard location.
+    fn failed_recovery(name: &str) -> (PathBuf, PathBuf, engine::Journal) {
+        let (home, root, journal) = interrupted_reset(name);
+        fs::create_dir_all(&journal.entries[0].discarded).unwrap();
+        assert!(recover_pending(&root).is_err());
+        (home, root, journal)
+    }
+
+    #[test]
+    fn failed_recovery_keeps_both_copies_and_can_be_retried() {
+        let (home, root, journal) = failed_recovery("reset-retry");
+        assert!(reset_pending(&root).unwrap());
+        assert_eq!(reset_backups(&root), [journal.entries[0].backup.clone()]);
+        assert!(!root.join("keep.txt").exists());
+        fs::remove_dir(&journal.entries[0].discarded).unwrap();
+        assert_eq!(recover_pending(&root).unwrap(), Recovery::Restored);
+        assert!(root.join("keep.txt").exists());
+        assert!(reset_backups(&root).is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn new_profile_replaces_the_previous_files_only_after_confirmation() {
+        let (home, root, journal) = failed_recovery("reset-keep-new");
+        let backup = &journal.entries[0].backup;
+        assert!(confirm_new_profile(&root).is_err());
+        assert!(backup.join("keep.txt").exists());
+        keep_new_profile(&root).unwrap();
+        assert!(backup.join("keep.txt").exists());
+        confirm_new_profile(&root).unwrap();
+        assert!(!backup.exists());
+        assert!(root.is_dir());
+        assert!(!reset_pending(&root).unwrap());
         fs::remove_dir_all(home).unwrap();
     }
 

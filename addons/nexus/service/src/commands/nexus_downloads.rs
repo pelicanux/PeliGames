@@ -1251,21 +1251,32 @@ pub fn cancel_nexus_download(
     Ok(())
 }
 
-fn write_nexus_handler(binary: &std::path::Path) -> Result<std::path::PathBuf, String> {
+fn write_nexus_handler(command: &str) -> Result<std::path::PathBuf, String> {
     let directory = dirs::data_dir().ok_or("Pasta de aplicativos indisponível.")?.join("applications");
     fs::create_dir_all(&directory).map_err(|_| "Não foi possível criar a pasta de aplicativos.")?;
     let path = directory.join("peligames-nxm.desktop");
     let temporary = directory.join(format!(".peligames-nxm-{}.desktop", uuid::Uuid::new_v4()));
-    // xdg-utils 1.2.1 checks only the first word of Exec without unquoting it.
-    // A fixed env executable keeps that check valid and preserves quoted paths.
-    let text = format!("[Desktop Entry]\nType=Application\nName=PeliGames — Nexus Mods\nComment=Instalando jogos na base da humilhação\nExec=/usr/bin/env {} --nxm %u\nIcon=peligames\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/nxm;\n", crate::core::pelinstall::exec_arg(&binary.to_string_lossy())?);
+    let text = format!("[Desktop Entry]\nType=Application\nName=PeliGames — Nexus Mods\nComment=Instalando jogos na base da humilhação\nExec={command}\nIcon=peligames\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/nxm;\n");
     fs::write(&temporary, text).and_then(|_| fs::rename(&temporary, &path)).map_err(|_| "Não foi possível registrar o aplicativo.")?;
     Ok(directory)
 }
-/// Points an already registered Nexus link handler at `binary` (after the AppImage is installed).
-pub fn refresh_nexus_handler(binary: &std::path::Path) -> Result<(), String> {
-    let registered = dirs::data_dir().map(|data| data.join("applications/peligames-nxm.desktop")).is_some_and(|path| path.is_file());
-    if registered { write_nexus_handler(binary)?; }
+/// Whether the entry sends links to this add-on, at any version, rather than to another program.
+fn owned_handler(desktop: &str) -> bool {
+    desktop.lines().any(|line| {
+        line.starts_with("Exec=")
+            && (line.ends_with(" --addon-link nexus %u")
+                || line.ends_with("/nexus-service\" --nxm %u"))
+    })
+}
+/// Updates a registration made by this add-on: package updates change the service path.
+/// Never registers links the user did not ask for.
+pub fn refresh_nexus_handler() -> Result<(), String> {
+    let Some(path) = dirs::data_dir().map(|data| data.join("applications/peligames-nxm.desktop")) else { return Ok(()); };
+    let Ok(current) = fs::read_to_string(path) else { return Ok(()); };
+    let command = crate::core::pelinstall::link_command(crate::core::pelinstall::link_launcher().as_deref())?;
+    if owned_handler(&current) && !current.lines().any(|line| line.strip_prefix("Exec=") == Some(command.as_str())) {
+        write_nexus_handler(&command)?;
+    }
     Ok(())
 }
 /// Before opening a Nexus page in the system browser: links come back once
@@ -1283,8 +1294,8 @@ pub async fn register_nexus_handler() -> Result<(), String> {
         if crate::core::pelinstall::appimage_status().is_ok_and(|status| status.appimage) {
             return Err("Instale o PeliGames (botão Instalar) antes de usá-lo nos links Nexus.".into());
         }
-        let binary = crate::core::pelinstall::launcher_binary()?;
-        let directory = write_nexus_handler(&binary)?;
+        let command = crate::core::pelinstall::link_command(crate::core::pelinstall::link_launcher().as_deref())?;
+        let directory = write_nexus_handler(&command)?;
         let mut command = std::process::Command::new("xdg-mime");
         let result = command.env_remove("LD_LIBRARY_PATH").env_remove("LD_PRELOAD").args(["default", "peligames-nxm.desktop", "x-scheme-handler/nxm"]).output().map_err(|_| "Instale xdg-utils para registrar os links Nexus.")?;
         if !result.status.success() { return Err("Não foi possível configurar o aplicativo padrão para links Nexus.".into()); }
@@ -1311,6 +1322,17 @@ pub(crate) fn clear_for_test() {
 #[cfg(test)]
 mod browser_tests {
     use super::*;
+    #[test]
+    fn link_registration_prefers_the_launcher_and_only_replaces_its_own_entry() {
+        use crate::core::pelinstall::link_command;
+        let through_launcher = link_command(Some(std::path::Path::new("/opt/Peli Games/peligames"))).unwrap();
+        assert_eq!(through_launcher, "/usr/bin/env \"/opt/Peli Games/peligames\" --addon-link nexus %u");
+        assert!(link_command(None).unwrap().ends_with(" --nxm %u"));
+        assert!(owned_handler(&format!("[Desktop Entry]\nExec={through_launcher}\n")));
+        assert!(owned_handler("Exec=/usr/bin/env \"/a/nexus/0.1.14/bin/nexus-service\" --nxm %u"));
+        assert!(!owned_handler("Exec=/usr/bin/env \"/opt/peligames\" %u"));
+        assert!(!owned_handler("Exec=other-manager --nxm %u"));
+    }
     #[test]
     fn browser_queue_advances_only_after_capture_or_cancellation() {
         let job = |status| Job {

@@ -69,6 +69,26 @@ impl Translations {
                 include_str!("../../../src/i18n/locales/en/native-library-recovery.json"),
             ),
             (
+                "pelinstall",
+                include_str!("../../../src/i18n/locales/pt-BR/pelinstall.json"),
+                include_str!("../../../src/i18n/locales/en/pelinstall.json"),
+            ),
+            (
+                "native-startup",
+                include_str!("../../../src/i18n/locales/pt-BR/native-startup.json"),
+                include_str!("../../../src/i18n/locales/en/native-startup.json"),
+            ),
+            (
+                "ui-reset-startup-gate",
+                include_str!("../../../src/i18n/locales/pt-BR/ui-reset-startup-gate.json"),
+                include_str!("../../../src/i18n/locales/en/ui-reset-startup-gate.json"),
+            ),
+            (
+                "ui-window-controls",
+                include_str!("../../../src/i18n/locales/pt-BR/ui-window-controls.json"),
+                include_str!("../../../src/i18n/locales/en/ui-window-controls.json"),
+            ),
+            (
                 "native-cover-menu",
                 include_str!("../../../src/i18n/locales/pt-BR/native-cover-menu.json"),
                 include_str!("../../../src/i18n/locales/en/native-cover-menu.json"),

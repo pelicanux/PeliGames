@@ -6,6 +6,7 @@ use crate::{
     registry::Store,
 };
 use serde_json::json;
+use std::path::PathBuf;
 use tokio::sync::{mpsc, watch};
 
 async fn cancelled(stop: &mut watch::Receiver<bool>) {
@@ -43,6 +44,7 @@ pub(super) async fn serve(
     status: watch::Sender<Status>,
     done: watch::Sender<bool>,
     mut limits: Limits,
+    launcher: Option<PathBuf>,
 ) {
     let background = selection
         .manifest
@@ -63,7 +65,7 @@ pub(super) async fn serve(
         Ok(verified) => {
             tokio::select! { biased;
                 _ = cancelled(&mut stop) => Err(stopped()),
-                result = tokio::time::timeout_at(deadline, Session::spawn(verified)) => result.unwrap_or_else(|_| Err(Error::new(ErrorKind::Timeout, "Add-on startup timed out"))),
+                result = tokio::time::timeout_at(deadline, Session::spawn(verified, launcher.as_deref())) => result.unwrap_or_else(|_| Err(Error::new(ErrorKind::Timeout, "Add-on startup timed out"))),
             }
         }
         Err(error) => Err(error),

@@ -1,0 +1,7 @@
+{
+  "could_not_open": "O PeliGames não abriu",
+  "could_not_run": "Falha ao executar",
+  "unsupported_request": "O PeliGames não reconhece este pedido de abertura: {value}",
+  "game_not_found": "O jogo deste pedido não foi encontrado na biblioteca. Atualize o atalho pelo PeliGames.",
+  "link_not_delivered": "O add-on {addon} não recebeu o link. Confira no Add-on Hub se ele está instalado e ativado."
+}

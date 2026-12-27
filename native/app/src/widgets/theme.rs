@@ -193,6 +193,20 @@ fn channels(color: u32, f: impl Fn(u8) -> u8) -> u32 {
     let c = [(color >> 16) as u8, (color >> 8) as u8, color as u8].map(f);
     ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | c[2] as u32
 }
+/// Applies the saved appearance to every window of the application.
+pub fn install(preferences: &peligames_desktop::preferences::Preferences, cx: &mut App) {
+    let mut effective = preferences.interface.clone();
+    if preferences.reduce_motion {
+        effective.windows = 100;
+    }
+    let mut colors = Palette::from_preferences(&effective, None);
+    colors.text_scale = preferences.scale;
+    colors.performance = preferences.reduce_motion;
+    if preferences.reduce_motion {
+        colors.panel_blur = 0.;
+    }
+    cx.set_global(Theme(colors));
+}
 pub fn palette(cx: &App) -> Palette {
     cx.try_global::<Theme>().map(|t| t.0).unwrap_or_else(|| {
         Palette::from_preferences(

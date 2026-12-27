@@ -153,6 +153,22 @@ An interface/service loader must verify the registered receipt and payload throu
 the SDK immediately before loading or executing an entrypoint. An `enabled` registry
 flag means the package is selected for use; it does not mean a process is running.
 
+## External links
+
+The launcher only transports links; the add-on that registers a link scheme decides
+what a link means. Services receive the launcher executable in the
+`PELIGAMES_LAUNCHER` environment variable. Register the scheme with the desktop using
+this command, where `example-service` is the add-on ID:
+
+```text
+<PELIGAMES_LAUNCHER> --addon-link example-service <link>
+```
+
+The launcher opens, or brings its open window forward, and starts the service
+executable with the link as its only argument. That short-lived process must pass the
+link to the running service, or keep it for the next start, and exit within 20
+seconds. A non-zero exit code is reported to the user as a refused link.
+
 ## Host service lifecycle
 
 Enable the SDK's `runtime` feature in the launcher. Service executables need only

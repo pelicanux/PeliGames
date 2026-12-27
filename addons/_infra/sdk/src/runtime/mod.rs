@@ -2,12 +2,14 @@
 //! isolation and lifecycle management, not an operating-system sandbox.
 mod actor;
 mod host;
+mod link;
 mod selection;
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 mod transport;
 
 pub use host::{Pending, ServiceHost};
+pub use link::open_link;
 use serde::Serialize;
 use std::time::Duration;
 

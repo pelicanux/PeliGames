@@ -268,7 +268,7 @@ impl Shell {
         })
         .detach();
     }
-    pub(super) fn library_open(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub(crate) fn library_open(&mut self, index: usize, cx: &mut Context<Self>) {
         self.library_runtime.clear_pointer_hover();
         self.clear_cover();
         self.begin_opening_cover_flight(index);

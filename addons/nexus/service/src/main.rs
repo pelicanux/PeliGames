@@ -20,6 +20,9 @@ fn main() -> io::Result<()> {
         }
         return Ok(());
     }
+    if let Err(err) = peligames_nexus_service::commands::nexus_downloads::refresh_nexus_handler() {
+        eprintln!("{err}");
+    }
     let mut service = peligames_nexus_service::native::Service::new()?;
     serve(
         io::stdin().lock(),
@@ -32,7 +35,7 @@ fn main() -> io::Result<()> {
 fn nxm_cli_arg(args: &[String]) -> Option<&str> {
     match (args.get(1).map(String::as_str), args.get(2).map(String::as_str)) {
         (Some("--nxm"), Some(url)) if !url.is_empty() => Some(url),
-        (Some(url), None) if url.starts_with("nxm://") => Some(url),
+        (Some(url), None) if url.get(..6).is_some_and(|scheme| scheme.eq_ignore_ascii_case("nxm://")) => Some(url),
         _ => None,
     }
 }

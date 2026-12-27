@@ -21,7 +21,7 @@ pub(crate) mod protons;
 mod report_dialog;
 mod settings;
 mod sidebar;
-mod titlebar;
+pub(crate) mod titlebar;
 mod window_frame;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
@@ -378,6 +378,7 @@ impl Render for Shell {
             .children(self.library_uninstall_layer(window, cx))
             .children(self.game_copy_layer(window, cx))
             .children(self.library_recovery_layer(cx))
+            .children(self.launch_report_layer(cx))
             .children(handles)
             .children(self.hint_layer())
             .children(self.maintenance_layer(cx))

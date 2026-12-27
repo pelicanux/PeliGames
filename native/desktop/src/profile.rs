@@ -12,7 +12,7 @@ pub struct DesktopProfile {
     pub library_sources: crate::library::Sources,
 }
 
-fn ensure_regular_directory(path: &Path) -> Result<(), String> {
+pub(crate) fn ensure_regular_directory(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => Ok(()),
         Ok(_) => Err(format!(
@@ -26,22 +26,43 @@ fn ensure_regular_directory(path: &Path) -> Result<(), String> {
     }
 }
 
+/// Why the profile cannot be used yet.
+#[derive(Debug)]
+pub enum OpenError {
+    /// The files keep their previous layout; nothing may be loaded over them.
+    Storage(String),
+    Unavailable(String),
+}
+
+impl From<OpenError> for String {
+    fn from(error: OpenError) -> Self {
+        match error {
+            OpenError::Storage(error) | OpenError::Unavailable(error) => error,
+        }
+    }
+}
+
 impl DesktopProfile {
-    /// Opens the standard `~/.config/PeliGames` profile and runs pending reset
-    /// recovery and storage layout migration before GPUI starts worker threads.
-    pub fn open() -> Result<Self, String> {
-        let home = dirs::home_dir().ok_or("Home directory unavailable")?;
-        let config = peligames_core::paths::launcher_root()?;
-        ensure_regular_directory(&config)?;
-        crate::maintenance::recover_pending(&config)?;
+    /// Opens the standard `~/.config/PeliGames` profile and runs the storage layout
+    /// migration before GPUI starts worker threads. Only the launcher that owns the
+    /// profile may recover an interrupted reset, so others leave both copies untouched.
+    pub fn open(owns_launcher: bool) -> Result<Self, OpenError> {
+        use OpenError::{Storage, Unavailable};
+        let home = dirs::home_dir().ok_or(Unavailable("Home directory unavailable".into()))?;
+        let config = peligames_core::paths::launcher_root().map_err(Unavailable)?;
+        ensure_regular_directory(&config).map_err(Unavailable)?;
+        let interrupted = !owns_launcher
+            && crate::maintenance::reset_pending(&config).map_err(Unavailable)?;
+        peligames_core::paths::pause_migrations(interrupted);
         if let Err(error) = peligames_core::paths::initialize() {
             eprintln!("Migração PeliGames: {error}");
         }
         for error in peligames_core::paths::migrate_scattered_data() {
             eprintln!("Migração de dados: {error}");
         }
-        if let Err(error) = peligames_core::paths::organize(false) {
+        if let Err(error) = peligames_core::paths::organize(owns_launcher) {
             eprintln!("Organização de dados: {error}");
+            return Err(Storage(error));
         }
         let library_sources = crate::library::Sources {
             home: home.clone(),
@@ -62,7 +83,7 @@ mod tests {
     #[test]
     fn open_uses_launcher_root_and_shares_peligames_config_source() {
         let expected = peligames_core::paths::launcher_root().unwrap();
-        let profile = DesktopProfile::open().unwrap();
+        let profile = DesktopProfile::open(true).unwrap();
         assert_eq!(profile.config, expected);
         assert_eq!(profile.library_sources.peligames_config, expected);
         assert_eq!(profile.library_sources.home, profile.home);
