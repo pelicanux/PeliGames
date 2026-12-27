@@ -91,7 +91,7 @@
   "guide_step_choose_title": "Pick and install",
   "guide_step_choose": "In Explore, click Install.",
   "guide_step_setup_title": "Set it up",
-  "guide_step_setup": "In Installed, use Configure to prepare the add-on's components.",
+  "guide_step_setup": "In Installed, turn on or configure the add-on and prepare its components.",
   "guide_step_use_title": "Use it in a game",
   "guide_step_use": "Open a game in your library. Under Add-ons, click the add-on to set it up for that game.",
   "guide_note_games": "Installing does not turn the feature on in every game: you set it up game by game.",

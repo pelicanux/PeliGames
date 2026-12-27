@@ -66,8 +66,9 @@ enum Fill {
 }
 
 impl State {
+    /// Turning an add-on on or off is shown by its switch, not as work.
     pub(super) fn work(&self, id: &str) -> Option<Work> {
-        (self.busy_id.as_deref() == Some(id))
+        (self.busy_id.as_deref() == Some(id) && self.switching.is_none())
             .then(|| Work::new(self.progress.as_ref().filter(|progress| progress.id == id)))
     }
 }
@@ -77,13 +78,21 @@ impl Shell {
         &mut self,
         id: &str,
         step: Step,
+        enabled: bool,
         featured: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let state = self.hub_card_state(&step, cx);
+        // Where the installed add-ons are managed, the state of each one is its switch.
+        let switch = self.hub.installed && !matches!(step, Step::Working(_));
+        let state = if switch {
+            self.hub_card_switch(id, &step, enabled, cx).into_any_element()
+        } else {
+            self.hub_card_state(&step, cx).into_any_element()
+        };
         let install = if featured { Fill::Solid } else { Fill::Tonal };
         let pill = match step {
             Step::Update { .. } => Some(("update", Fill::Solid, Action::Install(id.into()))),
+            Step::Enable if switch => None,
             Step::Enable => Some(("enable", Fill::Outline, Action::Enable(id.into(), true))),
             Step::Configure => Some(("configure", Fill::Neutral, Action::Configure(id.into()))),
             Step::Install { .. } => Some(("install", install, Action::Install(id.into()))),
@@ -105,6 +114,45 @@ impl Shell {
             .child(state)
             .children(pill)
             .children(progress)
+    }
+
+    fn hub_card_switch(
+        &mut self,
+        id: &str,
+        step: &Step,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let p = palette(cx);
+        let now = self.animation_epoch.elapsed().as_secs_f64();
+        let reduced = self.preferences.reduce_motion;
+        let progress = self.hub.switches.sample(id, enabled, now, reduced);
+        let update = match step {
+            Step::Update { from, to } => Some(format!("v{from} → v{to}")),
+            _ => None,
+        };
+        let color = if update.is_some() { p.accent } else { p.muted };
+        let text = update.unwrap_or_else(|| self.ht(if enabled { "enabled" } else { "disabled" }));
+        let rail = SharedString::from(format!("hub-card-rail-{id}"));
+        self.hub_base_control(
+            format!("hub-card-enable-{id}"),
+            String::new(),
+            Action::Enable(id.into(), !enabled),
+            false,
+            cx,
+        )
+        .h(px(32.))
+        .flex_1()
+        .min_w_0()
+        .px(px(4.))
+        .ml(px(-5.))
+        .justify_start()
+        .border_color(transparent_black())
+        .bg(transparent_black())
+        .text_size(px(11.))
+        .text_color(rgb(color))
+        .child(toggle::moving_rail(cx, rail, progress, false))
+        .child(div().flex_1().min_w_0().truncate().child(text))
     }
 
     fn hub_card_state(&self, step: &Step, cx: &App) -> Div {

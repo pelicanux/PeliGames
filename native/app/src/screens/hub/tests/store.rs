@@ -47,7 +47,7 @@ pub(super) fn resize(cx: &mut VisualTestContext, width: f32, height: f32) {
 }
 
 /// Records `versions` of an add-on of the catalog as installed, with the first one in use.
-fn install(overview: &mut Overview, id: &str, versions: &[&str]) {
+pub(super) fn install(overview: &mut Overview, id: &str, versions: &[&str]) {
     let entry = overview.entries().into_iter().find(|e| e.manifest.id == id).unwrap();
     let manifest = entry.manifest;
     let versions = versions.iter().map(|version| version.to_string()).collect::<Vec<_>>();
@@ -87,7 +87,7 @@ fn catalog_version(overview: &Overview, id: &str) -> String {
     entries.iter().find(|e| e.manifest.id == id).unwrap().manifest.version.clone()
 }
 
-fn install_current(shell: &mut Shell, id: &str) {
+pub(super) fn install_current(shell: &mut Shell, id: &str) {
     let overview = shell.hub.overview.as_mut().unwrap();
     let version = catalog_version(overview, id);
     install(overview, id, &[&version]);

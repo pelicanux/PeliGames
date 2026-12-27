@@ -58,12 +58,17 @@ impl Shell {
                 tint: [0.1, 0.],
             }
         };
-        let status = self
+        let mut status = self
             .hub
             .overview
             .as_ref()
             .map(|overview| overview.status(entry))
             .unwrap_or_default();
+        let switching = self.hub.switching.as_ref().filter(|(id, _)| *id == m.id);
+        let steady = switching.is_none();
+        if let Some((_, enabled)) = switching {
+            status.enabled = *enabled;
+        }
         let work = self.hub.work(&m.id);
         let icon = self.hub_addon_icon(
             &m.id,
@@ -97,7 +102,12 @@ impl Shell {
             .text_size(px(10.5))
             .text_color(rgb(p.muted))
             .child(tag(self.ht(category), tint).flex_shrink_0())
-            .child(div().flex_shrink_0().child(format!("v{version}")))
+            .child(match &status.installed {
+                Some(selected) if self.hub.installed && status.versions.len() > 1 => {
+                    self.hub_version_choice(&m.id, selected, &status.versions, cx)
+                }
+                _ => div().child(format!("v{version}")),
+            }.flex_shrink_0())
             .when(status.local, |d| {
                 d.child(tag(self.ht("local_package"), tint).min_w_0().truncate())
             });
@@ -132,7 +142,7 @@ impl Shell {
                 .map(|line| div().child(line)),
             );
         let foot = self
-            .hub_card_foot(&m.id, Step::of(&status, work), featured, cx)
+            .hub_card_foot(&m.id, Step::of(&status, work), status.enabled, featured, cx)
             .relative()
             .mt_auto()
             .pt(px(6.));
@@ -146,8 +156,8 @@ impl Shell {
             format!("hub-card-{}", m.id),
             String::new(),
             Action::Details(m.id.clone()),
-            // Its progress has to stay readable.
-            work.is_none(),
+            // Its own progress has to stay readable.
+            work.is_none() && steady,
             cx,
         )
         .relative()

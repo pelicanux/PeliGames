@@ -5,6 +5,10 @@ use crate::widgets::selection;
 /// Every value of the category filter, in the order of its menu.
 pub(super) const CATEGORIES: [&str; 4] = ["all", "mods", "frame-generation", "captures"];
 
+const MENU_HEIGHT: f32 = 240.;
+/// An option and its margins.
+const MENU_ROW: f32 = 30.;
+
 impl Shell {
     /// The surface of the open menu. A press outside closes it, except on the control that opened
     /// it, which closes it with its own click.
@@ -18,7 +22,10 @@ impl Shell {
         let anchor = self.hub.menu_anchor.clone();
         selection::compact_surface(cx, id.clone().into(), width)
             .debug_selector(move || id.clone())
-            .children(rows)
+            .max_h(px(MENU_HEIGHT))
+            .overflow_y_scroll()
+            .track_scroll(&self.hub.menu_scroll)
+            .children(rows.into_iter().map(|row| row.flex_shrink_0()))
             .on_mouse_down_out(cx.listener(move |s, event: &MouseDownEvent, _, cx| {
                 if !anchor.get().contains(&event.position) {
                     s.hub.menu = None;
@@ -73,6 +80,61 @@ impl Shell {
             .children(menu)
     }
 
+    /// The version in use, as the control that chooses among the ones kept on disk.
+    pub(super) fn hub_version_choice(
+        &mut self,
+        id: &str,
+        selected: &str,
+        versions: &[String],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let open = self.hub.menu.as_deref() == Some(id);
+        let trigger = self
+            .hub_base_control(
+                format!("hub-version-{id}"),
+                format!("v{selected}"),
+                Action::Versions(id.into()),
+                false,
+                cx,
+            )
+            .relative()
+            .h(px(20.))
+            .px(px(6.))
+            .gap(px(4.))
+            .rounded(px(6.))
+            .text_size(px(10.5))
+            .child(icon(cx, "chevronDown").size(px(8.)))
+            .when(open, |d| {
+                d.child(selection::anchor_tracker(self.hub.menu_anchor.clone()))
+            });
+        let menu = open.then(|| {
+            let rows = versions
+                .iter()
+                .map(|version| {
+                    let control = self.hub_raw_control(
+                        format!("hub-version-{id}-{version}"),
+                        String::new(),
+                        Action::Version(id.into(), version.clone()),
+                        cx,
+                    );
+                    selection::compact_option(
+                        control,
+                        format!("v{version}"),
+                        version == selected,
+                        1.,
+                        cx,
+                    )
+                })
+                .collect();
+            let menu = self.hub_menu(format!("hub-version-menu-{id}"), 150., rows, cx);
+            div().absolute().top(px(24.)).left_0().child(
+                deferred(anchored().snap_to_window_with_margin(px(8.)).child(menu))
+                    .with_priority(1201),
+            )
+        });
+        div().relative().child(trigger).children(menu)
+    }
+
     fn hub_menu_items(&self) -> (Vec<String>, String, Option<String>) {
         match self.hub.menu.as_deref() {
             Some("categories") => (
@@ -84,24 +146,17 @@ impl Shell {
                 Some(format!("hub-category-{}", self.hub.category)),
             ),
             Some(id) => {
-                let installed = self
-                    .hub
-                    .overview
-                    .as_ref()
-                    .and_then(|o| o.state.addons.get(id));
+                let status = self.hub.overview.as_ref().and_then(|overview| {
+                    let entries = overview.entries();
+                    let entry = entries.iter().find(|entry| entry.manifest.id == id)?;
+                    Some(overview.status(entry))
+                });
+                let status = status.unwrap_or_default();
+                let option = |version: &String| format!("hub-version-{id}-{version}");
                 (
-                    installed
-                        .map(|a| {
-                            a.versions
-                                .keys()
-                                .map(|v| format!("hub-version-{id}-{v}"))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
+                    status.versions.iter().map(option).collect(),
                     format!("hub-version-{id}"),
-                    installed
-                        .and_then(|a| a.selected.as_ref())
-                        .map(|v| format!("hub-version-{id}-{v}")),
+                    status.installed.as_ref().map(option),
                 )
             }
             None => (vec![], String::new(), None),
@@ -120,7 +175,12 @@ impl Shell {
             return;
         }
         let target = if opens && self.hub.menu.is_some() {
-            self.hub_menu_items().2
+            let (keys, _, selected) = self.hub_menu_items();
+            // The menu was not laid out yet, so the place of the option is a count of rows.
+            let index = keys.iter().position(|key| Some(key) == selected.as_ref());
+            let above = (index.unwrap_or(0) as f32 - 3.).max(0.) * MENU_ROW;
+            self.hub.menu_scroll.set_offset(point(px(0.), px(-above)));
+            selected
         } else {
             trigger
         };
@@ -172,6 +232,7 @@ impl Shell {
             .or_insert_with(|| cx.focus_handle())
             .clone();
         w.focus(&focus);
+        self.hub.menu_scroll.scroll_to_item(index);
         cx.notify();
         true
     }

@@ -164,7 +164,8 @@ impl Shell {
             }
             Action::Install(id) => self.hub_run(Operation::Install(id.clone()), Some(id), cx),
             Action::Enable(id, enabled) => {
-                self.hub_run(Operation::Enable(id.clone(), enabled), Some(id), cx)
+                self.hub_run(Operation::Enable(id.clone(), enabled), Some(id.clone()), cx);
+                self.hub.switching = self.hub.busy.then_some((id, enabled));
             }
             Action::Remove(id) => {
                 self.hub.confirming.insert(id);
@@ -300,6 +301,7 @@ impl Shell {
                                     s.hub.busy = false;
                                     s.hub.navigation_blocked = false;
                                     s.hub.busy_id = None;
+                                    s.hub.switching = None;
                                     s.hub.progress = None;
                                     if s.hub.error.is_none() {
                                         if clear_import {

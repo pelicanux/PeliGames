@@ -72,6 +72,8 @@ pub struct State {
     pub busy: bool,
     pub navigation_blocked: bool,
     pub busy_id: Option<String>,
+    /// The add-on being turned on or off, already shown as it will be.
+    switching: Option<(String, bool)>,
     pub error: Option<String>,
     pub progress: Option<Progress>,
     pub installed: bool,
@@ -79,6 +81,7 @@ pub struct State {
     pub menu: Option<String>,
     /// The control that opened the menu.
     menu_anchor: Rc<Cell<Bounds<Pixels>>>,
+    menu_scroll: ScrollHandle,
     /// The featured add-ons of this visit.
     featured: Vec<String>,
     pub confirming: BTreeSet<String>,
@@ -168,12 +171,14 @@ impl State {
             busy: false,
             navigation_blocked: false,
             busy_id: None,
+            switching: None,
             error: None,
             progress: None,
             installed: false,
             category: "all".into(),
             menu: None,
             menu_anchor: Default::default(),
+            menu_scroll: ScrollHandle::new(),
             featured: Default::default(),
             confirming: Default::default(),
             import: false,
