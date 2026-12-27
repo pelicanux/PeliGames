@@ -2,7 +2,7 @@
 //! launcher holds other actions until a job ends and "Cancel" has to get through.
 use crate::service::Service;
 use peligames_gpu_screen_recorder::{
-    capture::CaptureOptions,
+    capture::{CaptureOptions, CaptureStatus},
     failure::{Failure, FailureKind},
 };
 use std::{
@@ -20,6 +20,7 @@ pub(super) struct Pending {
 struct Attempt {
     pending: Option<Pending>,
     failure: Option<(String, Failure)>,
+    /// Kind of the last capture, wherever it was started.
     replay: bool,
     /// Recorder message already dismissed; the recorder keeps it until the next start.
     dismissed: Option<String>,
@@ -33,7 +34,7 @@ pub(super) enum Problem {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Start(Arc<Mutex<Attempt>>);
+pub(crate) struct Start(Arc<Mutex<Attempt>>);
 
 impl Start {
     fn attempt(&self) -> MutexGuard<'_, Attempt> {
@@ -47,6 +48,18 @@ impl Start {
     /// Kind of capture that "Try again" repeats.
     pub(super) fn replay(&self) -> bool {
         self.attempt().replay
+    }
+
+    /// Follows every capture, also those started by a shortcut inside the game: an older
+    /// failure no longer matters once another capture begins.
+    pub(crate) fn observe(&self, status: &CaptureStatus) {
+        if status.phase == "idle" {
+            return;
+        }
+        let mut attempt = self.attempt();
+        attempt.failure = None;
+        attempt.dismissed = None;
+        attempt.replay = status.replay;
     }
 
     /// Returns false when another start has not finished yet.

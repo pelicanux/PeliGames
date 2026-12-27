@@ -151,3 +151,30 @@ fn a_start_in_progress_blocks_changes_until_it_ends() {
     let other = json(&fixture.view());
     assert!(other.contains("Gravando outro jogo: Hades") && !other.contains("capture.other.stop"));
 }
+
+#[test]
+fn a_capture_started_inside_the_game_replaces_what_the_panel_remembers() {
+    let fixture = Fixture::new();
+    let options = fixture.game().options();
+    let start = &fixture.service.native.start;
+    let capture = || json(find(&fixture.view(), "capture"));
+    start.fixture(
+        &options,
+        Some(Failure::new(FailureKind::GameAudio, "no sound")),
+    );
+    assert!(capture().contains("Não achei o som do jogo") && !start.replay());
+    // The bridge of the in-game panel reports through the same notification.
+    let notify = fixture.service.notify();
+    let status = |phase: &str, replay| CaptureStatus {
+        phase: phase.into(),
+        game_key: Some(options.game_key.clone()),
+        replay,
+        ..Default::default()
+    };
+    notify(status("starting", true));
+    notify(status("active", true));
+    // The recorder clears the kind when it stops, and "Try again" still needs it.
+    notify(status("idle", false));
+    assert!(start.replay());
+    assert!(capture().contains("Pronto para gravar"));
+}

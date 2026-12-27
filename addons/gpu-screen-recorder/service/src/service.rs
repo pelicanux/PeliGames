@@ -54,7 +54,11 @@ impl Service {
 
     pub(crate) fn notify(&self) -> Notify {
         let events = self.events.clone();
+        #[cfg(feature = "native-ui")]
+        let native = self.native.clone();
         Arc::new(move |status| {
+            #[cfg(feature = "native-ui")]
+            native.start.observe(&status);
             let mut e = events.lock().unwrap();
             if e.len() > 32 {
                 e.remove(0);

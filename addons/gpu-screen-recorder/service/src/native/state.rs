@@ -40,7 +40,7 @@ struct Visit {
 pub(crate) struct State {
     pub(super) support: Probe<CaptureSupport>,
     pub(super) runtime: Probe<RuntimeStatus>,
-    pub(super) start: Start,
+    pub(crate) start: Start,
     pub(super) clips: Clips,
     /// Game whose recorder download just ended; its next view opens the capture tab.
     downloaded: Arc<Mutex<Option<String>>>,
