@@ -128,3 +128,26 @@ impl Shell {
         )
     }
 }
+
+/// Tooltip of a small window, which has no `Shell` to position the hints.
+pub struct LabelHint(pub SharedString);
+impl Render for LabelHint {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        div()
+            .max_w(px(480.))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(colors.line)
+            .bg(rgb(colors.surface))
+            .text_color(rgb(colors.text))
+            .text_size(px(12.))
+            .child(self.0.clone())
+    }
+}
+pub fn label(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    let text = text.into();
+    move |_, cx| cx.new(|_| LabelHint(text.clone())).into()
+}

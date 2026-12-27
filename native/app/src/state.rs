@@ -33,7 +33,7 @@ pub struct Shell {
     pub community: crate::screens::community::CommunityState,
     pub covers: crate::screens::covers::State,
     pub disks: crate::screens::disks::State,
-    pub protons: crate::screens::protons::State,
+    pub protons: Entity<crate::screens::protons::Manager>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
     pub interface_tab: crate::screens::interface::InterfaceTab,
@@ -213,6 +213,7 @@ impl Shell {
         let covers = crate::screens::covers::State::new(&services, cx);
         let i18n = Translations::new(&preferences.language);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
+        let protons = crate::screens::protons::attach(&services, cx);
         let mut shell = Self {
             services,
             isolated_home,
@@ -241,7 +242,7 @@ impl Shell {
             connections: crate::screens::connections::backend::Runtime::new(cx),
             community,
             covers,
-            protons: crate::screens::protons::State::new(cx),
+            protons,
             disks: crate::screens::disks::State::new(cx),
             interface_runtime: crate::screens::interface::backend::Runtime::new(cx),
             interface_samples: Default::default(),
@@ -380,8 +381,7 @@ impl Shell {
             || self.hub.native_panel.as_ref().is_some_and(|(_,p)|p.read(cx).busy())
             || self.hub.navigation_blocked
             || self.hub.inspecting
-            || self.protons.busy()
-            || self.protons.confirmation.is_some()
+            || self.protons.read(cx).blocks()
             || self.disks.blocks_navigation()
     }
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
@@ -426,9 +426,9 @@ impl Shell {
         self.route = route;
         if route == Route::Settings
             && self.settings_page == SettingsPage::Protons
-            && !self.protons.loaded
+            && !self.protons.read(cx).loaded
         {
-            self.refresh_protons(cx);
+            self.protons.update(cx, |manager, cx| manager.refresh_protons(cx));
         }
         if route == Route::Settings
             && self.settings_page == SettingsPage::Connections

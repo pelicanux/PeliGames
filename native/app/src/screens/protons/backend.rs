@@ -3,19 +3,19 @@ use std::{
     sync::{Arc, mpsc},
     time::Duration,
 };
-enum Event {
+enum Step {
     Progress(Progress),
     Done(Result<(), String>),
 }
-impl Shell {
+impl Manager {
     pub fn refresh_protons(&mut self, cx: &mut Context<Self>) {
-        self.protons.loaded = true;
+        self.loaded = true;
         for d in &DISTRIBUTIONS {
             self.check_proton(d.family, cx);
         }
     }
     pub fn check_proton(&mut self, family: Family, cx: &mut Context<Self>) {
-        let card = &mut self.protons.cards[index(family)];
+        let card = &mut self.cards[index(family)];
         if card.checking {
             return;
         }
@@ -28,31 +28,20 @@ impl Shell {
                 .spawn(async move { service.check_runner(family) })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                let card = &mut s.protons.cards[index(family)];
+                let card = &mut s.cards[index(family)];
                 card.checking = false;
                 match result {
                     Ok(release) => card.release = Some(release),
                     Err(error) => {
                         card.release = None;
-                        card.message = Some(error);
+                        card.message = Some(Message::Error(error));
                     }
                 }
-                let target = match family {
-                    Family::GeProton => Some("ge-proton"),
-                    Family::CachyosProton => Some("cachyos-proton"),
-                    _ => None,
-                };
-                if let Some(target) = target {
-                    let version = s.protons.cards[index(family)]
-                        .release
-                        .as_ref()
-                        .filter(|r| {
-                            r.needs_update && r.current.as_ref().is_some_and(|v| v != &r.latest)
-                        })
-                        .map(|r| r.latest.clone());
-                    if s.protons.cards[index(family)].release.is_some() {
-                        s.notify_component_update(target, version.as_deref(), cx);
-                    }
+                if let Some(release) = &s.cards[index(family)].release {
+                    let update = (release.needs_update
+                        && release.current.as_ref().is_some_and(|v| v != &release.latest))
+                    .then(|| release.latest.clone());
+                    cx.emit(Event::Checked { family, update });
                 }
                 cx.notify();
             });
@@ -60,21 +49,21 @@ impl Shell {
         .detach();
     }
     pub fn install_proton(&mut self, family: Family, cx: &mut Context<Self>) {
-        let card = &mut self.protons.cards[index(family)];
-        if self.protons.active.is_some()
-            || self.protons.removing
+        let card = &mut self.cards[index(family)];
+        if self.active.is_some()
+            || self.removing
             || card.checking
             || !card.release.as_ref().is_some_and(|r| r.needs_update)
         {
             return;
         }
         card.message = None;
-        self.protons.active = Some(family);
-        self.protons.progress = None;
-        self.protons.progress_family = Some(family);
-        self.protons.cancelling = false;
+        self.active = Some(family);
+        self.progress = None;
+        self.progress_family = Some(family);
+        self.cancelling = false;
         let service = self.services.clone();
-        let operations = self.protons.operations.clone();
+        let operations = self.operations.clone();
         let (tx, rx) = mpsc::channel();
         cx.background_executor()
             .spawn(async move {
@@ -84,11 +73,11 @@ impl Shell {
                         family,
                         &operations,
                         Arc::new(move |p| {
-                            let _ = progress.send(Event::Progress(p));
+                            let _ = progress.send(Step::Progress(p));
                         }),
                     )
                     .map(|_| ());
-                let _ = tx.send(Event::Done(result));
+                let _ = tx.send(Step::Done(result));
             })
             .detach();
         cx.spawn(async move |this, cx| {
@@ -100,23 +89,23 @@ impl Shell {
                 if events.is_empty() {
                     continue;
                 }
-                let done = events.iter().any(|e| matches!(e, Event::Done(_)));
+                let done = events.iter().any(|e| matches!(e, Step::Done(_)));
                 if this
                     .update(cx, |s, cx| {
                         for event in events {
                             match event {
-                                Event::Progress(p) => {
+                                Step::Progress(p) => {
                                     if p.phase != "complete" {
-                                        s.protons.progress = Some(p);
+                                        s.progress = Some(p);
                                     }
                                 }
-                                Event::Done(result) => {
-                                    s.protons.active = None;
-                                    s.protons.cancelling = false;
+                                Step::Done(result) => {
+                                    s.active = None;
+                                    s.cancelling = false;
                                     match result {
                                         Ok(()) => {
                                             let mut p =
-                                                s.protons.progress.take().unwrap_or(Progress {
+                                                s.progress.take().unwrap_or(Progress {
                                                     family,
                                                     phase: "complete",
                                                     downloaded: 0,
@@ -125,15 +114,16 @@ impl Shell {
                                                 });
                                             p.phase = "complete";
                                             p.speed_bytes_per_sec = 0.;
-                                            s.protons.progress = Some(p);
-                                            s.protons.cards[index(family)].message =
-                                                Some(s.i18n.section("runners", "installed"));
+                                            s.progress = Some(p);
+                                            s.cards[index(family)].message =
+                                                Some(Message::Installed);
+                                            cx.emit(Event::RunnersChanged);
                                             s.check_proton(family, cx);
                                             s.expire_proton_progress(family, cx);
                                         }
                                         Err(e) => {
-                                            s.protons.progress = None;
-                                            s.protons.cards[index(family)].message = Some(e);
+                                            s.progress = None;
+                                            s.cards[index(family)].message = Some(Message::Error(e));
                                         }
                                     }
                                 }
@@ -159,11 +149,10 @@ impl Shell {
                 .timer(Duration::from_millis(2750))
                 .await;
             let _ = this.update(cx, |s, cx| {
-                if s.protons.progress_family == Some(family) && s.protons.active.is_none() {
-                    s.protons.progress = None;
-                    let installed = s.i18n.section("runners", "installed");
-                    let card = &mut s.protons.cards[index(family)];
-                    if card.message.as_ref() == Some(&installed) {
+                if s.progress_family == Some(family) && s.active.is_none() {
+                    s.progress = None;
+                    let card = &mut s.cards[index(family)];
+                    if card.message == Some(Message::Installed) {
                         card.message = None;
                     }
                     cx.notify();
@@ -173,21 +162,21 @@ impl Shell {
         .detach();
     }
     pub fn remove_proton(&mut self, family: Family, version: String, cx: &mut Context<Self>) {
-        if self.protons.busy() {
+        if self.busy() {
             return;
         }
-        self.protons.removing = true;
+        self.removing = true;
         let service = self.services.clone();
-        let operations = self.protons.operations.clone();
+        let operations = self.operations.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { service.uninstall_runner(family, &version, &operations) })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                s.protons.removing = false;
-                s.protons.confirmation = None;
-                let card = &mut s.protons.cards[index(family)];
+                s.removing = false;
+                s.confirmation = None;
+                let card = &mut s.cards[index(family)];
                 match result {
                     Ok(()) => {
                         if let Some(r) = &mut card.release {
@@ -195,9 +184,10 @@ impl Shell {
                             r.installed_path = None;
                             r.needs_update = true;
                         }
-                        card.message = Some(s.i18n.section("runners", "uninstalled"));
+                        card.message = Some(Message::Uninstalled);
+                        cx.emit(Event::RunnersChanged);
                     }
-                    Err(e) => card.message = Some(e),
+                    Err(e) => card.message = Some(Message::Error(e)),
                 }
                 cx.notify();
             });
@@ -205,23 +195,14 @@ impl Shell {
         .detach();
         cx.notify();
     }
-    pub(super) fn set_steam_runner_scan(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        let mut next = self.preferences.clone();
-        next.scan_steam_protons = enabled;
-        match self.services.save_preferences(&next) {
-            Ok(()) => self.preferences = next,
-            Err(error) => self.message = Some(error),
-        }
-        cx.notify();
-    }
-    pub fn toggle_steam_runners(&mut self, cx: &mut Context<Self>) {
-        if self.protons.busy() {
+    pub fn toggle_steam_runners(&mut self, scan: bool, cx: &mut Context<Self>) {
+        if self.busy() {
             return;
         }
-        if self.preferences.scan_steam_protons {
-            self.set_steam_runner_scan(false, cx);
+        if scan {
+            cx.emit(Event::ScanSteam(false));
         } else {
-            self.protons.confirmation = Some(Confirmation::Steam);
+            self.confirmation = Some(Confirmation::Steam);
             cx.notify();
         }
     }

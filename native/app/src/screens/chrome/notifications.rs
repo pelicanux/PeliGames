@@ -418,7 +418,7 @@ impl Shell {
     }
 
     pub(super) fn open_notice(&mut self, id: &str, _w: &mut Window, cx: &mut Context<Self>) {
-        if self.protons.busy() || self.installation_busy {
+        if self.protons.read(cx).busy() || self.installation_busy {
             return;
         }
         let Some(n) = self.chrome_ui.store.items.iter_mut().find(|n| n.id == id) else {

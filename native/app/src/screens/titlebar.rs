@@ -16,7 +16,7 @@ fn chrome(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let close = id == "close";
-    let disabled = id != "notifications" && shell.chrome_blocked()
+    let disabled = id != "notifications" && shell.chrome_blocked(cx)
         || id == "update" && shell.chrome_ui.checking;
     let labels = |s: &Shell| match id {
         "update" => s.i18n.section(

@@ -1,7 +1,7 @@
 //! Small window shown when the launcher or a game shortcut could not open.
 use crate::{
     i18n::Translations,
-    widgets::{dialog::form, icons, palette, typography},
+    widgets::{dialog::form, hint, icons, palette, typography},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
@@ -289,7 +289,7 @@ impl NoticeWindow {
                 d.border_color(rgb(colors.accent))
                     .text_color(rgb(colors.text))
             })
-            .tooltip(move |_, cx| cx.new(|_| ControlHint(label.clone())).into())
+            .tooltip(hint::label(label))
             .child(icons::icon(cx, drawing).size(px(15.)))
             .on_click(move |_, window, _| action(window))
     }
@@ -312,23 +312,6 @@ impl NoticeWindow {
                     cx.listener(move |notice, _, window, cx| notice.act(id, window, cx)),
                 )
             })
-    }
-}
-
-struct ControlHint(String);
-impl Render for ControlHint {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(cx);
-        div()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .border_1()
-            .border_color(colors.line)
-            .bg(rgb(colors.surface))
-            .text_color(rgb(colors.text))
-            .text_size(px(12.))
-            .child(self.0.clone())
     }
 }
 

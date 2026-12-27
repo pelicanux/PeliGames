@@ -66,11 +66,11 @@ pub struct State {
     license_scroll: ScrollHandle,
 }
 impl Shell {
-    pub(crate) fn chrome_blocked(&self) -> bool {
+    pub(crate) fn chrome_blocked(&self, cx: &App) -> bool {
         self.chrome_ui.modal.is_some()
             || self.game_entry_open
             || matches!(self.route, Route::Game(_))
-            || self.protons.confirmation.is_some()
+            || self.protons.read(cx).confirmation.is_some()
             || self.disks.blocks_navigation()
             || self.maintenance.reset_open
             || self.maintenance.log.open
@@ -114,7 +114,7 @@ impl Shell {
             }))
     }
     pub(crate) fn activate_chrome(&mut self, id: &str, w: &mut Window, cx: &mut Context<Self>) {
-        if id != "notifications" && self.chrome_blocked() {
+        if id != "notifications" && self.chrome_blocked(cx) {
             return;
         }
         self.chrome_ui.return_focus = w.focused(cx);

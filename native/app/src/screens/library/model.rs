@@ -185,7 +185,8 @@ mod tests {
     }
 }
 
-fn collator(language: &str) -> &'static icu_collator::CollatorBorrowed<'static> {
+/// Compares names as the original interface: numbers by value, case and accents ignored.
+pub(crate) fn collator(language: &str) -> &'static icu_collator::CollatorBorrowed<'static> {
     use icu_collator::{
         Collator, CollatorPreferences,
         options::{CollatorOptions, Strength},

@@ -169,3 +169,44 @@ fn nav_badge(
             )
         })
 }
+
+/// InstallationActionIcon: white artwork over a glossy gradient.
+pub fn action_badge(name: &str, high: impl Into<Hsla>, low: impl Into<Hsla>) -> Div {
+    let low = low.into();
+    div()
+        .relative()
+        .size(px(36.))
+        .flex_shrink_0()
+        .rounded(px(11.))
+        .bg(linear_gradient(
+            150.,
+            linear_color_stop(high.into(), 0.),
+            linear_color_stop(low, 1.),
+        ))
+        .shadow(vec![BoxShadow {
+            color: low,
+            offset: point(px(0.), px(4.)),
+            blur_radius: px(10.),
+            spread_radius: px(-3.),
+        }])
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .h(px(18.))
+                .rounded_t(px(11.))
+                .border_t_1()
+                .border_color(rgba(0xffffff61))
+                .bg(linear_gradient(
+                    180.,
+                    linear_color_stop(rgba(0xffffff47), 0.),
+                    linear_color_stop(rgba(0xffffff00), 1.),
+                )),
+        )
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon_colored(name, rgb(0xffffff)).size(px(19.)))
+}

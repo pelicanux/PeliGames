@@ -6,7 +6,7 @@ mod motion;
 use crate::{
     navigation::Route,
     state::Shell,
-    widgets::{icons::icon, palette},
+    widgets::{file_filter, icons::icon, palette},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::{
@@ -555,20 +555,10 @@ impl Shell {
     fn pick_install_path(&mut self, directory: bool, cx: &mut Context<Self>) {
         let add = self.installation_mode_add;
         let file_filter = (!directory).then(|| {
-            let label = if self.preferences.language.starts_with("pt") {
-                "Arquivos Windows"
-            } else {
-                "Windows files"
-            };
-            let extensions = if add { WINDOWS_PROGRAM_EXTENSIONS } else { WINDOWS_INSTALLER_EXTENSIONS };
-            let patterns = extensions.iter().map(|extension| {
-                // Portals may use case-sensitive globs, while Windows suffixes ignore case.
-                let suffix: String = extension.bytes().map(|ch| {
-                    format!("[{}{}]", char::from(ch), char::from(ch.to_ascii_uppercase()))
-                }).collect();
-                format!("*.{suffix}")
-            }).collect();
-            (label.into(), patterns)
+            file_filter::windows(
+                &self.preferences.language,
+                if add { WINDOWS_PROGRAM_EXTENSIONS } else { WINDOWS_INSTALLER_EXTENSIONS },
+            )
         });
         let result = cx.prompt_for_paths(PathPromptOptions {
             file_filter,

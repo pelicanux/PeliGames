@@ -1,27 +1,28 @@
 use super::*;
 
-impl Shell {
+impl Manager {
     pub(super) fn proton_card(
         &self,
         d: &Distribution,
-        scale: f32,
+        page: Page,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let scale = page.scale;
         let family = d.family;
-        let state = &self.protons.cards[index(family)];
+        let state = &self.cards[index(family)];
         let release = state.release.as_ref();
-        let downloading = self.protons.active == Some(family);
-        let enabled = !self.protons.busy() && !state.checking;
+        let downloading = self.active == Some(family);
+        let enabled = !self.busy() && !state.checking;
         let status = if downloading {
-            self.proton_text("installing")
+            page.text("installing")
         } else if state.checking {
-            self.proton_text("checking")
+            page.text("checking")
         } else {
             match release {
-                None => self.proton_text("not_checked"),
-                Some(r) if r.current.is_none() => self.i18n.section("runners", "notInstalled"),
-                Some(r) if r.needs_update => self.proton_text("update_available"),
-                _ => self.i18n.section("updater", "updated"),
+                None => page.text("not_checked"),
+                Some(r) if r.current.is_none() => page.i18n.section("runners", "notInstalled"),
+                Some(r) if r.needs_update => page.text("update_available"),
+                _ => page.i18n.section("updater", "updated"),
             }
         };
         let mut card = div()
@@ -93,7 +94,7 @@ impl Shell {
             );
         if let Some(note) = d.note {
             card = card.child(
-                copy(cx, self.proton_text(note), 12. * scale)
+                copy(cx, page.text(note), 12. * scale)
                     .line_height(px(16. * scale))
                     .mt(px(7.)),
             );
@@ -106,7 +107,7 @@ impl Shell {
                     .gap(px(12.))
                     .child(div().w(px(80.)).flex_shrink_0().child(copy(
                         cx,
-                        self.proton_text(if available { "available" } else { "installed" }),
+                        page.text(if available { "available" } else { "installed" }),
                         13. * scale,
                     )))
                     .child(
@@ -124,7 +125,7 @@ impl Shell {
                             } else {
                                 release
                                     .and_then(|r| r.current.clone())
-                                    .unwrap_or(self.proton_text("none"))
+                                    .unwrap_or(page.text("none"))
                             })
                             .when(
                                 available && release.is_some_and(|r| r.asset.size > 0),
@@ -143,14 +144,14 @@ impl Shell {
             }),
         ));
         let mut actions = if downloading {
-            let enabled = !self.protons.cancelling;
+            let enabled = !self.cancelling;
             div().flex().flex_wrap().gap(px(8.)).child(
                 action(
                     cx,
                     format!("runner-cancel-{}", family.id()),
-                    self.i18n.section(
+                    page.i18n.section(
                         "runners",
-                        if self.protons.cancelling {
+                        if self.cancelling {
                             "cancelling"
                         } else {
                             "cancel"
@@ -162,8 +163,8 @@ impl Shell {
                 )
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if enabled {
-                        s.protons.cancelling = true;
-                        s.protons.operations.cancel();
+                        s.cancelling = true;
+                        s.operations.cancel();
                         cx.notify();
                     }
                 })),
@@ -180,7 +181,7 @@ impl Shell {
                         action(
                             cx,
                             format!("runner-install-{}", family.id()),
-                            self.proton_text(if current { "update" } else { "install" }),
+                            page.text(if current { "update" } else { "install" }),
                             "runner-download",
                             true,
                             install_enabled,
@@ -196,7 +197,7 @@ impl Shell {
                     action(
                         cx,
                         format!("runner-check-{}", family.id()),
-                        self.proton_text(if state.checking {
+                        page.text(if state.checking {
                             "checking"
                         } else {
                             "check_for_updates"
@@ -212,13 +213,13 @@ impl Shell {
                     })),
                 )
         };
-        if self.protons.progress_family == Some(family) {
-            if let Some(p) = &self.protons.progress {
-                card = card.child(self.proton_progress(cx, p, scale));
+        if self.progress_family == Some(family) {
+            if let Some(p) = &self.progress {
+                card = card.child(self.proton_progress(cx, p, page));
             } else if downloading {
                 card = card.child(div().py(px(12.)).child(copy(
                     cx,
-                    self.proton_text("preparing_download"),
+                    page.text("preparing_download"),
                     13. * scale,
                 )));
             }
@@ -227,7 +228,7 @@ impl Shell {
             card = card.child(
                 div()
                     .mt(px(12.))
-                    .child(copy(cx, message.clone(), 13. * scale)),
+                    .child(copy(cx, message.text(page.i18n), 13. * scale)),
             );
         }
         if let Some(path) = release.and_then(|r| r.installed_path.clone()) {
@@ -235,7 +236,7 @@ impl Shell {
                 action(
                     cx,
                     format!("runner-path-{}", family.id()),
-                    self.proton_text("open_install_location"),
+                    page.text("open_install_location"),
                     "details-folder",
                     false,
                     !downloading,
@@ -252,7 +253,7 @@ impl Shell {
                 action(
                     cx,
                     format!("runner-remove-{}", family.id()),
-                    self.proton_text("remove"),
+                    page.text("remove"),
                     "runner-trash",
                     false,
                     enabled,
@@ -260,7 +261,7 @@ impl Shell {
                 .text_color(rgb(0xe7a1a1))
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if enabled {
-                        s.protons.confirmation = Some(Confirmation::Remove {
+                        s.confirmation = Some(Confirmation::Remove {
                             family,
                             version: version.clone(),
                         });
@@ -272,7 +273,8 @@ impl Shell {
 
         card.child(div().flex_grow()).child(actions)
     }
-    fn proton_progress(&self, cx: &App, p: &Progress, scale: f32) -> Div {
+    fn proton_progress(&self, cx: &App, p: &Progress, page: Page) -> Div {
+        let scale = page.scale;
         let complete = p.phase == "complete";
         let percent = if p.total > 0 {
             (p.downloaded as f32 / p.total as f32).clamp(0., 1.)
@@ -293,9 +295,9 @@ impl Shell {
                         div()
                             .text_size(px(13. * scale))
                             .text_color(rgb(if complete { 0x68ba91 } else { 0xf2f3f8 }))
-                            .child(self.i18n.section(
+                            .child(page.i18n.section(
                                 "runners",
-                                if self.protons.cancelling {
+                                if self.cancelling {
                                     "cancelling"
                                 } else {
                                     p.phase
