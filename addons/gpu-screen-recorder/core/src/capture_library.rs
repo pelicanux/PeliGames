@@ -137,11 +137,14 @@ pub fn automatic_name(title: &str) -> Option<AutomaticName> {
         return Some(AutomaticName::Recording);
     }
     let (kind, date) = title.split_once('_')?;
-    if date.is_empty()
-        || !date
-            .bytes()
-            .all(|c| c.is_ascii_digit() || b"-_".contains(&c))
-    {
+    // The recorder writes `Replay_2026-12-27_14-05-33`; "Replay_1" is somebody's choice.
+    const DATE: &[u8] = b"0000-00-00_00-00-00";
+    let dated = date.len() == DATE.len()
+        && date.bytes().zip(DATE).all(|(c, model)| match model {
+            b'0' => c.is_ascii_digit(),
+            separator => c == *separator,
+        });
+    if !dated {
         return None;
     }
     match kind {
@@ -487,6 +490,10 @@ mod tests {
             ("session-final", None),
             ("Replay_do chefe", None),
             ("Replay_", None),
+            ("Replay_1", None),
+            ("Video_2", None),
+            ("Replay_2026-12-27", None),
+            ("Replay_2026_12_27-14-05-33", None),
             ("Minha partida", None),
         ] {
             assert_eq!(automatic_name(title), kind, "{title}");
