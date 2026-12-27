@@ -2,12 +2,15 @@
 use super::{error, RpcError, Text};
 
 /// Messages with their own explanation, from this integration's core and from the shared kit.
-const KNOWN: [(&str, &str); 10] = [
+const KNOWN: [(&str, &str); 12] = [
     ("An Add-on operation is already running", "error_busy"),
     ("Wait for the current Add-on operation", "error_busy"),
     ("Close games using this component", "error_in_use"),
     ("package integrity verification failed", "error_package"),
-    ("Runtime do AFMF incompleto", "error_package"),
+    // The package is the official one, but not what this integration knows how to use.
+    ("Runtime do AFMF incompleto", "error_contents"),
+    ("A biblioteca do AFMF não é", "error_contents"),
+    ("Manifesto do AFMF", "error_contents"),
     ("Remove the damaged AFMF version", "error_damaged"),
     ("Unsupported AFMF", "error_version"),
     ("Refresh the AFMF release catalog", "error_check"),

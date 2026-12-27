@@ -274,6 +274,16 @@ fn failures_of_the_component_say_what_to_do() {
     let builtin = releases::builtin();
     let refused = download::install_bytes(&desk.files.0, &builtin, b"other");
     known("error_package", &refused.unwrap_err());
+    let path = desk.files.runtime("1.4.0");
+    let contents = |file: &str, bytes: &[u8]| {
+        fs::write(path.join(file), bytes).unwrap();
+        let refused = peligames_afmf::runtime::validate(&path).unwrap_err();
+        known("error_contents", &refused);
+    };
+    contents("afmf-linux.json", br#"{"layer":{"name":"VK_LAYER_OTHER"}}"#);
+    contents("afmf-linux.json", b"{");
+    contents("libafmf-linux.so", &[0; 64]);
+    contents("libafmf-linux.so", b"");
     desk.files.runtime("2.0.0");
     let refused = desk.act("runtime.select.2.0.0", None).unwrap_err();
     assert_eq!(refused, t.get("error_version"));

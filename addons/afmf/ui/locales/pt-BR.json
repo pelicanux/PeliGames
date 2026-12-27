@@ -98,6 +98,7 @@
   "error_check": "Sem resposta do GitHub. Confira a internet e tente de novo.",
   "error_download": "O download não terminou. Confira a internet e tente de novo.",
   "error_package": "O arquivo baixado veio com defeito e nada foi instalado. Tente baixar de novo.",
+  "error_contents": "Esta versão do AFMF veio diferente do esperado e não foi instalada.",
   "error_damaged": "Já existe uma cópia incompleta desta versão. Remova-a em Gerenciar e baixe de novo.",
   "error_version": "Esta versão do AFMF não funciona com este PeliGames. Use outra em Gerenciar.",
   "error_space": "Falta espaço em disco. Libere espaço e tente de novo.",
