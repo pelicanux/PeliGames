@@ -280,6 +280,19 @@ impl Panel {
     pub fn set_reduce_motion(&mut self, reduce: bool) {
         self.reduce_motion = reduce;
     }
+    /// The launcher changed language: asks for the view again and keeps the page that is open.
+    pub fn set_language(&mut self, language: &str, cx: &mut Context<Self>) {
+        if self.context.language != language {
+            self.context.language = language.into();
+            self.stale = true;
+            self.refresh_stale(cx);
+            cx.notify();
+        }
+    }
+    #[cfg(test)]
+    pub fn language(&self) -> &str {
+        &self.context.language
+    }
     pub fn set_host_back_navigation(&mut self, hosted: bool) {
         self.host_back_navigation = hosted;
     }
