@@ -4,13 +4,16 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 metadata=$(mktemp -d /tmp/peligames-license-metadata-XXXXXX)
 trap 'rm -rf "$metadata"' EXIT
-# The launcher, PeliRun and the in-game overlay have separate locked Cargo graphs.
-manifests=(src-tauri/Cargo.toml src-tauri/launch-runtime/Cargo.toml tools/game-overlay/Cargo.toml)
+# PeliRun is embedded in the launcher and has its own locked Cargo graph.
+pelirun=$(find "$root" -path '*/launch-runtime/Cargo.toml' -not -path '*/target/*' -print -quit)
+[[ -n $pelirun ]] || { echo 'Código do PeliRun (launch-runtime) não encontrado.' >&2; exit 1; }
 files=()
-for manifest in "${manifests[@]}"; do
-  file="$metadata/${manifest//\//_}.json"
+for manifest in "$root/native/Cargo.toml" "$pelirun"; do
+  file="$metadata/${#files[@]}.json"
   cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-unknown-linux-gnu \
-    --manifest-path "$root/$manifest" > "$file"
+    --manifest-path "$manifest" > "$file"
   files+=("$file")
 done
-bun "$root/scripts/generate-license-notices.ts" "${files[@]}"
+# Notices of components that are no longer shipped must not stay behind.
+rm -rf "$root/licenses/generated"
+bun "$root/scripts/generate-license-notices.ts" --rust-only "${files[@]}"

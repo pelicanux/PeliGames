@@ -10,6 +10,21 @@ const PREFIXES = ["license", "licence", "copying", "notice", "copyright"];
 type Package = { name: string; version: string; license: string; source: string; repository?: string | null; authors?: string[] };
 type Row = Package & { notices: { file: string; sha256: string }[] };
 
+/** Crates published without the license text of their repository, by folder in licenses/upstream/. */
+const UPSTREAM_FAMILIES: Record<string, string[]> = {
+  blade: ["blade-graphics", "blade-macros", "blade-util"],
+  ctor: ["dtor", "dtor-proc-macro"],
+  "gpu-alloc": ["gpu-alloc-ash", "gpu-alloc-types"],
+  "gpu-descriptor": ["gpu-descriptor-types"],
+  lyon: ["lyon_algorithms", "lyon_geom", "lyon_path", "lyon_tessellation"],
+  pathfinder: ["pathfinder_geometry", "pathfinder_simd"],
+  profiling: ["profiling-procmacros"],
+  stacksafe: ["stacksafe-macro"],
+  wgpu: ["naga"],
+  xim: ["xim-ctext", "xim-parser"],
+};
+const upstreamFolder = (crate: string) => Object.keys(UPSTREAM_FAMILIES).find(folder => UPSTREAM_FAMILIES[folder].includes(crate)) ?? crate;
+
 const noticeName = (name: string) => PREFIXES.some(prefix => name.toLowerCase().startsWith(prefix)) || /(?:^|[-_])licen[cs]e(?:[-_.]|$)/i.test(name) || ["OFL.txt", "UFL.txt", "Hack-Regular.txt"].includes(name);
 /** Paths compared part by part, as Python sorts them. */
 function comparePaths(a: string, b: string) {
@@ -81,11 +96,11 @@ for (let index = 0; index < args.length; index++) {
   else metadataPaths.push(argument);
 }
 if (!metadataPaths.length) { console.error("Usage: bun scripts/generate-license-notices.ts [--rust-only] [--output-dir DIRECTORY] <cargo-metadata.json> [additional-metadata.json ...]"); process.exit(2); }
-// The bundled PeliRun and in-game overlay have separate locked Cargo graphs.
-// Their runtime dependencies need the same notices as the main application.
+// Each locked Cargo graph embedded in the program needs the same notices.
 const merged = new Map<string, any>();
 for (const path of metadataPaths) for (const pkg of JSON.parse(readFileSync(path, "utf8")).packages) {
-  if (pkg.source) merged.set(`${pkg.name}:${pkg.version}:${pkg.source}`, pkg);
+  // Local packages have no source; the copies in third_party/ still belong to their authors.
+  if (pkg.source || pkg.manifest_path.includes("/third_party/")) merged.set(`${pkg.name}:${pkg.version}:${pkg.source}`, pkg);
 }
 const metadata = { packages: [...merged.values()] };
 const rust: [Package, [string, string][]][] = [];
@@ -94,7 +109,7 @@ for (const pkg of metadata.packages) {
   let folder = dirname(pkg.manifest_path);
   let files: [string, string][] = noticeFiles(folder).map(path => [path, relative(folder, path)]);
   const eguiCrates = ["ecolor", "egui", "emath", "epaint", "epaint_default_fonts"];
-  const fallback = join(ROOT, "licenses/upstream", eguiCrates.includes(pkg.name) && pkg.version === "0.31.1" ? "egui" : pkg.name);
+  const fallback = join(ROOT, "licenses/upstream", eguiCrates.includes(pkg.name) && pkg.version === "0.31.1" ? "egui" : upstreamFolder(pkg.name));
   // Include repository-level terms even when a font notice was already present.
   if (existsSync(fallback)) files.push(...noticeFiles(fallback).map(path => [path, relative(ROOT, path)] as [string, string]));
   if (!files.length && pkg.name === "libappindicator-sys") {
