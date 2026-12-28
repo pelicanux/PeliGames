@@ -1,0 +1,129 @@
+//! The menu from the left: the destinations of the sidebar, by click and by key.
+use super::*;
+use crate::screens::{appimage::tests::click, full_screen::game};
+use gpui::Modifiers;
+use peligames_desktop::dock::{App, Entry, Group};
+
+const MENU: &str = "full-screen-menu";
+const BRAND: &str = "full-screen-brand";
+const SHORTCUTS: &str = "full-screen-menu-shortcuts";
+const LIBRARY: &str = "full-screen-menu-Library";
+
+/// What each press of `key` puts in focus, until the edge.
+fn walk(mode: &mut Mode, key: &str) -> Vec<String> {
+    let mut seen = vec![mode.focused()];
+    loop {
+        mode.press(key);
+        let focused = mode.focused();
+        if seen.last() == Some(&focused) {
+            return seen;
+        }
+        seen.push(focused);
+    }
+}
+
+fn ids(apps: impl IntoIterator<Item = App>) -> Vec<String> {
+    apps.into_iter().map(|app| format!("full-screen-menu-{app:?}")).collect()
+}
+
+#[gpui::test]
+fn the_name_and_the_key_open_and_close_the_menu(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu", games(8, 0), cx);
+    mode.press("right right");
+    let before = mode.focused();
+    mode.press("f10");
+    assert!(mode.shows(MENU));
+    assert_eq!(mode.focused(), SHORTCUTS);
+    assert_ring_around(&mut mode, SHORTCUTS);
+    mode.press("f10");
+    assert!(!mode.shows(MENU));
+
+    click(mode.cx, BRAND);
+    assert!(mode.shows(MENU));
+    mode.press("escape");
+    assert!(!mode.shows(MENU) && !mode.shows("full-screen-options"));
+    assert_eq!(mode.focused(), before, "the focus is back where it was");
+
+    click(mode.cx, BRAND);
+    click(mode.cx, BRAND);
+    assert!(!mode.shows(MENU), "the name also closes it");
+    click(mode.cx, BRAND);
+    let side = mode.cx.debug_bounds(MENU).unwrap();
+    let outside = gpui::point(side.right() + px(200.), side.center().y);
+    mode.cx.simulate_click(outside, Modifiers::default());
+    mode.cx.run_until_parked();
+    assert!(!mode.shows(MENU), "so does what is outside it");
+    assert!(!mode.shows("full-screen-game"), "and nothing under it is pressed");
+}
+
+#[gpui::test]
+fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu-order", games(8, 0), cx);
+    let entries = mode.shell.read_with(mode.cx, |shell, _| shell.dock_entries());
+    let pinned = entries.into_iter().filter_map(|entry| match entry {
+        Entry::App(app) => Some(app),
+        _ => None,
+    });
+    let mut expected = vec![SHORTCUTS.to_owned()];
+    expected.extend(ids(pinned));
+    mode.press("f10");
+    assert_eq!(walk(&mut mode, "down"), expected);
+
+    let custom = vec![Entry::App(App::Settings), Entry::Group(Group::Play), Entry::App(App::Hub)];
+    mode.press("escape");
+    mode.change(|shell, _| shell.preferences.dock.entries = custom);
+    let shown = mode.shell.read_with(mode.cx, |shell, _| shell.dock_entries());
+    mode.press("f10");
+    if shown.len() == 3 {
+        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub])].concat();
+        assert_eq!(walk(&mut mode, "down"), expected, "a sidebar the person arranged");
+    }
+}
+
+#[gpui::test]
+fn the_shortcuts_hold_what_the_sidebar_leaves_out(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu-shortcuts", games(8, 0), cx);
+    let unpinned = mode.shell.read_with(mode.cx, |shell, _| shell.dock_unpinned());
+    assert!(!unpinned.is_empty());
+    mode.press("f10 enter");
+    assert_eq!(walk(&mut mode, "down"), ids(unpinned));
+    mode.press("escape");
+    assert_eq!(mode.focused(), SHORTCUTS, "back in the menu");
+    mode.press("escape");
+    assert!(!mode.shows(MENU));
+}
+
+#[gpui::test]
+fn the_library_is_the_mode_itself(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu-library", games(8, 0), cx);
+    mode.press("enter");
+    assert_eq!(mode.focused(), game::PLAY);
+    mode.press("f10 down");
+    assert_eq!(mode.focused(), LIBRARY);
+    mode.press("enter");
+    assert!(mode.shows("full-screen-library") && !mode.shows(MENU) && !mode.visiting());
+}
+
+/// Every destination fits or is brought into view, also in the smallest window.
+#[gpui::test]
+fn the_focus_of_the_menu_is_always_in_view(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu-view", games(8, 0), cx);
+    let every = App::ALL.map(Entry::App).to_vec();
+    mode.change(|shell, _| shell.preferences.dock.entries = every);
+    for (width, height) in [(1280., 800.), (960., 640.), (1920., 1080.)] {
+        mode.cx.simulate_resize(size(px(width), px(height)));
+        mode.press("f10");
+        let panel = mode.cx.debug_bounds(MENU).unwrap();
+        for id in walk(&mut mode, "down") {
+            mode.press("up down");
+            let selector: &'static str = Box::leak(id.into_boxed_str());
+            let area = mode.cx.debug_bounds(selector).expect("a destination is drawn");
+            assert!(area.right() <= panel.right() && area.bottom() <= px(height), "{selector}");
+        }
+        let last = mode.focused();
+        let selector: &'static str = Box::leak(last.into_boxed_str());
+        let area = mode.cx.debug_bounds(selector).unwrap();
+        assert!(area.top() >= panel.top() && area.bottom() <= panel.bottom(), "{selector}");
+        mode.press("escape");
+    }
+}

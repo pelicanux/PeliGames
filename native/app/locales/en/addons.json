@@ -54,6 +54,7 @@
   "project_link": "Original project",
   "category_heading": "Categories",
   "optional_features": "Make it your own",
+  "game_without_addons": "No add-ons installed. Install them from the Add-on Hub.",
   "no_installed": "You have no installed add-ons in this category yet.",
   "uninstall": "Uninstall",
   "independence_notice": "Add-ons are independent PeliGames integrations, unaffiliated with the original project teams. If an issue occurs in PeliGames, report it to the add-on maintainer.",

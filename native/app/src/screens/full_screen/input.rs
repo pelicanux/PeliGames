@@ -11,6 +11,7 @@ pub(super) enum Command {
     Confirm,
     Back,
     Favorite,
+    Menu,
     Leave,
 }
 
@@ -29,6 +30,7 @@ impl Command {
             "enter" | "space" => Self::Confirm,
             "escape" | "backspace" => Self::Back,
             "f" => Self::Favorite,
+            "f10" => Self::Menu,
             "f11" => Self::Leave,
             _ => return None,
         })
@@ -111,6 +113,7 @@ mod tests {
         assert_eq!(command("alt-enter"), None);
         assert_eq!(command("q"), None);
         assert_eq!(command("shift-tab"), Some(Command::Cycle { backwards: true }));
+        assert_eq!(command("f10"), Some(Command::Menu));
         assert_eq!(command("f11"), Some(Command::Leave));
     }
 }

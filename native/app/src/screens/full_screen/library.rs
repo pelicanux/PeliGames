@@ -1,27 +1,28 @@
 //! The library over the whole screen: what was played last and every game.
 use super::{
     FullScreen,
+    cards::banner_picture,
+    carousel::{Carousel, Strip, TURN},
     layout::Layout,
-    metrics::{BODY, CAPTION, CONTROL, HEADER, MARGIN, Metrics, SECTION, SMALL},
+    metrics::{CONTROL, HEADER, MARGIN, Metrics, SECTION},
+    motion::Glide,
     parts::Button,
+    spotlight::Spotlight,
 };
 use crate::{
-    screens::library::{artwork, model, status_badge},
-    state::Shell,
+    screens::library::model,
     widgets::{
         focus_nav::{FocusNav, Target},
-        icons::{icon_colored, loading_ring},
+        icons::loading_ring,
         palette,
     },
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::library::LibraryGame;
 use std::time::{Duration, Instant};
 
 pub(super) const ADD_GAMES: &str = "full-screen-add-games";
-const RECENTS: &str = "recent";
+pub(super) const RECENTS: &str = "recent";
 const COVERS: &str = "cover";
-const RADIUS: f32 = 14.;
 const GLIDE: Duration = Duration::from_millis(160);
 
 #[derive(Default)]
@@ -31,12 +32,11 @@ pub(super) struct Library {
     glide: Option<Glide>,
     /// What the scroll already followed, so that the wheel can leave the focus behind.
     followed: Option<(Metrics, Bounds<Pixels>)>,
-}
-
-struct Glide {
-    from: f32,
-    to: f32,
-    started: Instant,
+    /// The focus came from the mouse. What is under it is already in view; moving it would
+    /// change the target.
+    pub pointed: bool,
+    carousel: Carousel,
+    spotlight: Spotlight,
 }
 
 impl Library {
@@ -45,12 +45,6 @@ impl Library {
         let target = self.nav.current()?;
         let identity = target.id.strip_prefix(target.group)?.strip_prefix(':')?;
         Some(identity.to_owned())
-    }
-
-    pub fn keep_scroll(&mut self) {
-        if let (Some((_, followed)), Some(target)) = (&mut self.followed, self.nav.current()) {
-            *followed = target.area;
-        }
     }
 
     fn offset(&self) -> f32 {
@@ -63,44 +57,45 @@ impl Library {
 
     /// Keeps the focus in view. Returns whether the scroll is still moving.
     fn follow(&mut self, layout: &Layout, metrics: &Metrics, reduced: bool, now: Instant) -> bool {
+        if self.pointed
+            && let (Some((_, followed)), Some(target)) = (&mut self.followed, self.nav.current())
+        {
+            *followed = target.area;
+        }
         if let Some(target) = self.nav.current()
             && self.followed != Some((*metrics, target.area))
         {
             let resized = self.followed.is_none_or(|(before, _)| before != *metrics);
             let from = self.offset();
-            let aim = self.glide.as_ref().map_or(from, |glide| glide.to);
+            let aim = self.glide.map_or(from, |glide| glide.target());
             let to = layout.reveal(target.area, aim, metrics.body_height());
             self.followed = Some((*metrics, target.area));
             self.glide = None;
             if resized || reduced {
                 self.scroll_to(to);
             } else if to != from {
-                self.glide = Some(Glide { from, to, started: now });
+                self.glide = Some(Glide::between(from, to, GLIDE, now));
             }
         }
-        let Some(glide) = &self.glide else {
-            return false;
-        };
-        let elapsed = now.saturating_duration_since(glide.started);
-        let left = 1. - (elapsed.as_secs_f32() / GLIDE.as_secs_f32()).min(1.);
-        self.scroll_to(glide.to + (glide.from - glide.to) * left * left * left);
-        if left == 0. {
-            self.glide = None;
+        if let Some(glide) = self.glide {
+            self.scroll_to(glide.value(now));
+            self.glide = self.glide.filter(|glide| glide.moving(now));
         }
         self.glide.is_some()
     }
-}
 
-/// What is drawn of a game, already read from the shell.
-struct Card {
-    id: SharedString,
-    area: Bounds<Pixels>,
-    focused: bool,
-    name: String,
-    caption: String,
-    art: Option<AnyElement>,
-    favorite: bool,
-    badge: Option<Div>,
+    /// Chooses in the carousel what is in focus there or, with the focus somewhere else, keeps
+    /// what was chosen before.
+    fn turn_carousel(&mut self, strip: Strip, ids: &[SharedString], reduced: bool, now: Instant) {
+        let in_focus = self.nav.current().map(|target| &target.id);
+        let place = |id: &SharedString| ids.iter().position(|other| other == id);
+        let index = in_focus
+            .and_then(place)
+            .or_else(|| self.carousel.chosen().and_then(place))
+            .unwrap_or(0);
+        let duration = (!reduced).then_some(TURN);
+        self.carousel.choose(strip, index, &ids[index], self.pointed, duration, now);
+    }
 }
 
 impl FullScreen {
@@ -120,34 +115,52 @@ impl FullScreen {
         let recents = model::recent_from_filtered(&s.games, &games);
         let reduced = s.preferences.reduce_motion;
         let layout = Layout::new(metrics, recents.len(), games.len());
-        let places = |group: &'static str, games: &[usize], areas: &[Bounds<Pixels>]| {
-            games
-                .iter()
-                .zip(areas)
-                .map(|(&game, &area)| {
-                    let id = format!("{group}:{}", model::identity(&s.games[game]));
-                    (game, Target { id: id.into(), group, area })
-                })
-                .collect::<Vec<_>>()
+        let id = |group: &str, game: usize| {
+            SharedString::from(format!("{group}:{}", model::identity(&s.games[game])))
         };
-        let recents = places(RECENTS, &recents, &layout.recents);
-        let covers = places(COVERS, &games, &layout.covers);
-        let targets = recents.iter().chain(&covers).map(|(_, target)| target.clone());
-        self.library.nav.sync(targets.collect());
         let now = cx.background_executor().now();
-        if self.library.follow(&layout, metrics, reduced, now) {
+        let library = &mut self.library;
+        let recent_ids: Vec<_> = recents.iter().map(|&game| id(RECENTS, game)).collect();
+        if let Some(strip) = layout.strip {
+            library.turn_carousel(strip, &recent_ids, reduced, now);
+        }
+        // The focus goes by where things rest, not by where they are on the way.
+        let mut targets: Vec<_> = recent_ids
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| {
+                let area = library.carousel.resting(index)?;
+                Some(Target { id: id.clone(), group: RECENTS, area })
+            })
+            .collect();
+        targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| {
+            Target { id: id(COVERS, game), group: COVERS, area }
+        }));
+        library.nav.sync(targets.clone());
+        let lit = library.nav.current().filter(|target| target.group == RECENTS);
+        library.spotlight.show(lit.map(|target| &target.id), reduced, now);
+        let scrolling = library.follow(&layout, metrics, reduced, now);
+        library.pointed = false;
+        if scrolling || library.carousel.moving(now) || library.spotlight.moving(now) {
             window.request_animation_frame();
         }
 
-        let has_recents = !recents.is_empty();
-        let (scroll, view) = (self.library.offset(), metrics.body_height());
+        for (index, target) in targets.iter_mut().take(recents.len()).enumerate() {
+            target.area = library.carousel.area(index, now).unwrap_or(target.area);
+        }
+        let (scroll, view) = (library.offset(), metrics.body_height());
+        let banner = layout.strip.map_or(Size::default(), |strip| strip.chosen_size());
+        let spotlight = self.library.spotlight.element(metrics, banner, now, |id| {
+            let game = recents[recent_ids.iter().position(|recent| recent == id)?];
+            banner_picture(s, &s.games[game], px(0.), banner)
+        });
         let cards: Vec<_> = recents
-            .into_iter()
-            .chain(covers)
+            .iter()
+            .chain(&games)
+            .zip(targets)
             .filter(|(_, target)| layout.shows(target.area, scroll, view))
-            .map(|(game, target)| self.card(shell.read(cx), game, target, metrics, cx))
+            .map(|(&game, target)| self.card(s, game, target, banner, metrics, cx))
             .collect();
-        let s = shell.read(cx);
         let title = |label: String, top: f32| {
             div()
                 .absolute()
@@ -164,7 +177,7 @@ impl FullScreen {
             .relative()
             .w_full()
             .h(px(layout.height))
-            .when(has_recents, |d| d.child(title(s.i18n.modern("continuePlaying"), 0.)))
+            .when(layout.strip.is_some(), |d| d.child(title(s.i18n.modern("continuePlaying"), 0.)))
             .child(
                 title(s.i18n.modern("allGames"), layout.games_title).child(
                     div()
@@ -173,154 +186,30 @@ impl FullScreen {
                         .child(games.len().to_string()),
                 ),
             )
-            .children(cards.into_iter().map(|card| self.game_card(card, &layout, metrics, cx)));
+            .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)));
+        let list = div()
+            .id("full-screen-library")
+            .debug_selector(|| "full-screen-library".into())
+            .absolute()
+            .top(metrics.px(HEADER))
+            .left_0()
+            .w_full()
+            .h(px(view))
+            .overflow_y_scroll()
+            .track_scroll(&self.library.scroll)
+            .on_scroll_wheel(cx.listener(|s, _, _, cx| {
+                s.library.glide = None;
+                cx.notify();
+            }))
+            .child(content);
         Some(
             div()
-                .id("full-screen-library")
-                .debug_selector(|| "full-screen-library".into())
                 .absolute()
-                .top(metrics.px(HEADER))
-                .left_0()
-                .w_full()
-                .h(px(view))
-                .overflow_y_scroll()
-                .track_scroll(&self.library.scroll)
-                .on_scroll_wheel(cx.listener(|s, _, _, cx| {
-                    s.library.glide = None;
-                    cx.notify();
-                }))
-                .child(content)
+                .size_full()
+                .child(spotlight)
+                .child(list)
                 .into_any_element(),
         )
-    }
-
-    fn card(&self, s: &Shell, game: usize, target: Target, metrics: &Metrics, cx: &App) -> Card {
-        let game: &LibraryGame = &s.games[game];
-        let banner = target.group == RECENTS;
-        let (width, height) = (f32::from(target.area.size.width), f32::from(target.area.size.height));
-        let source = if banner {
-            s.recent_banner(game)
-        } else {
-            game.info.cover_url.as_deref()
-        };
-        let status = s.library_execution.display_status(game.id());
-        Card {
-            focused: self.options.is_none() && self.library.nav.is(&target.id),
-            name: game.info.name.clone(),
-            caption: s.library_played(game),
-            art: artwork::artwork(source, px(metrics.of(RADIUS)), width, height, banner),
-            favorite: game.favorite,
-            badge: status.map(|key| {
-                let label = s.i18n.section("gameExecution", key);
-                // The badge is drawn with a text of 10 px.
-                status_badge(key, label, metrics.of(SMALL / 10.), cx)
-            }),
-            id: target.id,
-            area: target.area,
-        }
-    }
-
-    fn game_card(
-        &self,
-        card: Card,
-        layout: &Layout,
-        metrics: &Metrics,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let colors = palette(cx);
-        let banner = card.id.starts_with(RECENTS);
-        let radius = metrics.px(RADIUS);
-        let picture = div()
-            .relative()
-            .size_full()
-            .rounded(radius)
-            .bg(colors.card2)
-            .map(|d| match card.art {
-                Some(art) => d.child(art),
-                None if banner => d,
-                None => d.child(artwork::generic_cover(radius)),
-            })
-            .when(banner, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(radius)
-                        .bg(linear_gradient(
-                            180.,
-                            linear_color_stop(rgba(0x00000014), 0.2),
-                            linear_color_stop(rgba(0x000000e6), 1.),
-                        )),
-                )
-                .child(
-                    div()
-                        .absolute()
-                        .left(metrics.px(16.))
-                        .right(metrics.px(16.))
-                        .bottom(metrics.px(12.))
-                        .text_color(white())
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(metrics.px(BODY))
-                                .font_weight(FontWeight::BOLD)
-                                .child(card.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(metrics.px(SMALL))
-                                .child(card.caption),
-                        ),
-                )
-            })
-            .when(card.favorite, |d| {
-                d.child(
-                    div()
-                        .debug_selector({
-                            let selector = format!("favorite-{}", card.id);
-                            move || selector
-                        })
-                        .absolute()
-                        .top(metrics.px(8.))
-                        .right(metrics.px(8.))
-                        .size(metrics.px(30.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(rgba(0x0a0c12c7))
-                        .child(
-                            icon_colored("library-heart-filled", rgb(0xff6b81))
-                                .size(metrics.px(17.)),
-                        ),
-                )
-            })
-            .children(card.badge.map(|badge| {
-                div()
-                    .absolute()
-                    .top(metrics.px(8.))
-                    .left(metrics.px(8.))
-                    .right(metrics.px(44.))
-                    .flex()
-                    .child(badge)
-            }));
-        self.target(card.id, card.area, card.focused, RADIUS, picture, metrics, cx)
-            .when(!banner, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top(card.area.size.height + metrics.px(8.))
-                        .w_full()
-                        .h(px(layout.name_height) - metrics.px(8.))
-                        .truncate()
-                        .text_size(metrics.px(CAPTION))
-                        .when(card.focused, |d| d.font_weight(FontWeight::BOLD))
-                        .when(!card.focused, |d| d.text_color(rgb(colors.muted)))
-                        .child(card.name),
-                )
-            })
-            .into_any_element()
     }
 
     /// Nothing to show yet: either the launcher is still looking or there is nothing to find.
@@ -350,7 +239,7 @@ impl FullScreen {
                 label: self.text("add_games", cx),
                 icon: Some("plus"),
                 area,
-                focused: self.options.is_none(),
+                focused: !self.covered(),
             };
             self.button(button, metrics, cx)
         });

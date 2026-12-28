@@ -27,16 +27,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let term = query.read(cx).content.trim().to_lowercase();
-        let pinned = self.dock_entries();
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let reduce_motion = self.preferences.reduce_motion;
         let mut tiles = div().grid().grid_cols(4).gap(px(10.)).p(px(4.));
         let mut count = 0;
-        for app in DockApp::ALL {
-            if pinned.contains(&Entry::App(app)) {
-                continue;
-            }
+        for app in self.dock_unpinned() {
             let info = self.dock_app_info(app);
             if !term.is_empty()
                 && !info.name.to_lowercase().contains(&term)
@@ -198,7 +194,7 @@ impl Shell {
                 )
             });
         self.dock_panel(
-            self.dock_text("Atalhos", "Shortcuts"),
+            self.dock_launcher_text()[0].clone(),
             body,
             Panel::Launcher,
             cx,

@@ -125,7 +125,7 @@ fn a_new_scan_keeps_the_focus(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn an_empty_library_says_so_and_leads_to_the_window(cx: &mut TestAppContext) {
+fn an_empty_library_says_so_and_leads_to_adding_games(cx: &mut TestAppContext) {
     let mut mode = Mode::open("full-screen-empty", vec![], cx);
     assert!(mode.shows("full-screen-empty"));
     assert_ring_around(&mut mode, "full-screen-add-games");
@@ -135,7 +135,7 @@ fn an_empty_library_says_so_and_leads_to_the_window(cx: &mut TestAppContext) {
     assert!(mode.active(), "there is nothing to choose while it looks for games");
     mode.change(|shell, _| shell.library_scanning = false);
     mode.press("enter");
-    assert!(!mode.active());
+    assert!(mode.active() && mode.visiting());
     assert!(mode.shell.read_with(mode.cx, |shell, _| shell.game_entry_open));
 }
 

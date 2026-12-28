@@ -1,7 +1,6 @@
 //! The notification chime, played natively. The webview's WebAudio depends on
 //! GStreamer elements that a system may lack, and a missing one used to abort
 //! the whole web process; the same two notes now come from Rust and cpal.
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -9,12 +8,15 @@ use std::{
 
 static PLAYING: AtomicBool = AtomicBool::new(false);
 
+/// How long the chime takes.
+const SECONDS: f32 = 0.25;
+
 /// Two short square-wave notes (E5 then B5), as the earlier WebAudio chime:
 /// a 6 ms attack to `0.08 × volume` and an exponential fade over 90 ms.
 fn chime(rate: u32, volume: u32) -> Vec<f32> {
     let rate = rate as f32;
     let peak = 0.08 * volume.min(100) as f32 / 100.;
-    let length = (rate * 0.25) as usize;
+    let length = (rate * SECONDS) as usize;
     let mut samples = vec![0f32; length];
     for (offset, frequency) in [(0.0f32, 659.25f32), (0.115, 987.77)] {
         let start = (offset * rate) as usize;
@@ -42,63 +44,12 @@ fn chime(rate: u32, volume: u32) -> Vec<f32> {
 }
 
 fn play(volume: u32) -> Result<(), String> {
-    let device = cpal::default_host()
-        .default_output_device()
-        .ok_or("Sem saída de áudio.")?;
-    let supported = device
-        .default_output_config()
-        .map_err(|_| "Saída de áudio indisponível.")?;
-    let config: cpal::StreamConfig = supported.config();
-    let samples = chime(config.sample_rate.0, volume);
-    let seconds = samples.len() as f32 / config.sample_rate.0 as f32;
-    let channels = config.channels as usize;
-    let mut position = 0usize;
-    let mut next = move || {
-        let value = samples.get(position).copied().unwrap_or(0.);
-        position += 1;
-        value
-    };
-    let error = |_| {};
-    let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => device.build_output_stream(
-            &config,
-            move |data: &mut [f32], _| {
-                for frame in data.chunks_mut(channels) {
-                    let value = next();
-                    frame.fill(value);
-                }
-            },
-            error,
-            None,
-        ),
-        cpal::SampleFormat::I16 => device.build_output_stream(
-            &config,
-            move |data: &mut [i16], _| {
-                for frame in data.chunks_mut(channels) {
-                    let value = (next() * i16::MAX as f32) as i16;
-                    frame.fill(value);
-                }
-            },
-            error,
-            None,
-        ),
-        cpal::SampleFormat::U16 => device.build_output_stream(
-            &config,
-            move |data: &mut [u16], _| {
-                for frame in data.chunks_mut(channels) {
-                    let value = ((next() + 1.) * 0.5 * u16::MAX as f32) as u16;
-                    frame.fill(value);
-                }
-            },
-            error,
-            None,
-        ),
-        _ => return Err("Formato de áudio sem suporte.".into()),
-    }
-    .map_err(|_| "Não foi possível abrir a saída de áudio.")?;
-    stream.play().map_err(|_| "Não foi possível tocar o som.")?;
+    let _stream = crate::audio_output::play(|rate| {
+        let mut samples = chime(rate, volume).into_iter();
+        move || samples.next().unwrap_or(0.)
+    })?;
     // A little longer than the chime, so the device drains its buffer.
-    std::thread::sleep(Duration::from_secs_f32(seconds + 0.15));
+    std::thread::sleep(Duration::from_secs_f32(SECONDS + 0.15));
     Ok(())
 }
 

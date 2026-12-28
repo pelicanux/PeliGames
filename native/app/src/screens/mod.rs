@@ -48,6 +48,8 @@ impl Render for Shell {
         if let Some(full_screen) = self.full_screen_root(window, cx) {
             return full_screen;
         }
+        // The full-screen mode shows this screen without the title bar and the sidebar.
+        let visiting = self.visiting(cx);
         if !window.is_window_active() {
             self.cover_hold = None;
             self.suppress_hold_click = None;
@@ -89,12 +91,12 @@ impl Render for Shell {
         if self.sidebar_frame.moving {
             window.request_animation_frame();
         }
-        let sidebar = self.sidebar(mode, cx);
-        let (side_dock, bottom_dock) = if dock_position == Position::Bottom {
+        let sidebar = (!visiting).then(|| self.sidebar(mode, cx));
+        let (side_dock, bottom_dock) = if visiting || dock_position == Position::Bottom {
             self.sidebar_frame.slot = 0.;
-            (None, Some(sidebar))
+            (None, sidebar)
         } else {
-            (Some(sidebar), None)
+            (sidebar, None)
         };
         let dock_layer = self.dock_layer(cx);
         if self
@@ -116,7 +118,8 @@ impl Render for Shell {
         let screen = effects.screen(self.route != Route::Community);
         let reveal = effects.reveal_layer(window, cx);
         let meter = self.frame_meter(window, cx);
-        let backdrop = self.backdrop(CORNERS, cx);
+        let corners = if visiting { 0. } else { CORNERS };
+        let backdrop = self.backdrop(corners, cx);
         let background = match self.route {
             Route::Game(_) => self
                 .details_runtime
@@ -128,6 +131,7 @@ impl Render for Shell {
             .id("native-shell")
             .font_family(crate::widgets::typography::BODY)
             .on_key_down(cx.listener(|s, event: &KeyDownEvent, window, cx| {
+                let leaves_visit = s.visit_key(event, window, cx);
                 if s.route == Route::Library
                     && event.keystroke.key == "k"
                     && (event.keystroke.modifiers.control || event.keystroke.modifiers.platform)
@@ -207,6 +211,9 @@ impl Render for Shell {
                         s.query.update(cx, |input, cx| input.clear(cx));
                     }
                     s.hints.dismiss();
+                    if leaves_visit {
+                        s.step_back_in_visit(window, cx);
+                    }
                     cx.notify();
                 }
                 if event.keystroke.key == "tab" {
@@ -319,16 +326,18 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .bg(rgb(palette(cx).background))
-            .rounded(px(CORNERS))
+            .rounded(px(corners))
             .clip_corners()
-            .border_1()
-            .border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
+            .when(!visiting, |d| {
+                d.border_1().border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
+            })
+            .when(visiting, |d| self.frame_visit(d, cx))
             .child(backdrop)
             .text_color(rgb(palette(cx).text))
             .font_family(crate::widgets::typography::BODY)
             .font_weight(FontWeight::NORMAL)
             .text_size(px(13.))
-            .child(self.titlebar(window, cx))
+            .children((!visiting).then(|| self.titlebar(window, cx)))
             .child(
                 div()
                     .flex()
@@ -405,6 +414,7 @@ impl Render for Shell {
             .children(self.launch_teleport_layer(window, cx))
             .children(self.appimage_layer(window, cx))
             .children(self.welcome_layer(window, cx))
+            .children(visiting.then(|| self.full_screen.clone()))
             .child(self.chrome_layer(window, cx))
             .children(screen)
             .children(reveal)

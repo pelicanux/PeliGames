@@ -1,6 +1,16 @@
 //! The bar of the store, the search with its results and the import of a local package.
 use super::*;
 impl Shell {
+    /// From the page of an add-on or its settings to the store. Returns whether one was open.
+    pub(crate) fn hub_back(&mut self, cx: &mut Context<Self>) -> bool {
+        let inside = self.route == Route::AddonHub && self.hub.in_subpage();
+        if inside {
+            self.hub_action(Action::List, cx);
+            cx.notify();
+        }
+        inside
+    }
+
     /// Typing lists the results: in the store itself, or under the search in the page of an add-on.
     pub(super) fn hub_search_changed(&mut self, cx: &mut Context<Self>) {
         let text = self.hub.search.read(cx).content.trim().to_owned();

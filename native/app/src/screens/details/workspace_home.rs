@@ -11,6 +11,13 @@ pub enum HomeSection {
 }
 
 impl Shell {
+    /// Opens the page of the game at its add-ons, whatever was open in it before.
+    pub(crate) fn open_game_addons(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.library_open(index, cx);
+        self.restore_detail_workspace();
+        self.select_home_section(HomeSection::Addons, cx);
+    }
+
     pub(super) fn select_home_section(&mut self, section: HomeSection, cx: &mut Context<Self>) {
         if self
             .details_runtime
@@ -144,7 +151,9 @@ impl Shell {
                     .flex_wrap()
                     .items_start()
                     .gap(px(14.));
-                for manifest in self.installed_detail_addons() {
+                let installed = self.installed_detail_addons();
+                let none = installed.is_empty() && self.hub.overview.is_some();
+                for manifest in installed {
                     addons =
                         addons.child(self.detail_addon_card(&manifest, card_width, !reserved, cx));
                 }
@@ -156,6 +165,16 @@ impl Shell {
                     .pt(px(22.))
                     .pb(px(28.))
                     .child(addons)
+                    .when(none, |d| {
+                        let empty = self.i18n.section("addons", "game_without_addons");
+                        d.child(
+                            div()
+                                .debug_selector(|| "details-home-no-addons".into())
+                                .text_center()
+                                .text_color(rgb(colors.muted))
+                                .child(empty),
+                        )
+                    })
                     .when(self.hub.overview.is_none() && error.is_none(), |d| {
                         d.child(div().text_color(rgb(colors.muted)).child(self.i18n.section("addons", "loading")))
                     })

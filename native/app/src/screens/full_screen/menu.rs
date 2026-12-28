@@ -1,0 +1,342 @@
+//! The menu that comes in from the left: the destinations of the sidebar of the window, in the
+//! same order and with the same names and icons.
+use super::{
+    Event, FullScreen,
+    metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
+    motion::Glide,
+    parts::RADIUS,
+};
+use crate::{
+    navigation::{NavDestination, Route},
+    state::Shell,
+    widgets::{
+        focus_nav::{FocusNav, Target},
+        palette,
+    },
+};
+use gpui::{prelude::*, *};
+use peligames_desktop::{dock::Entry, navigation_sound::Tone};
+use std::time::{Duration, Instant};
+
+const WIDTH: f32 = 424.;
+const PADDING: f32 = 24.;
+const GAP: f32 = 4.;
+const HEADING: f32 = 30.;
+const SLIDE: Duration = Duration::from_millis(180);
+
+pub(super) struct Menu {
+    nav: FocusNav,
+    /// What the sidebar leaves to its shortcuts, while that list is the open one.
+    shortcuts: Option<FocusNav>,
+    /// How much of the panel is on the screen.
+    slide: Glide,
+    scroll: ScrollHandle,
+    followed: Option<SharedString>,
+}
+
+#[derive(Clone, Copy)]
+enum Choice {
+    Go(NavDestination),
+    Shortcuts,
+}
+
+struct Item {
+    id: SharedString,
+    choice: Choice,
+    icon: &'static str,
+    label: String,
+    description: String,
+    badge: Option<usize>,
+    selected: bool,
+}
+
+enum Row {
+    Heading(String),
+    Item(Item),
+}
+
+impl Menu {
+    fn new(now: Instant, reduced: bool) -> Self {
+        let start = if reduced { 1. } else { 0. };
+        Self {
+            nav: Default::default(),
+            shortcuts: None,
+            slide: Glide::between(start, 1., SLIDE, now),
+            scroll: Default::default(),
+            followed: None,
+        }
+    }
+
+    pub fn nav(&mut self) -> &mut FocusNav {
+        self.shortcuts.as_mut().unwrap_or(&mut self.nav)
+    }
+
+    /// Keeps the focus in view, leaving the wheel alone while the focus stays.
+    fn follow(&mut self, view: f32) {
+        let Some(target) = self.nav().current().cloned() else {
+            return;
+        };
+        if self.followed.as_ref() == Some(&target.id) {
+            return;
+        }
+        let (top, bottom) = (f32::from(target.area.top()), f32::from(target.area.bottom()));
+        let offset = -f32::from(self.scroll.offset().y);
+        let margin = f32::from(target.area.size.height) / 2.;
+        let offset = offset.min(top - margin).max(bottom + margin - view).max(0.);
+        self.scroll.set_offset(point(px(0.), px(-offset)));
+        self.followed = Some(target.id);
+    }
+}
+
+/// The open list, read from what the sidebar shows.
+fn rows(shell: &Shell, shortcuts: bool, visiting: bool) -> Vec<Row> {
+    let selected = |target: NavDestination| {
+        if visiting { shell.is_at(target) } else { target == Route::Library.into() }
+    };
+    let app = |app| {
+        let info = shell.dock_app_info(app);
+        let library = info.target == Route::Library.into();
+        Row::Item(Item {
+            id: format!("full-screen-menu-{app:?}").into(),
+            selected: selected(info.target),
+            choice: Choice::Go(info.target),
+            icon: info.icon,
+            label: info.name,
+            description: info.description,
+            badge: library.then_some(shell.games.len()).filter(|games| *games > 0),
+        })
+    };
+    let unpinned = shell.dock_unpinned();
+    if shortcuts {
+        let heading = Row::Heading(shell.dock_launcher_text()[0].clone());
+        return std::iter::once(heading).chain(unpinned.into_iter().map(app)).collect();
+    }
+    let [label, description] = shell.dock_launcher_text();
+    let launcher = (!unpinned.is_empty()).then_some(Row::Item(Item {
+        id: "full-screen-menu-shortcuts".into(),
+        choice: Choice::Shortcuts,
+        icon: "dock-brand",
+        label,
+        description,
+        badge: None,
+        selected: false,
+    }));
+    let pinned = shell.dock_entries().into_iter().map(|entry| match entry {
+        Entry::App(pinned) => app(pinned),
+        entry => Row::Heading(shell.dock_group_name(&entry)),
+    });
+    launcher.into_iter().chain(pinned).collect()
+}
+
+impl FullScreen {
+    /// Opens the menu, or closes it when it is open.
+    pub(super) fn toggle_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            self.sound(Tone::Back, cx);
+            return;
+        }
+        self.options = None;
+        self.menu = Some(Menu::new(cx.background_executor().now(), self.reduced));
+        self.sound(Tone::Confirm, cx);
+    }
+
+    /// Goes back from the shortcuts to the menu, and from the menu to what is under it.
+    pub(super) fn leave_menu(&mut self) -> bool {
+        let Some(menu) = &mut self.menu else {
+            return false;
+        };
+        if menu.shortcuts.take().is_some() {
+            menu.followed = None;
+        } else {
+            self.menu = None;
+        }
+        true
+    }
+
+    fn choose_in_menu(&mut self, choice: Choice, cx: &mut Context<Self>) {
+        match choice {
+            Choice::Go(target) => cx.emit(Event::Go(target)),
+            Choice::Shortcuts => {
+                if let Some(menu) = &mut self.menu {
+                    menu.shortcuts = Some(FocusNav::default());
+                    menu.followed = None;
+                }
+            }
+        }
+    }
+
+    /// Confirms what is in focus in the menu.
+    pub(super) fn confirm_in_menu(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let Some(shell) = self.shell.upgrade() else {
+            return false;
+        };
+        let shortcuts = self.menu.as_ref().is_some_and(|menu| menu.shortcuts.is_some());
+        let choice = rows(shell.read(cx), shortcuts, self.visiting)
+            .into_iter()
+            .find_map(|row| match row {
+                Row::Item(item) if item.id == id => Some(item.choice),
+                _ => None,
+            });
+        if let Some(choice) = choice {
+            self.choose_in_menu(choice, cx);
+        }
+        choice.is_some()
+    }
+
+    /// The panel from `top` to `bottom` of the screen, over a veil that closes it.
+    pub(super) fn menu_layer(
+        &mut self,
+        top: Pixels,
+        bottom: Pixels,
+        metrics: &Metrics,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let shell = self.shell.upgrade()?;
+        let menu = self.menu.as_mut()?;
+        let now = cx.background_executor().now();
+        if menu.slide.moving(now) {
+            window.request_animation_frame();
+        }
+        let shown = menu.slide.value(now);
+        let rows = rows(shell.read(cx), menu.shortcuts.is_some(), self.visiting);
+
+        let width = metrics.of(WIDTH - 2. * PADDING);
+        let mut cursor = metrics.of(GAP * 2.);
+        let areas: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                let height = match row {
+                    Row::Heading(name) if name.is_empty() => metrics.of(HEADING / 2.),
+                    Row::Heading(_) => metrics.of(HEADING),
+                    Row::Item(_) => metrics.of(CONTROL),
+                };
+                let origin = point(metrics.px(PADDING), px(cursor));
+                cursor += height + metrics.of(GAP);
+                Bounds::new(origin, size(px(width), px(height)))
+            })
+            .collect();
+        let targets = rows.iter().zip(&areas).filter_map(|(row, &area)| match row {
+            Row::Item(item) => Some(Target { id: item.id.clone(), group: "menu", area }),
+            Row::Heading(_) => None,
+        });
+        menu.nav().sync(targets.collect());
+        // In the mode the panel also goes under the name at the top.
+        let header = (metrics.px(HEADER) - top).max(metrics.px(GAP * 2.));
+        let view = px(metrics.height) - top - bottom - header;
+        menu.follow(f32::from(view));
+        let focused = menu.nav().current().map(|target| target.id.clone());
+        let scroll = menu.scroll.clone();
+
+        let colors = palette(cx);
+        let content = rows.into_iter().zip(areas).map(|(row, area)| match row {
+            Row::Heading(name) => heading(name, area, metrics, cx).into_any_element(),
+            Row::Item(item) => {
+                let lit = focused.as_ref() == Some(&item.id);
+                let id = item.id.clone();
+                let face = item.face(lit, shell.read(cx), metrics, cx);
+                self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()
+            }
+        });
+        let list = div()
+            .id("full-screen-menu-list")
+            .absolute()
+            .top(header)
+            .left_0()
+            .w_full()
+            .h(view)
+            .overflow_y_scroll()
+            .track_scroll(&scroll)
+            .child(div().relative().w_full().h(px(cursor + metrics.of(GAP))).children(content));
+        let panel = div()
+            .id("full-screen-menu")
+            .debug_selector(|| "full-screen-menu".into())
+            .occlude()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(metrics.px(WIDTH) * (shown - 1.))
+            .w(metrics.px(WIDTH))
+            .border_r_1()
+            .border_color(rgb(colors.border))
+            .bg(rgb(colors.background))
+            .child(list);
+        Some(
+            div()
+                .id("full-screen-menu-veil")
+                .occlude()
+                .absolute()
+                .top(top)
+                .bottom(bottom)
+                .left_0()
+                .w_full()
+                .bg(Hsla::from(rgba(0x000000a6)).opacity(shown))
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if s.menu.is_some() {
+                        s.toggle_menu(cx);
+                        cx.notify();
+                    }
+                }))
+                .child(panel)
+                .into_any_element(),
+        )
+    }
+}
+
+fn heading(name: String, area: Bounds<Pixels>, metrics: &Metrics, cx: &App) -> Div {
+    div()
+        .absolute()
+        .left(area.left() + metrics.px(12.))
+        .top(area.top())
+        .h(area.size.height)
+        .flex()
+        .items_end()
+        .text_size(metrics.px(SMALL))
+        .line_height(relative(1.5))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(palette(cx).muted))
+        .child(name.to_uppercase())
+}
+
+impl Item {
+    fn face(self, focused: bool, shell: &Shell, metrics: &Metrics, cx: &App) -> Div {
+        let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
+        let emphasis = if focused { 1. } else { 0. };
+        let badge = shell.dock_badge(self.icon, self.selected, metrics.scale * 1.1, emphasis, cx);
+        let text = |size: f32, value: String| {
+            div().text_size(metrics.px(size)).line_height(relative(1.35)).truncate().child(value)
+        };
+        div()
+            .size_full()
+            .px(metrics.px(12.))
+            .flex()
+            .items_center()
+            .gap(metrics.px(14.))
+            .rounded(metrics.px(RADIUS))
+            .when(self.selected, |d| d.bg(accent.opacity(0.12)))
+            .when(focused, |d| d.bg(accent.opacity(0.2)))
+            .child(
+                div()
+                    .size(metrics.px(38.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(badge),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text(BODY, self.label).font_weight(FontWeight::SEMIBOLD))
+                    .child(text(SMALL, self.description).text_color(rgb(colors.muted))),
+            )
+            .children(self.badge.map(|count| {
+                text(SMALL, count.to_string())
+                    .flex_shrink_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(colors.muted))
+            }))
+    }
+}
