@@ -86,8 +86,9 @@ fn a_recorder_of_the_system_is_enough_and_the_other_one_is_optional() {
     fixture.service.native.support.answer(Ok(CaptureSupport {
         installed: true,
         ipc: true,
+        portal: true,
+        monitors: Vec::new(),
         executable: Some("/usr/bin/gpu-screen-recorder".into()),
-        ..Default::default()
     }));
     let page = management(&fixture);
     assert!(page.contains("Do sistema") && page.contains("/usr/bin/gpu-screen-recorder"));

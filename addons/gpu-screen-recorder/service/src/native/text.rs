@@ -91,15 +91,15 @@ mod tests {
     fn both_languages_have_the_same_keys_and_placeholders() {
         let (pt, en) = (Text::new("pt-BR"), Text::new("en"));
         assert_eq!(
-            pt.0.keys().collect::<Vec<_>>(),
-            en.0.keys().collect::<Vec<_>>()
+            pt.1.keys().collect::<Vec<_>>(),
+            en.1.keys().collect::<Vec<_>>()
         );
-        for (key, text) in &pt.0 {
+        for (key, text) in pt.1 {
             assert!(
-                !text.trim().is_empty() && !en.0[key].trim().is_empty(),
+                !text.trim().is_empty() && !en.1[key].trim().is_empty(),
                 "{key}"
             );
-            assert_eq!(placeholders(text), placeholders(&en.0[key]), "{key}");
+            assert_eq!(placeholders(text), placeholders(&en.1[key]), "{key}");
         }
     }
 
