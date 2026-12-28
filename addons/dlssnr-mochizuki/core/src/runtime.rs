@@ -1,18 +1,16 @@
 //! Component lifecycle. The existing rdna4 path is retained; no user files are moved.
 use crate::{
-    backend_package::{self, UpdateStage},
-    backend_source,
+    backend_package::UpdateStage,
     neural_models::{self, ORIGINAL},
 };
-use peligames_addon_kit::{files, protocol::TransferProgress};
+use peligames_addon_kit::files;
 use serde::Serialize;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
 };
-const LIMIT: u64 = 512 * 1024 * 1024;
-pub type Progress = Arc<dyn Fn(TransferProgress) + Send + Sync>;
+/// The version of files that a person imported, which do not say which one they are.
+pub const IMPORTED: &str = "local-copy-rdna4";
 pub fn directory(root: &Path) -> Result<PathBuf, String> {
     files::check_directory(root)?;
     Ok(root.join("rdna4"))
@@ -38,6 +36,8 @@ pub struct State {
     pub directory: String,
     pub current: Option<String>,
     pub ready: bool,
+    /// Some architecture is there with files missing.
+    pub incomplete: bool,
     pub models: bool,
     pub architectures: Vec<String>,
 }
@@ -57,75 +57,12 @@ pub fn state(root: &Path) -> Result<State, String> {
             .ok()
             .map(|s| s.trim().to_owned()),
         ready: !architectures.is_empty(),
+        incomplete: ["64", "32"]
+            .iter()
+            .any(|bits| dir.join(bits).is_dir() && !ready(&dir.join(bits))),
         architectures,
         models,
     })
-}
-fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .user_agent("PeliGames-DLSSNR-addon")
-        .timeout(std::time::Duration::from_secs(180))
-        .build()
-        .map_err(|e| e.to_string())
-}
-pub async fn latest() -> Result<String, String> {
-    Ok(backend_source::linux_release(&client()?).await?.tag_name)
-}
-pub async fn download(root: PathBuf, progress: Progress) -> Result<State, String> {
-    let directory = directory(&root)?;
-    files::safe_directory(&root, true)?;
-    let _lock = peligames_mod_config::DirectoryLock::acquire(&root)?;
-    let client = client()?;
-    let release = backend_source::linux_release(&client).await?;
-    let stage = UpdateStage::new(&root, "rdna4")?;
-    let mut downloaded = 0;
-    for (asset, bits) in release.linux_assets() {
-        progress(TransferProgress {
-            phase: "connecting",
-            downloaded,
-            total: None,
-        });
-        let mut response = client
-            .get(&asset.url)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
-        let checksum = asset.sha256.clone().or_else(|| {
-            response
-                .headers()
-                .get("x-checksum-sha256")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned)
-        });
-        let total = response.content_length();
-        if total.is_some_and(|n| n > LIMIT) {
-            return Err("Backend download exceeds size limit".into());
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-            if bytes.len() as u64 + chunk.len() as u64 > LIMIT {
-                return Err("Backend download exceeds size limit".into());
-            }
-            bytes.extend_from_slice(&chunk);
-            downloaded += chunk.len() as u64;
-            progress(TransferProgress {
-                phase: "downloading",
-                downloaded: bytes.len() as u64,
-                total,
-            });
-        }
-        backend_package::verify_download(&bytes, checksum.as_deref())?;
-        stage.unpack(&asset.name, bits, &bytes)?;
-    }
-    progress(TransferProgress {
-        phase: "installing",
-        downloaded,
-        total: None,
-    });
-    stage.publish(&directory, &format!("{}-rdna4", release.tag_name), || false)?;
-    state(&root)
 }
 pub fn import(root: &Path, source: &Path) -> Result<State, String> {
     if !source.is_absolute() || !source.is_dir() {
@@ -137,7 +74,7 @@ pub fn import(root: &Path, source: &Path) -> Result<State, String> {
     let stage = UpdateStage::new(root, "rdna4")?;
     // Feed a directory import through the same transaction as downloaded archives.
     stage.import_directory(source)?;
-    stage.publish(&directory(root)?, "local-copy-rdna4", || false)?;
+    stage.publish(&directory(root)?, IMPORTED, || false)?;
     state(root)
 }
 pub fn remove(root: &Path) -> Result<State, String> {

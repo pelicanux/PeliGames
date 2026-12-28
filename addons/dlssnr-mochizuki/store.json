@@ -41,5 +41,23 @@
       "url": "https://github.com/pelicanux/PeliGames/tree/main/addons/dlssnr-mochizuki"
     }
   ],
-  "changes": []
+  "changes": [
+    {
+      "version": "0.1.10",
+      "notes": {
+        "pt-BR": [
+          "Gerenciar mostra a versão instalada, a mais recente e quando isso foi verificado.",
+          "Reparar baixa o backend de novo e mantém os modelos e os jogos.",
+          "O botão mostra a porcentagem e a velocidade do download inteiro. Passe o mouse sobre ele para cancelar.",
+          "Uma falha fica explicada na página, com a opção de tentar de novo."
+        ],
+        "en": [
+          "Manage shows the installed version, the newest one and when that was checked.",
+          "Repair downloads the backend again and keeps the models and the games.",
+          "The button shows the percentage and the speed of the whole download. Point at it to cancel.",
+          "A failure is explained on the page, with the option to try again."
+        ]
+      }
+    }
+  ]
 }

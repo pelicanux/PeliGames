@@ -7,7 +7,10 @@ and interface through the add-on SDK; it does not link this crate.
 
 Import the `.pg` package in the Add-on Hub, or use a published catalog package
 when available. Open **Manage** to download
-or import the Linux backend. **Extract DLL / ZIP** accepts your compatible
+or import the Linux backend. The page shows the installed version and the newest
+one, and offers **Check for updates**, **Repair** and **Remove**; a download can be
+cancelled in its button. A package is refused when it does not match the SHA-256
+that GitLab sends with it. **Extract DLL / ZIP** accepts your compatible
 `nvngx_dlssnr.dll` (310.8.0 or 310.9.16); **Import BIN** accepts previously
 extracted, verified models. NVIDIA DLLs and model weights are not included.
 The upstream installer requires `bash` and `python3`.

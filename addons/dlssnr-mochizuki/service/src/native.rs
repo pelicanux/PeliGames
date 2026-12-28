@@ -1,41 +1,75 @@
 //! GPUI entry point for the existing Mochizuki backend.
+mod downloads;
 mod game_view;
 mod launch;
 mod lumenite_copy;
+mod management;
 mod setup;
+#[cfg(test)]
+mod tests;
 
 use super::{bounded, encode, error, game, runtime, RpcError, Service, Value};
-use peligames_addon_kit::native_ui::{self as ui, Category, Choice, Control, Section, View};
+use peligames_addon_kit::{
+    managed::{Activity, Origin},
+    native_ui::{self as ui, Category, Choice, Control, Section, View},
+};
+use peligames_web_origin::Web;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 const TITLE: &str = "DLSSNR · Mochizuki";
 
-#[derive(Default)]
+const REFRESH_MS: u64 = 1000;
+
 pub(super) struct State {
-    latest: Arc<Mutex<Option<String>>>,
+    origin: Arc<dyn Origin>,
+    activity: Activity,
     setup: Arc<Mutex<BTreeMap<Option<String>, setup::Wizard>>>,
     games: Arc<Mutex<BTreeMap<PathBuf, game_view::Draft>>>,
 }
 
-struct Text(BTreeMap<String, String>);
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            origin: Arc::new(Web),
+            activity: Activity::default(),
+            setup: Arc::default(),
+            games: Arc::default(),
+        }
+    }
+}
+
+type Catalog = BTreeMap<String, String>;
+
+#[derive(Clone, Copy)]
+struct Text(&'static str, &'static Catalog);
 
 impl Text {
     fn new(language: &str) -> Self {
-        let source = if language.starts_with("pt") {
-            include_str!("../../ui/locales/pt-BR.json")
+        fn read(source: &str) -> Catalog {
+            serde_json::from_str(source).expect("bundled DLSSNR translations")
+        }
+        static PORTUGUESE: LazyLock<Catalog> =
+            LazyLock::new(|| read(include_str!("../../ui/locales/pt-BR.json")));
+        static ENGLISH: LazyLock<Catalog> =
+            LazyLock::new(|| read(include_str!("../../ui/locales/en.json")));
+        if language.starts_with("pt") {
+            Self("pt-BR", &PORTUGUESE)
         } else {
-            include_str!("../../ui/locales/en.json")
-        };
-        Self(serde_json::from_str(source).expect("bundled DLSSNR translations"))
+            Self("en", &ENGLISH)
+        }
+    }
+
+    fn language(&self) -> &'static str {
+        self.0
     }
 
     fn get(&self, key: &str) -> String {
-        self.0.get(key).cloned().unwrap_or_else(|| key.into())
+        self.1.get(key).cloned().unwrap_or_else(|| key.into())
     }
 }
 
@@ -57,14 +91,14 @@ pub(super) fn view(
         ui::validate(&view).map_err(error)?;
         return encode(view);
     }
-    let paths = runtime::state(root).map_err(error)?;
-    let latest = service
-        .native
-        .latest
-        .lock()
-        .map_err(|_| error("DLSSNR state unavailable"))?;
     let mut categories = Vec::new();
     let game_scope = context.game_id.is_some() || context.directory.is_some();
+    if !game_scope {
+        downloads::check_if_old(service, root);
+    }
+    // Asked before the files are read: work that ends in between still gets one more screen.
+    let working = service.native.activity.running();
+    let paths = runtime::state(root).map_err(error)?;
     if game_scope {
         if setup::configured(&paths) {
             categories.extend(game_view::categories(service, root, &t, &context)?);
@@ -72,14 +106,8 @@ pub(super) fn view(
             categories.extend(game_view::locked_categories(&t));
         }
     }
-    categories.push(setup::management(
-        service,
-        root,
-        &t,
-        &paths,
-        latest.as_deref(),
-        &context,
-    )?);
+    let management = management::management(service, root, &t, &paths, &context)?;
+    categories.push(management);
     categories.push(category(
         &t,
         "support",
@@ -94,6 +122,7 @@ pub(super) fn view(
     let view = View {
         title: TITLE.into(),
         categories,
+        refresh_ms: working.then_some(REFRESH_MS),
         ..Default::default()
     };
     ui::validate(&view).map_err(error)?;
@@ -109,6 +138,9 @@ pub(super) fn action(
         .action
         .ok_or_else(|| error("Missing DLSSNR action"))?;
     let t = Text::new(&request.context.language);
+    if downloads::cancel(service, &action.id) {
+        return Ok(Value::Null);
+    }
     if request.context.running
         && !matches!(
             action.id.as_str(),
@@ -122,23 +154,18 @@ pub(super) fn action(
     if let Some(result) = setup::action(service, &root, &request.context, &t, &action.id, &value)? {
         return Ok(result);
     }
+    if let Some(result) = downloads::action(service, &root, t, &action.id)? {
+        return Ok(result);
+    }
     match action.id.as_str() {
-        "runtime.download.primary" => service.dispatch("runtime.download", root, Value::Null),
-        "runtime.remove" => service.dispatch("runtime.remove", root, Value::Null),
         "runtime.import" => {
             if value.is_empty() {
                 return Err(error("Missing file selection"));
             }
-            service.dispatch(&action.id, root, json!({"path": value}))
-        }
-        "runtime.check" => {
-            let latest = service.native.latest.clone();
-            let id = service.jobs.start(&service.runtime, move |_| async move {
-                let version = runtime::latest().await.map_err(bounded)?;
-                *latest.lock().map_err(|_| "DLSSNR state unavailable")? = Some(version);
-                Ok(Value::Null)
-            })?;
-            Ok(json!({"job": id}))
+            let started = service.dispatch(&action.id, root, json!({"path": value}))?;
+            // How the last download ended is not about these files.
+            service.native.activity.forget(downloads::ID);
+            Ok(started)
         }
         lumenite_copy::REMOVE => {
             lumenite_copy::remove(&root)?;
@@ -186,6 +213,45 @@ fn button(t: &Text, id: &str, key: &str, enabled: bool, confirmation: Option<&st
         enabled,
         danger: confirmation.is_some(),
         confirmation: confirmation.map(|key| t.get(key)),
+    }
+}
+
+/// A button with an icon, for what is not the main thing of the page.
+fn tool_button(
+    t: &Text,
+    id: &str,
+    key: &str,
+    icon: &str,
+    enabled: bool,
+    confirmation: Option<&str>,
+) -> Control {
+    Control::LabeledButton {
+        id: id.into(),
+        label: t.get(key),
+        icon: icon.into(),
+        enabled,
+        danger: false,
+        quiet: id == setup::CACHE,
+        stretch: false,
+        confirmation: confirmation.map(|key| t.get(key)),
+    }
+}
+
+fn picker(
+    t: &Text,
+    id: &str,
+    key: &str,
+    directory: bool,
+    extensions: &[&str],
+    enabled: bool,
+) -> Control {
+    Control::FilePicker {
+        id: id.into(),
+        label: t.get(key),
+        hint: String::new(),
+        extensions: extensions.iter().map(|ext| ext.to_string()).collect(),
+        directory,
+        enabled,
     }
 }
 

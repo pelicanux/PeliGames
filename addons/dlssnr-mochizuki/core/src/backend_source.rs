@@ -1,13 +1,22 @@
 //! Official Linux release selection for the Mochizuki add-on.
-use super::backend_release;
-use reqwest::Client;
+use super::{backend_download::Failure, backend_release};
+use peligames_addon_kit::managed::Origin;
 use serde::Deserialize;
+use std::sync::Arc;
+
+const PAGES: u32 = 5;
+const PER_PAGE: usize = 30;
+const PAGE_LIMIT: u64 = 8 * 1024 * 1024;
+
+/// One page of the releases of the project, the newest first.
+pub fn page_url(page: u32) -> String {
+    format!("https://gitlab.com/api/v4/projects/88319462/releases?per_page={PER_PAGE}&page={page}")
+}
 
 #[derive(Debug)]
 pub struct Asset {
     pub name: String,
     pub url: String,
-    pub sha256: Option<String>,
 }
 
 #[derive(Debug)]
@@ -38,12 +47,10 @@ impl Release {
     }
 }
 
-fn decode(body: &[u8]) -> Result<Vec<Release>, String> {
+fn decode(body: &[u8]) -> Result<Vec<Release>, Failure> {
     serde_json::from_slice::<Vec<GitLabRelease>>(body)
         .map(|items| items.into_iter().map(Release::from).collect())
-        .map_err(|_| {
-            "GitLab did not return a valid release list; installed files were preserved".into()
-        })
+        .map_err(|_| Failure::Releases)
 }
 #[derive(Deserialize)]
 struct GitLabLink {
@@ -82,7 +89,6 @@ impl From<GitLabRelease> for Release {
                 .map(|a| Asset {
                     name: a.name,
                     url: a.url,
-                    sha256: None,
                 })
                 .collect(),
         }
@@ -91,39 +97,42 @@ impl From<GitLabRelease> for Release {
 
 /// Version checks and downloads select the same newest compatible Linux release,
 /// including previews. A Windows-only release never replaces a Linux backend.
-pub async fn linux_release(client: &Client) -> Result<Release, String> {
-    for page in 1..=5 {
-        let response = client
-            .get(format!(
-                "https://gitlab.com/api/v4/projects/88319462/releases?per_page=30&page={page}"
-            ))
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|e| format!("Falha ao consultar o backend no {}: {e}", "GitLab"))?;
-        let releases = decode(&response.bytes().await.map_err(|e| e.to_string())?)?;
-        let count = releases.len();
-        if let Some(release) = releases.into_iter().find(Release::compatible) {
-            let assets = release.linux_assets();
-            for (asset, _) in &assets {
-                let url = reqwest::Url::parse(&asset.url)
-                    .map_err(|_| "URL inválida no pacote do backend.")?;
-                if url.scheme() != "https" || url.host_str().is_none() {
-                    return Err("O pacote do backend deve ter uma URL HTTPS válida.".into());
-                }
+/// With a `tag` that is still published, that release comes instead.
+pub async fn linux_release(origin: &dyn Origin, tag: Option<&str>) -> Result<Release, Failure> {
+    let mut newest = None;
+    for page in 1..=PAGES {
+        let answer = origin.get(&page_url(page), PAGE_LIMIT, Arc::new(|_, _| ()));
+        let body = answer.await.map_err(|_| Failure::Network)?.content;
+        let releases = decode(&body)?;
+        let last = releases.len() < PER_PAGE;
+        for release in releases.into_iter().filter(Release::compatible) {
+            if tag.is_none_or(|tag| tag == release.tag_name) {
+                return safe(release);
             }
-            for bits in ["32", "64"] {
-                if assets.iter().filter(|(_, b)| *b == bits).count() > 1 {
-                    return Err(format!("A release tem mais de um pacote Linux de {bits} bits; não foi possível escolher com segurança."));
-                }
-            }
-            return Ok(release);
+            newest.get_or_insert(release);
         }
-        if count < 30 {
+        if last {
             break;
         }
     }
-    Err("Nenhuma release com pacotes Linux compatíveis foi encontrada. O backend instalado foi preservado.".into())
+    safe(newest.ok_or(Failure::Releases)?)
+}
+
+/// One HTTPS package for each architecture: nothing has to be guessed.
+fn safe(release: Release) -> Result<Release, Failure> {
+    let assets = release.linux_assets();
+    let secure = assets.iter().all(|(asset, _)| {
+        let host = asset.url.strip_prefix("https://");
+        host.is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+    });
+    let repeated = ["32", "64"]
+        .into_iter()
+        .any(|bits| assets.iter().filter(|(_, own)| *own == bits).count() > 1);
+    if secure && !repeated {
+        Ok(release)
+    } else {
+        Err(Failure::Releases)
+    }
 }
 
 #[cfg(test)]

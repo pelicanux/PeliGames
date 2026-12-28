@@ -719,12 +719,10 @@ dependencies = [
  "peligames-addon-kit",
  "peligames-archive",
  "peligames-mod-config",
- "reqwest",
  "serde",
  "serde_json",
  "sha2",
  "tar",
- "tokio",
  "uuid",
  "walkdir",
  "zip",
@@ -732,12 +730,16 @@ dependencies = [
 
 [[package]]
 name = "peligames-dlssnr-service"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
+ "flate2",
  "peligames-addon-kit",
  "peligames-dlssnr-mochizuki",
+ "peligames-web-origin",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tokio",
 ]
 
@@ -746,6 +748,14 @@ name = "peligames-mod-config"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "peligames-web-origin"
+version = "0.1.0"
+dependencies = [
+ "peligames-addon-kit",
+ "reqwest",
 ]
 
 [[package]]
@@ -905,8 +915,6 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
- "serde",
- "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
