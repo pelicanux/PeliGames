@@ -12,6 +12,7 @@ mod external_settings;
 pub mod steam_setup;
 pub mod winetricks;
 mod wine_tool_launch;
+pub mod gamepad;
 pub mod installation;
 pub mod interface;
 mod launch_profiles;

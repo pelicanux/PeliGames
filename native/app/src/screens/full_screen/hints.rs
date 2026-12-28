@@ -1,7 +1,8 @@
-//! What the keys do where the focus is.
+//! What the keys, or the buttons of the controller, do where the focus is.
 use super::{
     FullScreen, game,
     metrics::{BODY, HINTS, MARGIN, Metrics, SMALL},
+    pad::Glyph,
 };
 use crate::widgets::palette;
 use gpui::{prelude::*, *};
@@ -11,6 +12,15 @@ pub(super) type Hint = (&'static str, &'static str);
 
 pub(super) const MENU: &[Hint] =
     &[("key_arrows", "move"), ("key_enter", "choose"), ("key_escape", "back")];
+
+/// While the controller moves the pointer.
+pub(super) const POINTER: &[Hint] = &[
+    ("left_stick", "point"),
+    ("key_enter", "click"),
+    ("right_stick", "scroll"),
+    ("key_escape", "back"),
+    ("key_f10", "menu"),
+];
 
 impl FullScreen {
     /// The bar at the bottom of the screens of the mode.
@@ -61,30 +71,24 @@ impl FullScreen {
 
     pub(super) fn hint_row(&self, hints: &[Hint], metrics: &Metrics, cx: &App) -> Div {
         let colors = palette(cx);
+        let hints = hints.iter().filter_map(|(key, action)| {
+            if !self.pad.in_use {
+                return Some((self.key_cap(key, metrics, cx), action));
+            }
+            let glyph = Glyph::of_key(key)?;
+            Some((glyph.element(self.pad.style, rgb(colors.text), metrics), action))
+        });
         div()
             .flex()
             .items_center()
             .gap(metrics.px(28.))
-            .children(hints.iter().map(|(key, action)| {
+            .children(hints.map(|(mark, action)| {
                 div()
                     .flex()
                     .flex_shrink_0()
                     .items_center()
                     .gap(metrics.px(10.))
-                    .child(
-                        div()
-                            .min_w(metrics.px(32.))
-                            .px(metrics.px(9.))
-                            .py(metrics.px(3.))
-                            .rounded(metrics.px(7.))
-                            .border_1()
-                            .border_color(rgb(colors.border))
-                            .bg(colors.card2)
-                            .text_center()
-                            .text_size(metrics.px(SMALL))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(self.text(key, cx)),
-                    )
+                    .child(mark)
                     .child(
                         div()
                             .text_size(metrics.px(BODY))
@@ -92,5 +96,21 @@ impl FullScreen {
                             .child(self.text(action, cx)),
                     )
             }))
+    }
+
+    fn key_cap(&self, key: &str, metrics: &Metrics, cx: &App) -> Div {
+        let colors = palette(cx);
+        div()
+            .min_w(metrics.px(32.))
+            .px(metrics.px(9.))
+            .py(metrics.px(3.))
+            .rounded(metrics.px(7.))
+            .border_1()
+            .border_color(rgb(colors.border))
+            .bg(colors.card2)
+            .text_center()
+            .text_size(metrics.px(SMALL))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(self.text(key, cx))
     }
 }

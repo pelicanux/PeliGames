@@ -70,6 +70,8 @@ impl FullScreen {
         let back = if self.game.is_some() { "to_game" } else { "to_library" };
         let hints: &[_] = if self.menu.is_some() {
             hints::MENU
+        } else if self.pad.pointer.is_shown() {
+            hints::POINTER
         } else if self.mouse_only {
             &[("key_escape", "back"), ("key_f10", "menu")]
         } else {

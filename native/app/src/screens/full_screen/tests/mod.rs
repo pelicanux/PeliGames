@@ -3,6 +3,7 @@ mod carousel;
 mod game;
 mod library;
 mod menu;
+mod pad;
 mod sound;
 mod visit;
 use super::metrics::Metrics;

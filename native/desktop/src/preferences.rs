@@ -18,6 +18,8 @@ pub struct Preferences {
     pub reduce_motion: bool,
     /// The full-screen mode answers each move with a short sound.
     pub navigation_sounds: bool,
+    /// How the full-screen mode draws the buttons of the controller.
+    pub button_style: crate::gamepad::ButtonStyle,
     pub frame_rate_meter: bool,
     pub scan_steam_protons: bool,
     #[serde(default)]
@@ -45,6 +47,7 @@ impl Default for Preferences {
             cover_tilt: true,
             reduce_motion: false,
             navigation_sounds: true,
+            button_style: Default::default(),
             frame_rate_meter: false,
             scan_steam_protons: false,
             custom_folders: Vec::new(),

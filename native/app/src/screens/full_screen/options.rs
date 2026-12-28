@@ -2,17 +2,22 @@
 use super::{
     FullScreen,
     metrics::{CONTROL, Metrics, TITLE},
+    pad::Glyph,
     parts::{Button, RADIUS},
 };
 use crate::widgets::{focus_nav::Target, palette};
 use gpui::{prelude::*, *};
+use peligames_desktop::gamepad::ButtonStyle;
 
 pub(super) const TO_WINDOW: &str = "full-screen-to-window";
 pub(super) const SOUNDS: &str = "full-screen-sounds";
+pub(super) const BUTTON_STYLE: &str = "full-screen-button-style";
 const WIDTH: f32 = 520.;
 const PADDING: f32 = 32.;
 const HEADING: f32 = 60.;
 const GAP: f32 = 14.;
+/// The line about the controller, under the options.
+const STATUS: f32 = 26.;
 
 impl FullScreen {
     pub(super) fn options_layer(
@@ -27,10 +32,10 @@ impl FullScreen {
                 size(metrics.px(WIDTH - 2. * PADDING), metrics.px(CONTROL)),
             )
         };
-        let rows = [(TO_WINDOW, area(0.)), (SOUNDS, area(1.))];
+        let rows = [(TO_WINDOW, area(0.)), (SOUNDS, area(1.)), (BUTTON_STYLE, area(2.))];
         let target = |(id, area): (&'static str, _)| Target { id: id.into(), group: "options", area };
         nav.sync(rows.map(target).to_vec());
-        let [window_focused, sounds_focused] = rows.map(|(id, _)| nav.is(id));
+        let [window_focused, sounds_focused, style_focused] = rows.map(|(id, _)| nav.is(id));
         let window = Button {
             id: TO_WINDOW,
             label: self.text("to_window", cx),
@@ -42,12 +47,29 @@ impl FullScreen {
         let sounds = self.switch_row("sounds", self.sounds, metrics, cx);
         let sounds =
             self.target(SOUNDS.into(), rows[1].1, sounds_focused, RADIUS, sounds, metrics, cx);
+        let style = self.style_row(metrics, cx);
+        let style =
+            self.target(BUTTON_STYLE.into(), rows[2].1, style_focused, RADIUS, style, metrics, cx);
         let colors = palette(cx);
+        let (controller, ink) = match self.pad.recognized() {
+            Some(name) => (format!("{}: {name}", self.text("controller", cx)), colors.text),
+            None => (self.text("no_controller", cx), colors.muted),
+        };
+        let controller = div()
+            .debug_selector(|| "full-screen-controller".into())
+            .absolute()
+            .top(rows[2].1.bottom() + metrics.px(GAP))
+            .left(metrics.px(PADDING))
+            .right(metrics.px(PADDING))
+            .h(metrics.px(STATUS))
+            .truncate()
+            .text_color(rgb(ink))
+            .child(controller);
         let panel = div()
             .debug_selector(|| "full-screen-options".into())
             .relative()
             .w(metrics.px(WIDTH))
-            .h(rows[1].1.bottom() + metrics.px(PADDING))
+            .h(rows[2].1.bottom() + metrics.px(GAP + STATUS + PADDING))
             .rounded(metrics.px(24.))
             .border_1()
             .border_color(rgb(colors.border))
@@ -62,7 +84,9 @@ impl FullScreen {
                     .child(self.text("options", cx)),
             )
             .child(window)
-            .child(sounds);
+            .child(sounds)
+            .child(style)
+            .child(controller);
         Some(
             div()
                 .id("full-screen-options-veil")
@@ -81,11 +105,24 @@ impl FullScreen {
         )
     }
 
-    /// An option that is on or off, said in words and drawn.
-    fn switch_row(&self, label: &str, on: bool, metrics: &Metrics, cx: &App) -> Div {
+    /// The style of the buttons, with the buttons drawn in it.
+    fn style_row(&self, metrics: &Metrics, cx: &App) -> Div {
         let colors = palette(cx);
-        let state = if on { "on" } else { "off" };
-        let track = if on { rgb(colors.accent) } else { rgb(colors.border) };
+        let style = self.pad.style;
+        let name = match style {
+            ButtonStyle::Xbox => "Xbox",
+            ButtonStyle::PlayStation => "PlayStation",
+        };
+        let sample = [Glyph::South, Glyph::East, Glyph::North]
+            .map(|glyph| glyph.element(style, rgb(colors.text), metrics));
+        self.row("button_style", metrics, cx)
+            .child(div().text_color(rgb(colors.muted)).child(name))
+            .child(div().flex().gap(metrics.px(6.)).children(sample))
+    }
+
+    /// An option and its name; what it is now goes after.
+    fn row(&self, label: &str, metrics: &Metrics, cx: &App) -> Div {
+        let colors = palette(cx);
         div()
             .size_full()
             .px(metrics.px(20.))
@@ -98,6 +135,14 @@ impl FullScreen {
             .bg(rgb(colors.surface))
             .font_weight(FontWeight::SEMIBOLD)
             .child(div().flex_1().min_w_0().truncate().child(self.text(label, cx)))
+    }
+
+    /// An option that is on or off, said in words and drawn.
+    fn switch_row(&self, label: &str, on: bool, metrics: &Metrics, cx: &App) -> Div {
+        let colors = palette(cx);
+        let state = if on { "on" } else { "off" };
+        let track = if on { rgb(colors.accent) } else { rgb(colors.border) };
+        self.row(label, metrics, cx)
             .child(
                 div()
                     .debug_selector(move || format!("full-screen-switch-{state}"))
