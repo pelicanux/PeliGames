@@ -3,238 +3,93 @@
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
-> **0.6 experimental:** a interface agora é nativa, sem WebKit, e os add-ons têm telas próprias. Geração de quadros (MAKO e AFMF) e captura de gameplay ainda não estão disponíveis nesta versão; os guias dessas funções descrevem o PeliGames 0.5.5. Veja as [notas da 0.5.5](docs/releases/0.5.5.md).
-
 <p align="center"><strong>Português</strong> · <a href="README.en.md">English</a></p>
 
-Launcher de jogos Windows para Linux com Proton, biblioteca de jogos, Pelinstall, ferramentas Wine, integração Nexus Mods e gerenciador de mods DLSSNR-AMD.
+Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos e programas do Windows com Proton e aplica mods e melhorias em poucos cliques, sem terminal.
 
 <p align="center">
-  <img src="public/images/interface-preview.webp" alt="Interface do PeliGames com biblioteca de jogos organizada por origem" width="1200" />
+  <img src="public/images/interface-preview.webp" alt="Biblioteca do PeliGames, com os jogos recentes no topo e todos os jogos em capas" width="1200" />
 </p>
 
-<!-- section-links -->
-<details>
-<summary><strong>Índice — links diretos das seções</strong></summary>
+> **Versão 0.6 em desenvolvimento.** Este código é o da nova interface nativa, feita em Rust. Os pacotes em [Releases](https://github.com/pelicanux/PeliGames/releases) ainda são da 0.5.5, com a interface anterior. Para usar a 0.6 agora, [compile a partir do código](#compilar-a-partir-do-código).
 
-Para compartilhar um tópico, clique no link e copie o endereço da página, ou use “Copiar endereço do link” com o botão direito.
+## O que ele faz
 
-- [Como funciona](#como-funciona)
-- [Instalação](#instala%C3%A7%C3%A3o)
-  - [Remover o AppImage](#remover-o-appimage)
-- [Mods locais do Nexus](#mods-locais-do-nexus)
-- [Biblioteca unificada e geração de quadros](#biblioteca-unificada-e-gera%C3%A7%C3%A3o-de-quadros)
-- [DLSS 5 Neural Rendering em placas AMD (DLSSNR)](#dlss-5-neural-rendering-em-placas-amd-dlssnr)
-  - [Placas e backends](#placas-e-backends)
-  - [Preparar o modelo e instalar no jogo](#preparar-o-modelo-e-instalar-no-jogo)
-  - [Rede inicial e opções do launcher](#rede-inicial-e-op%C3%A7%C3%B5es-do-launcher)
-  - [Escolher o modo](#escolher-o-modo)
-  - [Ajustes no jogo com Mochizuki 0.0.8](#ajustes-no-jogo-com-mochizuki-008)
-  - [Atalhos do DLSSNR](#atalhos-do-dlssnr)
-  - [Inicialização pela Steam e outros launchers](#inicializa%C3%A7%C3%A3o-pela-steam-e-outros-launchers)
-  - [Custo de processamento](#custo-de-processamento)
-  - [Quando algo não funciona](#quando-algo-n%C3%A3o-funciona)
-- [Jogos suportados](#jogos-suportados)
-- [Compilar a partir do código](#compilar-a-partir-do-c%C3%B3digo)
-- [Créditos e licença](#cr%C3%A9ditos-e-licen%C3%A7a)
-- [Agradecimentos especiais](#agradecimentos-especiais)
+- **Biblioteca única:** mostra os jogos da Steam, da Epic Games para Linux, do Heroic, do Lutris, do Bottles e do Faugus, além dos que você instala pelo PeliGames.
+- **Jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`), a pasta e a versão do Proton. O PeliGames prepara tudo e encontra o executável do jogo.
+- **Launchers do Windows:** instala EA app, Battle.net, Ubisoft Connect e Epic Games, e os jogos instalados por eles podem entrar na biblioteca.
+- **Ajustes por jogo:** Proton, variáveis, bibliotecas do Wine, desempenho e cópias do mesmo jogo com configurações separadas.
+- **Mods e melhorias:** instalados como [add-ons](#add-ons), só o que você quiser usar.
+- **Tela cheia:** interface grande para usar no sofá, com teclado ou controle.
+- **Discos:** automontagem de HDs e SSDs.
+- **Comunidade:** Discord e chat Matrix dentro do launcher.
 
-</details>
-<!-- /section-links -->
+## Tela cheia e controle
 
-## Como funciona
+Aperte **F11** ou use o botão na barra de título. O nome **PeliGames**, no topo, abre o menu com o Add-on Hub, as Configurações e as outras telas.
 
-1. **Biblioteca:** o PeliGames reúne num só lugar os jogos da Steam, da Epic Games nativa para Linux, do Heroic, do Lutris, do Bottles e do Faugus, além dos que você instala por ele.
-2. **Instalar jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`), o nome, a pasta e a versão do Proton. O PeliGames prepara o prefixo, roda o instalador e encontra sozinho o executável do jogo. Se houver dúvida entre executáveis, ele pergunta.
-3. **Launchers (EA app, Battle.net, Ubisoft Connect, Epic):** os jogos que você instala por dentro do launcher aparecem em **Programas**, para abrir direto. Ao adicionar um deles à biblioteca, ele ganha um perfil próprio, com prefixo, Proton e mods separados, sem duplicar os arquivos do launcher.
-4. **Mods do Nexus Mods:** abra o jogo na **Biblioteca → Mods**, escolha os mods no catálogo (ou importe um arquivo) e clique em **Instalar**. O PeliGames confere os requisitos, aplica o instalador FOMOD quando existe e implanta os arquivos de acordo com as regras do jogo, as mesmas usadas pelo Vortex. Os arquivos originais substituídos com autorização são preservados para restauração pelo gerenciador. Veja os [jogos suportados](docs/supported-games.md).
-5. **Problemas:** **Reportar erro**, nos detalhes do jogo, reúne os ajustes técnicos e logs daquela área. O relatório de mods Nexus continua disponível. Confira o texto filtrado em **Revisar envio** e confirme para publicar no fórum de suporte do Discord; vídeos, áudio e capturas de tela não são anexados. Os erros do launcher também aparecem no sininho de notificações.
+| Ação | Teclado | Controle |
+|---|---|---|
+| Mover | Setas | Direcional ou analógico esquerdo |
+| Escolher | Enter | A |
+| Voltar | Esc | B |
+| Favoritar | F | Y |
+| Menu | F10 | Start |
+| Voltar para a janela | F11 | **Opções → Voltar para a janela** |
+
+Nas telas comuns do launcher, o analógico esquerdo move um ponteiro, **A** clica e o analógico direito rola a página. Em **Opções** você liga ou desliga os sons e escolhe se os botões aparecem no estilo Xbox ou PlayStation. Para digitar, ainda é preciso um teclado.
+
+## Add-ons
+
+Os add-ons são instalados pelo **Add-on Hub**, no menu lateral. Cada um tem a tela **Gerenciar**, para baixar e atualizar o que ele usa, e aparece nos detalhes dos jogos em que pode ser usado. O código e os pacotes ficam no repositório [pg-addons](https://github.com/pelicanux/pg-addons).
+
+| Add-on | Para que serve |
+|---|---|
+| **Nexus Mods** | Instalar e organizar mods do Nexus Mods |
+| **DLSSNR · Mochizuki** | Neural Rendering em placas AMD RX 9000 |
+| **OptiScaler** | Trocar o upscaling do jogo por outro compatível com a sua placa |
+| **Apex Neural Rendering (ANR)** | Geração neural de quadros |
+| **AFMF** e **MAKO** | Geração de quadros |
+| **MangoHud** | FPS e desempenho na tela do jogo |
+| **GPU Screen Recorder** | Gravar a tela e os jogos |
+
+O Hub mostra os add-ons já publicados; os demais chegam conforme ficam prontos para a 0.6.
+
+> **Jogos online:** mods, geração de quadros e overlays podem ser interpretados como trapaça por sistemas anti-cheat e levar ao banimento da conta. O uso em jogos online é por conta e risco de quem joga.
+
+O suporte a mods do Nexus cobre **239 jogos**. Veja a [lista completa e o estado de cada um](docs/supported-games.md).
 
 ## Instalação
 
-Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases).
+Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases). É preciso glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite.
 
-- RPM e DEB instalam os binários `peligames` e `pelinstall` em `/opt/PeliGames`, com comandos em `/usr/bin` e atalhos nos diretórios de aplicativos do sistema. Pelo terminal, use `peligames` ou `pelinstall /caminho/programa.exe`.
-- AppImage reúne os dois módulos. Dê permissão de execução e abra o arquivo. Ele funciona direto, ou clique em **Instalar agora** quando o PeliGames perguntar: os atalhos aparecem no menu de aplicativos e o comando `peligames` no terminal, sem senha. O arquivo baixado é removido depois. A opção também fica em **Configurações → Manutenção**.
-- O AppImage precisa de glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite. Os pacotes DEB e RPM têm o mesmo requisito.
-- Para abrir um executável Windows no instalador: `./PeliGames.AppImage --install /caminho/programa.exe` (com DEB ou RPM, `peligames --install /caminho/programa.exe`).
+- **AppImage:** dê permissão de execução e abra. Ele funciona direto; se preferir, clique em **Instalar agora** quando o PeliGames perguntar, para ter o atalho no menu e o comando `peligames`, sem senha.
+- **RPM e DEB:** instalam o PeliGames e o Pelinstall em `/opt/PeliGames`, com atalhos no menu de aplicativos.
 
-### Remover o AppImage
+Para abrir um instalador do Windows direto pelo terminal, use `peligames --install /caminho/programa.exe`.
 
-Em **Configurações → Manutenção**, use **Desinstalar AppImage**. O PeliGames mostra o que será apagado e fecha para terminar. Seus jogos, contas e configurações permanecem.
+### Onde ficam seus dados
 
-Se ele não abrir mais, apague `~/.local/share/PeliGames`, o link `~/.local/bin/peligames` e os atalhos `peligames-*.desktop` e `pelinstall-appimage.desktop` em `~/.local/share/applications`. Os dados do launcher ficam à parte, em `~/.config/PeliGames`.
+Configurações, componentes, mods e registros ficam em `~/.config/PeliGames`. Jogos e prefixos ficam nas pastas que você escolher.
 
-Proton, UMU e Winetricks são baixados conforme necessário. Configurações, ferramentas, mods e dados da interface ficam em `~/.config/PeliGames`; para começar do zero, use **Configurações → Ferramentas → Redefinir PeliGames**, revisando as opções de preservar contas, jogos do Pelinstall e mods. O backend e os arquivos do mod ficam em `~/.config/PeliGames/components/Mods/DLSSNR`. O setup do mod, as teclas por jogo e os diretórios personalizados ficam em `~/.config/PeliGames/components/Mods/DLSSNR/config.json`; as preferências de inicialização do Neural Rendering ficam em `neural-startup.json` nessa mesma pasta. As preferências de capas e Proton permanecem em `~/.config/PeliGames/settings/config.json`. A pasta é organizada em `settings` (preferências), `profiles` (perfis), `library` (registros), `components`, `cache`, `logs`, `runtime` e `webview`. Atualizações migram o layout antigo automaticamente; os textos alterados ficam preservados em `migration-backup`. Prefixos e jogos permanecem nos diretórios escolhidos pelo usuário. Capas do SteamGridDB exigem uma chave pessoal opcional, configurada em Preferências.
+- **Remover o AppImage instalado:** **Configurações → Manutenção → Desinstalar AppImage**. Jogos, contas e configurações permanecem.
+- **Começar do zero:** **Configurações → Manutenção → Redefinir PeliGames**. Você escolhe o que preservar.
 
-## Mods locais do Nexus
+## Se algo não funcionar
 
-Na aba **Mods** dos detalhes do jogo, conecte sua conta em **Configurações → Conexões → Nexus Mods** para acessar o catálogo e as coleções. Arquivos ZIP, 7z e RAR podem ser importados pelo botão **Mod Local**, sem conta conectada. Jogos sem módulo compatível exibem a explicação de indisponibilidade nessa mesma aba. Para receber downloads do site, habilite **Usar PeliGames nos links Nexus** e escolha **Mod Manager Download**.
+Use **Reportar erro**, nos detalhes do jogo. O PeliGames reúne os ajustes e os logs, mostra o texto para você revisar e só envia depois da sua confirmação. Os logs do launcher ficam em **Configurações → Manutenção**.
 
-Clique em **Entrar com Nexus Mods**, conclua o login no navegador e autorize o PeliGames. Depois, volte ao launcher. A sessão pode ser guardada no chaveiro ou apenas em memória, conforme a opção escolhida em Conexões. Instalações que usavam uma chave pessoal precisam conectar a conta novamente pelo navegador.
+## Guias
 
-Contas gratuitas confirmam o download na página do Nexus; Premium permite download direto. Acompanhe a fila em **Downloads Nexus** e, na lista de mods, confira os requisitos antes de **Instalar**, **Ativar** ou **Desativar**.
-
-Integração independente, sem afiliação ao Nexus Mods. Reporte erros ao PeliGames, não ao Nexus Mods.
-
-O suporte depende do jogo e do formato do pacote. A chave fica no chaveiro do sistema; AppImage requer `secret-tool` e um chaveiro disponível. Use **Logs** ou **Reportar erro** para diagnosticar problemas.
-
-Em **Configurações → Ferramentas**, crie um backup ZIP dos jogos com mods Nexus instalados ou restaure um ZIP salvo em outro disco. A opção de recuperação por jogo mantém uma pasta oculta `.peligames` no disco dos jogos, permitindo recuperar os registros ao escanear novamente após trocar de distribuição. Use **Encontrar mods no SSD** para procurar cópias de recuperação em uma biblioteca inteira. Registros, pacotes, perfis e originais preservados ficam junto de cada jogo em `.peligames/mods/<nome-do-jogo>/`, e os pacotes levam o nome e a versão do mod; pastas e pacotes de versões anteriores recebem esses nomes automaticamente. O índice de localização é preservado fora das pastas redefinidas, inclusive para discos desconectados.
-
-## Biblioteca unificada e geração de quadros
-
-> A geração de quadros descrita nesta seção está disponível no PeliGames 0.5.5 e ainda não na interface nativa da 0.6. O overlay está nas duas.
-
-Nexus Mods, DLSSNR e geração de quadros ficam nas abas dos **detalhes de cada jogo**, acessíveis pela biblioteca principal. A Visão geral distingue a raiz da instalação, o prefixo e o destino específico do DLSSNR. Escolher o destino do mod não altera a pasta usada para identificar o jogo. Pastas manuais continuam permitindo adicionar uma coleção com várias subpastas de jogos.
-
-Instale o add-on **MAKO** pela loja para disponibilizar seus controles em **Geração de quadros**. Em **Gerenciar**, prepare o MAKO Renderer; em **Preparar**, selecione a DLL e a versão para este jogo; em **Ajustes**, configure o multiplicador fixo ou adaptativo. O botão de instalação baixa o pacote oficial, valida a estrutura e confere o SHA-256 quando há um checksum de referência; a ativação e as configurações são específicas de cada instalação e valem na próxima execução. Componentes e perfis ficam em `~/.config/PeliGames/components/FrameGeneration`, sem arquivos novos nas pastas dos jogos ou ativação Vulkan global. A busca de lançamentos estáveis usa cache de seis horas e também pode ser solicitada na interface. Atualizações preservam os runtimes anteriores: em **Versão do runtime**, selecione a versão para este jogo; as alterações são salvas automaticamente. A lixeira só remove backups sem vínculo com perfis. Versões maiores que precisem de adaptação da integração não são instaladas automaticamente.
-
-O overlay é opcional, começa oculto e usa **F8** para abrir e fechar dentro do jogo. Ele não registra atalho global no desktop e Esc continua reservado ao jogo. Multiplicador, modo adaptativo, FPS alvo, escala de movimento e modelo leve podem ser ajustados pelo launcher durante a partida, com salvamento automático; a ativação e o carregamento do overlay exigem reabrir o jogo. Os detalhes e limites estão no [guia do overlay](docs/overlay.md).
-
-> **O overlay foi feito para jogos offline.** Ele funciona do lado Linux, sem DLL injetada no jogo, mas carrega bibliotecas no processo e intercepta teclado e mouse para o painel interativo. Em jogos online com anti-cheat ou proteção própria, isso pode ser interpretado como trapaça e levar a bloqueio ou banimento da conta. **O uso em jogos online é por conta e risco de quem joga**; o PeliGames não se responsabiliza por punições aplicadas por jogos ou servidores.
-
-A geração exige uma instalação própria do **Lossless Scaling**: O MAKO utiliza a ramificação pública padrão e `Lossless.dll`. O PeliGames procura essas DLLs nas bibliotecas Steam e permite selecioná-las manualmente. Não fornece essas DLLs.
-
-Use um único gerador de quadros. Desative o FG interno do jogo e do OptiScaler; o launcher bloqueia combinações conhecidas com MLFG, camadas de baixa latência DX12/Vulkan e captura Vulkan OBS. OptiScaler para upscaling e DLSSNR não são automaticamente considerados incompatíveis; o resultado depende do jogo. Configuração explícita de FG ativado no `OptiScaler.ini` impede ativar outro gerador. Requer Vulkan, diretamente ou via DXVK/VKD3D. A integração inicial é para jogos no host; launchers Flatpak informam a necessidade da extensão de runtime correspondente. A integração do MangoHUD mantém suas camadas de monitoramento junto à geração.
-
-Em **Como usar**, prepare a linha PeliRun necessária nas opções de inicialização da Steam. É possível colar e verificar com a Steam aberta, ou pedir aplicação automática com reinício da Steam; ajustes do perfil não repetem essa etapa. Flatpak exige extensão e acesso aos perfis/DLL: use **Preparar / verificar Flatpak**, que mostra a ABI e os comandos específicos antes de liberar a ativação. O multiplicador vai de **2× a 5×** e o FPS alvo adaptativo de **10 a 1000**. Veja o [guia de uso e compatibilidade](docs/overlay.md) para requisitos e limites de cada launcher.
-
-O auxiliar Rust **PeliRun** exporta perfis com identificadores legíveis, como `tomb-raider`, para Steam, Heroic, Lutris e outros launchers com suporte a wrapper/prefixo de comando. A interface fornece o executável e os argumentos adequados a cada formato; um perfil identifica a instalação, sem depender apenas do AppID da Steam.
-
-Na Steam, uma linha fixa chama o auxiliar Rust `pelirun`, que lê o perfil atualizado do jogo. Depois de vincular essa linha uma vez, mudar MangoHUD, geração de quadros, variáveis ou argumentos não exige reiniciar a Steam: as opções de inicialização valem ao reabrir o jogo. Ajustes com recarga durante a partida dependem de cada ferramenta. A escolha do Proton continua em **Compatibilidade**, na Steam. Veja [o funcionamento e os limites do auxiliar](docs/steam-launch-runtime.md).
-
-Referências: [MAKO Renderer](https://github.com/eugeniosegala/MAKO/blob/main/engine/README.md), [compatibilidade do MAKO](https://github.com/eugeniosegala/MAKO/blob/main/engine/docs/LAYER-CHAINING.md).
-
-## DLSS 5 Neural Rendering em placas AMD (DLSSNR)
-
-
-Nos detalhes do jogo, abra **Mods → DLSSNR → Mochizuki** para instalar e configurar o Neural Rendering. O PeliGames gerencia o backend, os modelos e as opções de inicialização de cada instalação.
-
-> Projetos experimentais (versões 0.0.x), sem afiliação com a NVIDIA nem com a AMD. **Não use em jogos online com anti-cheat**: DLLs injetadas podem levar ao banimento da conta. O instalador coloca arquivos na pasta do jogo; **Remover** apaga só o que ele instalou.
-
-### Placas e backends
-
-| Placa | Backend | Referência dos autores |
-|---|---|---|
-| RX 9000 (RDNA 4) | [DLSSNR-AMD, de mochizuki0323](https://gitlab.com/mochizuki0323/DLSSNR-AMD) | Mesa 26.2 ou superior e Proton recente; o 0.0.8 foi testado com GE-Proton 11-11 e Mesa 26.2.5 |
-
-As opções mostradas pelo add-on dependem das capacidades do pacote do Mochizuki instalado.
-
-### Preparar o modelo e instalar no jogo
-
-1. Instale e habilite o add-on **DLSSNR · Mochizuki** na loja. Abra **Gerenciar** no add-on e baixe o backend. **Importar backend local** aceita uma pasta com os pacotes Linux do projeto ou as subpastas de arquitetura já extraídas.
-2. Em **Gerenciar**, use **Extrair DLL / ZIP** com sua `nvngx_dlssnr.dll`, ou **Importar BIN** com modelos `.bin` válidos. Essas opções ficam disponíveis depois da preparação do backend. Os modelos são conferidos por SHA-256.
-3. Na biblioteca, abra os detalhes do jogo e **Mods → DLSSNR → Mochizuki**. Confira o destino do mod, selecione o modo, a arquitetura e a rede inicial e clique em **Instalar** ou **Reparar**.
-4. Conclua **Configurar na Steam**, quando solicitado, ou use o perfil PeliRun no outro launcher. Depois, abra o jogo.
-
-A DLL e os pesos da NVIDIA **não acompanham o PeliGames nem o download do backend**. Obtenha uma DLL compatível a partir de um jogo que a forneça. O instalador do backend utiliza `bash` e `python3`.
-
-| DLL usada na extração | Modelos importados pelo launcher |
-|---|---|
-| **310.8.0** | `dlssnr.bin` — modelo antigo |
-| **310.9.16** | `dlssnr.bin` e `dlssnr-small.bin` — modelos antigo e novo |
-
-Os arquivos ficam em `~/.config/PeliGames/components/Mods/DLSSNR/backend-files/rdna4/<32|64>/dlssnr-amd/`. Ao importar os modelos da 310.9.16, mantenha os dois `.bin` juntos. Modelos válidos em cache podem ser reutilizados nas próximas instalações.
-
-### Rede inicial e opções do launcher
-
-No backend Mochizuki 0.0.8, **Rede inicial** oferece:
-
-| Opção | Rede | Modelo necessário |
-|---|---|---|
-| **Novo** | `CC_SMALL_FP8` | 310.9.16 |
-| **Experimental** | `CC_SMALL_FP8_EXPERIMENTAL` | 310.9.16; pesos derivados durante a instalação |
-| **Antigo** | `CC_SILVER_AARDWOLD` | 310.8.0 ou 310.9.16 |
-| **int4** | `CC_SILVER_AARDWOLD_INT4_MIXED` | Modelo antigo; pesos derivados durante a instalação |
-
-A rede **Experimental** pode alterar a imagem. Ela só aparece com backend compatível. Backends anteriores e RDNA 3 conservam os seletores e opções que seus scripts suportam; int4 não se combina com o modelo novo.
-
-| Ajuste no PeliGames | Quando é aplicado |
-|---|---|
-| **Começar ligado** e **RenoDX** | Em um mod já instalado, são salvos automaticamente para a próxima abertura do jogo |
-| Modo, arquitetura, rede inicial e atalho do menu | Ao instalar ou reparar |
-| **VORT / LumeniteFX**, nas rotas ReShade compatíveis | Ao instalar ou reparar; VORT acompanha o backend, enquanto LumeniteFX exige download adicional do projeto oficial |
-
-**Instalar ou reparar substitui o `dlssnr-amd.ini` pelos padrões do backend e pelas escolhas de instalação.** Guarde uma cópia dos ajustes personalizados antes dessa operação. Atualizar o backend no launcher não atualiza automaticamente os arquivos instalados nos jogos: repare cada jogo que deve receber a atualização.
-
-### Escolher o modo
-
-A tabela descreve as rotas do Mochizuki 0.0.8 para RX 9000. Com RDNA 3 ou pacotes anteriores, siga as rotas e os controles disponíveis no backend instalado.
-
-| Jogo | Modo no launcher | Menu durante a partida |
-|---|---|---|
-| DirectX 11/12 ou Vulkan, 64 bits, com DLSS, FSR ou XeSS disponível | **OptiScaler** | **Insert**, por padrão, abre OptiScaler; **End** abre NR Control |
-| DirectX 10/11/12 sem upscaler compatível | **ReShade** | **Home → Add-ons**, por padrão |
-| Vulkan sem upscaler compatível | **Vulkan** | **Home → Add-ons**, por padrão |
-| DirectX 9 | **DX9** | **Home → Add-ons**, por padrão |
-
-No Mochizuki 0.0.8, a rota OptiScaler utiliza o OptiScaler original com o plugin `dlssnr-amd.asi`. Backends antigos podem usar o fork OptiScaler-NR. Ative um upscaler compatível nas configurações do jogo ao usar essa rota. Jogos 32 bits não usam OptiScaler; no RDNA 3, o PeliGames oferece somente 64 bits. OpenGL não é suportado.
-
-### Ajustes no jogo com Mochizuki 0.0.8
-
-O launcher mantém os controles de preparação e inicialização. **Camadas, processamento RenoDX/wilsjo2, passes rápidos ou tradicionais, proteção do HUD, comparação visual e diagnósticos de custo/VRAM** ficam no **NR Control**, na rota OptiScaler, ou em **ReShade → Add-ons**, nas demais rotas do backend 0.0.8. Os detalhes e limitações estão nas [notas oficiais do backend](https://gitlab.com/mochizuki0323/DLSSNR-AMD/-/releases/v0.0.8.1).
-
-Os ajustes ficam no `dlssnr-amd.ini` da pasta onde o mod foi instalado. Consulte os [atalhos do DLSSNR](#atalhos-do-dlssnr) para abrir os menus e comparar a imagem.
-
-### Atalhos do DLSSNR
-
-Com o jogo em foco, estes são os atalhos padrão do Mochizuki 0.0.8 para RX 9000. Teclas personalizadas e backends anteriores/RDNA 3 podem ser diferentes.
-
-| Tecla | Onde usar | Função |
-|---|---|---|
-| **End** | OptiScaler | Abre/fecha o **NR Control**: rede, camadas, processamento, HUD FIX e diagnósticos. |
-| **Insert** | OptiScaler | Abre/fecha o menu de **upscaling e geração de quadros**. |
-| **Home** | ReShade, Vulkan e DX9 | Abre/fecha o ReShade; os ajustes NR ficam em **Add-ons**. |
-| **F6** | NR | Liga/desliga o Neural Rendering para comparar a imagem durante a execução atual. |
-| **Ctrl+F11** | NR | Alterna entre as redes disponíveis; redes sem suporte ou pesos necessários são puladas. |
-| **Ctrl+F10** | NR | Liga/desliga o pré-processamento durante a execução atual. |
-| **F5** | Captura comparativa NR | Salva o mesmo quadro sem/com NR em **NR Screenshots**, na pasta do jogo. |
-
-**F6 não desliga o upscaler nem a geração de quadros.** A troca de rede é salva para a próxima abertura; os estados alternados por **F6** e **Ctrl+F10** valem somente naquela execução. Para começar sempre ligado/desligado, use **Começar ligado** no PeliGames ou salve a ativação no menu NR.
-
-Referência: [NR Control e opções do backend](https://gitlab.com/mochizuki0323/DLSSNR-AMD#nr-control-optiscaler-route).
-
-### Inicialização pela Steam e outros launchers
-
-O PeliGames salva as opções impressas pelo instalador no perfil do jogo, substituindo as opções NR anteriores. Use **Configurar na Steam** ou a linha fornecida pelo **PeliRun** uma vez. Com o perfil vinculado, as próximas alterações valem ao reabrir o jogo, sem repetir a vinculação nem reiniciar a Steam. A seleção do Proton continua na Steam ou no launcher correspondente. Veja o [guia do PeliRun](docs/steam-launch-runtime.md).
-
-Não acrescente camadas Vulkan de NR por conta própria à rota OptiScaler do 0.0.8. Rotas ReShade e backends anteriores podem precisar delas; siga o perfil gerado pelo instalador. Se a sincronização falhar, **Visualizar log** mostra as opções necessárias para configuração manual.
-
-### Custo de processamento
-
-Tempos publicados pelos autores, em milissegundos por quadro, somente da rede:
-
-| GPU e rede | 1080p | 1440p | 4K |
-|---|---|---|---|
-| RX 9070 XT — Novo | 3,27 ms | 5,53 ms | 12,67 ms |
-| RX 9070 XT — Experimental | 2,90 ms | 4,84 ms | 11,09 ms |
-
-São referências de versões e métodos de medição diferentes, sem incluir o restante do jogo nem todo o processamento do mod. Não representam o FPS final nem garantem o mesmo resultado em outra máquina. Confira as condições nas referências de [RDNA 4](https://gitlab.com/mochizuki0323/DLSSNR-AMD#performance). Reduzir a resolução de processamento da rede pode diminuir o custo, com impacto na imagem.
-
-### Quando algo não funciona
-
-- Na primeira execução, aguarde a compilação da rede; o tempo depende do backend e da máquina.
-- Confira `dlssnr-amd.log` e `OptiScaler.log` ou `ReShade.log` na pasta do mod. Instalar os arquivos não comprova que o NR está processando a imagem.
-- Se uma opção não aparecer, confira a GPU selecionada, o backend instalado e os modelos disponíveis no assistente.
-- Use **Reportar erro** na área DLSSNR-AMD do jogo. O relatório reúne configurações e logs; revise os dados filtrados antes de confirmar o envio ao suporte no Discord. **Copy a report**, nos diagnósticos do backend 0.0.8, também gera um relatório local.
-
-## Jogos suportados
-
-O PeliGames instala mods do Nexus Mods em **215 jogos**, com módulos baseados nas extensões do Vortex: Fallout, Skyrim, Starfield, Cyberpunk 2077, Baldur's Gate 3, Stardew Valley, Elden Ring, a família Resident Evil e Monster Hunter, além de dezenas de jogos Unreal e Unity.
-
-| Concluído | Jogos |
-|---|---|
-| 100% — verificado em jogo real | 5 |
-| 90% — paridade com a extensão Vortex | 67 |
-| 80% — recursos da extensão ainda pendentes | 29 |
-| 70% — gerado do template da família | 113 |
-| 60% — sem suporte Vortex confirmado | 1 |
-
-**[Ver a lista completa de jogos suportados →](docs/supported-games.md)**
+- [Cópias de jogos](docs/game-copies.md)
+- [Overlay dentro do jogo](docs/in-game-overlay.md)
+- [Opções de inicialização e PeliRun](docs/steam-launch-runtime.md)
+- [Chat Matrix](docs/matrix-community.md)
+- [Navegação nas configurações](docs/interface-navigation.md)
 
 ## Compilar a partir do código
 
-A compilação é feita em Ubuntu 24.04 ou mais novo, no sistema ou em um contêiner. Depois de instalar os [requisitos](docs/compilation.md#o-que-o-contêiner-precisa-ter) e baixar as dependências:
+A compilação é feita em Ubuntu 24.04 ou mais novo, no sistema ou em um contêiner. Depois de instalar os [requisitos](docs/compilation.md#o-que-o-contêiner-precisa-ter):
 
 ```sh
 git clone https://github.com/pelicanux/PeliGames.git
@@ -243,17 +98,13 @@ scripts/build-release.sh none                # somente os executáveis
 scripts/build-release.sh deb,rpm,appimage    # também os pacotes
 ```
 
-O resultado fica em `Release/`: `peligames` abre o launcher e `pelinstall /caminho/programa.exe` abre o instalador. O [guia de compilação](docs/compilation.md) explica os requisitos, a compilação em contêiner e cada pacote.
+O resultado fica em `Release/`. O [guia de compilação](docs/compilation.md) explica cada etapa.
 
-A organização do código está em [native/README.md](native/README.md); para criar um add-on, veja o [kit de add-ons](addons/_infra/README.md).
-
-Para contribuir com novos idiomas, consulte o [guia de tradução da interface](docs/translations.md).
+Para contribuir, veja a [organização do código](native/README.md), o [kit para criar add-ons](addons/_infra/README.md) e o [guia de tradução](docs/translations.md).
 
 ## Créditos e licença
 
 PeliGames é desenvolvido por Pelicano e distribuído sob [GNU GPL 3.0](LICENSE). Versões derivadas distribuídas devem disponibilizar o código-fonte correspondente sob a mesma licença.
-
-O add-on integra [DLSSNR-AMD, de mochizuki0323](https://gitlab.com/mochizuki0323/DLSSNR-AMD).
 
 Os componentes de terceiros mantêm suas próprias licenças. Os [créditos e avisos completos](licenses/README.md) acompanham o programa e podem ser consultados na janela **Sobre**.
 
