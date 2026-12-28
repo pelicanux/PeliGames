@@ -276,14 +276,11 @@ fn every_store_page_is_written_in_all_of_its_languages() {
         let sizes: Vec<_> = ["en", "pt-BR"].map(|language| fields.get(language).map(size)).into();
         assert!(sizes[0].is_some() && sizes[0] == sizes[1], "{place}: {sizes:?}");
     }
-    let addons = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../addons");
-    let mut pages = 0;
-    for addon in fs::read_dir(addons).unwrap() {
-        let page = addon.unwrap().path().join("store.json");
-        if let Ok(text) = fs::read(&page) {
-            check(&serde_json::from_slice(&text).unwrap(), &page.display().to_string());
-            pages += 1;
-        }
+    let catalog = include_bytes!("../../../../addons/_infra/config/catalog.json");
+    let catalog: serde_json::Value = serde_json::from_slice(catalog).unwrap();
+    let addons = catalog["addons"].as_array().unwrap();
+    assert!(!addons.is_empty());
+    for addon in addons {
+        check(&addon["presentation"], addon["manifest"]["id"].as_str().unwrap());
     }
-    assert!(pages > 0);
 }

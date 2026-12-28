@@ -69,10 +69,9 @@ share is in `addons/_infra/`, which is not an add-on:
 - `docs/`: these pages.
 - `shared/`: libraries that add-ons and the launcher use, without features of any mod.
 - `config/`: the official catalog and the schema of the manifest.
-- `tools/`: packaging of the official releases.
 
-[ANR](../anr/service/src/native.rs), [OptiScaler](../optiscaler/README.md) and
-[DLSSNR Mochizuki](../dlssnr-mochizuki/README.md) are complete examples, with downloads,
+[ANR](https://github.com/pelicanux/pg-addons/blob/main/addons/anr/service/src/native.rs), [OptiScaler](https://github.com/pelicanux/pg-addons/blob/main/addons/optiscaler/README.md) and
+[DLSSNR Mochizuki](https://github.com/pelicanux/pg-addons/blob/main/addons/dlssnr-mochizuki/README.md) are complete examples, with downloads,
 installation in games and settings.
 
 To create an add-on with the kit of this folder instead of the published one, give its path:

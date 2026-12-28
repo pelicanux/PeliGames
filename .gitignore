@@ -74,10 +74,8 @@ __pycache__/
 !/docs/in-game-overlay.md
 !/docs/interface-navigation.md
 !/docs/matrix-community.md
-!/docs/nexus-bethesda.md
 !/docs/overlay.md
 !/docs/steam-launch-runtime.md
-!/docs/supported-games.md
 !/docs/translations.md
 !/docs/releases/
 /docs/releases/*
@@ -90,9 +88,6 @@ __pycache__/
 !/tools/game-overlay/
 !/tools/storage_layout.rs
 !/tools/storage_names.rs
-!/tools/vortex-import/
-# Internal research snapshots; the public route fixtures are separate files.
-/addons/nexus/resources/nexus-games/*-audit.json
 
 # Local previews and checks
 /scripts/preview-*.ts

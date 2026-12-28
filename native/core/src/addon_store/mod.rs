@@ -59,9 +59,7 @@ impl Overview {
         }
         for entry in &mut entries {
             if entry.presentation.is_none() {
-                let id = &entry.manifest.id;
-                entry.presentation =
-                    self.pages.get(id).cloned().or_else(|| catalog::bundled_presentation(id));
+                entry.presentation = self.pages.get(&entry.manifest.id).cloned();
             }
         }
         entries

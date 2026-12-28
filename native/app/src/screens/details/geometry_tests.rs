@@ -472,7 +472,7 @@ fn nexus_addon_uses_full_modal_and_places_catalog_back_above_header_divider(
     let manifest: peligames_addon_kit::manifest::Manifest =
         serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../addons/nexus/manifest.native.json"
+            "/src/test_fixtures/addons/nexus.json"
         )))
         .unwrap();
     let version = manifest.version.clone();
@@ -819,7 +819,7 @@ fn returning_to_addon_tab_restores_fullscreen_catalog_and_leaving_hub_clears_pan
     let manifest: peligames_addon_kit::manifest::Manifest =
         serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../addons/nexus/manifest.native.json"
+            "/src/test_fixtures/addons/nexus.json"
         )))
         .unwrap();
     let version = manifest.version.clone();

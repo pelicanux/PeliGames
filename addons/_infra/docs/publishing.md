@@ -104,7 +104,7 @@ existing file, and shows the size and the SHA-256 of the package.
 
 ## The official catalog
 
-This part is for the add-ons kept in this repository.
+This part is for the add-ons of the [`pg-addons`](https://github.com/pelicanux/pg-addons) repository.
 
 [`catalog.json`](../config/catalog.json) has the manifest of each add-on and, for each platform,
 the address, the size and the SHA-256 of its package. Packages come only from the PeliGames
@@ -126,20 +126,4 @@ of PeliGames, apart from downloaded components, games and profiles.
 `category` places the add-on in the Hub, and `group` joins the ones that are alternatives to
 each other. The tab of a game appears when at least one enabled add-on has a screen for it.
 
-### Publishing a release
-
-1. Build each service with `--features native-ui`, and the packager of the kit, on a compatible
-   Linux and with the same target folder. Remap the build paths, so that the programs have no
-   personal folders.
-2. Generate the notices of the Rust libraries.
-3. Package:
-
-   ```sh
-   bun addons/_infra/tools/package-release.ts TARGET_DIR OUTPUT_DIR addons-v0.1.0
-   ```
-
-   It packages the services, the descriptors and the notices for Linux x86_64, and validates the
-   catalog it generates.
-4. Check each package with `peligames-addon check` and look at its contents.
-5. Send the packages to the release first. Publish the catalog only when they can be downloaded
-   and their sizes and SHA-256 match.
+The steps to publish a release are in the [`pg-addons`](https://github.com/pelicanux/pg-addons) repository.

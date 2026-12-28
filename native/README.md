@@ -21,8 +21,9 @@ builds and embeds it when the `game-overlay` feature is on; `app` turns it on, w
 services and the `core` tests leave it out. The first `check` therefore takes longer.
 
 `../tools/storage_layout.rs` is the map of managed files, shared by the launcher and
-PeliRun. Integrations with third-party mods live in [`../addons`](../addons/_infra/README.md)
-and have no code here: the launcher draws the screens their services describe.
+PeliRun. Integrations with third-party mods are add-ons, kept in the
+[pg-addons](https://github.com/pelicanux/pg-addons) repository and made with the kit in
+[`../addons/_infra`](../addons/_infra/README.md). They have no code here: the launcher draws the screens their services describe.
 
 The launcher uses the `~/.config/PeliGames` profile. Maintenance recovery and storage
 checks run before GPUI starts its threads. Tests use temporary directories and the

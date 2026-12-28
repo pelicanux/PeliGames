@@ -57,7 +57,7 @@ O Hub mostra os add-ons já publicados; os demais chegam conforme ficam prontos 
 
 > **Jogos online:** mods, geração de quadros e overlays podem ser interpretados como trapaça por sistemas anti-cheat e levar ao banimento da conta. O uso em jogos online é por conta e risco de quem joga.
 
-O suporte a mods do Nexus cobre **239 jogos**. Veja a [lista completa e o estado de cada um](docs/supported-games.md).
+O suporte a mods do Nexus cobre **239 jogos**. Veja a [lista completa e o estado de cada um](https://github.com/pelicanux/pg-addons/blob/main/docs/supported-games.md).
 
 ## Instalação
 
