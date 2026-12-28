@@ -120,6 +120,7 @@ Usually `null`. These answers ask PeliGames for something:
 | `{"open_url": "https://…"}` | Opens the page in the browser. Other addresses are ignored |
 | `{"open_file": "/absolute/path/video.mkv"}` | Opens the file with the default program. Only media, plain text and PDF; links are followed first, and programs, scripts and desktop entries are refused |
 | `{"job": 1}` | Follows a [long task](#long-tasks) |
+| `{"job": 1, "refresh": true}` | The same, and asks for the screen again as soon as the task starts, so that it can say what is happening. Older versions of PeliGames only follow the task |
 | `{"launch": …}` | Changes [how the game opens](launch.md#choosing-whether-a-game-uses-the-add-on) |
 
 ### Long tasks
@@ -132,10 +133,51 @@ calls `job.inspect` with `{"id": 1}`:
 {"id": 1, "done": false, "progress": {"phase": "downloading", "downloaded": 3, "total": 10}, "result": null, "error": null}
 ```
 
-`total` can be null. When `done` is true, `error` has the message to show or `result` has
+PeliGames draws the progress in the button that started the task: the percentage and the speed
+take the place of its label, and a line goes around it until it closes. Without a `total`, the
+button has the name of the phase and a piece of the line goes around. When that button is not in
+the page, the progress is at the end of it. `downloaded` and `total` are in bytes, and `total`
+can be null. `phase` is a short text in the language of the person. `checking`, `connecting`,
+`downloading`, `verifying`, `extracting` and `installing` are translated by PeliGames, but older
+versions show them as they are.
+
+When `done` is true, `error` has the message to show or `result` has
 the answer of the action, which can be any of the ones above. In Rust, the `jobs` feature of
 the kit has `jobs::Jobs`, which does this for one task at a time, and
-`protocol::TransferProgress`.
+`protocol::TransferProgress`. For something that is downloaded and kept, see
+[Downloaded components](components.md).
+
+#### Stopping a task
+
+While the task can be stopped, add to the answer of `job.inspect` the `id` of the action that
+stops it:
+
+```json
+{"id": 1, "done": false, "progress": {"phase": "downloading", "downloaded": 3, "total": 10}, "cancel": "tool.cancel"}
+```
+
+Under the mouse, or with the focus of the keyboard, the button of the task then says **Cancel**.
+Pressing it sends `native.action` with that `id`, while the task runs. Stop the work, leave what
+was there before, and end the task without an error: the screen says what happened.
+
+Leave `cancel` out when the task cannot be stopped, and in the parts that cannot be interrupted,
+such as replacing files. The button then only shows the progress. Older versions of PeliGames
+ignore `cancel` and never send the action.
+
+In Rust, `Jobs::start_stoppable` gives the task a `Stop`. Only what is inside `during` can be
+stopped:
+
+```rust
+let job = jobs.start_stoppable(&runtime, "tool.cancel", |progress, stop| async move {
+    let Some(file) = stop.during(download(progress)).await else {
+        return Ok(Value::Null); // Nothing was written.
+    };
+    replace(file?)?;
+    Ok(Value::Null)
+})?;
+```
+
+Answer the action `tool.cancel` with `jobs.stop()`.
 
 ### Texts
 

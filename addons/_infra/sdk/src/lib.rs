@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod fixture;
 #[cfg(feature = "packages")]
 pub mod launch;
+pub mod managed;
 pub mod manifest;
 pub mod storefront;
 #[cfg(feature = "packages")]

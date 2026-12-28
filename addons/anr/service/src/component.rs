@@ -15,11 +15,18 @@ pub enum Package {
 }
 
 impl Package {
-    pub fn folder(self, root: &Path) -> PathBuf {
-        root.join(match self {
+    pub const ALL: [Self; 2] = [Self::Anr, Self::Recorder];
+
+    /// Its folder, and how its newest version is remembered.
+    pub fn name(self) -> &'static str {
+        match self {
             Self::Anr => "anr-fg",
             Self::Recorder => "nr-record",
-        })
+        }
+    }
+
+    pub fn folder(self, root: &Path) -> PathBuf {
+        root.join(self.name())
     }
 
     pub fn ready(self, root: &Path) -> bool {

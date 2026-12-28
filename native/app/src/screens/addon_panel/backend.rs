@@ -1,4 +1,4 @@
-use super::*;
+use super::{job::Way, *};
 use serde_json::json;
 
 pub(super) struct Request {
@@ -74,12 +74,12 @@ impl Panel {
         }
         let action_id = action.as_ref().map(|action| action.id.clone());
         let preview_request = self.id == "mangohud" && action_id.as_deref() == Some("preview.toggle");
+        self.pointer.request_started(action_id.as_deref());
         self.request = Some(Request { id: action_id, job: false, started: std::time::Instant::now() });
         self.stale = false;
         self.busy = self.view.is_none();
         if !silent || action.is_some() {
             self.progress = None;
-            self.cancel_mangohud_download = false;
             self.menu = None;
             self.confirmation = None;
         }
@@ -134,6 +134,12 @@ impl Panel {
                             .spawn(async move { host.native_addon_session(&session_id, target, &route) })
                             .await?
                     }
+                };
+                let service = super::job::Service {
+                    host: host.clone(),
+                    id: id.clone(),
+                    session: session.clone(),
+                    game: binding.clone(),
                 };
                 let mut context = context;
                 if let Some(directory) = directory {
@@ -214,24 +220,16 @@ impl Panel {
                                 result
                             }
                         });
-                        let mut can_cancel = false;
                         while let Err(std::sync::mpsc::TryRecvError::Empty) = receiver.try_recv() {
-                            if let Ok(mut status) = status.lock()
-                                && let Some(progress) = status.take()
-                            {
-                                let downloading = progress.phase == "downloading";
-                                let _ = this.update(cx, |s, cx| {
-                                    if downloading != can_cancel {
-                                        s.cancel_mangohud_download = downloading;
-                                    }
-                                    s.progress = Some((
-                                        mangohud_phase(progress.phase, pt).into(),
-                                        progress.downloaded,
-                                        (progress.total > 0).then_some(progress.total),
-                                    ));
-                                    cx.notify();
-                                });
-                                can_cancel = downloading;
+                            let progress = status.lock().ok().and_then(|mut status| status.take());
+                            if let Some(progress) = progress {
+                                let stop = (progress.phase == "downloading").then_some(Way::SystemComponent);
+                                let report = super::transfer::Report {
+                                    phase: mangohud_phase(progress.phase, pt).into(),
+                                    done: progress.downloaded,
+                                    total: (progress.total > 0).then_some(progress.total),
+                                };
+                                let _ = this.update(cx, |s, cx| s.job_reported(Some(report), stop, cx));
                             }
                             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                         }
@@ -251,53 +249,12 @@ impl Panel {
                     }
                     if let Some(job) = result.get("job").and_then(serde_json::Value::as_u64) {
                         let _ = this.update(cx, |s, cx| s.mark_job(cx));
-                        let poll_ms = if id == "nexus" { 120 } else { 250 };
-                        loop {
-                            let status = cx
-                                .background_executor()
-                                .spawn({
-                                    let host = host.clone();
-                                    let session = session.clone();
-                                    async move {
-                                        host.native_addon_call(
-                                            &session,
-                                            "job.inspect",
-                                            json!({"id":job}),
-                                        )
-                                    }
-                                })
-                                .await?;
-                            if let Some(progress) = status.get("progress").filter(|p| !p.is_null())
-                            {
-                                let phase = progress["phase"].as_str().unwrap_or("").to_owned();
-                                let downloaded = progress["downloaded"].as_u64().unwrap_or(0);
-                                let total = progress["total"].as_u64();
-                                if this
-                                    .update(cx, |s, cx| {
-                                        let progress = (phase, downloaded, total);
-                                        if s.progress.as_ref() != Some(&progress) {
-                                            s.progress = Some(progress);
-                                            cx.notify();
-                                        }
-                                    })
-                                    .is_err()
-                                {
-                                    return Err("View closed".into());
-                                }
-                            }
-                            if status["done"] == true {
-                                if let Some(error) = status["error"].as_str() {
-                                    return Err(error.to_string());
-                                }
-                                if let Some(payload) = status.get("result") {
-                                    result = payload.clone();
-                                }
-                                break;
-                            }
-                            cx.background_executor()
-                                .timer(std::time::Duration::from_millis(poll_ms))
-                                .await;
+                        if result["refresh"] == true
+                            && let Ok(view) = service.view(context.clone(), cx).await
+                        {
+                            let _ = this.update(cx, |s, cx| s.show_started_job(view, cx));
                         }
+                        result = service.follow(job, &context, &this, cx).await?;
                     }
                     if mochi_shortcut && let Some(shortcut) = result.get("dlssnr_menu_shortcut") {
                         let (_, game) = binding.clone().ok_or("Game context unavailable")?;
@@ -326,23 +283,7 @@ impl Panel {
                             .await?;
                     }
                 }
-                let raw = cx
-                    .background_executor()
-                    .spawn({
-                        let host = host.clone();
-                        let session = session.clone();
-                        async move {
-                            super::launch::describe(&host, &id, binding.as_ref(), &mut context)?;
-                            host.native_addon_call(
-                                &session,
-                                "native.view",
-                                json!({"context":context,"action":null}),
-                            )
-                        }
-                    })
-                    .await?;
-                let view: View = serde_json::from_value(raw).map_err(|e| e.to_string())?;
-                ui::validate(&view)?;
+                let view = service.view(context, cx).await?;
                 Ok::<_, String>((session, view))
             }
             .await;
@@ -364,7 +305,7 @@ impl Panel {
                 if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
                 }
-                s.cancel_mangohud_download = false;
+                s.stop = Default::default();
                 match result {
                     Ok((session, view)) => {
                         let requested = s.requested_category.take();
@@ -479,6 +420,14 @@ impl Panel {
     fn mark_job(&mut self, cx: &mut Context<Self>) {
         if let Some(request) = &mut self.request {
             request.job = true;
+            cx.notify();
+        }
+    }
+
+    /// The page as it is while the job runs. A page that the job would replace waits for its end.
+    fn show_started_job(&mut self, view: View, cx: &mut Context<Self>) {
+        if self.view.as_deref().and_then(subpage_key) == subpage_key(&view) {
+            self.view = Some(view.into());
             cx.notify();
         }
     }

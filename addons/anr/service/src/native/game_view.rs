@@ -2,6 +2,7 @@
 use super::{
     Failure, Screen,
     controls::{button, card, danger, note, paragraph, row, section, status, switch},
+    downloads::needed,
 };
 use crate::{
     component::Package,
@@ -34,7 +35,10 @@ pub(super) fn sections(screen: &Screen) -> Vec<Section> {
         Ok(game) => match &game.installation {
             Some(installation) => installed(screen, game, installation),
             None if screen.running => vec![running(screen)],
-            None if !Package::Anr.ready(screen.root) => vec![missing(screen)],
+            None if !Package::Anr.ready(screen.root) => {
+                let texts = ["missing", "missing_hint"];
+                vec![needed(screen, Package::Anr, DOWNLOAD, texts)]
+            }
             None => ready(screen, game),
         },
     };
@@ -49,17 +53,6 @@ fn blocked(screen: &Screen, title: &'static str, text: &'static str) -> Control 
 
 pub(super) fn running(screen: &Screen) -> Control {
     blocked(screen, "running_title", "running")
-}
-
-fn missing(screen: &Screen) -> Control {
-    let t = screen.t;
-    card(
-        "download",
-        StatusTone::Accent,
-        t.get("missing"),
-        t.get("missing_hint"),
-        Some(button(DOWNLOAD, t.get("download"), true)),
-    )
 }
 
 fn ready(screen: &Screen, game: &Game) -> Vec<Control> {

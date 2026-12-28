@@ -4,10 +4,12 @@ mod controls;
 mod dialog;
 mod host_slot;
 mod inventory;
+mod job;
 mod launch;
 mod media_cache;
 mod shortcut;
 mod sidebar;
+mod transfer;
 pub(crate) use host_slot::HostSlot;
 use crate::widgets::{icons::icon, *};
 use gpui::{prelude::*, *};
@@ -55,8 +57,11 @@ pub struct Panel {
     game_files: bool,
     queued_actions: std::collections::VecDeque<backend::QueuedAction>,
     error: Option<String>,
-    progress: Option<(String, u64, Option<u64>)>,
-    cancel_mangohud_download: bool,
+    progress: Option<transfer::Transfer>,
+    /// The progress was drawn in the button that started the job.
+    progress_in_button: bool,
+    stop: job::Stop,
+    pointer: controls::Pointer,
     task: Option<Task<()>>,
     refresh_task: Option<Task<()>>,
     refresh_suspended: bool,
@@ -143,7 +148,9 @@ impl Panel {
             queued_actions: Default::default(),
             error: None,
             progress: None,
-            cancel_mangohud_download: false,
+            progress_in_button: false,
+            stop: Default::default(),
+            pointer: Default::default(),
             task: None,
             refresh_task: None,
             refresh_suspended: false,
@@ -263,6 +270,11 @@ impl Panel {
     fn nexus_toggling(&self) -> Option<&str> {
         self.request.as_ref().and_then(|request| request.id.as_deref())
             .filter(|id| self.id == "nexus" && id.starts_with("mods.toggle."))
+    }
+
+    /// These draw their progress on their own.
+    fn has_own_progress(&self) -> bool {
+        self.nexus_installing() || self.nexus_toggling().is_some() || self.mochi_setup_working().is_some()
     }
 
     pub fn busy(&self) -> bool {
@@ -393,6 +405,12 @@ impl Panel {
         } else {
             14.
         }
+    }
+
+    /// Between the navigation and the border of the panel.
+    fn content_width(&self) -> f32 {
+        let width = f32::from(self.bounds.get().size.width);
+        width - self.navigation_width(width) - 2. * self.panel_padding(width <= 640.)
     }
 
     pub(super) fn field_width(&self) -> f32 {
@@ -626,6 +644,11 @@ impl Render for Panel {
         let navigation_width = self.navigation_width(width);
         let frameless = self.is_frameless();
         let padding = self.panel_padding(narrow);
+        self.progress_in_button = false;
+        self.pointer.focused = self
+            .control_focus
+            .get(controls::JOB_FOCUS)
+            .is_some_and(|focus| focus.is_focused(window));
         let view = self.view.clone();
         let active_id = view.as_ref().and_then(|v| {
             v.categories
@@ -716,54 +739,8 @@ impl Render for Panel {
         let dialog_open = self.dialog_close_action().is_some();
         if !dialog_open && self.nexus_installing() {
             content = content.child(self.render_nexus_install_progress(cx));
-        } else if self.busy() && !dialog_open && self.nexus_toggling().is_none() && self.mochi_setup_working().is_none() {
-            let text = if let Some((phase, downloaded, total)) = &self.progress {
-                match *total {
-                    Some(total) => format!(
-                        "{phase} · {} / {}",
-                        format_transfer_bytes(*downloaded as f64),
-                        format_transfer_bytes(total as f64),
-                    ),
-                    None if *downloaded > 0 => format!(
-                        "{phase} · {}",
-                        format_transfer_bytes(*downloaded as f64),
-                    ),
-                    None => phase.clone(),
-                }
-            } else {
-                self.label("Aguarde…", "Please wait…")
-            };
-            content = content.child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(rgb(p.muted))
-                    .child(text),
-            );
-            if self.cancel_mangohud_download {
-                content = content.child(
-                    button_frame(cx, "native-cancel-mangohud-download")
-                        .child(self.label("Cancelar download", "Cancel download"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if s.cancel_mangohud_download {
-                                s.cancel_mangohud_download = false;
-                                let _ = s.host.monitoring_cancel();
-                                cx.notify();
-                            }
-                        })),
-                );
-            }
-            if let Some((_, downloaded, Some(total))) = &self.progress {
-                let fraction = (*downloaded as f32 / (*total).max(1) as f32).clamp(0., 1.);
-                content = content.child(
-                    div().h(px(4.)).rounded(px(2.)).bg(p.line).child(
-                        div()
-                            .h_full()
-                            .w(relative(fraction))
-                            .rounded(px(2.))
-                            .bg(rgb(p.accent)),
-                    ),
-                );
-            }
+        } else if self.busy() && !dialog_open && !self.has_own_progress() && !self.progress_in_button {
+            content = content.child(self.render_page_progress(cx));
         }
         if !dialog_open && let Some(error) = &self.error {
             content = content

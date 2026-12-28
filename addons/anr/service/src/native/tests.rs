@@ -1,18 +1,22 @@
 use super::*;
-use crate::fixture::Fixture;
+use crate::fixture::{Fixture, Source};
 use peligames_addon_kit::native_ui::Control;
-use std::{collections::BTreeSet, fs};
+use std::{collections::BTreeSet, fs, sync::Arc};
+
+mod downloads;
 
 /// One game open in the launcher, in both languages.
 struct Host {
     files: Fixture,
     service: Service,
     context: Context,
+    source: Arc<Source>,
 }
 
 impl Host {
     fn new() -> Self {
         let files = Fixture::new();
+        let source = Arc::new(Source::new());
         Self {
             context: Context {
                 language: "pt-BR".into(),
@@ -20,8 +24,9 @@ impl Host {
                 game_id: Some("game".into()),
                 ..Default::default()
             },
-            service: Service::new().unwrap(),
+            service: Service::with_origin(source.clone()).unwrap(),
             files,
+            source,
         }
     }
 
@@ -366,19 +371,19 @@ fn the_hub_has_only_what_is_downloaded() {
     host.context.directory = None;
     let view = host.view();
     assert_eq!(open_pages(&view), ["management"]);
-    assert!(ids(&view).contains(management::DOWNLOAD_ANR));
+    assert!(ids(&view).contains("management.anr.download.primary"));
     host.files.anr();
     host.files.recorder();
     let page = host.page("management");
-    assert!(page.contains("Para usar: abra um jogo") && page.contains("FG-V.1"));
-    assert!(offers(&page, management::VIEWER) && offers(&page, management::REMOVE_RECORDER));
+    assert!(page.contains("Para instalar ou atualizar em um jogo") && page.contains("FG-V.1"));
+    assert!(offers(&page, management::VIEWER) && offers(&page, "management.recorder.remove"));
     assert!(
         host.act(management::VIEWER, None)
             .unwrap_err()
             .starts_with("O comparador não veio")
     );
-    host.act(management::REMOVE_ANR, None).unwrap();
-    host.act(management::REMOVE_RECORDER, None).unwrap();
+    host.act("management.anr.remove", None).unwrap();
+    host.act("management.recorder.remove", None).unwrap();
     assert!(!host.files.root.join("anr-fg").exists());
     assert!(!host.files.root.join("nr-record").exists());
 }
@@ -386,7 +391,7 @@ fn the_hub_has_only_what_is_downloaded() {
 #[test]
 fn removing_the_download_keeps_the_games() {
     let mut host = Host::installed();
-    host.act(management::REMOVE_ANR, None).unwrap();
+    host.act("management.anr.remove", None).unwrap();
     host.act("card.files", None).unwrap();
     let page = host.page("game");
     assert!(offers(&page, game_view::ENABLED) && page.contains("Baixe o ANR em Gerenciar."));
@@ -425,7 +430,7 @@ fn a_second_operation_waits_for_the_first() {
     for id in [
         game_view::DOWNLOAD,
         game_view::UPDATE,
-        management::REMOVE_ANR,
+        "management.anr.remove",
     ] {
         assert_eq!(
             host.act(id, None).unwrap_err(),

@@ -55,9 +55,7 @@ impl Panel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let panel_width = f32::from(self.bounds.get().size.width);
-        let content = panel_width
-            - self.navigation_width(panel_width)
-            - 2. * self.panel_padding(panel_width <= 640.);
+        let content = self.content_width();
         let available = f32::from(self.viewport_height) - PAGE_CHROME;
         let max_height = f32::from(left.max_height.max(right.max_height));
         let row = div().w_full().min_w_0().py(px(6.)).flex().gap(px(GAP));

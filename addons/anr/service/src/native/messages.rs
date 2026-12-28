@@ -7,7 +7,7 @@ use std::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct Text(&'static BTreeMap<String, String>);
+pub(super) struct Text(&'static str, &'static BTreeMap<String, String>);
 
 impl Text {
     pub(super) fn new(language: &str) -> Self {
@@ -18,16 +18,20 @@ impl Text {
             LazyLock::new(|| catalog(include_str!("../../../ui/locales/pt-BR.json")));
         static ENGLISH: LazyLock<BTreeMap<String, String>> =
             LazyLock::new(|| catalog(include_str!("../../../ui/locales/en.json")));
-        Self(if language.starts_with("pt") {
-            &PORTUGUESE
+        if language.starts_with("pt") {
+            Self("pt-BR", &PORTUGUESE)
         } else {
-            &ENGLISH
-        })
+            Self("en", &ENGLISH)
+        }
+    }
+
+    pub(super) fn language(self) -> &'static str {
+        self.0
     }
 
     pub(super) fn get(self, key: &'static str) -> &'static str {
-        debug_assert!(self.0.contains_key(key), "missing ANR text: {key}");
-        self.0.get(key).map_or(key, String::as_str)
+        debug_assert!(self.1.contains_key(key), "missing ANR text: {key}");
+        self.1.get(key).map_or(key, String::as_str)
     }
 
     /// The text of `key` with `{name}` replaced by `value`.
@@ -77,6 +81,7 @@ pub(super) fn explain(t: Text, failure: &Failure) -> String {
 pub(super) fn translated(t: Text, progress: Progress) -> Progress {
     Arc::new(move |step| {
         let phase = match step.phase {
+            "checking" => "phase_checking",
             "connecting" => "phase_connecting",
             "downloading" => "phase_downloading",
             _ => "phase_extracting",

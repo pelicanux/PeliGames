@@ -2,44 +2,26 @@
 use crate::{
     component::Package,
     failure::{Failure, Result},
+    origin::{Asset, Origin, Release},
 };
-use peligames_addon_kit::protocol::TransferProgress;
-use serde::Deserialize;
+use peligames_addon_kit::{managed::Versions, protocol::TransferProgress};
 use std::{
     fs,
     io::{self, Cursor},
     path::{Path, PathBuf},
-    sync::Arc,
-    time::{Duration, Instant},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
-const RELEASES: &str = "https://api.github.com/repos/apex-compute/ANR/releases";
 const MIB: u64 = 1024 * 1024;
 
 pub type Progress = Arc<dyn Fn(TransferProgress) + Send + Sync>;
 
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    browser_download_url: String,
-}
-
-#[derive(Deserialize)]
-struct Release {
-    #[serde(default)]
-    draft: bool,
-    tag_name: String,
-    assets: Vec<Asset>,
-}
-
-impl Release {
-    fn asset(&self, matches: impl Fn(&str) -> bool) -> Option<&Asset> {
-        self.assets.iter().find(|asset| matches(&asset.name))
-    }
-}
-
 struct Archive {
     url: String,
+    size: u64,
     limit: u64,
     /// Folder of a ZIP inside the package; the recorder is a single tar.gz.
     folder: Option<&'static str>,
@@ -50,17 +32,18 @@ struct Offer {
     archives: Vec<Archive>,
 }
 
-/// The newest release that has everything the package needs.
-fn offer(package: Package, releases: &[Release]) -> Option<Offer> {
+/// Every release that has everything the package needs, newest first.
+fn offers(package: Package, releases: &[Release]) -> impl Iterator<Item = Offer> {
     let archive = |asset: &Asset, limit, folder| Archive {
         url: asset.browser_download_url.clone(),
+        size: asset.size,
         limit,
         folder,
     };
     releases
         .iter()
         .filter(|release| !release.draft)
-        .find_map(|release| match package {
+        .filter_map(move |release| match package {
             Package::Anr => {
                 let full = release.asset(|name| name.ends_with("-full.zip"))?;
                 let addon = release.asset(|name| name.ends_with("-addon.zip"))?;
@@ -86,25 +69,87 @@ fn offer(package: Package, releases: &[Release]) -> Option<Offer> {
         })
 }
 
-pub async fn fetch(root: PathBuf, package: Package, progress: Progress) -> Result<()> {
-    let network = |error: reqwest::Error| Failure::Network(error.to_string());
-    let client = reqwest::Client::builder()
-        .user_agent("PeliGames")
-        .timeout(Duration::from_secs(180))
-        .build()
-        .map_err(network)?;
-    notify(&progress, "connecting", 0, None);
-    let list = bytes(&client, RELEASES, 4 * MIB, &progress).await?;
-    let releases: Vec<Release> =
-        serde_json::from_slice(&list).map_err(|e| Failure::Network(e.to_string()))?;
-    let offer = offer(package, &releases).ok_or(Failure::NoRelease)?;
+/// Asks for the newest version of each package and remembers the answer.
+pub async fn check(origin: &dyn Origin, root: &Path) -> Result<()> {
+    let releases = origin.releases().await?;
+    remember(root, &releases)
+}
+
+fn remember(root: &Path, releases: &[Release]) -> Result<()> {
+    let latest = Package::ALL.into_iter().filter_map(|package| {
+        let newest = offers(package, releases).next()?;
+        Some((package.name().to_owned(), newest.version))
+    });
+    Ok(Versions::answered(latest).save(&versions_file(root))?)
+}
+
+pub fn versions(root: &Path) -> Option<Versions> {
+    Versions::read(&versions_file(root))
+}
+
+fn versions_file(root: &Path) -> PathBuf {
+    root.join("latest-versions.json")
+}
+
+/// Which version to download.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    Newest,
+    /// The one that is stored, or the newest when the project no longer publishes it.
+    Stored,
+}
+
+/// A package that arrived whole, in memory.
+pub struct Fetched {
+    package: Package,
+    version: String,
+    archives: Vec<(Option<&'static str>, Vec<u8>)>,
+}
+
+/// Leaves nothing behind when it is dropped before the end.
+pub async fn fetch(
+    origin: &dyn Origin,
+    root: &Path,
+    package: Package,
+    wanted: Wanted,
+    progress: &Progress,
+) -> Result<Fetched> {
+    notify(progress, "connecting", 0, None);
+    let releases = origin.releases().await?;
+    // The download matters more than remembering which versions there are.
+    let _ = remember(root, &releases);
+    let stored = package.version(root).filter(|_| wanted == Wanted::Stored);
+    let same = offers(package, &releases).find(|offer| Some(&offer.version) == stored.as_ref());
+    let offer = same
+        .or_else(|| offers(package, &releases).next())
+        .ok_or(Failure::NoRelease)?;
+
+    let sizes = offer.archives.iter().map(|archive| archive.size);
+    let total = sizes.clone().all(|size| size > 0).then(|| sizes.sum());
+    let received = Arc::new(AtomicU64::new(0));
+    notify(progress, "downloading", 0, total);
     let mut archives = Vec::new();
     for archive in offer.archives {
-        let content = bytes(&client, &archive.url, archive.limit, &progress).await?;
+        let (received, progress) = (received.clone(), progress.clone());
+        let arrived = Arc::new(move |size| {
+            let received = received.fetch_add(size, Ordering::Relaxed) + size;
+            notify(&progress, "downloading", received, total);
+        });
+        let content = origin.file(archive.url, archive.limit, arrived).await?;
         archives.push((archive.folder, content));
     }
-    notify(&progress, "extracting", 0, None);
-    store(&root, package, &offer.version, &archives)
+    Ok(Fetched {
+        package,
+        version: offer.version,
+        archives,
+    })
+}
+
+impl Fetched {
+    pub fn store(self, root: &Path, progress: &Progress) -> Result<()> {
+        notify(progress, "extracting", 0, None);
+        store(root, self.package, &self.version, &self.archives)
+    }
 }
 
 /// The stored package is replaced only by a complete one.
@@ -165,41 +210,6 @@ fn unzip(bytes: &[u8], folder: &Path) -> Result<()> {
     Ok(())
 }
 
-async fn bytes(
-    client: &reqwest::Client,
-    url: &str,
-    limit: u64,
-    progress: &Progress,
-) -> Result<Vec<u8>> {
-    let network = |error: reqwest::Error| Failure::Network(error.to_string());
-    let too_large = || Failure::Package("larger than the size limit".into());
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(network)?;
-    let total = response.content_length();
-    if total.is_some_and(|total| total > limit) {
-        return Err(too_large());
-    }
-    let mut bytes = Vec::new();
-    let mut last = Instant::now();
-    notify(progress, "downloading", 0, total);
-    while let Some(chunk) = response.chunk().await.map_err(network)? {
-        if bytes.len() as u64 + chunk.len() as u64 > limit {
-            return Err(too_large());
-        }
-        bytes.extend_from_slice(&chunk);
-        if last.elapsed() >= Duration::from_millis(200) {
-            notify(progress, "downloading", bytes.len() as u64, total);
-            last = Instant::now();
-        }
-    }
-    notify(progress, "downloading", bytes.len() as u64, total);
-    Ok(bytes)
-}
-
 fn notify(progress: &Progress, phase: &'static str, downloaded: u64, total: Option<u64>) {
     progress(TransferProgress {
         phase,
@@ -211,8 +221,7 @@ fn notify(progress: &Progress, phase: &'static str, downloaded: u64, total: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixture::Fixture;
-    use std::io::Write;
+    use crate::fixture::{Fixture, zip};
 
     fn releases(json: serde_json::Value) -> Vec<Release> {
         serde_json::from_value(json).unwrap()
@@ -242,21 +251,11 @@ mod tests {
                 &["nr-record-1.2-windows.zip", "nr-record-1.2-linux.tar.gz"]
             ),
         ]));
-        let anr = offer(Package::Anr, &list).unwrap();
+        let newest = |package, list| offers(package, list).next();
+        let anr = newest(Package::Anr, &list).unwrap();
         assert_eq!((anr.version.as_str(), anr.archives.len()), ("good", 2));
-        assert_eq!(offer(Package::Recorder, &list).unwrap().version, "1.2");
-        assert!(offer(Package::Anr, &list[..2]).is_none());
-    }
-
-    fn zip(files: &[&str]) -> Vec<u8> {
-        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for name in files {
-            writer
-                .start_file(*name, zip::write::FileOptions::default())
-                .unwrap();
-            writer.write_all(b"new").unwrap();
-        }
-        writer.finish().unwrap().into_inner()
+        assert_eq!(newest(Package::Recorder, &list).unwrap().version, "1.2");
+        assert!(newest(Package::Anr, &list[..2]).is_none());
     }
 
     #[test]
