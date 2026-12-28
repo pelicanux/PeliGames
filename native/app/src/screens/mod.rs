@@ -239,10 +239,6 @@ impl Render for Shell {
                     s.dock.scrollbar.drag_to(f32::from(e.position.y));
                     cx.notify();
                 }
-                if s.maintenance.log.scroll.drag.is_some() {
-                    s.maintenance.log.scroll.drag_to(f32::from(e.position.y));
-                    cx.notify();
-                }
                 s.drag_winetricks_scrollbar(f32::from(e.position.y), cx);
                 if s.details_runtime.active_scrollbar {
                     s.details_runtime.scrollbar.drag_to(f32::from(e.position.y));
@@ -263,9 +259,6 @@ impl Render for Shell {
             .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, _, cx| {
                 if e.button == MouseButton::Left {
                     if s.dock.scrollbar.end_thumb_drag() {
-                        cx.notify();
-                    }
-                    if s.maintenance.log.scroll.end_thumb_drag() {
                         cx.notify();
                     }
                     s.release_winetricks_scrollbar(cx);

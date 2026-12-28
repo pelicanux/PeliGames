@@ -117,6 +117,19 @@ impl Shell {
                     cx.stop_propagation();
                 }),
             )
+            // This layer covers the window, so the thumb is followed from here.
+            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
+                let scroll = &s.maintenance.log.scroll;
+                if scroll.drag.is_some() {
+                    scroll.drag_to(f32::from(event.position.y));
+                    cx.notify();
+                }
+            }))
+            .capture_any_mouse_up(cx.listener(|s, event: &MouseUpEvent, _, cx| {
+                if event.button == MouseButton::Left && s.maintenance.log.scroll.end_thumb_drag() {
+                    cx.notify();
+                }
+            }))
             .child(
                 div()
                     .id("launcher-log-dialog")
@@ -312,3 +325,6 @@ fn log_text(output: String, failure: bool) -> StyledText {
         .collect::<Vec<_>>();
     StyledText::new(output).with_highlights(highlights)
 }
+
+#[cfg(test)]
+mod tests;
