@@ -1,6 +1,8 @@
 //! Drives the mode with the keyboard over a private profile.
+mod carousel;
 mod game;
 mod library;
+use super::metrics::Metrics;
 use crate::{
     navigation::Route,
     screens::appimage::tests::{Computer, Profile, launcher},
@@ -100,6 +102,14 @@ impl<'a> Mode<'a> {
         self.cx.run_until_parked();
     }
 
+    /// Draws the frames until nothing moves: no display asks for them here.
+    pub fn settle(&mut self) {
+        for _ in 0..4 {
+            self.wait(100);
+            self.change(|_, _| {});
+        }
+    }
+
     pub fn active(&mut self) -> bool {
         self.shell
             .read_with(self.cx, |shell, cx| shell.full_screen.read(cx).is_active())
@@ -128,7 +138,8 @@ pub(super) fn assert_ring_around(mode: &mut Mode, target: &'static str) {
     let ring = mode.cx.debug_bounds(RING).expect("the ring is always shown");
     let target = mode.cx.debug_bounds(target).expect("the focused target is drawn");
     let near = |a: Pixels, b: Pixels| (a - b).abs() < px(1.);
-    let expected: Bounds<Pixels> = target.dilate(px(6.));
+    let screen = mode.cx.update(|window, _| window.viewport_size());
+    let expected: Bounds<Pixels> = target.dilate(px(6. * Metrics::new(screen).scale));
     assert!(
         near(ring.left(), expected.left()) && near(ring.top(), expected.top())
             && near(ring.right(), expected.right()) && near(ring.bottom(), expected.bottom()),

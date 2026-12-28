@@ -2,6 +2,8 @@
 //!
 //! It is another presentation of the same library: games, artwork, texts and actions belong to
 //! the shell, which this screen reads and asks through `Event`.
+mod cards;
+mod carousel;
 mod game;
 mod hints;
 mod host;
@@ -9,9 +11,11 @@ mod input;
 mod layout;
 mod library;
 mod metrics;
+mod motion;
 mod notice;
 mod options;
 mod parts;
+mod spotlight;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 mod window_state;
@@ -193,8 +197,7 @@ impl FullScreen {
     fn point(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         if !self.nav().is(id) {
             self.nav().focus(id);
-            // What is under the mouse is already in view; moving it would change the target.
-            self.library.keep_scroll();
+            self.library.pointed = true;
             cx.notify();
         }
     }
