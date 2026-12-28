@@ -2689,6 +2689,198 @@
           "target": "@msfs/Community/livery-a320/layout.json"
         }
       ]
+    },
+    {
+      "domain": "kerbalspaceprogram",
+      "name": "Kerbal Space Program",
+      "module_version": "1.0.0",
+      "nexus_game_id": 272,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-kerbalspaceprogram/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Pack/GameData/Example/Example.cfg",
+          "target": "GameData/Example/Example.cfg"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "rimworld",
+      "name": "RimWorld",
+      "module_version": "1.0.0",
+      "nexus_game_id": 424,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-rimworld/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/About/About.xml",
+          "target": "Mods/Example/About/About.xml"
+        },
+        {
+          "source": "Example/Defs/things.xml",
+          "target": "Mods/Example/Defs/things.xml"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "starbound",
+      "name": "Starbound",
+      "module_version": "1.0.0",
+      "nexus_game_id": 242,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-starbound/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/example.pak",
+          "target": "mods/example.pak"
+        },
+        {
+          "source": "Folder/_metadata",
+          "target": "mods/Folder/_metadata"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "survivingmars",
+      "name": "Surviving Mars",
+      "module_version": "1.0.0",
+      "nexus_game_id": 2347,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-survivingmars/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/ModContent.hpk",
+          "target": "@roaming/Surviving Mars/mods/Example/ModContent.hpk"
+        },
+        {
+          "source": "Example/metadata.lua",
+          "target": "@roaming/Surviving Mars/mods/Example/metadata.lua"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "torchlight2",
+      "name": "Torchlight II",
+      "module_version": "1.0.0",
+      "nexus_game_id": 251,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-torchlight2/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/Example.mod",
+          "target": "@documents/My Games/runic games/torchlight 2/mods/Example/Example.mod"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "grimrock",
+      "name": "Legend of Grimrock",
+      "module_version": "1.0.0",
+      "nexus_game_id": 161,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-grimrock/src/index.js"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/Dungeons/example.dat",
+          "target": "@documents/Almost Human/Legend of Grimrock/Dungeons/example.dat"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "nomanssky",
+      "name": "No Man’s Sky",
+      "module_version": "1.0.0",
+      "nexus_game_id": 1634,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-nomanssky/src/index.ts"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "GAMEDATA/MODS/Example/globals.mbin",
+          "target": "GAMEDATA/MODS/Example/globals.mbin"
+        },
+        {
+          "source": "Old/example.pak",
+          "target": "GAMEDATA/PCBANKS/MODS/example.pak"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "slaythespire2",
+      "name": "Slay the Spire 2",
+      "module_version": "1.0.0",
+      "nexus_game_id": 8916,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-slaythespire2/index.js",
+        "https://www.nexusmods.com/site/mods/1727"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "Example/Example.dll",
+          "target": "mods/Example/Example.dll"
+        },
+        {
+          "source": "Example/Example.json",
+          "target": "mods/Example/Example.json"
+        }
+      ],
+      "runtime_verified": false
+    },
+    {
+      "domain": "pathfinderkingmaker",
+      "name": "Pathfinder: Kingmaker",
+      "module_version": "1.0.0",
+      "nexus_game_id": 2607,
+      "vortex_status": "confirmed",
+      "vortex_evidence": [
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-pathfinderkingmaker/src/index.js",
+        "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-umm/src/common.ts"
+      ],
+      "route_sample_kind": "synthetic_documented_layout",
+      "route_cases": [
+        {
+          "source": "UnityModManager/UnityModManager.exe",
+          "target": "UnityModManager/UnityModManager.exe"
+        },
+        {
+          "source": "CoolMod/Info.json",
+          "target": "Mods/CoolMod/Info.json"
+        },
+        {
+          "source": "CoolMod/CoolMod.dll",
+          "target": "Mods/CoolMod/CoolMod.dll"
+        }
+      ],
+      "runtime_verified": false
     }
   ]
 }

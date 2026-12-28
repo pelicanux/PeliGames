@@ -9901,5 +9901,508 @@
       "Diferenças: o pacote mantém o nome da sua pasta (a extensão renomeia para AAA-<id> conforme a página de ordem de carga); a mesclagem de aircraft.cfg e localizações e o instalador de substituição com layout.json da extensão não são feitos. Versão Steam; a da Microsoft Store não existe no Linux."
     ],
     "rejected_prefixes": []
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "kerbalspaceprogram",
+    "name": "Kerbal Space Program",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "KSP_x64.exe",
+    "required": [
+      "KSP_x64.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "220200",
+    "destinations": [
+      "GameData"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "GameData/",
+        "target": "GameData/",
+        "search": true
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-kerbalspaceprogram/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: tudo vai para GameData, a pasta de mods do jogo.",
+      "Vale para a versão Windows, pelo Proton; a versão nativa do Linux não é suportada."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "GameData/",
+      "unless": [],
+      "binaries": true
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "rimworld",
+    "name": "RimWorld",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "RimWorldWin64.exe",
+    "required": [
+      "RimWorldWin64.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "294100",
+    "destinations": [
+      "Mods"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "manifest",
+        "marker": "About/About.xml",
+        "target": "Mods/"
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-rimworld/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: cada mod (pasta com About/About.xml) fica numa pasta própria em Mods. A ordem e a ativação são feitas na tela de mods do jogo.",
+      "Vale para a versão Windows, pelo Proton; a versão nativa do Linux não é suportada."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "Mods/",
+      "unless": [
+        "about.xml"
+      ],
+      "binaries": true
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "starbound",
+    "name": "Starbound",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "win64/starbound.exe",
+    "required": [
+      "win64/starbound.exe",
+      "assets/packed.pak"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "211820",
+    "destinations": [
+      "mods"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "mods/",
+        "target": "mods/",
+        "search": true
+      },
+      {
+        "kind": "extension",
+        "extension": ".pak",
+        "target": "mods/",
+        "root_only": false
+      },
+      {
+        "kind": "manifest",
+        "marker": "_metadata",
+        "target": "mods/"
+      },
+      {
+        "kind": "manifest",
+        "marker": ".metadata",
+        "target": "mods/"
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-starbound/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: os mods vão para a pasta mods do jogo, em arquivos .pak ou em pastas com _metadata.",
+      "Vale para a versão Windows, pelo Proton; a versão nativa do Linux usa outra pasta e não é suportada."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "mods/",
+      "unless": [
+        ".pak",
+        "metadata"
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "survivingmars",
+    "name": "Surviving Mars",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "MarsSteam.exe",
+    "required": [
+      "MarsSteam.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "464920",
+    "destinations": [
+      "@roaming/Surviving Mars/mods"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "manifest",
+        "marker": "ModContent.hpk",
+        "target": "@roaming/Surviving Mars/mods/"
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-survivingmars/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: cada mod (pasta com ModContent.hpk) vai para a pasta de mods do jogo no prefixo. Ative os mods na tela de mods do jogo.",
+      "Reconhece a versão da Steam (MarsSteam.exe); as versões GOG e Epic usam outro executável e não são suportadas."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "@roaming/Surviving Mars/mods/",
+      "unless": [
+        "modcontent.hpk"
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "torchlight2",
+    "name": "Torchlight II",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "ModLauncher.exe",
+    "required": [
+      "ModLauncher.exe",
+      "Torchlight2.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "200710",
+    "destinations": [
+      "@documents/My Games/runic games/torchlight 2/mods"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "anchor",
+        "suffix": ".mod",
+        "target": "@documents/My Games/runic games/torchlight 2/mods/",
+        "folder": true
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-torchlight2/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: cada arquivo .mod vai para uma pasta própria na pasta de mods do jogo, e o jogo é aberto pelo ModLauncher, onde os mods são ativados.",
+      "Um pacote com vários .mod usa a pasta do primeiro deles. Vale para a versão Windows, pelo Proton; a versão nativa do Linux usa outra pasta e não é suportada."
+    ],
+    "rejected_prefixes": []
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "grimrock",
+    "name": "Legend of Grimrock",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "grimrock.exe",
+    "required": [
+      "grimrock.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "207170",
+    "destinations": [
+      "@documents/Almost Human/Legend of Grimrock/Dungeons"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "Dungeons/",
+        "target": "@documents/Almost Human/Legend of Grimrock/Dungeons/",
+        "search": true
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-grimrock/src/index.js"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: as masmorras (.dat) vão para a pasta Dungeons do jogo, em Documentos no prefixo.",
+      "Vale para a versão Windows, pelo Proton; a versão nativa do Linux usa outra pasta e não é suportada."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "@documents/Almost Human/Legend of Grimrock/Dungeons/",
+      "unless": [],
+      "flat": true,
+      "extensions": [
+        ".dat"
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "nomanssky",
+    "name": "No Man’s Sky",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "Binaries/NMS.exe",
+    "required": [
+      "Binaries/NMS.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "275850",
+    "destinations": [
+      "GAMEDATA/MODS",
+      "GAMEDATA/PCBANKS/MODS"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "GAMEDATA/PCBANKS/MODS/",
+        "target": "GAMEDATA/PCBANKS/MODS/",
+        "search": true
+      },
+      {
+        "kind": "prefix",
+        "source": "GAMEDATA/MODS/",
+        "target": "GAMEDATA/MODS/",
+        "search": true
+      },
+      {
+        "kind": "extension",
+        "extension": ".pak",
+        "target": "GAMEDATA/PCBANKS/MODS/",
+        "root_only": false
+      },
+      {
+        "kind": "prefix",
+        "source": "MODS/",
+        "target": "GAMEDATA/MODS/",
+        "search": true
+      }
+    ],
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-nomanssky/src/index.ts"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: os mods vão para GAMEDATA/MODS, e os pacotes antigos em .pak para GAMEDATA/PCBANKS/MODS.",
+      "A extensão renomeia GAMEDATA/PCBANKS/DISABLEMODS.TXT para liberar os mods; aqui isso não é feito: se o arquivo existir, apague-o ou renomeie-o. Injetores em .dll (pasta Binaries) também não são instalados."
+    ],
+    "rejected_prefixes": [],
+    "loose_fallback": {
+      "target": "GAMEDATA/MODS/",
+      "unless": [
+        ".pak",
+        ".dll",
+        ".exe"
+      ]
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "slaythespire2",
+    "name": "Slay the Spire 2",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "SlayTheSpire2.exe",
+    "required": [
+      "SlayTheSpire2.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "2868840",
+    "destinations": [
+      "mods"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "mods/",
+        "target": "mods/",
+        "search": true
+      },
+      {
+        "kind": "anchor",
+        "suffix": ".pck",
+        "target": "mods/",
+        "folder": true
+      },
+      {
+        "kind": "anchor",
+        "suffix": ".dll",
+        "target": "mods/",
+        "folder": true
+      }
+    ],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-slaythespire2/index.js",
+      "https://www.nexusmods.com/site/mods/1727"
+    ],
+    "credits": [
+      "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: cada mod (.dll/.pck) vai para uma pasta com o nome dele em mods, a pasta do carregador de mods do próprio jogo.",
+      "Pacotes que trocam arquivos do jogo (data_sts2_windows_x86_64) e saves não são instalados. O jogo guarda os saves com mods separados dos normais. Vale para a versão Windows, pelo Proton; a versão nativa do Linux não é suportada."
+    ],
+    "rejected_prefixes": []
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "pathfinderkingmaker",
+    "name": "Pathfinder: Kingmaker",
+    "platform": "proton",
+    "engine": "deployment",
+    "executable": "Kingmaker.exe",
+    "required": [
+      "Kingmaker.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "steam_id": "640820",
+    "destinations": [
+      "Mods",
+      "UnityModManager"
+    ],
+    "allowed_files": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "UnityModManager/",
+        "target": "UnityModManager/",
+        "search": true
+      },
+      {
+        "kind": "prefix",
+        "source": "Mods/",
+        "target": "Mods/",
+        "search": true
+      },
+      {
+        "kind": "manifest",
+        "marker": "Info.json",
+        "target": "Mods/"
+      }
+    ],
+    "loose_fallback": {
+      "target": "Mods/",
+      "unless": [],
+      "binaries": true
+    },
+    "sources": [
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-pathfinderkingmaker/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-umm/src/common.ts",
+      "https://github.com/IDCs/unity-mod-manager/releases/tag/0.24.2"
+    ],
+    "credits": [
+      "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Como na extensão Vortex: mods do Unity Mod Manager (pasta com Info.json) em Mods. O Unity Mod Manager vai para a pasta UnityModManager do jogo e aparece como ferramenta: abra-o, escolha o jogo e clique em Install. No modo Doorstop o winhttp.dll recebe override n,b no Proton."
+    ],
+    "rejected_prefixes": [],
+    "tools": [
+      {
+        "name": "Unity Mod Manager",
+        "executable": "UnityModManager/UnityModManager.exe"
+      }
+    ],
+    "dll_overrides": [
+      {
+        "name": "winhttp",
+        "file": "winhttp.dll"
+      }
+    ],
+    "frameworks": [
+      {
+        "name": "Unity Mod Manager",
+        "mod_id": 0,
+        "url": "https://www.nexusmods.com/site/mods/21",
+        "required_files": [
+          "Kingmaker_Data/Managed/UnityModManager/UnityModManager.dll"
+        ],
+        "for_paths": [
+          "Mods/"
+        ]
+      }
+    ],
+    "downloads": [
+      {
+        "name": "Unity Mod Manager",
+        "repository": "IDCs/unity-mod-manager",
+        "tag": "0.24.2",
+        "prefix": "UnityModManager",
+        "present": [
+          "UnityModManager/UnityModManager.exe"
+        ]
+      }
+    ]
   }
 ]
