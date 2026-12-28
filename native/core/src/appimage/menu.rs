@@ -1,5 +1,5 @@
 //! Menu entries of the installed AppImage. One that was only opened never adds itself.
-use super::Layout;
+use super::{Layout, remove_file};
 use crate::desktop_shortcuts::{desktop_value, exec_arg};
 use std::{fs, path::Path};
 
@@ -44,7 +44,21 @@ pub fn register(layout: &Layout, icon: &[u8]) -> Result<(), String> {
         );
         replace(&applications.join(entry.file), text.as_bytes())?;
     }
+    remove_old_icons(layout);
     Ok(())
+}
+
+/// Versions up to 0.5.5 kept the icon in a folder of its own, beside the installation. Nothing
+/// uses it once the entries point at the new one. Files of the user's own keep the folder.
+fn remove_old_icons(layout: &Layout) {
+    let folder = layout.data.join("peligames");
+    if !fs::symlink_metadata(&folder).is_ok_and(|metadata| metadata.is_dir()) {
+        return;
+    }
+    for name in ["appimage-icon.svg", "appimage-icon.png"] {
+        remove_file(&folder.join(name));
+    }
+    let _ = fs::remove_dir(&folder);
 }
 
 /// Desktops watch these folders, so a file that is already right stays untouched.

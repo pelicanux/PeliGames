@@ -3,6 +3,7 @@
 //! ```text
 //! ~/.local/share/PeliGames/app/        contents of the AppImage, run through AppRun
 //! ~/.local/share/PeliGames/peligames   command that the menus and shortcuts call
+//! ~/.local/share/PeliGames/icon.svg    icon of the menu entries
 //! ~/.local/bin/peligames               link to that command, for the terminal
 //! ```
 //!
@@ -75,7 +76,7 @@ impl Layout {
     }
 
     fn icon(&self) -> PathBuf {
-        self.data.join("peligames/appimage-icon.svg")
+        self.root().join("icon.svg")
     }
 }
 

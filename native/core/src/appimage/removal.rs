@@ -58,7 +58,7 @@ impl Removal {
             ..layout.clone()
         };
         let commands = [layout.command(), real.command()];
-        let mut paths = vec![real.root(), real.icon()];
+        let mut paths = vec![real.root()];
         paths.extend(shortcuts(&real, &commands)?);
         paths.extend(
             ["peligames", "pelinstall"]

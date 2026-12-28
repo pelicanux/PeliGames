@@ -186,7 +186,6 @@ fn a_removal_lists_only_what_belongs_to_the_installation() {
 
     let mut expected = vec![
         layout.root(),
-        layout.icon(),
         layout.bin.join("peligames"),
         layout.applications().join("peligames-appimage.desktop"),
         layout.applications().join("pelinstall-appimage.desktop"),
@@ -232,11 +231,36 @@ fn a_removal_takes_paths_literally_and_does_not_follow_links() {
     let removal = Removal::installed(&layout).unwrap();
     assert!(removal.command(i32::MAX as u32).status().unwrap().success());
     assert!(!layout.root().exists() && kept.exists());
+}
 
-    // A folder of the installation that is a link may lead anywhere.
-    symlink(kept.parent().unwrap(), layout.data.join("peligames")).unwrap();
-    fs::write(folder.0.join("games/appimage-icon.svg"), "").unwrap();
-    assert!(Removal::installed(&layout).unwrap_err().contains("link"));
+#[test]
+fn the_old_icon_folder_leaves_once_the_menu_has_the_new_icon() {
+    let folder = Folder::new("icon");
+    let layout = folder.layout();
+    let old = layout.data.join("peligames");
+    let fill = |target: &Path| {
+        fs::create_dir_all(target).unwrap();
+        for name in ["appimage-icon.svg", "appimage-icon.png"] {
+            fs::write(target.join(name), "").unwrap();
+        }
+    };
+    fill(&old);
+    register(&layout, b"<svg/>").unwrap();
+    assert!(!old.exists());
+    let menu = read(layout.applications().join("peligames-appimage.desktop"));
+    assert!(menu.contains(&format!("Icon={}\n", layout.icon().display())) && layout.icon().is_file());
+
+    // Files of the user's own stay, and a link may lead anywhere.
+    fill(&old);
+    fs::write(old.join("own"), "").unwrap();
+    register(&layout, b"<svg/>").unwrap();
+    assert!(old.join("own").is_file() && !old.join("appimage-icon.svg").exists());
+    fs::remove_dir_all(&old).unwrap();
+    let elsewhere = folder.0.join("elsewhere");
+    fill(&elsewhere);
+    symlink(&elsewhere, &old).unwrap();
+    register(&layout, b"<svg/>").unwrap();
+    assert!(elsewhere.join("appimage-icon.svg").is_file());
 }
 
 #[test]
