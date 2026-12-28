@@ -1,4 +1,4 @@
-use super::*;
+use super::{job::Way, *};
 use serde_json::json;
 
 pub(super) struct Request {
@@ -74,12 +74,12 @@ impl Panel {
         }
         let action_id = action.as_ref().map(|action| action.id.clone());
         let preview_request = self.id == "mangohud" && action_id.as_deref() == Some("preview.toggle");
+        self.pointer.request_started(action_id.as_deref());
         self.request = Some(Request { id: action_id, job: false, started: std::time::Instant::now() });
         self.stale = false;
         self.busy = self.view.is_none();
         if !silent || action.is_some() {
             self.progress = None;
-            self.cancel_mangohud_download = false;
             self.menu = None;
             self.confirmation = None;
         }
@@ -220,25 +220,16 @@ impl Panel {
                                 result
                             }
                         });
-                        let mut can_cancel = false;
                         while let Err(std::sync::mpsc::TryRecvError::Empty) = receiver.try_recv() {
-                            if let Ok(mut status) = status.lock()
-                                && let Some(progress) = status.take()
-                            {
-                                let downloading = progress.phase == "downloading";
-                                let _ = this.update(cx, |s, cx| {
-                                    if downloading != can_cancel {
-                                        s.cancel_mangohud_download = downloading;
-                                    }
-                                    let report = super::transfer::Report {
-                                        phase: mangohud_phase(progress.phase, pt).into(),
-                                        done: progress.downloaded,
-                                        total: (progress.total > 0).then_some(progress.total),
-                                    };
-                                    s.progress.get_or_insert_default().update(report, std::time::Instant::now());
-                                    cx.notify();
-                                });
-                                can_cancel = downloading;
+                            let progress = status.lock().ok().and_then(|mut status| status.take());
+                            if let Some(progress) = progress {
+                                let stop = (progress.phase == "downloading").then_some(Way::SystemComponent);
+                                let report = super::transfer::Report {
+                                    phase: mangohud_phase(progress.phase, pt).into(),
+                                    done: progress.downloaded,
+                                    total: (progress.total > 0).then_some(progress.total),
+                                };
+                                let _ = this.update(cx, |s, cx| s.job_reported(Some(report), stop, cx));
                             }
                             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
                         }
@@ -263,7 +254,7 @@ impl Panel {
                         {
                             let _ = this.update(cx, |s, cx| s.show_started_job(view, cx));
                         }
-                        result = service.follow(job, &this, cx).await?;
+                        result = service.follow(job, &context, &this, cx).await?;
                     }
                     if mochi_shortcut && let Some(shortcut) = result.get("dlssnr_menu_shortcut") {
                         let (_, game) = binding.clone().ok_or("Game context unavailable")?;
@@ -314,7 +305,7 @@ impl Panel {
                 if let Some(id) = request.and_then(|request| request.id) {
                     s.pending_ranges.remove(&id);
                 }
-                s.cancel_mangohud_download = false;
+                s.stop = Default::default();
                 match result {
                     Ok((session, view)) => {
                         let requested = s.requested_category.take();

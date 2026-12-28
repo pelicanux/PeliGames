@@ -1,4 +1,5 @@
 //! What the running job of a panel reports, and how fast its download goes.
+use crate::widgets::{format_transfer_bytes, progress_outline::Progress};
 use std::{
     collections::VecDeque,
     time::{Duration, Instant},
@@ -17,12 +18,20 @@ pub(super) struct Report {
     pub(super) total: Option<u64>,
 }
 
+impl Report {
+    fn fraction(&self) -> Option<f64> {
+        let total = self.total.filter(|total| *total > 0)?;
+        Some((self.done as f64 / total as f64).min(1.))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Transfer {
     report: Report,
     samples: VecDeque<(Instant, u64)>,
     /// Bytes per second.
     speed: Option<u64>,
+    line: Option<Progress>,
 }
 
 impl Transfer {
@@ -40,6 +49,7 @@ impl Transfer {
         let speed = (elapsed >= SHORTEST)
             .then(|| ((report.done - before) as f64 / elapsed.as_secs_f64()) as u64)
             .filter(|speed| *speed > 0);
+        self.line = Some(self.line_to(report.fraction(), now));
         let changed = report != self.report || speed != self.speed;
         self.report = report;
         self.speed = speed;
@@ -50,15 +60,48 @@ impl Transfer {
         &self.report
     }
 
-    pub(super) fn speed(&self) -> Option<u64> {
-        self.speed
-    }
-
     /// `None` while the end is not known.
     pub(super) fn percent(&self) -> Option<u64> {
-        let total = self.report.total.filter(|total| *total > 0)?;
-        Some((u128::from(self.report.done) * 100 / u128::from(total)).min(100) as u64)
+        self.report.fraction().map(|fraction| (fraction * 100.) as u64)
     }
+
+    /// `None` before the first report.
+    pub(super) fn line(&self) -> Option<Progress> {
+        self.line
+    }
+
+    fn line_to(&self, fraction: Option<f64>, now: Instant) -> Progress {
+        let Some(to) = fraction.map(|fraction| fraction as f32) else {
+            return match self.line {
+                Some(line @ Progress::Unknown { .. }) => line,
+                _ => Progress::Unknown { since: now },
+            };
+        };
+        match self.line {
+            Some(line @ Progress::Known { to: before, .. }) if before == to => line,
+            Some(line @ Progress::Known { .. }) => Progress::Known { from: line.shown(now), to, since: now },
+            _ => Progress::Known { from: 0., to, since: now },
+        }
+    }
+
+    /// The percentage and the speed. Without a known end, the phase and how much has arrived.
+    pub(super) fn text(&self, portuguese: bool) -> String {
+        let speed = self.speed.map(|speed| format!("{}/s", size(speed, portuguese)));
+        let first = match self.percent() {
+            Some(percent) => format!("{percent}%"),
+            None if self.report.done > 0 => size(self.report.done, portuguese),
+            None => return phase(&self.report.phase, portuguese).into(),
+        };
+        [first].into_iter().chain(speed).collect::<Vec<_>>().join(" · ")
+    }
+}
+
+/// The longest text of a transfer, to keep the width of a button while the numbers change.
+pub(super) const WIDEST: &str = "100% · 888.8 MB/s";
+
+pub(super) fn size(bytes: u64, portuguese: bool) -> String {
+    let text = format_transfer_bytes(bytes as f64);
+    if portuguese { text.replace('.', ",") } else { text }
 }
 
 /// The name of a phase in the language of the person. Services send either a text of theirs or
@@ -93,24 +136,56 @@ mod tests {
         let mut transfer = Transfer::default();
         assert!(transfer.update(report("downloading", 0), at(0)));
         assert!(transfer.update(report("downloading", 100), at(250)));
-        assert_eq!(transfer.speed(), None);
+        assert_eq!(transfer.speed, None);
         transfer.update(report("downloading", 1_000), at(1_000));
-        assert_eq!(transfer.speed(), Some(1_000));
+        assert_eq!(transfer.speed, Some(1_000));
         assert_eq!(transfer.percent(), Some(10));
         assert!(!transfer.update(report("downloading", 1_000), at(1_000)));
 
         // A connection that stops brings the speed down without a new report.
         assert!(transfer.update(report("downloading", 1_000), at(2_000)));
-        assert_eq!(transfer.speed(), Some(500));
+        assert_eq!(transfer.speed, Some(500));
         transfer.update(report("downloading", 1_000), at(6_000));
-        assert_eq!(transfer.speed(), None);
+        assert_eq!(transfer.speed, None);
 
         // Another file or phase starts again.
         transfer.update(report("downloading", 3_000), at(7_000));
         transfer.update(report("downloading", 10), at(7_250));
-        assert_eq!(transfer.speed(), None);
+        assert_eq!(transfer.speed, None);
         assert!(transfer.update(Report { phase: "extracting".into(), ..Default::default() }, at(8_000)));
-        assert_eq!((transfer.speed(), transfer.percent()), (None, None));
+        assert_eq!((transfer.speed, transfer.percent()), (None, None));
+    }
+
+    #[test]
+    fn the_text_has_the_percentage_and_the_speed() {
+        let start = Instant::now();
+        let mut transfer = Transfer::default();
+        transfer.update(Report { phase: "connecting".into(), ..Default::default() }, start);
+        assert_eq!(transfer.text(true), "Conectando…");
+        let part = |done| Report { phase: "downloading".into(), done, total: Some(40_000_000) };
+        transfer.update(part(0), start);
+        assert_eq!(transfer.text(true), "0%");
+        transfer.update(part(18_200_000), start + Duration::from_secs(1));
+        assert_eq!(transfer.text(true), "45% · 18,2 MB/s");
+        assert_eq!(transfer.text(false), "45% · 18.2 MB/s");
+        let unknown = Report { total: None, ..part(20_000_000) };
+        transfer.update(unknown, start + Duration::from_secs(1));
+        assert!(transfer.text(false).starts_with("20.0 MB · "));
+    }
+
+    #[test]
+    fn the_line_continues_from_where_it_is() {
+        let start = Instant::now();
+        let mut transfer = Transfer::default();
+        transfer.update(report("connecting", 0), start);
+        transfer.update(report("connecting", 5_000), start);
+        let later = start + Duration::from_millis(100);
+        let shown = transfer.line().unwrap().shown(later);
+        transfer.update(report("connecting", 8_000), later);
+        assert_eq!(transfer.line().unwrap().shown(later), shown);
+        let same = transfer.line();
+        transfer.update(report("connecting", 8_000), start + Duration::from_secs(1));
+        assert_eq!(transfer.line(), same);
     }
 
     #[test]

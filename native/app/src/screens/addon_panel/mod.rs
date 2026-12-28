@@ -58,9 +58,10 @@ pub struct Panel {
     queued_actions: std::collections::VecDeque<backend::QueuedAction>,
     error: Option<String>,
     progress: Option<transfer::Transfer>,
-    /// The progress was drawn beside the button that started the job.
-    progress_beside_button: bool,
-    cancel_mangohud_download: bool,
+    /// The progress was drawn in the button that started the job.
+    progress_in_button: bool,
+    stop: job::Stop,
+    pointer: controls::Pointer,
     task: Option<Task<()>>,
     refresh_task: Option<Task<()>>,
     refresh_suspended: bool,
@@ -147,8 +148,9 @@ impl Panel {
             queued_actions: Default::default(),
             error: None,
             progress: None,
-            progress_beside_button: false,
-            cancel_mangohud_download: false,
+            progress_in_button: false,
+            stop: Default::default(),
+            pointer: Default::default(),
             task: None,
             refresh_task: None,
             refresh_suspended: false,
@@ -642,7 +644,11 @@ impl Render for Panel {
         let navigation_width = self.navigation_width(width);
         let frameless = self.is_frameless();
         let padding = self.panel_padding(narrow);
-        self.progress_beside_button = false;
+        self.progress_in_button = false;
+        self.pointer.focused = self
+            .control_focus
+            .get(controls::JOB_FOCUS)
+            .is_some_and(|focus| focus.is_focused(window));
         let view = self.view.clone();
         let active_id = view.as_ref().and_then(|v| {
             v.categories
@@ -733,7 +739,7 @@ impl Render for Panel {
         let dialog_open = self.dialog_close_action().is_some();
         if !dialog_open && self.nexus_installing() {
             content = content.child(self.render_nexus_install_progress(cx));
-        } else if self.busy() && !dialog_open && !self.has_own_progress() && !self.progress_beside_button {
+        } else if self.busy() && !dialog_open && !self.has_own_progress() && !self.progress_in_button {
             content = content.child(self.render_page_progress(cx));
         }
         if !dialog_open && let Some(error) = &self.error {

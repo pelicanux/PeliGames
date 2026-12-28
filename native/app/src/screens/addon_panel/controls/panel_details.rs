@@ -31,13 +31,16 @@ impl Panel {
     }
 
     pub(super) fn render_status_strip(
-        &mut self, badge: String, detail: String, success: bool,
+        &mut self, badge: String, detail: String, success: bool, color: Option<Hsla>,
         actions: Vec<Control>, cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
-        let tint = if success { rgb(if p.light { 0x08795e } else { 0x7bcdb4 }) } else { rgb(p.muted) };
+        let success = success.then(|| rgb(if p.light { 0x08795e } else { 0x7bcdb4 }).into());
+        let color = success.or(color);
+        let line = color.map_or(p.line.into(), |color| color.opacity(0.4));
+        let tint = color.unwrap_or(rgb(p.muted).into());
         let mut strip = div().flex().w_full().min_w_0().flex_wrap().items_center().gap(px(8.))
-            .child(div().rounded(px(5.)).border_1().border_color(p.line)
+            .child(div().rounded(px(5.)).border_1().border_color(line)
                 .px(px(6.)).py(px(3.)).text_size(px(11.)).text_color(tint).child(badge))
             .child(div().flex_1().min_w_0().text_size(px(12.)).text_color(rgb(p.muted)).child(detail));
         for action in actions {

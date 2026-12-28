@@ -1,7 +1,11 @@
 //! The card of a downloaded component in each of its states, and the progress beside a button.
 use super::*;
-use crate::screens::addon_panel::{backend::Request, transfer::Report};
-use gpui::{Bounds, Entity, Pixels, VisualTestContext};
+use crate::screens::addon_panel::{
+    backend::Request,
+    job::{Stop, Way},
+    transfer::Report,
+};
+use gpui::{Bounds, Entity, KeyUpEvent, Keystroke, Pixels, VisualTestContext};
 use peligames_addon_kit::managed::{Activity, Component, Operation};
 use std::{
     path::Path,
@@ -12,6 +16,8 @@ const ID: &str = "management.tool";
 const DOWNLOAD: &str = "management.tool.download.primary";
 const DOWNLOAD_BUTTON: &str = "native-action-management.tool.download.primary";
 const DOWNLOAD_PROGRESS: &str = "native-progress-management.tool.download.primary";
+const REPAIR: &str = "management.tool.repair";
+const REPAIR_PROGRESS: &str = "native-progress-management.tool.repair";
 const CHECK_BUTTON: &str = "native-action-management.tool.check";
 const REPAIR_BUTTON: &str = "native-action-management.tool.repair";
 const REMOVE_BUTTON: &str = "native-action-management.tool.remove";
@@ -108,11 +114,6 @@ fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> 
         .unwrap_or_else(|| panic!("{selector} is not on the screen"))
 }
 
-fn is_beside(progress: Bounds<Pixels>, button: Bounds<Pixels>) -> bool {
-    let gap = progress.left() - button.right();
-    gap > px(0.) && gap < px(24.) && (progress.center().y - button.center().y).abs() < px(4.)
-}
-
 fn downloading() -> Report {
     Report {
         phase: "downloading".into(),
@@ -124,7 +125,7 @@ fn downloading() -> Report {
 #[gpui::test]
 fn each_state_offers_what_can_be_done(cx: &mut TestAppContext) {
     let activity = Activity::default();
-    let (root, panel, cx) = open(card(None, Some("2"), &activity), 900., cx);
+    let (root, panel, cx) = open(card(None, Some("2"), &activity), 1200., cx);
     bounds(cx, DOWNLOAD_BUTTON);
     bounds(cx, CHECK_BUTTON);
     for absent in [REPAIR_BUTTON, REMOVE_BUTTON, DOWNLOAD_PROGRESS, PAGE_PROGRESS] {
@@ -132,16 +133,15 @@ fn each_state_offers_what_can_be_done(cx: &mut TestAppContext) {
     }
 
     show(&panel, card(Some("1"), Some("2"), &activity), cx);
-    let update = bounds(cx, DOWNLOAD_BUTTON);
-    let others = [CHECK_BUTTON, REPAIR_BUTTON, REMOVE_BUTTON].map(|own| bounds(cx, own));
-    assert!(others.iter().all(|own| own.top() > update.bottom()));
-    assert!(others.windows(2).all(|pair| pair[0].right() < pair[1].left()));
+    let row = [DOWNLOAD_BUTTON, CHECK_BUTTON, REPAIR_BUTTON, REMOVE_BUTTON].map(|own| bounds(cx, own));
+    assert!(row.windows(2).all(|pair| pair[0].right() < pair[1].left()));
+    assert!(row.iter().all(|own| own.top() == row[0].top()));
 
     // Up to date: nothing to press but the secondary actions, in the same order.
     show(&panel, card(Some("2"), Some("2"), &activity), cx);
     assert_eq!(cx.debug_bounds(DOWNLOAD_BUTTON), None);
-    let same = [CHECK_BUTTON, REPAIR_BUTTON, REMOVE_BUTTON].map(|own| bounds(cx, own));
-    assert!(same.iter().zip(&others).all(|(now, before)| now.left() == before.left()));
+    let others = [CHECK_BUTTON, REPAIR_BUTTON, REMOVE_BUTTON].map(|own| bounds(cx, own));
+    assert!(others.windows(2).all(|pair| pair[0].right() < pair[1].left()));
 
     // The question goes below, without covering the other buttons.
     panel.update(cx, |panel, _| panel.confirmation = Some(format!("{ID}.repair")));
@@ -166,60 +166,118 @@ fn each_state_offers_what_can_be_done(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn progress_is_beside_the_button_that_started_it(cx: &mut TestAppContext) {
+fn a_narrow_page_breaks_the_row_of_buttons(cx: &mut TestAppContext) {
     let activity = Activity::default();
-    for width in [420., 900.] {
-        let started = activity.begin(&[ID], Operation::Download);
-        let (root, panel, cx) = open(card(None, Some("2"), &activity), width, cx);
-        work(&panel, DOWNLOAD, Some(downloading()), cx);
-        let (button, progress) = (bounds(cx, DOWNLOAD_BUTTON), bounds(cx, DOWNLOAD_PROGRESS));
-        if width > 500. {
-            assert!(is_beside(progress, button), "{button:?} {progress:?}");
-        } else {
-            assert!(progress.top() >= button.bottom() && progress.left() == button.left());
+    let (root, _, cx) = open(card(Some("1"), Some("2"), &activity), 420., cx);
+    let row = [DOWNLOAD_BUTTON, CHECK_BUTTON, REPAIR_BUTTON, REMOVE_BUTTON].map(|own| bounds(cx, own));
+    let panel = bounds(cx, "native-addon-panel");
+    assert!(row.iter().all(|own| own.right() < panel.right()));
+    for (index, own) in row.iter().enumerate() {
+        assert!(row[..index].iter().all(|before| !before.intersects(own)));
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[gpui::test]
+fn the_button_that_was_pressed_shows_the_progress(cx: &mut TestAppContext) {
+    let activity = Activity::default();
+    for width in [420., 1100.] {
+        let (root, panel, cx) = open(card(Some("1"), Some("2"), &activity), width, cx);
+        let idle = bounds(cx, REPAIR_BUTTON);
+        work(&panel, REPAIR, None, cx);
+        let first = bounds(cx, REPAIR_PROGRESS);
+        assert!(first.size.width >= idle.size.width && first.size.height == idle.size.height);
+        // The numbers change and nothing moves.
+        for (done, total) in [(0, 40_000_000), (3_999, 40_000_000), (18_000_000, 40_000_000), (1, 1)] {
+            let report = Report { phase: "downloading".into(), done, total: Some(total) };
+            work(&panel, REPAIR, Some(report), cx);
+            assert_eq!(bounds(cx, REPAIR_PROGRESS), first);
         }
-        assert!(progress.size.height < px(50.));
-        assert!(progress.right() <= bounds(cx, "native-addon-panel").right());
         assert_eq!(cx.debug_bounds(PAGE_PROGRESS), None);
-        panel.read_with(cx, |panel, _| {
-            let progress = panel.progress.as_ref().unwrap();
-            assert_eq!((progress.percent(), progress.speed()), (Some(45), Some(18_000_000)));
-        });
 
         // On another page the button is not there: the end of the page says it.
         panel.update(cx, |panel, _| panel.category = "other".into());
         draw(cx);
-        assert_eq!(cx.debug_bounds(DOWNLOAD_PROGRESS), None);
+        assert_eq!(cx.debug_bounds(REPAIR_PROGRESS), None);
         bounds(cx, PAGE_PROGRESS);
 
-        // A job that has not said anything yet is already visible.
-        panel.update(cx, |panel, _| panel.category = "management".into());
-        work(&panel, "management.tool.check", None, cx);
-        let progress = bounds(cx, "native-progress-management.tool.check");
-        assert!(progress.size.height < px(50.));
-        assert_eq!(cx.debug_bounds(DOWNLOAD_PROGRESS), None);
-
-        panel.update(cx, |panel, _| panel.request = None);
+        panel.update(cx, |panel, _| {
+            panel.category = "management".into();
+            panel.request = None;
+        });
         draw(cx);
-        assert_eq!(cx.debug_bounds("native-progress-management.tool.check"), None);
+        assert_eq!(cx.debug_bounds(REPAIR_PROGRESS), None);
         assert_eq!(cx.debug_bounds(PAGE_PROGRESS), None);
-        drop(started);
+        assert_eq!(bounds(cx, REPAIR_BUTTON), idle);
         std::fs::remove_dir_all(root).unwrap();
     }
 }
 
-/// The secondary actions are in one row, where the texts must not be squeezed.
+fn text(panel: &Entity<Panel>, id: &str, cx: &mut VisualTestContext) -> String {
+    draw(cx);
+    panel.update(cx, |panel, _| panel.working_text(id))
+}
+
 #[gpui::test]
-fn the_progress_of_a_repair_keeps_the_other_buttons_readable(cx: &mut TestAppContext) {
+fn a_job_that_can_be_stopped_says_so_under_the_mouse_and_with_the_focus(cx: &mut TestAppContext) {
     let activity = Activity::default();
-    let _started = activity.begin(&[ID], Operation::Repair);
-    let (root, panel, cx) = open(card(Some("2"), Some("2"), &activity), 1100., cx);
-    work(&panel, "management.tool.repair", Some(downloading()), cx);
-    let progress = bounds(cx, "native-progress-management.tool.repair");
-    assert!(is_beside(progress, bounds(cx, REPAIR_BUTTON)));
-    assert!(progress.size.height < px(50.), "{progress:?}");
-    let remove = bounds(cx, REMOVE_BUTTON);
-    assert!(remove.left() > progress.right() || remove.top() > progress.bottom());
+    let (root, panel, cx) = open(card(None, Some("2"), &activity), 900., cx);
+    let modifiers = Modifiers::default();
+    let button = bounds(cx, DOWNLOAD_BUTTON).center();
+    let away = point(px(5.), px(5.));
+    let progress = "45% · 18,0 MB/s";
+    panel.update(cx, |panel, _| panel.context.language = "pt-BR".into());
+    let begin = |cx: &mut VisualTestContext, stop: Option<Way>| {
+        cx.simulate_mouse_move(away, None, modifiers);
+        work(&panel, DOWNLOAD, Some(downloading()), cx);
+        panel.update(cx, |panel, _| panel.stop = stop.map_or(Stop::Unavailable, Stop::Possible));
+        draw(cx);
+    };
+
+    // A service that does not offer it: there is no "Cancel", and a click does nothing.
+    begin(cx, None);
+    cx.simulate_mouse_move(button, None, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), progress);
+    cx.simulate_click(button, modifiers);
+    panel.read_with(cx, |panel, _| assert_eq!(panel.stop, Stop::Unavailable));
+
+    let way = Way::Action("management.tool.cancel".into());
+    begin(cx, Some(way.clone()));
+    assert_eq!(text(&panel, DOWNLOAD, cx), progress);
+    cx.simulate_mouse_move(button, None, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), "Cancelar");
+    cx.simulate_click(button, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), "Cancelando…");
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.stop, Stop::Asked("management.tool.cancel".into()));
+    });
+
+    // With the keyboard.
+    begin(cx, Some(way.clone()));
+    cx.update(|window, _| window.focus_next());
+    assert_eq!(text(&panel, DOWNLOAD, cx), "Cancelar");
+    let keystroke = Keystroke::parse("enter").unwrap();
+    cx.simulate_event(KeyUpEvent { keystroke });
+    assert_eq!(text(&panel, DOWNLOAD, cx), "Cancelando…");
+
+    // The mouse is still where it pressed "Download": a second click does not cancel.
+    panel.update(cx, |panel, _| {
+        panel.request = None;
+        panel.stop = Stop::Unavailable;
+    });
+    draw(cx);
+    cx.update(|window, _| window.blur());
+    cx.simulate_mouse_move(button, None, modifiers);
+    panel.update(cx, |panel, _| panel.pointer.request_started(Some(DOWNLOAD)));
+    work(&panel, DOWNLOAD, Some(downloading()), cx);
+    panel.update(cx, |panel, _| panel.stop = Stop::Possible(way));
+    cx.simulate_mouse_move(button + point(px(1.), px(0.)), None, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), progress);
+    cx.simulate_click(button, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), progress);
+    cx.simulate_mouse_move(away, None, modifiers);
+    cx.simulate_mouse_move(button, None, modifiers);
+    assert_eq!(text(&panel, DOWNLOAD, cx), "Cancelar");
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -243,11 +301,10 @@ fn any_button_that_starts_a_job_shows_its_progress(cx: &mut TestAppContext) {
     };
     let (root, panel, cx) = open(row, 700., cx);
     work(&panel, "get", Some(downloading()), cx);
-    let (button, progress) = (bounds(cx, "native-action-get"), bounds(cx, "native-progress-get"));
-    assert!(progress.left() > button.right());
+    let progress = bounds(cx, "native-progress-get");
     assert!(progress.right() <= bounds(cx, "native-addon-panel").right());
 
-    // An ordinary action, such as a switch, has no ring.
+    // An ordinary action, such as a switch, has none.
     panel.update(cx, |panel, _| panel.request.as_mut().unwrap().job = false);
     draw(cx);
     assert_eq!(cx.debug_bounds("native-progress-get"), None);
