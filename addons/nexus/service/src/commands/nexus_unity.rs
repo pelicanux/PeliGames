@@ -59,10 +59,18 @@ pub(super) fn retarget(
     mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
 ) -> Result<(), String> {
     let lower = |s: &str| s.to_ascii_lowercase();
-    let provides_bepinex = files.iter().any(|(_, t)| lower(t) == "winhttp.dll" || lower(t).starts_with("bepinex/core/"));
-    let provides_melon = files.iter().any(|(_, t)| lower(t) == "version.dll" || lower(t).starts_with("melonloader/"));
+    let has = |matches: fn(&str) -> bool| files.iter().any(|(_, t)| matches(&lower(t)));
+    // Both loaders may use `winhttp.dll` as their proxy; MelonLoader's comes with its folder.
+    let winhttp = has(|t| t == "winhttp.dll");
+    let provides_melon = has(|t| t == "version.dll" || t.starts_with("melonloader/"));
+    let provides_bepinex = has(|t| t.starts_with("bepinex/core/")) || winhttp && !provides_melon && layout.loaders.contains(&UnityLoader::Bepinex);
     if provides_bepinex && provides_melon {
         return Err("O pacote contém BepInEx e MelonLoader juntos. Instale somente um carregador; nenhum arquivo foi aplicado.".into());
+    }
+    if let (true, Some(current)) = (winhttp, installed) {
+        if provides_melon && current == UnityLoader::Bepinex || provides_bepinex && current == UnityLoader::Melonloader {
+            return Err(format!("O pacote traz a winhttp.dll de outro carregador, mas o jogo usa {}. Remova o carregador atual antes; nenhum arquivo foi aplicado.", current.label()));
+        }
     }
     let mod_area = |t: &str| {
         let t = lower(t);
@@ -241,6 +249,26 @@ mod tests {
         let (m, layout) = module(&[UnityLoader::Melonloader]);
         let mut files = plan(&m, &["Release/Bep.dll"]);
         assert!(retarget(&m, &layout, &mut files, ID, None, bytes("BepInEx")).unwrap_err().contains("não usa"));
+    }
+
+    #[test]
+    fn melonloader_with_the_winhttp_proxy_is_not_taken_for_bepinex() {
+        let (m, layout) = module(&[UnityLoader::Bepinex, UnityLoader::Melonloader]);
+        let loader = ["MelonLoader/net6/MelonLoader.dll", "winhttp.dll", "dobby.dll"];
+        let targets = |files: &[(String, String)]| files.iter().map(|(_, t)| t.clone()).collect::<Vec<_>>();
+        let mut files = plan(&m, &loader);
+        retarget(&m, &layout, &mut files, ID, None, bytes("x")).unwrap();
+        assert_eq!(targets(&files), loader);
+        // Its proxy would replace BepInEx's, and the other way around.
+        assert!(retarget(&m, &layout, &mut files, ID, Some(UnityLoader::Bepinex), bytes("x")).unwrap_err().contains("winhttp.dll"));
+        let mut files = plan(&m, &["BepInEx/core/BepInEx.dll", "winhttp.dll"]);
+        assert!(retarget(&m, &layout, &mut files, ID, Some(UnityLoader::Melonloader), bytes("x")).unwrap_err().contains("winhttp.dll"));
+        // Either proxy satisfies the requirement, but the folder alone does not.
+        let melon = m.frameworks.iter().find(|f| f.name == "MelonLoader").unwrap();
+        for proxy in ["winhttp.dll", "version.dll"] {
+            assert!(melon.satisfied(|file| file == proxy || file == "MelonLoader/net6/MelonLoader.dll"));
+        }
+        assert!(!melon.satisfied(|file| file.starts_with("MelonLoader/")));
     }
 
     #[test]

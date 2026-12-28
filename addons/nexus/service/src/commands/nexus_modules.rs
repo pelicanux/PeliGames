@@ -209,6 +209,10 @@ pub(super) struct PluginRules {
     pub light: bool,
     #[serde(default)]
     pub medium: bool,
+    /// Second plugin folder the game loads, in the user's documents (Starfield
+    /// Creations in `@documents/My Games/Starfield/Data`).
+    #[serde(default)]
+    pub user_data: Option<String>,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -272,6 +276,12 @@ pub(super) struct LooseFallback {
     /// files to Factions, everything else of the same package to Mods).
     #[serde(default)]
     pub mixed: bool,
+    /// Only files with these extensions (Texture Replacer `.png`); empty = any.
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    /// Place every file directly in `target`, whatever folder the author used.
+    #[serde(default)]
+    pub flat: bool,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -360,6 +370,13 @@ pub(super) enum Family {
         /// there (Ninja Gaiden 2 Black).
         #[serde(default)]
         d3d9_loader: bool,
+        /// Keep the package's folders inside `LogicMods` (official extensions); the
+        /// community template places every file directly in it.
+        #[serde(default)]
+        logic_folders: bool,
+        /// Extensions the game reads beside its paks (`.json`, `.toml`, `.sig`).
+        #[serde(default)]
+        pak_extras: Vec<String>,
     },
     /// RE Engine with REFramework (scripts, plugins, data and its dinput8 loader).
     /// With `fluffy` (the game folder of Fluffy Mod Manager), packages with a
@@ -384,6 +401,8 @@ impl UnityLoader {
     pub fn label(self) -> &'static str { match self { UnityLoader::Bepinex => "BepInEx", UnityLoader::Melonloader => "MelonLoader" } }
 }
 fn default_unity_loaders() -> Vec<UnityLoader> { vec![UnityLoader::Bepinex, UnityLoader::Melonloader] }
+/// MelonLoader's proxy DLL: `winhttp.dll` since 0.7.4, `version.dll` before it.
+const MELON_PROXIES: [&str; 2] = ["version.dll", "winhttp.dll"];
 pub(super) struct UnityLayout { pub loaders: Vec<UnityLoader> }
 fn default_unreal_binaries() -> String { "Win64".into() }
 fn default_true() -> bool { true }
@@ -409,6 +428,9 @@ pub(super) struct Framework {
     pub required_files: Vec<String>,
     #[serde(default)]
     pub any_files: Vec<String>,
+    /// Proxy DLLs of a loader that changed it between releases; one is enough.
+    #[serde(default)]
+    pub proxy_files: Vec<String>,
     pub for_paths: Vec<String>,
     #[serde(default)]
     pub for_extensions: Vec<String>,
@@ -426,8 +448,15 @@ impl Framework {
     pub(super) fn installed(&self, root: &Path) -> bool {
         let present = |path: &String| root.join(path).is_file()
             && fs::canonicalize(root.join(path)).is_ok_and(|file| file.starts_with(root));
-        self.required_files.iter().all(present)
-            && (self.any_files.is_empty() || self.any_files.iter().any(present))
+        self.satisfied(present)
+    }
+    /// Every required file is present, and one of each list of alternatives.
+    pub(super) fn satisfied(&self, present: impl Fn(&String) -> bool) -> bool {
+        self.required_files.iter().all(&present)
+            && [&self.any_files, &self.proxy_files].into_iter().all(|files| files.is_empty() || files.iter().any(&present))
+    }
+    pub(super) fn files(&self) -> impl Iterator<Item = &String> {
+        self.required_files.iter().chain(&self.proxy_files).chain(&self.any_files)
     }
 }
 #[derive(Clone, PartialEq, Deserialize, Serialize)]
@@ -580,8 +609,9 @@ impl Definition {
         if let Some(Family::ReEngine { fluffy }) = self.family.clone() {
             return self.apply_re_engine(fluffy.as_deref());
         }
-        let Some(Family::Unreal { project, binaries, ue4ss, sig_bypass, plugin_mods, d3d9_loader }) = self.family.clone() else { return Ok(()); };
+        let Some(Family::Unreal { project, binaries, ue4ss, sig_bypass, plugin_mods, d3d9_loader, pak_extras, .. }) = self.family.clone() else { return Ok(()); };
         if plugin_mods.as_ref().is_some_and(|folder| !relative(folder) || folder.contains('/')) { return Err("Família Unreal com pasta de plugins inválida.".into()); }
+        if pak_extras.iter().any(|extension| ![".json", ".toml", ".sig"].contains(&extension.as_str())) { return Err("Família Unreal com extensão extra não permitida.".into()); }
         if !relative(&project) || !relative(&binaries) || binaries.contains('/') {
             return Err("Família Unreal com pastas inválidas.".into());
         }
@@ -615,7 +645,7 @@ impl Definition {
                 name: "UE4SS".into(), mod_id: 0, nexus_name: None,
                 url: Some("https://github.com/UE4SS-RE/RE-UE4SS/releases".into()),
                 required_files: vec![format!("{bin}/dwmapi.dll")],
-                any_files: vec![format!("{bin}/ue4ss/UE4SS.dll"), format!("{bin}/UE4SS.dll")],
+                any_files: vec![format!("{bin}/ue4ss/UE4SS.dll"), format!("{bin}/UE4SS.dll")], proxy_files: Vec::new(),
                 for_paths: vec![format!("{bin}/ue4ss/Mods/"), format!("{bin}/Mods/"), format!("{logic}/")],
                 for_extensions: Vec::new(),
             });
@@ -675,7 +705,7 @@ impl Definition {
         push_new(&mut self.frameworks, Framework {
             name: extender.name.clone(), mod_id: if own { extender.mod_id } else { 0 }, nexus_name: own.then(|| extender.nexus_name.clone()),
             url: Some(format!("https://www.nexusmods.com/{domain}/mods/{}", extender.mod_id)),
-            required_files: vec![extender.at(&extender.loader)], any_files: Vec::new(),
+            required_files: vec![extender.at(&extender.loader)], any_files: Vec::new(), proxy_files: Vec::new(),
             for_paths: vec![format!("{}/", extender.plugins)], for_extensions: Vec::new(),
         });
         Ok(())
@@ -720,7 +750,7 @@ impl Definition {
         if !self.frameworks.iter().any(|f| f.name.starts_with("REFramework")) {
             push_new(&mut self.frameworks, Framework {
                 name: "REFramework".into(), mod_id: 0, nexus_name: None, url: Some("https://github.com/praydog/REFramework/releases".into()),
-                required_files: vec!["dinput8.dll".into()], any_files: Vec::new(), for_paths: vec!["reframework/".into()], for_extensions: Vec::new(),
+                required_files: vec!["dinput8.dll".into()], any_files: Vec::new(), proxy_files: Vec::new(), for_paths: vec!["reframework/".into()], for_extensions: Vec::new(),
             });
         }
         Ok(())
@@ -750,20 +780,24 @@ impl Definition {
             // A module may declare its own, more specific BepInEx requirement (e.g. a game pack).
             if !self.frameworks.iter().any(|f| f.name.starts_with("BepInEx")) { push_new(&mut self.frameworks, Framework {
                 name: "BepInEx".into(), mod_id: 0, nexus_name: None, url: Some("https://github.com/BepInEx/BepInEx/releases".into()),
-                required_files: vec!["winhttp.dll".into()],
+                required_files: vec!["winhttp.dll".into()], proxy_files: Vec::new(),
                 any_files: ["BepInEx.dll", "BepInEx.Core.dll", "BepInEx.Unity.Mono.dll", "BepInEx.Unity.IL2CPP.dll"].iter().map(|f| format!("BepInEx/core/{f}")).collect(),
                 for_paths: vec!["BepInEx/plugins/".into(), "BepInEx/patchers/".into()], for_extensions: Vec::new(),
             }); }
         }
         if melon {
-            explicit.extend([prefix("MelonLoader", "MelonLoader"), file("version.dll"), file("dobby.dll"),
+            explicit.extend([prefix("MelonLoader", "MelonLoader"), file("dobby.dll"),
                 prefix("Mods", "Mods"), prefix("UserLibs", "UserLibs"), prefix("UserData", "UserData"), prefix("Plugins", "Plugins")]);
             for folder in ["MelonLoader", "Mods", "Plugins", "UserLibs", "UserData"] { push_new(&mut self.destinations, folder.into()); }
-            for name in ["version.dll", "dobby.dll"] { push_new(&mut self.allowed_files, name.into()); }
-            push_new(&mut self.dll_overrides, DllOverride { name: "version".into(), file: "version.dll".into() });
+            push_new(&mut self.allowed_files, "dobby.dll".into());
+            for proxy in MELON_PROXIES {
+                explicit.push(file(proxy));
+                push_new(&mut self.allowed_files, proxy.into());
+                push_new(&mut self.dll_overrides, DllOverride { name: proxy.trim_end_matches(".dll").into(), file: proxy.into() });
+            }
             push_new(&mut self.frameworks, Framework {
                 name: "MelonLoader".into(), mod_id: 0, nexus_name: None, url: Some("https://github.com/LavaGang/MelonLoader/releases".into()),
-                required_files: vec!["version.dll".into()],
+                required_files: Vec::new(), proxy_files: MELON_PROXIES.map(String::from).to_vec(),
                 any_files: ["net6/MelonLoader.dll", "net35/MelonLoader.dll", "MelonLoader.dll"].iter().map(|f| format!("MelonLoader/{f}")).collect(),
                 for_paths: vec!["Mods/".into(), "Plugins/".into()], for_extensions: Vec::new(),
             });
@@ -823,7 +857,7 @@ impl Definition {
         }
         for framework in &self.frameworks {
             if framework.name.is_empty() || framework.nexus_name.as_ref().is_some_and(|name| name.trim().is_empty()) || (framework.mod_id == 0 && !framework.url.as_ref().is_some_and(|url| url.starts_with("https://"))) || (framework.required_files.is_empty() && framework.any_files.is_empty()) || framework.for_paths.is_empty()
-                || framework.required_files.iter().chain(&framework.any_files).any(|path| !relative(path))
+                || framework.files().any(|path| !relative(path))
                 || framework.for_paths.iter().any(|path| !relative(path.trim_end_matches('/'))) {
                 return Err("Definição de carregador inválida.".into());
             }
@@ -851,7 +885,7 @@ impl Definition {
         }
         if self.ignored_files.iter().any(|file| file.is_empty() || file.contains(['/', '\\']) || !relative(file)) { return Err("Arquivo ignorado inválido no módulo.".into()); }
         if self.loader_bundle.as_ref().is_some_and(|bundle| !relative(&bundle.marker) || bundle.marker.contains('/') || !bundle.target.ends_with('/') || !relative(bundle.target.trim_end_matches('/')))
-            || self.loose_fallback.as_ref().is_some_and(|fallback| !fallback.target.ends_with('/') || !relative(fallback.target.trim_end_matches('/'))) {
+            || self.loose_fallback.as_ref().is_some_and(|fallback| !fallback.target.ends_with('/') || !relative(fallback.target.trim_end_matches('/')) || fallback.extensions.iter().any(|ext| !ext.starts_with('.'))) {
             return Err("Regra de pacote inválida no módulo.".into());
         }
         if self.root_packages.iter().any(|rule| rule.marker.contains('/') || !relative(&rule.marker) || !rule.target.is_empty() && !self.destinations.contains(&rule.target) || rule.folders.iter().any(|f| f.contains('/') || !relative(f)) || rule.extensions.iter().any(|e| !e.starts_with('.')))
@@ -892,6 +926,7 @@ impl Definition {
                 return Err("Ajuste de INI inválido no módulo.".into());
             }
         }
+        if self.plugins.as_ref().and_then(|rules| rules.user_data.as_ref()).is_some_and(|path| !path.starts_with("@documents/") || !relative(path)) { return Err("Pasta de plugins do usuário inválida no módulo.".into()); }
         if self.vortex_mod_types.iter().any(|(kind, path)| kind.is_empty() || kind.len() > 100 || !relative(path)) { return Err("Tipo de mod Vortex inválido.".into()); }
         if self.root_extensions.iter().any(|extension| ![".asi", ".ini"].contains(&extension.as_str())) {
             return Err("Extensão de raiz não permitida.".into());
@@ -964,6 +999,10 @@ impl Definition {
             || self.root_packages.iter().any(|rule| !path.contains('/') && rule.extensions.iter().any(|ext| path.to_ascii_lowercase().ends_with(&ext.to_ascii_lowercase()))
                 || rule.folders.iter().any(|folder| path.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(folder)) && path.contains('/')))
             || self.destinations.iter().any(|folder| path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))))
+    }
+    /// Whether one of the module's own routes names a folder below `folder` that holds `path`.
+    pub(super) fn routes_below(&self, folder: &str, path: &str) -> bool {
+        self.routes.iter().any(|route| matches!(route, Route::Prefix { target, .. } if target.len() > folder.len() && target.starts_with(folder) && path.starts_with(target.as_str())))
     }
     /// Destination for a file of a manually rooted package. The module's
     /// rejections still apply and the target must be an allowed destination.
@@ -1063,19 +1102,9 @@ impl Definition {
         if source_tree(source) && entries.iter().any(|entry| !entry.ends_with('/') && !source_tree(entry)) { return Ok(None); }
         if self.domain == "crimsondesert" { return super::nexus_crimson::target(self, source, mod_id, entries); }
         if self.domain == "masseffectlegendaryedition" && entries.iter().any(|entry| entry.rsplit('/').next().is_some_and(|name| name.eq_ignore_ascii_case("moddesc.ini") || name.to_ascii_lowercase().ends_with(".mem"))) {return Err("Este pacote requer processamento pelo ME3Tweaks/Mass Effect Modder; use o gerenciador especializado.".into());}
-        // Unreal plugin mods: the folder holding a `.uplugin` goes whole to the plugin
-        // folder, named after the plugin (`Mods/<Name>/` for `Name.uplugin`), as Vortex does.
-        if let Some(Family::Unreal { project, plugin_mods: Some(folder), .. }) = &self.family {
-            let plugins = entries.iter().filter(|entry| entry.to_ascii_lowercase().ends_with(".uplugin")).map(|entry| match entry.rsplit_once('/') {
-                Some((parent, file)) => (format!("{parent}/"), file),
-                None => (String::new(), entry.as_str()),
-            });
-            if let Some((root, file)) = plugins.filter(|(root, file)| file.len() > ".uplugin".len() && source.starts_with(root.as_str())).max_by_key(|(root, _)| root.len()) {
-                let name = &file[..file.len() - ".uplugin".len()];
-                let target = format!("{project}/{folder}/{name}/{}", &source[root.len()..]);
-                if !self.allowed(&target) { return Err(format!("Destino fora das regras do módulo: {target}")); }
-                return Ok(Some(target));
-            }
+        if let Some(target) = super::nexus_unreal::plugin_mod(self, source, entries) {
+            if !self.allowed(&target) { return Err(format!("Destino fora das regras do módulo: {target}")); }
+            return Ok(Some(target));
         }
         // ENB/dinput packages: the files beside the marker go to the game folder.
         for rule in &self.root_packages {
@@ -1103,6 +1132,7 @@ impl Definition {
             }
         }
         if let Some(target) = self.route(source, mod_id)? {
+            if let Some(logic) = super::nexus_unreal::logic_mod(self, source, &target, entries) { return Ok(logic); }
             if self.domain == "masseffectlegendaryedition" && target.split("/BioGame/DLC/").nth(1).is_none_or(|rest| !rest.starts_with("DLC_MOD_")) {return Err("Somente DLC novo DLC_MOD_ com destino explícito é instalado; dados originais ficam preservados.".into());}
             return Ok(Some(target));
         }
@@ -1130,6 +1160,10 @@ impl Definition {
         for rule in &self.routes {
             let Route::Manifest { marker, target, .. } = rule else { continue; };
             if let Some(target) = self.manifest_target(marker, target, source, mod_id, entries)? { return Ok(Some(target)); }
+        }
+        if let Some(target) = super::nexus_unreal::pak_companion(self, source, entries) { return Ok(Some(target)); }
+        if self.domain == "reddeadredemption2" {
+            if let Some(target) = super::nexus_rdr2::target(source, entries) { return Ok(Some(target)); }
         }
         if self.unwrap_common_root {
             for prefix in common_package_roots(entries)? {
@@ -1174,8 +1208,9 @@ impl Definition {
             let document = [".md", ".pdf", ".url", ".htm", ".html", ".rtf"].iter().any(|ext| lower.ends_with(ext))
                 || ["readme", "changelog", "license", "licence"].iter().any(|name| lower.starts_with(name));
             let binary = [".exe", ".dll", ".asi", ".bat", ".cmd"].iter().any(|ext| lower.ends_with(ext));
-            if !excluded && !document && (!binary || fallback.binaries) {
-                let target = format!("{}{source}", fallback.target);
+            let accepted = fallback.extensions.is_empty() || fallback.extensions.iter().any(|ext| lower.ends_with(&ext.to_ascii_lowercase()));
+            if !excluded && !document && accepted && (!binary || fallback.binaries) {
+                let target = format!("{}{}", fallback.target, if fallback.flat { file } else { source });
                 if !self.allowed(&target) { return Err(format!("Destino fora das regras do módulo: {target}")); }
                 return Ok(Some(target));
             }
@@ -1206,7 +1241,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Definition, String> {
     definition.validate()?;
     Ok(definition)
 }
-fn builtins() -> Vec<Definition> {
+pub(super) fn builtins() -> Vec<Definition> {
     static DEFINITIONS: std::sync::OnceLock<Vec<Definition>> = std::sync::OnceLock::new();
     DEFINITIONS.get_or_init(|| [include_bytes!("../../../resources/nexus-games/palworld.json").as_slice(),
      include_bytes!("../../../resources/nexus-games/valheim.json").as_slice(),
@@ -1395,6 +1430,18 @@ mod tests {
         assert_eq!(game.route_package("archive/pc/mod/example.archive", ID, &[]).unwrap().as_deref(), Some("archive/pc/mod/example.archive"));
     }
     #[test]
+    fn red_dead_packages_without_an_installer_reach_lml_and_scripts() {
+        let game = builtins().into_iter().find(|m| m.domain == "reddeadredemption2").unwrap();
+        let routed = |entries: &[&str]| {
+            let entries: Vec<String> = entries.iter().map(|entry| entry.to_string()).collect();
+            entries.iter().map(|entry| game.route_package(entry, ID, &entries).unwrap().unwrap_or_default()).collect::<Vec<_>>()
+        };
+        assert_eq!(routed(&["Horse/horse.ytd", "Horse/readme.txt"]), ["lml/stream/horse.ytd", ""]);
+        assert_eq!(routed(&["Fix/update_4/x64/a.meta"]), ["lml/replace/update_4/x64/a.meta"]);
+        assert_eq!(routed(&["Bounty/Bounty.cs", "Bounty/Bounty.ini"])[0], "scripts/Bounty.cs");
+        assert_eq!(routed(&["Example/install.xml", "Example/stream/a.ytd"]), ["lml/Example/install.xml", "lml/Example/stream/a.ytd"]);
+    }
+    #[test]
     fn crimson_routes_packages_like_the_vortex_installers() {
         let game = builtins().into_iter().find(|m|m.domain == "crimsondesert").unwrap();
         for prefix in ["", "AutoLoot/", "Release/bin64/", "Release/bin64/plugins/"] {
@@ -1406,7 +1453,7 @@ mod tests {
         }
         assert_eq!(game.route_package("winmm-x64/winmm.dll",ID,&["winmm-x64/winmm.dll".into()]).unwrap().as_deref(),Some("bin64/winmm.dll"));
         assert_eq!(game.route_package("winmm-x64.SHA512",ID,&["winmm.dll".into(),"winmm-x64.SHA512".into()]).unwrap(),None);
-        assert_eq!(game.route_package("data/stamina.json",ID,&["data/stamina.json".into()]).unwrap().as_deref(),Some("mods/stamina.json"));
+        assert_eq!(game.route_package("data/stamina.json",ID,&["data/stamina.json".into()]).unwrap(),Some(format!("mods/{ID}/stamina.json")));
         assert_eq!(game.route_package("Mod/0036/0.paz",ID,&["Mod/0036/0.paz".into()]).unwrap().as_deref(),Some("mods/Mod/0036/0.paz"));
         assert!(game.route_package("bin64/CrimsonDesert.exe",ID,&["bin64/CrimsonDesert.exe".into()]).is_err());
         assert!(!game.allowed("bin64/CrimsonDesert.exe") && !game.allowed("BIN64/crimsondesert.exe"));
@@ -1762,7 +1809,7 @@ mod tests {
             let melon = loaders.contains(&UnityLoader::Melonloader);
             assert_eq!(game.frameworks.iter().any(|f| f.name.starts_with("BepInEx")), bepinex, "{d}");
             assert_eq!(game.frameworks.iter().any(|f| f.name == "MelonLoader"), melon, "{d}");
-            assert_eq!(game.dll_overrides.iter().any(|o| o.name == "winhttp"), bepinex, "{d}");
+            assert!(game.dll_overrides.iter().any(|o| o.name == "winhttp"), "{d}");
             assert_eq!(game.dll_overrides.iter().any(|o| o.name == "version"), melon, "{d}");
             if bepinex {
                 for (source, target) in [
@@ -1777,7 +1824,7 @@ mod tests {
                 assert_eq!(route("Mod.dll").unwrap(), Some(format!("BepInEx/plugins/{ID}/Mod.dll")), "{d}");
             }
             if melon {
-                for (source, target) in [("MelonLoader/net6/MelonLoader.dll", "MelonLoader/net6/MelonLoader.dll"), ("version.dll", "version.dll"), ("Pack/Mods/Mod.dll", "Mods/Mod.dll"), ("Pack/UserLibs/Lib.dll", "UserLibs/Lib.dll")] {
+                for (source, target) in [("MelonLoader/net6/MelonLoader.dll", "MelonLoader/net6/MelonLoader.dll"), ("version.dll", "version.dll"), ("MelonLoader.x64/winhttp.dll", "winhttp.dll"), ("Pack/Mods/Mod.dll", "Mods/Mod.dll"), ("Pack/UserLibs/Lib.dll", "UserLibs/Lib.dll")] {
                     assert_eq!(route(source).unwrap().as_deref(), Some(target), "{d}: {source}");
                 }
                 if !bepinex { assert_eq!(route("Mod.dll").unwrap().as_deref(), Some("Mods/Mod.dll"), "{d}"); }
@@ -1980,9 +2027,9 @@ mod tests {
         let routes = game.routes.len();
         game.apply_family().unwrap();
         assert_eq!(game.routes.len(), routes);
-        game.family = Some(Family::Unreal { project: "../SB".into(), binaries: "Win64".into(), ue4ss: true, sig_bypass: false, plugin_mods: None, d3d9_loader: false });
+        game.family = Some(Family::Unreal { project: "../SB".into(), binaries: "Win64".into(), ue4ss: true, sig_bypass: false, plugin_mods: None, d3d9_loader: false, logic_folders: false, pak_extras: Vec::new() });
         assert!(game.apply_family().is_err());
-        game.family = Some(Family::Unreal { project: "SB".into(), binaries: "Win64/../..".into(), ue4ss: true, sig_bypass: false, plugin_mods: None, d3d9_loader: false });
+        game.family = Some(Family::Unreal { project: "SB".into(), binaries: "Win64/../..".into(), ue4ss: true, sig_bypass: false, plugin_mods: None, d3d9_loader: false, logic_folders: false, pak_extras: Vec::new() });
         assert!(game.apply_family().is_err());
     }
     #[test]

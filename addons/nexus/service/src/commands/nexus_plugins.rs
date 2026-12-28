@@ -222,11 +222,14 @@ pub(super) fn view(game: &NexusGame) -> Result<PluginsView, String> {
     let list = super::nexus_deployment::destination(game, &rule.path)?;
     let local = reading_copy(game, &list)?;
     let store = Store::load(game)?;
+    let user = super::nexus_loot::user_data(game, &module);
     let mut handle = libloot::Game::with_local_path(game_type, &root, &local).map_err(|e| e.to_string())?;
+    if let Some(folder) = &user { handle.set_additional_data_paths(vec![folder.clone()]).map_err(|e| e.to_string())?; }
     handle.load_current_load_order_state().map_err(|e| format!("Não foi possível ler a ordem de plugins: {e}"))?;
     let data = super::nexus_discovery::locate(&root, &rule.data).unwrap_or_else(|| root.join(&rule.data));
     let order: Vec<String> = handle.load_order().into_iter().map(str::to_string).filter(|name| is_plugin(name)).collect();
-    let locate = |name: &str| super::nexus_discovery::locate(&data, name).or_else(|| super::nexus_discovery::locate(&data, &format!("{name}.ghost")));
+    let locate = |name: &str| super::nexus_discovery::locate(&data, name).or_else(|| super::nexus_discovery::locate(&data, &format!("{name}.ghost")))
+        .or_else(|| user.as_ref().and_then(|folder| super::nexus_discovery::locate(folder, name)));
     let paths: Vec<PathBuf> = order.iter().filter_map(|name| locate(name)).collect();
     handle.load_plugin_headers(&paths.iter().map(PathBuf::as_path).collect::<Vec<_>>()).map_err(|e| e.to_string())?;
     let cache = super::nexus_loot::folder(repository)?;
@@ -235,8 +238,8 @@ pub(super) fn view(game: &NexusGame) -> Result<PluginsView, String> {
         handle.database().write().map_err(|e| e.to_string())?
             .load_masterlist_with_prelude(&cache.join("masterlist.yaml"), &cache.join("prelude.yaml")).map_err(|e| e.to_string())?;
     }
-    let user = userlist(game)?;
-    if user.is_file() { handle.database().write().map_err(|e| e.to_string())?.load_userlist(&user).map_err(|e| format!("userlist inválida: {e}"))?; }
+    let user_rules = userlist(game)?;
+    if user_rules.is_file() { handle.database().write().map_err(|e| e.to_string())?.load_userlist(&user_rules).map_err(|e| format!("userlist inválida: {e}"))?; }
     let _ = fs::remove_dir_all(&local);
     let rules = module.plugins.clone();
     let (light_game, medium_game) = (rules.as_ref().is_some_and(|r| r.light), rules.as_ref().is_some_and(|r| r.medium));
@@ -340,7 +343,7 @@ fn loot_order(game: &NexusGame, module: &Definition, order: &[String]) -> Result
     let local = reading_copy(game, &list)?;
     let root = PathBuf::from(game.game["directory"].as_str().ok_or("Pasta ausente.")?);
     let lines: Vec<String> = order.to_vec();
-    let sorted = super::nexus_loot::sorted(game, game_type, &cache, &root, &rule.data, &local, &lines);
+    let sorted = super::nexus_loot::sorted(game, game_type, &cache, &root, &rule.data, super::nexus_loot::user_data(game, module).as_deref(), &local, &lines);
     let _ = fs::remove_dir_all(&local);
     sorted
 }

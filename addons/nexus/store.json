@@ -34,6 +34,23 @@
   ],
   "changes": [
     {
+      "version": "0.2.1",
+      "notes": {
+        "pt-BR": [
+          "24 jogos novos, entre eles No Man's Sky, RimWorld, Slay the Spire 2, Starbound e Pathfinder: Kingmaker.",
+          "Módulos dos jogos atualizados conforme as extensões atuais do Vortex.",
+          "Red Dead Redemption 2, Stellar Blade, Kingdom Come: Deliverance II e Crimson Desert reconhecem mais tipos de pacote.",
+          "Starfield: as Creations da pasta Documentos aparecem na página de plugins."
+        ],
+        "en": [
+          "24 new games, among them No Man's Sky, RimWorld, Slay the Spire 2, Starbound and Pathfinder: Kingmaker.",
+          "Game modules updated to match the current Vortex extensions.",
+          "Red Dead Redemption 2, Stellar Blade, Kingdom Come: Deliverance II and Crimson Desert recognize more kinds of packages.",
+          "Starfield: Creations in the Documents folder show up on the plugins page."
+        ]
+      }
+    },
+    {
       "version": "0.2.0",
       "notes": {
         "pt-BR": [

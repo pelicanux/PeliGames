@@ -7,9 +7,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Manual adjustments per Nexus domain:
-/// `{ "<domain>": { "reason": "…", "merge": { … }, "append": { "<list>": [ … ] } } }`.
+/// `{ "<domain>": { "reason": "…", "merge": { … }, "append": { "<list>": [ … ] }, "route_cases": [ … ] } }`.
 /// `merge` merges objects key by key (other values are replaced); `append` adds
-/// list items the generated module does not already have.
+/// list items the generated module does not already have; `route_cases` are the
+/// samples that prove the adjusted routes.
 pub type Overrides = BTreeMap<String, Value>;
 
 pub fn load_overrides(path: &Path) -> Result<Overrides, String> {
@@ -20,7 +21,7 @@ pub fn load_overrides(path: &Path) -> Result<Overrides, String> {
     for (domain, entry) in map {
         if domain.starts_with('$') { continue; } // "$comment" and other notes
         let Value::Object(fields) = &entry else { return Err(format!("{domain}: ajuste inválido")) };
-        if let Some(unknown) = fields.keys().find(|key| !["reason", "merge", "append"].contains(&key.as_str())) {
+        if let Some(unknown) = fields.keys().find(|key| !["reason", "merge", "append", "route_cases"].contains(&key.as_str())) {
             return Err(format!("{domain}: campo desconhecido no ajuste: {unknown}"));
         }
         if fields.get("reason").and_then(Value::as_str).is_none_or(|reason| reason.trim().is_empty()) {
@@ -61,6 +62,12 @@ pub fn apply_override(module: &mut Value, overrides: &Overrides) -> Result<bool,
         }
     }
     Ok(true)
+}
+
+/// Adds the route samples of the domain's adjustment to its audit entry.
+pub fn append_route_cases(audit: &mut Value, overrides: &Overrides) {
+    let Some(cases) = audit["domain"].as_str().and_then(|domain| overrides.get(domain)?["route_cases"].as_array()) else { return };
+    if let Some(list) = audit["route_cases"].as_array_mut() { list.extend(cases.iter().cloned()); }
 }
 
 /// Pinned revisions in evidence URLs change on every import without changing the module.
@@ -119,6 +126,10 @@ mod tests {
         assert!(apply_override(&mut module, &overrides).unwrap());
         assert!(apply_override(&mut module, &overrides).unwrap());
         assert_eq!(module, json!({ "domain": "sz", "family": { "kind": "unreal", "project": "SparkingZERO", "plugin_mods": "Mods" }, "notes": ["base", "SZ"], "downloads": [{ "name": "A" }, { "name": "B" }] }));
+        let cases: Overrides = [("sz".to_string(), json!({ "reason": "r", "route_cases": [{ "source": "a", "target": "b" }] }))].into();
+        let mut audit = json!({ "domain": "sz", "route_cases": [] });
+        append_route_cases(&mut audit, &cases);
+        assert_eq!(audit["route_cases"], json!([{ "source": "a", "target": "b" }]));
         let mut other = json!({ "domain": "x" });
         assert!(!apply_override(&mut other, &overrides).unwrap());
     }

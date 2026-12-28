@@ -7,7 +7,8 @@
   "engine": "deployment",
   "family": {
     "kind": "unreal",
-    "project": "Pal"
+    "project": "Pal",
+    "logic_folders": true
   },
   "executable": "Pal/Binaries/Win64/Palworld-Win64-Shipping.exe",
   "launch_executable": "Palworld.exe",

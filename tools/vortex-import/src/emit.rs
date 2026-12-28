@@ -298,7 +298,7 @@ pub fn unity_module(f: &GameFacts, evidence: &str, nexus: Option<&NexusIndex>) -
         } else {
             json!({ "name": "MelonLoader", "repository": "LavaGang/MelonLoader", "prefix": format!("MelonLoader.{arch}.") })
         };
-        download["present"] = json!(["version.dll", "MelonLoader"]);
+        download["present"] = json!(["MelonLoader"]);
         download["group"] = json!("loader");
         download["recommended"] = json!(loaders.len() == 1 || recommended.as_deref() == Some("mel"));
         downloads.push(download);
@@ -327,6 +327,7 @@ pub fn unity_module(f: &GameFacts, evidence: &str, nexus: Option<&NexusIndex>) -
         cases.extend([
             json!({ "source": "MelonLoader/net6/MelonLoader.dll", "target": "MelonLoader/net6/MelonLoader.dll" }),
             json!({ "source": "version.dll", "target": "version.dll" }),
+            json!({ "source": "MelonLoader.x64/winhttp.dll", "target": "winhttp.dll" }),
             json!({ "source": "Example/Mods/ExampleMelon.dll", "target": "Mods/ExampleMelon.dll" }),
             json!({ "source": "Example/UserLibs/Shared.dll", "target": "UserLibs/Shared.dll" }),
         ]);
@@ -391,6 +392,15 @@ pub fn unreal_module(f: &GameFacts, evidence: &str, nexus: Option<&NexusIndex>) 
     }
     if !ue4ss {
         family["ue4ss"] = json!(false);
+    }
+    // ModKit mods are `.uplugin` folders the game loads from its own `Mods` folder;
+    // games that read them from the user's folders are left to a manual module.
+    if f.constants.get("hasModKit").is_some_and(|v| v == "true") && f.constants.get("MODKITMOD_PATH").is_some_and(|path| *path == format!("{project}/Mods")) {
+        family["plugin_mods"] = json!("Mods");
+    }
+    let extras: Vec<&str> = f.constants.get("PAKMOD_EXTRA_EXTS").map(|list| list.split(',').filter(|ext| ext.starts_with('.')).collect()).unwrap_or_default();
+    if !extras.is_empty() {
+        family["pak_extras"] = json!(extras);
     }
     let mut required = vec![shipping.clone()];
     if launcher != shipping {
@@ -462,6 +472,12 @@ pub fn unreal_module(f: &GameFacts, evidence: &str, nexus: Option<&NexusIndex>) 
             json!({ "source": "Release/Mods/ExampleScript/enabled.txt", "target": format!("{bin}/ue4ss/Mods/ExampleScript/enabled.txt") }),
             json!({ "source": "UE4SS_v3.0.1/ue4ss/UE4SS.dll", "target": format!("{bin}/ue4ss/UE4SS.dll") }),
             json!({ "source": "UE4SS_v3.0.1/dwmapi.dll", "target": format!("{bin}/dwmapi.dll") }),
+        ]);
+    }
+    if family.get("plugin_mods").is_some() {
+        cases.extend([
+            json!({ "source": "ExamplePlugin/ExamplePlugin.uplugin", "target": format!("{project}/Mods/ExamplePlugin/ExamplePlugin.uplugin") }),
+            json!({ "source": "ExamplePlugin/Content/Paks/ExamplePlugin.pak", "target": format!("{project}/Mods/ExamplePlugin/Content/Paks/ExamplePlugin.pak") }),
         ]);
     }
     let audit = audit_entry(&domain, &name, evidence, cases,
@@ -609,6 +625,18 @@ mod tests {
         assert_eq!(module["required"], json!(["SB.exe", "SB/Binaries/Win64/SB-Win64-Shipping.exe"]));
         assert_eq!(module["steam_id"], "3489700");
         assert!(audit["route_cases"].as_array().unwrap().iter().any(|c| c["target"] == "SB/Content/Paks/LogicMods/ExampleLogic.pak"));
+    }
+
+    #[test]
+    fn modkit_plugins_and_pak_companions_come_from_the_extension() {
+        let mut f = facts();
+        f.constants.extend([("hasModKit", "true"), ("MODKITMOD_PATH", "SB/Mods"), ("PAKMOD_EXTRA_EXTS", ".json")].map(|(k, v)| (k.to_string(), v.to_string())));
+        let (module, audit) = unreal_module(&f, "u", None).unwrap();
+        assert_eq!(module["family"], json!({ "kind": "unreal", "project": "SB", "plugin_mods": "Mods", "pak_extras": [".json"] }));
+        assert!(audit["route_cases"].as_array().unwrap().iter().any(|c| c["target"] == "SB/Mods/ExamplePlugin/ExamplePlugin.uplugin"));
+        // Loaded from the user's folder: not a route of the game folder.
+        f.constants.insert("MODKITMOD_PATH".into(), "{home}/Documents/Mods".into());
+        assert!(unreal_module(&f, "u", None).unwrap().0["family"].get("plugin_mods").is_none());
     }
 
     #[test]

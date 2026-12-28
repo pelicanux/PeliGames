@@ -1,6 +1,6 @@
 //! Extração dos fatos declarativos de uma extensão de jogo do Vortex.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -239,10 +239,26 @@ pub fn extract_extension(source: &str, dir: &Path) -> Vec<GameFacts> {
         let single = games.len() == 1;
         games.into_iter().map(|g| merge_shared(g, &facts, single)).collect()
     };
+    let declared = declared_names(dir);
     for f in &mut result {
+        if f.name.is_none() {
+            f.name = f.game_id.as_ref().and_then(|id| declared.get(id)).cloned();
+        }
         classify(f);
     }
     result
+}
+
+/// Nomes declarados em `info.json` (`contributes.games.<id>.name`): as extensões do
+/// Vortex registram o jogo com `declaration.games[ID].name`, sem o nome no código.
+fn declared_names(dir: &Path) -> BTreeMap<String, String> {
+    let info: serde_json::Value = fs::read_to_string(dir.join("info.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    info.pointer("/contributes/games")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, game)| Some((id.clone(), game["name"].as_str()?.to_string())))
+        .collect()
 }
 
 /// Completa um jogo registrado com o que a extensão declara para todos os
@@ -406,6 +422,8 @@ impl<'a> Extractor<'_, 'a> {
             "BEP_VER", "BEP_BE_VER", "BEP_BE_COMMIT", "BEPINEX_PAGE_NO", "MELON_PAGE_NO", "allowBepinexNexus", "allowMelonNexus",
             // Requirements hosted on Nexus (UE4SS page, Sig Bypass, REFramework).
             "GAME_ID", "UE4SS_PAGE_NO", "UE4SS_DOMAIN", "SIGBYPASS_REQUIRED", "SIGBYPASS_PAGE_NO", "SIGBYPASS_DOMAIN", "REF_PAGE_NO", "REF_DOMAIN", "useRefNightly", "autoDownloadUe4ss", "FLUFFY_FOLDER",
+            // Unreal plugin mods (ModKit) and files that go beside the paks.
+            "hasModKit", "MODKITMOD_PATH", "PAKMOD_EXTRA_EXTS",
             // Template Basic.
             "MOD_PATH", "MOD_EXTS", "DATA_FOLDER", "needsModInstaller", "rootInstaller", "fallbackInstaller", "binariesInstaller",
         ] {
@@ -1000,6 +1018,37 @@ module.exports = { default: main };
         assert_eq!(f.required_files, vec!["DATA/DARKSOULS.exe"]);
         assert!(f.stores.steam.contains("211420"));
         assert!(f.classification.game_data_complete);
+    }
+
+    #[test]
+    fn declared_game_name_and_branded_id() {
+        let facts = extension(&[
+            (
+                "src/index.js",
+                r#"
+const { VortexGameId } = require("@nexusmods/vortex-api");
+const GAME_ID = VortexGameId("kenshi");
+function main(context, declaration) {
+  context.registerGame({ id: GAME_ID, name: declaration.games[GAME_ID].name, executable: () => "kenshi_x64.exe", requiredFiles: ["kenshi_x64.exe"], queryModPath: () => "mods", details: { steamAppId: 233860 } });
+}
+"#,
+            ),
+            ("info.json", r#"{ "contributes": { "games": { "kenshi": { "name": "Kenshi", "nexusGameId": 1115 } } } }"#),
+        ]);
+        assert_eq!(facts[0].game_id.as_deref(), Some("kenshi"));
+        assert_eq!(facts[0].name.as_deref(), Some("Kenshi"));
+    }
+
+    /// Cada lista repete a seguinte oito vezes: sem limite seriam bilhões de visitas.
+    #[test]
+    fn chained_declarations_do_not_blow_up_the_evaluation() {
+        let mut code = String::from("const GAME_ID = 'chain';\n");
+        for i in 0..40 {
+            code.push_str(&format!("const list{i} = [{}];\n", vec![format!("list{}", i + 1); 8].join(", ")));
+        }
+        code.push_str("function main(c) { c.registerGame({ id: GAME_ID, name: 'Chain', executable: () => 'chain.exe', requiredFiles: ['chain.exe'] }); }");
+        let facts = extension(&[("index.js", &code)]);
+        assert_eq!(facts[0].executable.as_deref(), Some("chain.exe"));
     }
 
     #[test]

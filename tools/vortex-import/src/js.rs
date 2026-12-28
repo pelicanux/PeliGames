@@ -4,7 +4,7 @@
 //! constantes, objetos, arrays, `path.join`, templates e retornos simples de
 //! funções. Qualquer outra expressão vira `Val::Unknown` com um rótulo legível.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 use oxc_ast::ast::*;
@@ -14,6 +14,9 @@ use oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use oxc_syntax::scope::ScopeFlags;
 
 const MAX_DEPTH: usize = 24;
+/// Limite de expressões visitadas por avaliação: declarações homônimas que citam
+/// umas às outras crescem exponencialmente antes de chegar a `MAX_DEPTH`.
+const MAX_STEPS: usize = 20_000;
 
 /// Estende a vida útil de uma referência a um nó da arena.
 ///
@@ -131,6 +134,8 @@ pub struct Ctx<'a> {
     pub loops: Vec<LoopCtx<'a>>,
     /// Valores temporários de variáveis de laço durante uma avaliação.
     pub env: RefCell<HashMap<String, Val<'a>>>,
+    /// Expressões visitadas na avaliação atual (ver `MAX_STEPS`).
+    steps: Cell<usize>,
     file: usize,
 }
 
@@ -216,11 +221,13 @@ impl<'a> Ctx<'a> {
     }
 
     pub fn eval(&self, expr: &'a Expression<'a>) -> Val<'a> {
+        self.steps.set(0);
         self.eval_depth(expr, 0, &mut HashSet::new())
     }
 
     fn eval_depth(&self, expr: &'a Expression<'a>, depth: usize, seen: &mut HashSet<String>) -> Val<'a> {
-        if depth > MAX_DEPTH {
+        self.steps.set(self.steps.get() + 1);
+        if depth > MAX_DEPTH || self.steps.get() > MAX_STEPS {
             return Val::Unknown(label(expr));
         }
         let next = depth + 1;
@@ -447,7 +454,7 @@ impl<'a> Ctx<'a> {
                 return pattern.clone();
             }
         }
-        if matches!(callee.as_str(), "parseInt" | "Number" | "String" | "Number.parseInt") {
+        if matches!(callee.as_str(), "parseInt" | "Number" | "String" | "Number.parseInt" | "VortexGameId" | "NexusGameId") {
             if let Some(v) = args.first().and_then(|a| a.scalar_text()) {
                 return Val::Str(v);
             }
@@ -507,6 +514,7 @@ impl<'a> Ctx<'a> {
 
     /// Valor retornado por uma função, quando ele independe de execução.
     pub fn return_value(&self, f: FnRef<'a>) -> Option<Val<'a>> {
+        self.steps.set(0);
         self.return_value_depth(f, 0, &mut HashSet::new())
     }
 
@@ -542,6 +550,7 @@ fn push_decl<'a>(map: &mut HashMap<String, Vec<&'a Expression<'a>>>, name: &str,
 /// Avalia uma constante pelo nome (primeira declaração útil).
 impl<'a> Ctx<'a> {
     pub fn eval_name(&self, name: &str) -> Val<'a> {
+        self.steps.set(0);
         self.resolve_name(name, 0, &mut HashSet::new())
     }
 }

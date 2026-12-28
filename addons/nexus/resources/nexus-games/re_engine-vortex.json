@@ -1,13 +1,14 @@
 [
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "deadrisingdeluxeremaster",
     "name": "Dead Rising Deluxe Remaster",
     "platform": "proton",
     "engine": "deployment",
     "family": {
-      "kind": "re_engine"
+      "kind": "re_engine",
+      "fluffy": "DeadRisingRemaster"
     },
     "executable": "DRDR.exe",
     "required": [
@@ -20,13 +21,13 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-deadrisingdeluxeremaster/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-deadrisingdeluxeremaster/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework e o carregador dinput8.dll. Pacotes natives/, pak_mods e mods Fluffy são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework, carregador dinput8.dll, Fluffy Mod Manager (mods com modinfo.ini e presets .prt) e DLLs de upscaler na raiz. natives/ e pak_mods sem modinfo.ini são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
     ],
     "steam_id": "2527390",
     "downloads": [
@@ -64,7 +65,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-monsterhunterstories3twistedreflection/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-monsterhunterstories3twistedreflection/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -88,13 +89,14 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "onimushawayofthesword",
     "name": "Onimusha: Way of the Sword",
     "platform": "proton",
     "engine": "deployment",
     "family": {
-      "kind": "re_engine"
+      "kind": "re_engine",
+      "fluffy": "Onimusha5"
     },
     "executable": "OnimushaWotS.exe",
     "required": [
@@ -107,13 +109,13 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-onimushawayofthesword/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-onimushawayofthesword/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework e o carregador dinput8.dll. Pacotes natives/, pak_mods e mods Fluffy são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework, carregador dinput8.dll, Fluffy Mod Manager (mods com modinfo.ini e presets .prt) e DLLs de upscaler na raiz. natives/ e pak_mods sem modinfo.ini são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
     ],
     "steam_id": "2638890",
     "downloads": [
@@ -131,13 +133,14 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "pragmata",
     "name": "PRAGMATA",
     "platform": "proton",
     "engine": "deployment",
     "family": {
-      "kind": "re_engine"
+      "kind": "re_engine",
+      "fluffy": "PRAGMATA"
     },
     "executable": "PRAGMATA.exe",
     "required": [
@@ -150,13 +153,13 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-pragmata/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-pragmata/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework e o carregador dinput8.dll. Pacotes natives/, pak_mods e mods Fluffy são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework, carregador dinput8.dll, Fluffy Mod Manager (mods com modinfo.ini e presets .prt) e DLLs de upscaler na raiz. natives/ e pak_mods sem modinfo.ini são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
     ],
     "steam_id": "3357650",
     "downloads": [
@@ -174,13 +177,14 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "residentevil7",
     "name": "Resident Evil 7",
     "platform": "proton",
     "engine": "deployment",
     "family": {
-      "kind": "re_engine"
+      "kind": "re_engine",
+      "fluffy": "RE7"
     },
     "executable": "re7.exe",
     "required": [
@@ -193,13 +197,13 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevil7/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevil7/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework e o carregador dinput8.dll. Pacotes natives/, pak_mods e mods Fluffy são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template RE Engine do Vortex: scripts, plugins e dados REFramework, carregador dinput8.dll, Fluffy Mod Manager (mods com modinfo.ini e presets .prt) e DLLs de upscaler na raiz. natives/ e pak_mods sem modinfo.ini são recusados. Estrutura verificada por testes sintéticos; não validado no jogo."
     ],
     "steam_id": "418370",
     "downloads": [

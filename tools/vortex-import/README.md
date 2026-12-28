@@ -11,8 +11,10 @@ cargo test --manifest-path tools/vortex-import/Cargo.toml
 ```
 
 - `sources.txt`: repositórios e commits lidos (os mesmos de `support-route-cases.json`).
-  `fetch-sources.sh` os guarda em `~/.cache/peligames/vortex-sources`; do Vortex,
-  só `extensions/games` é extraído.
+  `fetch-sources.sh` os guarda em `~/.cache/peligames/vortex-sources`, baixando com
+  `git` só os arquivos `.js`, `.ts`, `.tsx` e `.json` (do Vortex, só `extensions/games`);
+  pacotes montados e imagens nunca são baixados.
+- `VORTEX_IMPORT_BIN=<binário>`: usa um extrator já compilado em vez de compilar.
 - `generated/facts/<fonte>/<extensão>.json`: um arquivo por jogo, com lojas,
   executável, `requiredFiles`, pasta padrão, `stopPatterns`, mod types (destino e
   prioridade), instaladores (prioridade, extensões/nomes testados, mod type),
@@ -65,7 +67,7 @@ do serviço em `addons/nexus/service`: a matriz de rotas e a unicidade de identi
 
 ## Ajustes manuais e versão dos módulos
 
-- `overrides.json`: o que a análise estática não deduz, por domínio (`merge` mescla campos, `append` acrescenta itens que faltarem nas listas; `reason` é obrigatório). O `run.sh --emit` aplica os ajustes a cada geração, então nada feito à mão se perde. Um ajuste cujo jogo deixou de ser gerado interrompe a geração para revisão.
+- `overrides.json`: o que a análise estática não deduz, por domínio (`merge` mescla campos, `append` acrescenta itens que faltarem nas listas; `route_cases` traz os casos de rota que comprovam o ajuste; `reason` é obrigatório). O `run.sh --emit` aplica os ajustes a cada geração, então nada feito à mão se perde. Um ajuste cujo jogo deixou de ser gerado interrompe a geração para revisão.
 - **Versão:** cada módulo mantém a versão anterior quando o conteúdo gerado não mudou (as revisões nas URLs são ignoradas) e sobe a de correção (`1.0.0` → `1.0.1`) quando mudou. Jogos novos começam em `1.0.0`. Os casos de rota (`module_version`) acompanham.
 
 ## Downloads do GitHub
