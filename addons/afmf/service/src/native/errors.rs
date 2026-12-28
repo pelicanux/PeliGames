@@ -2,7 +2,7 @@
 use super::{error, RpcError, Text};
 
 /// Messages with their own explanation, from this integration's core and from the shared kit.
-const KNOWN: [(&str, &str); 12] = [
+const KNOWN: [(&str, &str); 10] = [
     ("An Add-on operation is already running", "error_busy"),
     ("Wait for the current Add-on operation", "error_busy"),
     ("Close games using this component", "error_in_use"),
@@ -11,9 +11,7 @@ const KNOWN: [(&str, &str); 12] = [
     ("Runtime do AFMF incompleto", "error_contents"),
     ("A biblioteca do AFMF não é", "error_contents"),
     ("Manifesto do AFMF", "error_contents"),
-    ("Remove the damaged AFMF version", "error_damaged"),
     ("Unsupported AFMF", "error_version"),
-    ("Refresh the AFMF release catalog", "error_catalog"),
     // ENOSPC and EDQUOT, as the standard library writes them.
     ("(os error 28)", "error_space"),
     ("(os error 122)", "error_space"),

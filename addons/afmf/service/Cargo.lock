@@ -718,14 +718,17 @@ dependencies = [
 
 [[package]]
 name = "peligames-afmf-service"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "peligames-addon-kit",
  "peligames-afmf",
  "peligames-mangohud-layers",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tokio",
+ "xz2",
 ]
 
 [[package]]

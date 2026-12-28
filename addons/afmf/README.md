@@ -18,8 +18,9 @@ through PeliGames as usual; there is no command or variable to copy.
   detection and frame pacing under **Advanced**. All of them are optional, are saved
   as they change and apply the next time the game opens.
 - **How to use** also provides the PeliRun command for another launcher.
-- **Manage** updates, selects and removes the downloaded versions and opens their
-  folder. It is also available in the Add-on Hub, without a game.
+- **Manage** shows the installed and the newest version. It updates, checks, repairs and
+  removes the component, opens its folder and keeps the other downloaded versions to go
+  back to. It is also available in the Add-on Hub, without a game.
 
 AFMF generates one intermediate frame per real frame (2×). It requires a 64-bit
 Vulkan graphics process, directly or through DXVK/VKD3D. A 32-bit Windows game
@@ -40,8 +41,10 @@ settings are read through the generic host migration port and saved under the
 integration's identifier. The original runtime manifest remains unchanged;
 launch preparation creates a private manifest with an absolute library path.
 
-A version with incomplete files is listed apart and has to be removed before it is
-downloaded again. The first download uses the newest compatible release, or 1.3.1 when
+**Repair** downloads the version in use again, also when its files are incomplete, and
+replaces them only after the new ones are verified. A download can be stopped until then.
+The Hub asks for the newest version when the last answer is over six hours old; the page
+of a game never asks by itself. The first download uses the newest compatible release, or 1.3.1 when
 the catalog does not answer. An update downloads the version that the page offered and
 never replaces the one in use with an older one.
 

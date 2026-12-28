@@ -2,11 +2,14 @@
 pub mod launcher;
 #[cfg(feature = "native-ui")]
 mod native;
-use peligames_addon_kit::protocol::{RpcError, ServiceCall};
+use peligames_addon_kit::{
+    managed::Origin,
+    protocol::{RpcError, ServiceCall},
+};
 use peligames_afmf::{compatibility, runtime, Settings};
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, path::PathBuf, process::Command};
+use std::{collections::BTreeMap, path::PathBuf, process::Command, sync::Arc};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,17 +165,23 @@ mod tests;
 pub struct Service {
     runtime: tokio::runtime::Runtime,
     jobs: peligames_addon_kit::jobs::Jobs,
+    origin: Arc<dyn Origin>,
     #[cfg(feature = "native-ui")]
     native: native::State,
 }
 impl Service {
     pub fn new() -> std::io::Result<Self> {
+        Self::with_origin(Arc::new(peligames_afmf::origin::GitHub))
+    }
+    /// The tests put another origin in the place of the network.
+    fn with_origin(origin: Arc<dyn Origin>) -> std::io::Result<Self> {
         Ok(Self {
             runtime: tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()?,
             jobs: Default::default(),
+            origin,
             #[cfg(feature = "native-ui")]
             native: Default::default(),
         })
@@ -202,8 +211,9 @@ impl Service {
             }
             "runtime.check" => {
                 let force = decode::<Check>(call.request)?.force;
+                let origin = self.origin.clone();
                 let job = self.jobs.start(&self.runtime, move |_| async move {
-                    peligames_afmf::releases::check(&root, force).await?;
+                    peligames_afmf::releases::check(&*origin, &root, force).await?;
                     serde_json::to_value(peligames_afmf::management::state(&root)?)
                         .map_err(|e| e.to_string())
                 })?;
@@ -217,9 +227,11 @@ impl Service {
                 {
                     return Err(error("Unsupported AFMF version"));
                 }
+                let origin = self.origin.clone();
                 let job = self.jobs.start(&self.runtime, move |progress| async move {
                     serde_json::to_value(
-                        peligames_afmf::download::install(root, version, progress).await?,
+                        peligames_afmf::download::install(&*origin, root, version, progress)
+                            .await?,
                     )
                     .map_err(|e| e.to_string())
                 })?;

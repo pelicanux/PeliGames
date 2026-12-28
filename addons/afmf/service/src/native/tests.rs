@@ -1,14 +1,20 @@
 use super::*;
+mod downloads;
 #[path = "../../../tests/fixtures.rs"]
 mod fixtures;
 use fixtures::Fixture;
-use peligames_addon_kit::native_ui::{Executable, Launch, Selection};
+use peligames_addon_kit::{
+    managed::Shelf,
+    native_ui::{Executable, Launch, Selection},
+};
+use peligames_afmf::releases;
 use serde_json::json;
 use std::fs;
 
 /// One game open in a launcher that saves what the service asks for.
 struct Desk {
     files: Fixture,
+    shelf: Arc<Shelf>,
     service: Service,
     context: Context,
 }
@@ -23,9 +29,11 @@ impl Desk {
             },
             ..Default::default()
         };
+        let shelf = Arc::new(Shelf::default());
         Self {
             files: Fixture::new(),
-            service: Service::new().unwrap(),
+            service: Service::with_origin(shelf.clone()).unwrap(),
+            shelf,
             context: Context {
                 language: "pt-BR".into(),
                 game_id: Some("game".into()),
@@ -82,7 +90,7 @@ impl Desk {
             .as_secs();
         let release = json!({
             "version": version,
-            "url": format!("https://github.com/serialexperimentslainnnn/afmf-linux/releases/download/v{version}/afmf-linux-{version}-x86_64.tar.xz"),
+            "url": url(version),
             "hash": "0".repeat(64),
         });
         fs::create_dir_all(self.files.0.join("afmf")).unwrap();
@@ -92,6 +100,10 @@ impl Desk {
         )
         .unwrap();
     }
+}
+
+fn url(version: &str) -> String {
+    format!("https://github.com/serialexperimentslainnnn/afmf-linux/releases/download/v{version}/afmf-linux-{version}-x86_64.tar.xz")
 }
 
 fn open_pages(view: &View) -> Vec<&str> {
@@ -164,7 +176,7 @@ fn preparing_the_component_leads_to_the_game_once() {
     let view = desk.view();
     assert_eq!(view.select_category.as_deref(), Some("game"));
     assert_eq!(open_pages(&view).len(), 4);
-    assert!(management(&view).contains("Atualizado"));
+    assert!(management(&view).contains("Em dia"));
     assert_eq!(desk.view().select_category, None);
 
     // Repeating it from an old page changes nothing.
@@ -177,90 +189,44 @@ fn preparing_the_component_leads_to_the_game_once() {
 fn an_update_is_offered_only_when_it_can_be_used() {
     let desk = Desk::new();
     desk.files.runtime("1.3.1");
-    let update = "runtime.update.primary.1.4.0";
+    let update = "runtime.download.primary";
     let view = desk.view();
-    assert!(management(&view).contains("Instalado") && !offers(&view, update));
+    assert!(management(&view).contains("ainda não verificada") && !offers(&view, update));
     desk.catalog("1.4.0");
     let view = desk.view();
-    assert!(management(&view).contains("Nova versão 1.4.0") && offers(&view, update));
+    assert!(management(&view).contains("Atualizar para 1.4.0") && offers(&view, update));
     desk.catalog("2.0.0");
     let view = desk.view();
     assert!(management(&view).contains("A versão 2.0.0 ainda não") && !offers(&view, update));
 
-    // Already stored: it is chosen in the list, not downloaded again.
+    // Already stored: it is put in use without downloading it again.
     desk.files.runtime("1.4.0");
     desk.catalog("1.4.0");
-    let view = desk.view();
-    assert!(!offers(&view, update) && offers(&view, "runtime.select.1.4.0"));
-    desk.act("runtime.select.1.4.0", None).unwrap();
+    assert!(offers(&desk.view(), "runtime.select.1.4.0"));
+    desk.act(update, None).unwrap();
+    assert_eq!(desk.shelf.asked(""), 0);
     let view = desk.view();
     assert!(offers(&view, "runtime.select.1.3.1") && !offers(&view, "runtime.select.1.4.0"));
-    desk.act("runtime.remove.1.4.0", None).unwrap();
-    assert!(offers(&desk.view(), "runtime.remove.1.3.1"));
-    desk.act("runtime.remove.1.3.1", None).unwrap();
+    assert_eq!(view.select_category, None);
+    desk.act("runtime.remove", None).unwrap();
+    assert!(management(&desk.view()).contains("Instalada: 1.3.1"));
+    desk.act("runtime.remove", None).unwrap();
     assert_eq!(open_pages(&desk.view()), ["management"]);
-}
-
-#[test]
-fn incomplete_files_are_removed_before_a_new_download() {
-    let desk = Desk::new();
-    let path = desk.files.runtime("1.3.1");
-    fs::remove_file(path.join("libafmf-linux.so")).unwrap();
-    let view = desk.view();
-    assert!(offers(&view, "runtime.remove.1.3.1"));
-    assert!(!offers(&view, "runtime.download.primary"));
-    desk.files.runtime("1.4.0");
-    assert!(offers(&desk.view(), "runtime.remove.1.3.1"));
-    desk.act("runtime.remove.1.3.1", None).unwrap();
-    // The version that is left takes its place.
-    assert!(offers(&desk.view(), "runtime.remove.1.4.0"));
-    assert_eq!(open_pages(&desk.view()).len(), 4);
-}
-
-#[test]
-fn an_update_with_incomplete_files_is_refused_before_the_download() {
-    let desk = Desk::new();
-    desk.files.runtime("1.3.1");
-    let path = desk.files.runtime("1.4.0");
-    fs::remove_file(path.join("libafmf-linux.so")).unwrap();
-    desk.catalog("1.4.0");
-    let view = desk.view();
-    assert!(management(&view).contains("A versão 1.4.0 está guardada com arquivos incompletos"));
-    assert!(offers(&view, "runtime.remove.1.4.0"));
-    assert!(!offers(&view, "runtime.update.primary.1.4.0"));
-    let refused = desk.act("runtime.update.primary.1.4.0", None).unwrap_err();
-    assert_eq!(refused, Text::new("pt-BR").get("error_damaged"));
-    desk.act("runtime.remove.1.4.0", None).unwrap();
-    assert!(offers(&desk.view(), "runtime.update.primary.1.4.0"));
 }
 
 #[test]
 fn an_update_never_leaves_the_version_in_use_for_an_older_one() {
     let desk = Desk::new();
-    let t = Text::new("pt-BR");
     desk.files.runtime("1.3.1");
     desk.files.runtime("1.4.0");
-    desk.catalog("1.4.0");
     desk.act("runtime.select.1.4.0", None).unwrap();
-    let in_use = || peligames_afmf::management::current(&desk.files.0);
-
-    // The page offered 1.5.0 and the catalog changed before the click.
-    for latest in ["2.0.0", "1.4.0"] {
+    for latest in ["2.0.0", "1.3.1", "1.4.0"] {
         desk.catalog(latest);
-        let refused = desk.act("runtime.update.primary.1.5.0", None);
-        assert_eq!(refused.unwrap_err(), t.get("error_catalog"));
-        for old in ["runtime.update.primary.1.3.1", "runtime.download.primary"] {
-            assert!(desk.act(old, None).unwrap().is_null());
-        }
-        assert_eq!(in_use(), "1.4.0");
+        assert!(!offers(&desk.view(), "runtime.download.primary"));
+        let repeated = desk.act("runtime.download.primary", None).unwrap();
+        assert!(repeated.is_null());
+        assert_eq!(component::current(&desk.files.0), "1.4.0");
     }
-
-    // What was offered is what is put in use, here without a download.
-    desk.files.runtime("1.5.0");
-    desk.catalog("1.5.0");
-    desk.act("runtime.update.primary.1.5.0", None).unwrap();
-    assert_eq!(in_use(), "1.5.0");
-    assert_eq!(desk.view().select_category, None);
 }
 
 #[test]
@@ -314,7 +280,7 @@ fn an_open_game_refuses_changes() {
 
 #[test]
 fn failures_of_the_component_say_what_to_do() {
-    use peligames_afmf::{download, releases};
+    use peligames_afmf::download;
     let desk = Desk::new();
     let t = Text::new("pt-BR");
     let known = |key, detail: &str| assert_eq!(errors::text(t, "error_files", detail), t.get(key));
@@ -356,6 +322,7 @@ fn both_languages_have_every_text_and_none_is_left_over() {
     assert_eq!(keys, english.keys().collect::<Vec<_>>());
     let source = [
         include_str!("../native.rs"),
+        include_str!("downloads.rs"),
         include_str!("errors.rs"),
         include_str!("management.rs"),
         include_str!("game_view.rs"),

@@ -1,4 +1,5 @@
 //! Native screens of the AFMF integration, described to the launcher.
+mod downloads;
 mod errors;
 mod game_view;
 mod launch;
@@ -7,21 +8,25 @@ mod management;
 mod tests;
 
 use super::{error, RpcError, Service, Value};
-use peligames_addon_kit::native_ui::{self as ui, Category, Context, Control, Section, View};
+use peligames_addon_kit::{
+    managed::Activity,
+    native_ui::{self as ui, Category, Context, Control, Section, View},
+};
 use peligames_afmf::management as component;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{atomic::AtomicBool, Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex},
 };
 
 /// Opens the component page from a game page.
 const OPEN_MANAGEMENT: &str = "game.manage";
+/// While something is downloaded or checked.
+const REFRESH_MS: u64 = 1000;
 
 #[derive(Clone, Default)]
 pub(super) struct State {
-    /// The release catalog answered since the service started.
-    checked: Arc<AtomicBool>,
+    activity: Activity,
     pending: Arc<Mutex<BTreeMap<String, Pending>>>,
 }
 
@@ -84,6 +89,11 @@ pub(super) fn view(
 ) -> Result<Value, RpcError> {
     let context = request.context;
     let t = Text::new(&context.language);
+    if context.game_id.is_none() {
+        downloads::check_if_old(service, root);
+    }
+    // Asked before reading the state: what ends in between is shown by one more view.
+    let running = service.native.activity.running();
     let state = component::state(root).map_err(|e| errors::explain(t, "error_files", &e))?;
     let mut view = View {
         title: t.get("title").into(),
@@ -101,7 +111,8 @@ pub(super) fn view(
         view.categories = game_view::categories(t, &game);
     }
     view.categories
-        .push(management::page(service, t, &state, &context));
+        .push(management::page(service, root, t, &state, &context));
+    view.refresh_ms = running.then_some(REFRESH_MS);
     ui::validate(&view).map_err(error)?;
     serde_json::to_value(view).map_err(|e| error(e.to_string()))
 }
@@ -120,11 +131,11 @@ pub(super) fn action(
             .next_view(&context, |next| next.category = Some(management::ID));
         return Ok(Value::Null);
     }
-    if context.running {
+    if context.running && !downloads::stops(&action.id) {
         return Err(error(t.get("blocked_running")));
     }
     if action.id.starts_with("runtime.") {
-        return management::action(service, root, &context, t, &action.id);
+        return downloads::action(service, root, &context, t, &action.id);
     }
     let state = component::state(&root).map_err(|e| errors::explain(t, "error_files", &e))?;
     let game = game_view::Game::new(&context, state.ready);

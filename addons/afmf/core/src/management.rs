@@ -21,8 +21,11 @@ pub struct State {
     pub ready: bool,
     pub directory: String,
     pub versions: Vec<Version>,
-    /// Stored versions whose files are incomplete; they can only be removed.
+    /// Stored versions whose files are incomplete: they have to be downloaded again or removed.
     pub damaged: Vec<String>,
+    /// The version that was chosen for use, even with incomplete files.
+    #[serde(skip)]
+    pub chosen: String,
 }
 impl State {
     /// The newest known version this integration accepts.
@@ -33,18 +36,54 @@ impl State {
             runtime::RELEASE.0
         }
     }
+
+    /// The version that is there: the one in use or, without it, the one with incomplete files.
+    pub fn stored(&self) -> Option<&str> {
+        let current = self.ready.then_some(self.current.as_str());
+        current.or_else(|| self.broken())
+    }
+
+    /// The version to get, which is never older than the one that is there.
+    pub fn newest(&self) -> &str {
+        let offered = self.downloadable();
+        self.stored()
+            .filter(|own| releases::version(own) >= releases::version(offered))
+            .unwrap_or(offered)
+    }
+
+    /// The version that was in use, or that would be, when its files are incomplete.
+    pub fn broken(&self) -> Option<&str> {
+        if self.ready {
+            return None;
+        }
+        let wanted = [self.chosen.as_str(), self.downloadable()];
+        let known = wanted.into_iter().find(|own| self.is_damaged(own));
+        known.or_else(|| self.damaged.last().map(String::as_str))
+    }
+
+    fn is_damaged(&self, version: &str) -> bool {
+        self.damaged.iter().any(|own| own == version)
+    }
+}
+fn chosen(root: &Path) -> Option<String> {
+    let bytes = fs::read(root.join("afmf/current.json")).ok()?;
+    let version = serde_json::from_slice::<String>(&bytes).ok()?;
+    releases::compatible(&version).then_some(version)
+}
+/// The release that a stored version was downloaded from.
+pub fn published(root: &Path, version: &str) -> Option<Release> {
+    let file = root.join("afmf").join(format!("{version}.release.json"));
+    let release = serde_json::from_slice::<Release>(&fs::read(file).ok()?).ok()?;
+    let usable = releases::valid(&release) && releases::compatible(version);
+    (usable && release.version == version).then_some(release)
 }
 pub fn current(root: &Path) -> String {
     if peligames_addon_kit::files::check_directory(root).is_err() {
         return runtime::RELEASE.0.into();
     }
-    fs::read(root.join("afmf/current.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok())
+    chosen(root)
         .filter(|version| {
-            releases::compatible(version)
-                && runtime::location(root, version)
-                    .is_ok_and(|path| runtime::validate(&path).is_ok())
+            runtime::location(root, version).is_ok_and(|path| runtime::validate(&path).is_ok())
         })
         .unwrap_or_else(|| runtime::RELEASE.0.into())
 }
@@ -92,6 +131,7 @@ pub fn state(root: &Path) -> Result<State, String> {
         directory,
         versions,
         damaged,
+        chosen: chosen(root).unwrap_or_else(|| runtime::RELEASE.0.into()),
     })
 }
 pub fn publish(root: &Path, release: &Release) -> Result<(), String> {
