@@ -20,6 +20,9 @@ fi
 export CARGO_TARGET_DIR="$build_target"
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-$(nproc)}
 export CARGO_INCREMENTAL=0
+# Panic messages carry source paths: keep the folders of who compiles out of the packages.
+# The last match wins, so the project comes after the home that may contain it.
+export RUSTFLAGS="--remap-path-prefix=$HOME=/build ${RUSTFLAGS:-} --remap-path-prefix=$PWD=/peligames"
 export PATH="${BUN_INSTALL:-$HOME/.bun}/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 source scripts/native-voice-toolchain.sh
 bash scripts/license-notices.sh
