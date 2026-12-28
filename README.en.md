@@ -10,7 +10,7 @@ A game launcher for Linux. It brings your library together, installs Windows gam
   <img src="public/images/interface-preview.webp" alt="PeliGames library, with recent games at the top and every game shown by its cover" width="1200" />
 </p>
 
-> **Version 0.6 is in development.** This code is the new native interface, written in Rust. The packages in [Releases](https://github.com/pelicanux/PeliGames/releases) are still 0.5.5, with the previous interface. To use 0.6 now, [build it from source](#building-from-source).
+> **Version 0.6:** the first one with the new native interface, written in Rust. Download it from [Releases](https://github.com/pelicanux/PeliGames/releases) and see [what changed](docs/releases/0.6.0.md) (in Portuguese). Gameplay capture is not available in it yet.
 
 ## What it does
 

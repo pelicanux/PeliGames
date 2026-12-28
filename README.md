@@ -11,7 +11,7 @@ Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos
   <img src="public/images/interface-preview.webp" alt="Biblioteca do PeliGames, com os jogos recentes no topo e todos os jogos em capas" width="1200" />
 </p>
 
-> **Versão 0.6 em desenvolvimento.** Este código é o da nova interface nativa, feita em Rust. Os pacotes em [Releases](https://github.com/pelicanux/PeliGames/releases) ainda são da 0.5.5, com a interface anterior. Para usar a 0.6 agora, [compile a partir do código](#compilar-a-partir-do-código).
+> **Versão 0.6:** a primeira com a nova interface nativa, feita em Rust. Baixe em [Releases](https://github.com/pelicanux/PeliGames/releases) e veja [o que mudou](docs/releases/0.6.0.md). A captura de gameplay ainda não está disponível nela.
 
 ## O que ele faz
 
