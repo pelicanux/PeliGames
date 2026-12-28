@@ -1,5 +1,5 @@
 //! From what the devices report to what the interface receives.
-use super::{Button, Device, Direction, Signal, Stick, Sticks, device::is_read};
+use super::{Button, Device, Direction, Signal, Stick, Sticks};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,14 @@ pub enum Input {
     Button { code: u32, action: Option<Button>, down: bool },
     Pad { direction: Direction, down: bool },
     Axis { axis: Axis, value: f32 },
+}
+
+/// Whether `device` is read, given everything connected. Opened by Steam, the launcher receives
+/// each press from the virtual controller and maybe also from the real one: only one can count.
+fn is_read(device: &Device, all: &[&Device], from_steam: bool) -> bool {
+    let virtual_one = from_steam
+        && all.iter().any(|other| other.is_controller() && other.is_steam_virtual());
+    device.is_controller() && device.is_steam_virtual() == virtual_one
 }
 
 /// Below this a stick counts as released.

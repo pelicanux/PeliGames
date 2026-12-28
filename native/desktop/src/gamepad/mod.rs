@@ -4,13 +4,17 @@
 //! to it: it says when to read and receives `Report`s. A `Remote` in other hands plays the part
 //! of the thread, which is how the tests work without a controller.
 mod device;
+#[cfg(feature = "gamepad")]
 mod reader;
+#[cfg(any(feature = "gamepad", test))]
 mod service;
+#[cfg(any(feature = "gamepad", test))]
 mod state;
 #[cfg(test)]
 mod tests;
 
 pub use device::Device;
+#[cfg(feature = "gamepad")]
 pub use service::spawn;
 
 use serde::{Deserialize, Serialize};

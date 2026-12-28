@@ -1,4 +1,4 @@
-//! Which devices are controllers, and which of them are read.
+//! Which devices are controllers.
 
 /// The controller that Steam creates in place of the real ones.
 const STEAM_VIRTUAL: (u16, u16) = (0x28de, 0x11ff);
@@ -22,15 +22,7 @@ impl Device {
         self.confirms && self.points
     }
 
-    fn is_steam_virtual(&self) -> bool {
+    pub fn is_steam_virtual(&self) -> bool {
         (self.vendor, self.product) == STEAM_VIRTUAL
     }
-}
-
-/// Whether `device` is read, given everything connected. Opened by Steam, the launcher receives
-/// each press from the virtual controller and maybe also from the real one: only one can count.
-pub(super) fn is_read(device: &Device, all: &[&Device], from_steam: bool) -> bool {
-    let virtual_one = from_steam
-        && all.iter().any(|other| other.is_controller() && other.is_steam_virtual());
-    device.is_controller() && device.is_steam_virtual() == virtual_one
 }
