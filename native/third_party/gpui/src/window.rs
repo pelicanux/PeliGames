@@ -1273,9 +1273,12 @@ impl Window {
     }
 }
 
+/// What the listeners of an event asked for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DispatchEventResult {
+pub struct DispatchEventResult {
+    /// No listener stopped the event.
     pub propagate: bool,
+    /// A listener prevented what the event does by default.
     pub default_prevented: bool,
 }
 
