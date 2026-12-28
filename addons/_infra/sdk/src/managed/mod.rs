@@ -5,13 +5,19 @@
 //! `docs/components.md`.
 mod activity;
 mod card;
+mod origin;
+#[cfg(feature = "jobs")]
+mod run;
 #[cfg(test)]
 mod tests;
 mod text;
 mod versions;
 
 pub use activity::{Activity, Status, Work};
-pub use card::{Component, State};
+pub use card::{Component, Particular, State};
+#[cfg(feature = "origin-fixture")]
+pub use origin::Shelf;
+pub use origin::{Answer, Arrived, File, Origin};
 pub use versions::Versions;
 
 /// What a person can do with a component. Each one is a button of its card.

@@ -19,7 +19,8 @@ pub struct Status {
     pub cancel: Option<String>,
 }
 
-type Report = Arc<dyn Fn(DownloadProgress) + Send + Sync>;
+/// Tells how far a job is.
+pub type Report = Arc<dyn Fn(DownloadProgress) + Send + Sync>;
 
 #[derive(Default)]
 struct Current {

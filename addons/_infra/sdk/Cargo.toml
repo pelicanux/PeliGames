@@ -15,6 +15,8 @@ default = ["packages"]
 packages = ["dep:sha2", "dep:zip"]
 jobs = ["dep:tokio"]
 fixture = ["packages"]
+# `managed::Shelf`, an origin of downloads for the tests of an add-on.
+origin-fixture = ["jobs"]
 runtime = ["packages", "dep:tokio", "dep:libc"]
 # Commands of `peligames-addon` for people who write add-ons.
 tool = ["runtime"]

@@ -14,9 +14,25 @@ pub enum State {
     Installed,
     Current,
     Outdated,
+    /// It is there with files missing.
+    Incomplete,
     /// Being downloaded or repaired.
     Working(Operation),
     Failed,
+}
+
+/// What sets a component apart from the others. The default is one like any other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Particular {
+    /// Files are missing: the card asks for a repair.
+    pub incomplete: bool,
+    /// The add-on itself says which version to use: there is no origin to ask for a newer one,
+    /// so the card does not offer to check. Put that version in [`Component::latest`].
+    pub fixed: bool,
+    /// Something in use needs the files: they are not offered to be removed.
+    pub in_use: bool,
+    /// Nothing can be changed now, such as while a game that uses it is open.
+    pub locked: bool,
 }
 
 pub struct Component<'a> {
@@ -44,13 +60,22 @@ pub struct Component<'a> {
 
 impl Component<'_> {
     pub fn state(&self) -> State {
+        self.state_of(Particular::default())
+    }
+
+    fn state_of(&self, own: Particular) -> State {
         if let Some(operation) = self.status.working {
             return State::Working(operation);
         }
         if self.status.failed.is_some() {
             return State::Failed;
         }
-        self.versions()
+        match self.versions() {
+            State::Installed | State::Current if own.incomplete => State::Incomplete,
+            // Without an origin, nobody knows whether there is a newer one.
+            State::Current if own.fixed => State::Installed,
+            state => state,
+        }
     }
 
     /// What the versions alone say.
@@ -64,20 +89,26 @@ impl Component<'_> {
     }
 
     pub fn card(self) -> Control {
+        self.card_of(Particular::default())
+    }
+
+    /// The card of a component with something of its own.
+    pub fn card_of(self, own: Particular) -> Control {
         let t = Text::of(self.language);
-        let state = self.state();
+        let state = self.state_of(own);
         let (icon, tone, badge) = match state {
             State::Missing => ("download", StatusTone::Muted, t.missing),
             State::Installed => ("check", StatusTone::Success, t.installed),
             State::Current => ("check", StatusTone::Success, t.current),
             State::Outdated => ("update", StatusTone::Accent, t.outdated),
+            State::Incomplete => ("runner-warning", StatusTone::Danger, t.incomplete),
             State::Working(Operation::Repair) => ("hub-package", StatusTone::Accent, t.repairing),
             State::Working(_) => ("download", StatusTone::Accent, t.downloading),
             State::Failed => ("runner-warning", StatusTone::Danger, t.failed),
         };
         let mut body = vec![Control::StatusStrip {
             badge: badge.into(),
-            detail: self.detail(t),
+            detail: self.detail(t, own),
             success: matches!(state, State::Installed | State::Current),
             actions: Vec::new(),
         }];
@@ -85,7 +116,7 @@ impl Component<'_> {
             label: String::new(),
             text: text.into(),
         }));
-        let actions = self.buttons(t);
+        let actions = self.buttons(t, own);
         body.extend(self.details);
         Control::StatusCard {
             icon: icon.into(),
@@ -112,7 +143,7 @@ impl Component<'_> {
     }
 
     /// Which version is there, which one could be, and how recent that information is.
-    fn detail(&self, t: &Text) -> String {
+    fn detail(&self, t: &Text, own: Particular) -> String {
         let mut parts = Vec::new();
         let current = self.versions() == State::Current;
         if let Some(own) = self.installed.filter(|_| !current) {
@@ -135,6 +166,10 @@ impl Component<'_> {
         };
         let name = if current { t.version } else { t.available };
         parts.push(format!("{name} {latest}"));
+        if own.fixed {
+            parts.push(t.fixed.into());
+            return parts.join(SEPARATOR);
+        }
         parts.extend(news.map(Into::into));
         if !self.status.checking {
             let moment = self.checked.map(|moment| t.since(moment));
@@ -144,7 +179,7 @@ impl Component<'_> {
     }
 
     /// Only when there is something to get: a component that is up to date has none.
-    fn main_button(&self, t: &Text) -> Option<Control> {
+    fn main_button(&self, t: &Text, own: Particular) -> Option<Control> {
         let failed = matches!(self.status.failed, Some((Operation::Download, _)));
         let (icon, label) = match (self.versions(), self.latest) {
             _ if failed => ("repair", t.retry.to_owned()),
@@ -152,36 +187,55 @@ impl Component<'_> {
             (State::Outdated, Some(latest)) => ("update", format!("{} {latest}", t.update)),
             _ => return None,
         };
-        Some(self.button(Operation::Download, icon, label, None))
+        Some(self.button(own, Operation::Download, icon, label, None))
     }
 
     /// All of them in one row: the main one, then the others always in the same order.
-    fn buttons(&self, t: &Text) -> Vec<Control> {
-        let mut buttons = Vec::from_iter(self.main_button(t));
-        buttons.push(self.button(Operation::Check, "repair", t.check.into(), None));
+    fn buttons(&self, t: &Text, own: Particular) -> Vec<Control> {
+        let mut buttons = Vec::from_iter(self.main_button(t, own));
+        // Incomplete files without a newer version: the repair is the main one.
+        let repair_first = own.incomplete && buttons.is_empty();
+        if repair_first {
+            buttons.push(self.repair_button(t, own));
+        }
+        if !own.fixed {
+            buttons.push(self.button(own, Operation::Check, "repair", t.check.into(), None));
+        }
         if self.installed.is_none() {
             return buttons;
         }
-        let failed = matches!(self.status.failed, Some((Operation::Repair, _)));
-        let (label, question) = if failed {
-            (t.retry, None)
-        } else {
-            (t.repair, Some(self.repair_question))
-        };
-        let repair = Operation::Repair;
-        buttons.push(self.button(repair, "hub-package", label.into(), question));
+        if !repair_first {
+            buttons.push(self.repair_button(t, own));
+        }
         buttons.push(Control::FolderButton {
             label: t.folder.into(),
             path: self.folder.into(),
         });
-        let question = Some(self.remove_question);
-        let remove = Operation::Remove;
-        buttons.push(self.button(remove, "library-trash", t.remove.into(), question));
+        if !own.in_use {
+            let question = Some(self.remove_question);
+            let remove = Operation::Remove;
+            buttons.push(self.button(own, remove, "library-trash", t.remove.into(), question));
+        }
         buttons
+    }
+
+    fn repair_button(&self, t: &Text, own: Particular) -> Control {
+        let failed = matches!(self.status.failed, Some((Operation::Repair, _)));
+        let label = if failed { t.retry } else { t.repair };
+        // Whoever has incomplete files or has just tried does not need to be asked.
+        let question = (!failed && !own.incomplete).then_some(self.repair_question);
+        self.button(
+            own,
+            Operation::Repair,
+            "hub-package",
+            label.into(),
+            question,
+        )
     }
 
     fn button(
         &self,
+        own: Particular,
         operation: Operation,
         icon: &str,
         label: String,
@@ -192,7 +246,7 @@ impl Component<'_> {
             id: operation.id(self.id),
             label,
             icon: icon.into(),
-            enabled: self.status.working.is_none() && !checking,
+            enabled: self.status.working.is_none() && !checking && !own.locked,
             danger: operation == Operation::Remove,
             quiet: false,
             stretch: false,

@@ -11,6 +11,9 @@ PeliGames.
 - `managed` has the card of a [downloaded component](../docs/components.md): its state, the
   installed and the newest version, and the buttons to download, update, check, repair and
   remove it.
+- `managed::Particular` describes components with incomplete files, with a version set by the
+  add-on, in use or locked. `Activity::start` runs an operation of the card as a task that can
+  be stopped, and `managed::Origin` with `Shelf` tests downloads without a network.
 - An action can answer `{"job": 1, "refresh": true}` for the screen to show at once that a
   [long task](../docs/protocol.md#long-tasks) started. Older versions of PeliGames ignore
   `refresh`.
