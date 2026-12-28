@@ -41,5 +41,25 @@
       "url": "https://github.com/pelicanux/PeliGames/tree/main/addons/gpu-screen-recorder"
     }
   ],
-  "changes": []
+  "changes": [
+    {
+      "version": "0.2.2",
+      "notes": {
+        "pt-BR": [
+          "Gerenciar mostra se o gravador está instalado e qual versão está guardada.",
+          "O botão acompanha a situação: Baixar, Atualizar ou nenhum quando não há o que baixar.",
+          "Reparar baixa o gravador de novo, inclusive quando os arquivos estão incompletos.",
+          "O botão mostra a porcentagem e a velocidade do download. Passe o mouse sobre ele para cancelar.",
+          "Uma falha fica explicada no cartão, com a opção de tentar de novo."
+        ],
+        "en": [
+          "Manage shows whether the recorder is installed and which version is stored.",
+          "The button follows the situation: Download, Update, or none when there is nothing to get.",
+          "Repair downloads the recorder again, also when its files are incomplete.",
+          "The button shows the percentage and the speed of the download. Point at it to cancel.",
+          "A failure is explained on the card, with the option to try again."
+        ]
+      }
+    }
+  ]
 }

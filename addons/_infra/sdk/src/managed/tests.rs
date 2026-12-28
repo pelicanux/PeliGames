@@ -326,14 +326,14 @@ fn a_component_can_have_something_of_its_own() {
     };
     let missing = show_of(component(None, Some("2")), own);
     assert_eq!(missing.labels(), ["Baixar"]);
-    let fixed = "2 · definida por esta versão do add-on";
-    assert_eq!(missing.detail, format!("Disponível: {fixed}"));
+    let fixed = "Versão 2 · definida por esta versão do add-on";
+    assert_eq!(missing.detail, fixed);
     let stored = show_of(component(Some("2"), Some("2")), own);
     assert_eq!(stored.badge, "Instalado");
-    assert_eq!(stored.detail, format!("Versão {fixed}"));
+    assert_eq!(stored.detail, fixed);
     assert_eq!(stored.labels(), ["Reparar", "Remover"]);
     let old = show_of(component(Some("1"), Some("2")), own);
-    assert_eq!(old.detail, format!("Instalada: 1 · Disponível: {fixed}"));
+    assert_eq!(old.detail, format!("Instalada: 1 · {fixed}"));
     assert_eq!(old.badge, "Atualização disponível");
 
     let own = Particular {

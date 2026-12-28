@@ -164,7 +164,9 @@ impl Component<'_> {
             parts.push(format!("{} {}", t.available, news.unwrap_or(unknown)));
             return parts.join(SEPARATOR);
         };
-        let name = if current { t.version } else { t.available };
+        // "Available" is what an origin answers.
+        let named = current || own.fixed;
+        let name = if named { t.version } else { t.available };
         parts.push(format!("{name} {latest}"));
         if own.fixed {
             parts.push(t.fixed.into());

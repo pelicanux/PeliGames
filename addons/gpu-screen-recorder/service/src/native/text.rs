@@ -1,24 +1,40 @@
 //! Interface language: every visible sentence comes from the add-on's catalogs.
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 const PT_BR: &str = include_str!("../../../ui/locales/pt-BR.json");
 const EN: &str = include_str!("../../../ui/locales/en.json");
 
-pub(super) struct Text(BTreeMap<String, String>);
+type Catalog = BTreeMap<String, String>;
+
+#[derive(Clone, Copy)]
+pub(super) struct Text(&'static str, &'static Catalog);
 
 impl Text {
     pub(super) fn new(language: &str) -> Self {
-        let source = if language.starts_with("pt") {
-            PT_BR
+        fn read(source: &str) -> Catalog {
+            serde_json::from_str(source).expect("bundled recorder translations")
+        }
+        static PORTUGUESE: LazyLock<Catalog> = LazyLock::new(|| read(PT_BR));
+        static ENGLISH: LazyLock<Catalog> = LazyLock::new(|| read(EN));
+        if language.starts_with("pt") {
+            Self("pt-BR", &PORTUGUESE)
         } else {
-            EN
-        };
-        Self(serde_json::from_str(source).expect("bundled recorder translations"))
+            Self("en", &ENGLISH)
+        }
+    }
+
+    pub(super) fn language(&self) -> &'static str {
+        self.0
     }
 
     pub(super) fn get(&self, key: &str) -> String {
-        debug_assert!(self.0.contains_key(key), "missing translation: {key}");
-        self.0.get(key).cloned().unwrap_or_else(|| key.into())
+        debug_assert!(self.1.contains_key(key), "missing translation: {key}");
+        self.1.get(key).cloned().unwrap_or_else(|| key.into())
+    }
+
+    /// For the progress of a job, which outlives the request.
+    pub(super) fn lasting(&self, key: &'static str) -> &'static str {
+        self.1.get(key).map_or(key, String::as_str)
     }
 
     /// Replaces `{name}` with the given value.

@@ -17,6 +17,8 @@ pub static OPERATION: Mutex<()> = Mutex::new(());
 #[derive(Clone, Serialize)]
 pub struct RuntimeStatus {
     pub installed: bool,
+    /// The version on the disk, even one that is incomplete or that this add-on no longer uses.
+    pub stored: Option<String>,
     pub version: &'static str,
     pub source: &'static str,
     pub bytes: u64,
@@ -73,13 +75,44 @@ pub fn status(root: &Path) -> Result<RuntimeStatus, String> {
     peligames_addon_kit::files::check_directory(root)?;
     let path = root.join(VERSION);
     let installed = valid_at(&path);
+    let stored = if fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir()) {
+        Some(VERSION.to_owned())
+    } else {
+        older(root).into_iter().max().map(|(_, name)| name)
+    };
     Ok(RuntimeStatus {
         installed,
+        stored,
         version: VERSION,
         source: "pkgforge-dev · pacote portátil do GPU Screen Recorder",
         bytes: if installed { tree_size(&path) } else { 0 },
         directory: path.to_string_lossy().into_owned(),
     })
+}
+fn number(name: &str) -> Option<[u32; 3]> {
+    let parts: Result<Vec<u32>, _> = name.split('.').map(str::parse).collect();
+    parts.ok()?.try_into().ok()
+}
+/// Folders that earlier versions of this add-on verified and left here.
+fn older(root: &Path) -> Vec<([u32; 3], String)> {
+    let entries = fs::read_dir(root).into_iter().flatten().flatten();
+    entries
+        .filter(|entry| {
+            entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && entry.path().join("verified.sha256").is_file()
+        })
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            Some((number(&name)?, name))
+        })
+        .filter(|(version, _)| Some(version) < number(VERSION).as_ref())
+        .collect()
+}
+fn remove_older(root: &Path) -> Result<(), String> {
+    for (_, name) in older(root) {
+        fs::remove_dir_all(root.join(name)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 fn tree_size(path: &Path) -> u64 {
     fs::read_dir(path)
@@ -250,6 +283,8 @@ pub fn install_bytes(
         if had_previous {
             let _ = fs::remove_dir_all(previous);
         }
+        // Nothing uses them anymore; one that stays does not get in the way.
+        let _ = remove_older(root);
         progress(Progress {
             phase: "installed",
             downloaded: bytes.len() as u64,
@@ -281,6 +316,7 @@ pub fn remove(root: &Path, is_active: impl Fn() -> bool) -> Result<RuntimeStatus
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         Err(e) => return Err(e.to_string()),
     };
+    remove_older(root)?;
     status(root)
 }
 #[cfg(test)]
@@ -307,6 +343,33 @@ mod tests {
 #[cfg(test)]
 mod storage_tests {
     use super::*;
+    #[test]
+    fn versions_of_earlier_add_ons_are_told_and_removed_without_touching_other_folders() {
+        let root =
+            std::env::temp_dir().join(format!("peligames-gsr-older-{}", uuid::Uuid::new_v4()));
+        private(&root).unwrap();
+        for (name, verified) in [("6.1.2", true), ("6.1.3", true), ("5.0.0", false), ("notes", true)]
+        {
+            private(&root.join(name)).unwrap();
+            if verified {
+                fs::write(root.join(name).join("verified.sha256"), "other").unwrap();
+            }
+        }
+        let found = status(&root).unwrap();
+        assert!(!found.installed && found.stored.as_deref() == Some("6.1.3"));
+        // An incomplete folder of the version in use counts before them.
+        private(&root.join(VERSION)).unwrap();
+        let found = status(&root).unwrap();
+        assert!(!found.installed && found.stored.as_deref() == Some(VERSION));
+        assert!(remove(&root, || false).unwrap().stored.is_none());
+        let mut left: Vec<_> = fs::read_dir(&root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["5.0.0", "notes"]);
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn status_and_rejected_downloads_do_not_allocate_or_remove_user_files() {
         let root =

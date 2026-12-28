@@ -2,6 +2,7 @@
 mod fixture;
 #[cfg(feature = "native-ui")]
 mod native;
+mod recorder;
 mod rpc;
 mod service;
 mod shortcuts;

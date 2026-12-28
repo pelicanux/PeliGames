@@ -2,6 +2,7 @@
 mod capture;
 mod capture_errors;
 mod clips;
+mod downloads;
 mod game;
 mod general;
 mod library;
@@ -82,6 +83,8 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
         service.native.arrive(game);
     }
     service.native.refusal.arrive(game);
+    // Asked before looking at the recorder: what ends in between is shown by one more view.
+    let working = service.native.activity.running();
     let screen = Screen::new(service, t, game);
     let management = management::category(&screen);
     let general = general::category(&screen);
@@ -121,7 +124,7 @@ fn view(service: &Service, t: &Text, game: Option<&Game>) -> View {
             }
             Some(more::page(&screen, game, level))
         });
-    let refresh = if screen.capturing() || service.native.clips.reading() {
+    let refresh = if screen.capturing() || working || service.native.clips.reading() {
         BUSY_REFRESH_MS
     } else {
         IDLE_REFRESH_MS
@@ -148,7 +151,7 @@ fn action(
     service.native.refusal.forget();
     let domain = id.split('.').next().unwrap_or_default();
     match (domain, game) {
-        ("runtime", _) => management::action(service, t, game, id),
+        ("runtime", _) => downloads::action(service, *t, game, id),
         ("general", _) => general::action(service, t, game, id, value),
         ("more", Some(game)) => more_actions::action(service, t, game, id, &value),
         ("library", Some(game)) => library::action(service, t, game, id, &value),
