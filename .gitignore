@@ -83,8 +83,6 @@ __pycache__/
 
 # Public tools are opt-in; private services stay local.
 /tools/*
-!/tools/daniel-bridge/
-/tools/daniel-bridge/build/
 !/tools/game-overlay/
 !/tools/storage_layout.rs
 !/tools/storage_names.rs
