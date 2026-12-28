@@ -1,6 +1,8 @@
 //! The thread that opens and closes the controllers.
+#[cfg(feature = "gamepad")]
+use super::reader;
 use super::{
-    Remote, Signal, reader,
+    Remote, Signal,
     state::{Input, State},
 };
 use std::time::Duration;
@@ -21,6 +23,7 @@ pub(super) trait Source {
 pub(super) type Opened = (Box<dyn Source>, State);
 
 /// Starts the thread, which ends with the `Link`.
+#[cfg(feature = "gamepad")]
 pub fn spawn(remote: Remote) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("gamepad".into())
@@ -42,6 +45,7 @@ impl<Open: FnMut() -> Result<Opened, String>> Service<Open> {
         Self { remote, open, opened: None, current: None, closings: 0 }
     }
 
+    #[cfg(feature = "gamepad")]
     fn run(mut self) {
         loop {
             if self.opened.is_none() {
@@ -52,6 +56,7 @@ impl<Open: FnMut() -> Result<Opened, String>> Service<Open> {
         }
     }
 
+    #[cfg(test)]
     pub fn is_open(&self) -> bool {
         self.opened.is_some()
     }

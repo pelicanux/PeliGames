@@ -1,7 +1,7 @@
 //! Plays the part of the devices: no controller of the computer is opened.
 use super::{
-    Button::{East, North, South, Start},
-    Direction::{Down, Left, Right, Up},
+    Button::{East, South},
+    Direction::{Down, Right, Up},
     *,
     service::{CLOSINGS, Opened, Service, Source},
     state::{Axis, Input, State},
@@ -62,7 +62,7 @@ fn only_one_of_the_virtual_and_the_real_controller_counts() {
 #[cfg(feature = "gamepad")]
 #[test]
 fn the_buttons_follow_their_position() {
-    use super::reader::translate_button;
+    use super::{Button::{North, Start}, reader::translate_button};
     use gilrs::Button as B;
     let action = |button, crossed| match translate_button(button, 7, true, crossed).as_slice() {
         [Input::Button { action, .. }] => *action,
@@ -80,7 +80,7 @@ fn the_buttons_follow_their_position() {
 #[cfg(feature = "gamepad")]
 #[test]
 fn a_directional_pad_made_of_axes_points() {
-    use super::reader::translate_axis;
+    use super::{Direction::Left, reader::translate_axis};
     use gilrs::Axis as A;
     let mut state = State::new(false, vec![(0, controller("pad"))]);
     let mut play = |axis, value| {
