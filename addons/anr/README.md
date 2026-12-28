@@ -32,7 +32,8 @@ options are saved as they change and apply the next time the game opens.
 - **Reset** restores the ANR options of the game and keeps the rest.
 - **Manage** shows whether ANR and the recorder are downloaded, which version is stored and
   which one is the newest. It downloads, updates and removes them, opens their folders, and
-  **Repair** downloads the stored version again. It is also available in the Add-on Hub,
+  **Repair** downloads the stored version again. Point at a button that is downloading to cancel:
+  the stored version stays as it was. It is also available in the Add-on Hub,
   without a game.
 
 ## What is installed

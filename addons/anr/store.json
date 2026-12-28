@@ -51,13 +51,15 @@
           "Gerenciar mostra se o ANR e o gravador estão instalados, a versão guardada e a mais recente.",
           "O botão acompanha a situação: Baixar, Atualizar ou nenhum quando está em dia.",
           "Novos botões: Verificar atualização e Reparar, que baixa os arquivos de novo.",
-          "O progresso do download é um só para todos os arquivos, e uma falha fica explicada no cartão."
+          "O botão mostra a porcentagem e a velocidade do download. Passe o mouse sobre ele para cancelar.",
+          "Uma falha fica explicada no cartão, com a opção de tentar de novo."
         ],
         "en": [
           "Manage shows whether ANR and the recorder are installed, the stored version and the newest one.",
           "The button follows the situation: Download, Update, or none when it is up to date.",
           "New buttons: Check for updates, and Repair, which downloads the files again.",
-          "A download has a single progress for all of its files, and a failure is explained on the card."
+          "The button shows the percentage and the speed of the download. Point at it to cancel.",
+          "A failure is explained on the card, with the option to try again."
         ]
       }
     },

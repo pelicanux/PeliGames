@@ -19,6 +19,7 @@
   "remove": "Remove",
   "download": "Download",
   "retry": "Try again",
+  "cancelled": "Cancelled. Nothing was changed.",
   "auto": "Automatic",
   "on": "On",
   "off": "Off",

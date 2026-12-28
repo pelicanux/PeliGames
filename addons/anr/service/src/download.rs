@@ -99,14 +99,22 @@ pub enum Wanted {
     Stored,
 }
 
+/// A package that arrived whole, in memory.
+pub struct Fetched {
+    package: Package,
+    version: String,
+    archives: Vec<(Option<&'static str>, Vec<u8>)>,
+}
+
+/// Leaves nothing behind when it is dropped before the end.
 pub async fn fetch(
     origin: &dyn Origin,
     root: &Path,
     package: Package,
     wanted: Wanted,
-    progress: Progress,
-) -> Result<()> {
-    notify(&progress, "connecting", 0, None);
+    progress: &Progress,
+) -> Result<Fetched> {
+    notify(progress, "connecting", 0, None);
     let releases = origin.releases().await?;
     // The download matters more than remembering which versions there are.
     let _ = remember(root, &releases);
@@ -119,7 +127,7 @@ pub async fn fetch(
     let sizes = offer.archives.iter().map(|archive| archive.size);
     let total = sizes.clone().all(|size| size > 0).then(|| sizes.sum());
     let received = Arc::new(AtomicU64::new(0));
-    notify(&progress, "downloading", 0, total);
+    notify(progress, "downloading", 0, total);
     let mut archives = Vec::new();
     for archive in offer.archives {
         let (received, progress) = (received.clone(), progress.clone());
@@ -130,8 +138,18 @@ pub async fn fetch(
         let content = origin.file(archive.url, archive.limit, arrived).await?;
         archives.push((archive.folder, content));
     }
-    notify(&progress, "extracting", 0, None);
-    store(root, package, &offer.version, &archives)
+    Ok(Fetched {
+        package,
+        version: offer.version,
+        archives,
+    })
+}
+
+impl Fetched {
+    pub fn store(self, root: &Path, progress: &Progress) -> Result<()> {
+        notify(progress, "extracting", 0, None);
+        store(root, self.package, &self.version, &self.archives)
+    }
 }
 
 /// The stored package is replaced only by a complete one.

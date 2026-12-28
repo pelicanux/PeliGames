@@ -11,7 +11,7 @@ use std::{
     process,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 use tokio::sync::Semaphore;
@@ -112,6 +112,7 @@ pub struct Source {
     published: Mutex<Vec<String>>,
     pub questions: AtomicU64,
     deliveries: Arc<Semaphore>,
+    silent: AtomicBool,
 }
 
 impl Source {
@@ -120,12 +121,18 @@ impl Source {
             published: Mutex::default(),
             questions: AtomicU64::new(0),
             deliveries: Arc::new(Semaphore::new(0)),
+            silent: AtomicBool::new(false),
         }
     }
 
     /// Newest first. Without any, there is no answer.
     pub fn publish(&self, versions: &[&str]) {
         *self.published.lock().unwrap() = versions.iter().map(|own| (*own).into()).collect();
+    }
+
+    /// The next questions stay without an answer.
+    pub fn wait(&self) {
+        self.silent.store(true, Ordering::Relaxed);
     }
 
     pub fn deliver(&self, files: usize) {
@@ -160,7 +167,11 @@ impl Origin for Source {
                     .into(),
             })
             .collect();
+        let silent = self.silent.load(Ordering::Relaxed);
         Box::pin(async move {
+            if silent {
+                std::future::pending::<()>().await;
+            }
             if releases.is_empty() {
                 return Err(Failure::Network("no route".into()));
             }

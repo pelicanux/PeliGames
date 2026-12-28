@@ -121,7 +121,7 @@ fn an_origin_that_does_not_answer_is_said_and_the_last_version_stays() {
             .starts_with("Sem resposta do GitHub.")
     );
     let shown = host.card();
-    assert!(shown.contains("Em dia") && shown.contains("Disponível: FG-V.1 · não foi possível"));
+    assert!(shown.contains("Em dia") && shown.contains("Versão FG-V.1 · não foi possível"));
 }
 
 #[test]
@@ -179,4 +179,67 @@ fn a_failure_stays_on_the_card_until_the_next_try() {
     host.start(game_view::DOWNLOAD, done);
     assert!(host.card().contains("Em dia"));
     assert!(offers(&host.page("game"), game_view::INSTALL));
+}
+
+#[test]
+fn a_download_that_is_stopped_changes_nothing() {
+    let mut host = Host::hub();
+    host.source.publish(&["FG-V.2"]);
+    host.files.anr();
+    let before = host.card();
+    // One of the two files arrived whole, and the other in part.
+    host.source.deliver(1);
+    let cancel = |status: &Value| status["progress"]["downloaded"].as_u64() > Some(0);
+    for button in [DOWNLOAD, REPAIR] {
+        let status = host.start(button, cancel);
+        assert_eq!(status["cancel"], "management.anr.cancel");
+        host.act("management.anr.cancel", None).unwrap();
+        let id = status["id"].as_u64().unwrap();
+        let ended = host.until(|host| Some(host.job(id)).filter(done));
+        assert!(ended["error"].is_null() && ended["cancel"].is_null());
+        assert_eq!(host.version().as_deref(), Some("FG-V.1"));
+        let shown = host.card();
+        assert!(shown.contains("Cancelado. Nada foi alterado."));
+        assert!(
+            shown.contains("Atualizar para FG-V.2") && before.contains("Atualizar para FG-V.2")
+        );
+    }
+    let mut stored: Vec<_> = fs::read_dir(&host.files.root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name != "game")
+        .collect();
+    stored.sort();
+    assert_eq!(stored, ["anr-fg", "latest-versions.json"]);
+
+    // Without a job there is nothing to stop, and the next download works.
+    host.act("management.anr.cancel", None).unwrap();
+    host.source.deliver(2);
+    host.start(DOWNLOAD, done);
+    assert!(host.card().contains("Pronto"));
+    assert_eq!(host.version().as_deref(), Some("FG-V.2"));
+}
+
+#[test]
+fn the_page_of_a_game_says_that_its_download_was_stopped() {
+    let mut host = Host::new();
+    host.source.publish(&["FG-V.2"]);
+    let status = host.start(game_view::DOWNLOAD, |status| status["cancel"].is_string());
+    host.act(status["cancel"].as_str().unwrap(), None).unwrap();
+    let id = status["id"].as_u64().unwrap();
+    host.until(|host| Some(host.job(id)).filter(done));
+    let page = host.page("game");
+    assert!(page.contains("Cancelado.") && offers(&page, game_view::DOWNLOAD));
+}
+
+#[test]
+fn a_check_can_be_stopped() {
+    let mut host = Host::installed();
+    host.source.wait();
+    let status = host.start(CHECK, |status| status["cancel"].is_string());
+    host.act(status["cancel"].as_str().unwrap(), None).unwrap();
+    let id = status["id"].as_u64().unwrap();
+    let ended = host.until(|host| Some(host.job(id)).filter(done));
+    assert!(ended["error"].is_null());
+    assert!(host.card().contains("verificação cancelada"));
 }
