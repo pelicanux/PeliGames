@@ -135,6 +135,15 @@ impl Panel {
         controls: Vec<Control>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // A question takes the whole width, which a wrapping row does not measure well: it goes
+        // below the other controls.
+        let asked = |control: &Control| match control {
+            Control::Button { id, .. } | Control::LabeledButton { id, .. } => {
+                self.confirmation.as_ref() == Some(id)
+            }
+            _ => false,
+        };
+        let (question, controls): (Vec<_>, Vec<_>) = controls.into_iter().partition(asked);
         let has_tiles = controls
             .iter()
             .any(|c| matches!(c, Control::TileGrid { .. }));
@@ -173,7 +182,11 @@ impl Panel {
                 row.child(control)
             };
         }
-        row.into_any_element()
+        if question.is_empty() {
+            return row.into_any_element();
+        }
+        let question: Vec<_> = question.into_iter().map(|own| self.control(own, cx)).collect();
+        div().w_full().min_w_0().flex().flex_col().child(row).children(question).into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -275,8 +288,8 @@ impl Panel {
                     Control::Switch { id, .. } if id.starts_with("mods.toggle.") => Some(id.as_str()),
                     _ => None,
                 }) {
-                    let count = self.progress.as_ref().and_then(|(_, done, total)| {
-                        let total = (*total)?;
+                    let count = self.progress.as_ref().and_then(|progress| {
+                        let (done, total) = (progress.report().done, progress.report().total?);
                         (self.nexus_toggling() == Some(toggle_id)).then(|| format!("{done}/{total}"))
                     });
                     right = right.child(

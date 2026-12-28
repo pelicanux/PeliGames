@@ -120,6 +120,7 @@ Usually `null`. These answers ask PeliGames for something:
 | `{"open_url": "https://…"}` | Opens the page in the browser. Other addresses are ignored |
 | `{"open_file": "/absolute/path/video.mkv"}` | Opens the file with the default program. Only media, plain text and PDF; links are followed first, and programs, scripts and desktop entries are refused |
 | `{"job": 1}` | Follows a [long task](#long-tasks) |
+| `{"job": 1, "refresh": true}` | The same, and asks for the screen again as soon as the task starts, so that it can say what is happening. Older versions of PeliGames only follow the task |
 | `{"launch": …}` | Changes [how the game opens](launch.md#choosing-whether-a-game-uses-the-add-on) |
 
 ### Long tasks
@@ -132,10 +133,18 @@ calls `job.inspect` with `{"id": 1}`:
 {"id": 1, "done": false, "progress": {"phase": "downloading", "downloaded": 3, "total": 10}, "result": null, "error": null}
 ```
 
-`total` can be null. When `done` is true, `error` has the message to show or `result` has
+PeliGames draws the progress beside the button that started the task: a ring with the
+percentage, the speed and how much has arrived. When that button is not in the page, the
+progress is at the end of it. `downloaded` and `total` are in bytes, and `total` can be null.
+`phase` is a text in the language of the person. `checking`, `connecting`, `downloading`,
+`verifying`, `extracting` and `installing` are translated by PeliGames, but older versions show
+them as they are.
+
+When `done` is true, `error` has the message to show or `result` has
 the answer of the action, which can be any of the ones above. In Rust, the `jobs` feature of
 the kit has `jobs::Jobs`, which does this for one task at a time, and
-`protocol::TransferProgress`.
+`protocol::TransferProgress`. For something that is downloaded and kept, see
+[Downloaded components](components.md).
 
 ### Texts
 

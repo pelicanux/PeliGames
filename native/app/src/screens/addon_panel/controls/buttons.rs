@@ -28,34 +28,36 @@ impl Panel {
         let setup_started = setup_continue.then(|| self.mochi_setup_working()).flatten();
         let steady = self.reduce_motion;
         let label = if setup_started.is_some() {
-            match self.progress.as_ref().map(|(phase, _, _)| phase.as_str()) {
+            match self.progress.as_ref().map(|progress| progress.report().phase.as_str()) {
                 Some("extracting-model") => self.label("Extraindo modelos…", "Extracting models…"),
                 Some("importing-model") => self.label("Validando modelos…", "Validating models…"),
                 _ => self.label("Preparando…", "Preparing…"),
             }
         } else { label };
-        let mut row = div().py(px(4.)).flex().flex_wrap().items_center().gap(px(8.))
+        let progress = self.render_button_progress(&id, cx);
+        let (beside, below) = if self.progress_fits_beside() { (progress, None) } else { (None, progress) };
+        let question = confirming.then(|| {
+            div()
+                .w_full()
+                .text_size(px(12.))
+                .text_color(rgb(p.muted))
+                .child(confirmation.clone().unwrap_or_default())
+        });
+        let mut row = div().min_w_0().max_w_full().flex().items_center().gap(px(8.))
             .when(setup_continue || style.stretch, |d| d.w_full());
         if confirming {
-            row = row
-                .child(
-                    div()
-                        .w_full()
-                        .text_size(px(12.))
-                        .text_color(rgb(p.muted))
-                        .child(confirmation.clone().unwrap_or_default()),
-                )
-                .child(
-                    button_frame(cx, SharedString::from(format!("native-cancel-{id}")))
-                        .child(self.label("Cancelar", "Cancel"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.confirmation = None;
-                            cx.notify();
-                        })),
-                );
+            row = row.child(
+                button_frame(cx, SharedString::from(format!("native-cancel-{id}")))
+                    .child(self.label("Cancelar", "Cancel"))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.confirmation = None;
+                        cx.notify();
+                    })),
+            );
         }
-        row.child(
+        let row = row.child(
             button_frame(cx, SharedString::from(format!("native-action-{id}")))
+            .when(beside.is_some() && !style.stretch, |d| d.flex_shrink_0())
             .when(self.in_expandable_item, |d| d.bg(self.expandable_button_fill(cx)))
                 .debug_selector({
                     let id = id.clone();
@@ -122,7 +124,19 @@ impl Panel {
                     }
                 })),
         )
-        .into_any_element()
+        .children(beside);
+        div()
+            .py(px(4.))
+            .min_w_0()
+            .max_w_full()
+            .when(setup_continue || style.stretch || confirming, |d| d.w_full())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(question)
+            .child(row)
+            .children(below)
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
