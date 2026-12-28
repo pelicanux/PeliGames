@@ -1,6 +1,9 @@
 //! Layout containers: rows, inline strips, responsive split panes, and pill filter bars.
 use super::*;
 
+/// Room a list keeps on its right for the scrollbar.
+const SCROLLBAR_GUTTER: f32 = 12.;
+
 impl Panel {
     pub(super) fn settings_heading(
         &self,
@@ -341,6 +344,29 @@ impl Panel {
             .into_any_element()
     }
 
+    /// The controls of a column. Beside a list they keep the room of its scrollbar, so
+    /// everything in the column ends at the same edge.
+    fn column(&mut self, controls: Vec<Control>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let is_list = |control: &Control| matches!(control, Control::ScrollList { .. });
+        let has_list = controls.iter().any(is_list);
+        controls
+            .into_iter()
+            .map(|control| {
+                let beside_list = has_list && !is_list(&control);
+                let element = self.control(control, cx);
+                if !beside_list {
+                    return element;
+                }
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .pr(px(SCROLLBAR_GUTTER))
+                    .child(element)
+                    .into_any_element()
+            })
+            .collect()
+    }
+
     pub(super) fn render_split(
         &mut self,
         left: Vec<Control>,
@@ -368,9 +394,7 @@ impl Panel {
                 d.flex_grow()
                     .flex_basis(relative(left_percent as f32 / 100.))
             });
-        for c in left {
-            left_col = left_col.child(self.control(c, cx));
-        }
+        left_col = left_col.children(self.column(left, cx));
 
         let mut right_col = div()
             .min_w_0()
@@ -394,9 +418,7 @@ impl Panel {
                         .bg(p.card)
                 }
             });
-        for c in right {
-            right_col = right_col.child(self.control(c, cx));
-        }
+        right_col = right_col.children(self.column(right, cx));
 
         div()
             .w_full()
@@ -571,7 +593,7 @@ impl Panel {
                         .ok();
                     div()
                         .w_full()
-                        .pr(px(12.))
+                        .pr(px(SCROLLBAR_GUTTER))
                         .when(index == 0, |row| row.pt(px(2.)))
                         .pb(px(if index + 1 == count { 2. } else { 8. }))
                         .children(item)
@@ -589,7 +611,7 @@ impl Panel {
                 .when_some(height, |d, height| d.max_h(height))
                 .overflow_y_scroll()
                 .track_scroll(&state.scroll)
-                .pr(px(12.))
+                .pr(px(SCROLLBAR_GUTTER))
                 .py(px(2.))
                 .flex()
                 .flex_col()

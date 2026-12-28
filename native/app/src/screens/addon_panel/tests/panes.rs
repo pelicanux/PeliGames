@@ -257,3 +257,40 @@ fn a_pill_keeps_its_size_when_it_is_turned_on(cx: &mut TestAppContext) {
     assert!(mono.size.width > px(4. * 14. + 3. * 4. + 14. + 16. + 24.));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[gpui::test]
+fn controls_beside_a_list_end_where_its_rows_end(cx: &mut TestAppContext) {
+    let field = Control::Input {
+        id: "filter".into(),
+        label: String::new(),
+        placeholder: "Search".into(),
+        value: String::new(),
+        submit_label: String::new(),
+        enabled: true,
+    };
+    let tiles = Control::TileGrid {
+        stack: true,
+        tiles: vec![ui::ActionTile {
+            id: "add".into(),
+            label: "Add".into(),
+            icon: "plusCircle".into(),
+            enabled: true,
+            highlight: false,
+            extensions: Vec::new(),
+        }],
+    };
+    let split = Control::Split {
+        left_percent: 78,
+        left: vec![field, list("mods", Vec::new())],
+        right: vec![tiles],
+    };
+    let (root, cx) = open(vec![split], size(px(1150.), px(820.)), cx);
+    let (field, rows) = (
+        bounds(cx, "native-input-box-filter"),
+        bounds(cx, "native-scroll-mods"),
+    );
+    // The list ends at the scrollbar; its rows end 12 px before it.
+    assert_eq!(field.left(), rows.left());
+    assert_eq!(rows.right() - field.right(), px(12.));
+    let _ = std::fs::remove_dir_all(root);
+}
