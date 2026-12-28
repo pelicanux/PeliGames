@@ -21,6 +21,9 @@ tokio = {version = "1", features = ["rt-multi-thread", "sync", "time"]}
 
 libc = "0.2"
 
+# Game controllers, only in `gamepad/reader.rs`.
+gilrs = "0.11"
+
 [dev-dependencies]
 peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["fixture"]}
 peligames-core = {path = "../core", features = ["test-profile"]}
