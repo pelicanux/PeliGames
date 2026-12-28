@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Embed the existing PeliGames art/font in standalone login-return pages.
-// Usage: bun scripts/build-connection-brand.ts
+// Usage: bun scripts/build-connection-brand.ts [OTHER_FOLDER ...]
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const root = join(import.meta.dir, "..");
 const read = (path: string) => readFileSync(join(root, path));
@@ -34,10 +34,10 @@ main::before { content: ""; position: absolute; inset: 0; z-index: -1; border-ra
 .next { border-color: #25445e; }
 `;
 const markup = `<div class="brand"><img src="${art}" alt="" width="68" height="68"><div class="brand-name">Peli<span>Games</span></div></div>`;
-// The launcher and the Nexus add-on ship separately, so each one embeds its own copy.
-for (const folder of ["native/core/src/connections", "addons/nexus/service/src/oauth"]) {
-  writeFileSync(join(root, folder, "connection-brand.css"), css);
-  writeFileSync(join(root, folder, "connection-brand-markup.html"), markup + "\n");
+// An add-on with its own sign-in embeds a copy: give the folder where it keeps the page.
+for (const folder of [join(root, "native/core/src/connections"), ...process.argv.slice(2).map(path => resolve(path))]) {
+  writeFileSync(join(folder, "connection-brand.css"), css);
+  writeFileSync(join(folder, "connection-brand-markup.html"), markup + "\n");
 }
 // The Cloudflare worker stays local (tools/ is not versioned).
 try {

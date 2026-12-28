@@ -1,32 +1,10 @@
 //! Official catalog updates are independent of launcher releases.
 
 use peligames_addon_kit::{catalog::Catalog, package, storefront::Presentation};
-use std::{path::Path, sync::LazyLock, time::Duration};
+use std::{path::Path, time::Duration};
 const LIMIT: u64 = 2 * 1024 * 1024;
 const URL: &str = "https://github.com/pelicanux/pg-addons/releases/latest/download/catalog.json";
 static FETCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-pub(super) fn bundled_presentation(addon_id: &str) -> Option<Presentation> {
-    static MANGOHUD: LazyLock<Option<Presentation>> = LazyLock::new(|| {
-        let page: Presentation =
-            serde_json::from_str(include_str!("../../../../addons/mangohud/store.json")).ok()?;
-        page.validate().ok()?;
-        Some(page)
-    });
-
-    static MOCHIZUKI: LazyLock<Option<Presentation>> = LazyLock::new(|| {
-        let page: Presentation =
-            serde_json::from_str(include_str!("../../../../addons/dlssnr-mochizuki/store.json")).ok()?;
-        page.validate().ok()?;
-        Some(page)
-    });
-
-    match addon_id {
-        "mangohud" => MANGOHUD.as_ref().cloned(),
-        "dlssnr-mochizuki" => MOCHIZUKI.as_ref().cloned(),
-        _ => None,
-    }
-}
 
 /// The store page that a package brings in its own files, at its root.
 pub const PACKAGE_PAGE: &str = "store.json";

@@ -117,7 +117,7 @@ fn dialog_corners_show_only_what_is_behind_the_dialog(cx: &mut TestAppContext) {
     let manifest: peligames_addon_kit::manifest::Manifest =
         serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../addons/nexus/manifest.native.json"
+            "/src/test_fixtures/addons/nexus.json"
         )))
         .unwrap();
     let version = manifest.version.clone();

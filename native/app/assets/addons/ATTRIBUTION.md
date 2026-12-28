@@ -14,7 +14,7 @@ imply sponsorship or endorsement of PeliGames.
 - `gpu-screen-recorder.png`: GPU Screen Recorder project icon, dec05eba.
   Source: https://dec05eba.com/images/gpu_screen_recorder_logo_small.png
   Published in the project's README: https://git.dec05eba.com/gpu-screen-recorder/
-  GPL-3.0-only: [license text](../../addons/gpu-screen-recorder/LICENSE).
+  GPL-3.0-only: [license text](../../../../LICENSE).
 
 Files are used unchanged. Other project cards use PeliGames interface glyphs.
 

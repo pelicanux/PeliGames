@@ -56,7 +56,7 @@ The Hub shows the add-ons already published; the others arrive as they become re
 
 > **Online games:** anti-cheat systems may take mods, frame generation and overlays for cheating, which can get an account banned. Using them in online games is at your own risk.
 
-Nexus Mods support covers **239 games**. See the [full list and the state of each one](docs/supported-games.md).
+Nexus Mods support covers **239 games**. See the [full list and the state of each one](https://github.com/pelicanux/pg-addons/blob/main/docs/supported-games.md).
 
 ## Installation
 
