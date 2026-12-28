@@ -13,7 +13,8 @@ Most screens need only a few of them:
 | Choose one option | [`select`](#select), or [`segmented`](#segmented) for two to four short options |
 | Do something now | [`labeled-button`](#labeled-button) |
 | Type something | [`input`](#input) |
-| Show that work is in progress | [`progress`](#progress) |
+| Show that work is in progress | A [long task](protocol.md#long-tasks), or [`progress`](#progress) |
+| Download, update and remove something | The [card of a component](components.md) |
 | Ask before something important | `confirmation` in a button, or [`dialog`](#dialog) |
 
 Keep the first screen short: what a person needs in the order they need it. Put advanced

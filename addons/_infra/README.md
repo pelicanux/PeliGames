@@ -18,6 +18,7 @@ After that, look up what you need:
 | --- | --- |
 | [Controls](docs/controls.md) | What can a screen show? |
 | [Manifest and protocol](docs/protocol.md) | How do I open a screen inside a game, run long tasks or keep files? |
+| [Downloaded components](docs/components.md) | How do I show what my add-on downloads, and its updates? |
 | [Opening games through an add-on](docs/launch.md) | How does my add-on take part in the start of a game? |
 | [Distributing an add-on](docs/publishing.md) | How do other people use it? |
 | [Compatibility](docs/compatibility.md) | Will it keep working when PeliGames changes? |
