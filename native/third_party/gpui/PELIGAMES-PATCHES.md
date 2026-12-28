@@ -134,3 +134,10 @@ text and an offscreen Blade renderer, so `Window::capture` also works in tests t
 have a GPU and no display server. Other test contexts keep the text and the atlas
 that draw nothing. `BladeRenderer` holds an optional surface for this; windows on
 the screen always have one.
+
+## Clipboard set by a mouse click on Wayland
+
+`write_to_clipboard` and `write_to_primary` name the last key or mouse button the
+user pressed (`SerialTracker::latest_press`), not only the last key. A copy button
+clicked with the mouse used the serial of an old key press, or zero, and a
+compositor that compares it with the current selection ignored the copy.
