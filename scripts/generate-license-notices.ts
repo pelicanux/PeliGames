@@ -14,6 +14,7 @@ type Row = Package & { notices: { file: string; sha256: string }[] };
 const UPSTREAM_FAMILIES: Record<string, string[]> = {
   blade: ["blade-graphics", "blade-macros", "blade-util"],
   ctor: ["dtor", "dtor-proc-macro"],
+  gilrs: ["gilrs-core"],
   "gpu-alloc": ["gpu-alloc-ash", "gpu-alloc-types"],
   "gpu-descriptor": ["gpu-descriptor-types"],
   lyon: ["lyon_algorithms", "lyon_geom", "lyon_path", "lyon_tessellation"],
