@@ -139,3 +139,8 @@ at once, and the service does not know which one is open.
 Implement it with your HTTP client. In the tests, use a `Shelf` in its place, with the files
 that you `put` there; it can also `hold` a download half way, to test stopping it. It needs the
 `origin-fixture` feature, which belongs in `[dev-dependencies]`.
+
+When the version is made of several files, ask for them with `get_all`: they arrive at the same
+time and the button shows one percentage for all of them. Compare the SHA-256 that the origin
+publishes, in its list of releases or in `File::sha256`, before you replace anything. In the
+tests, `Shelf::sum` says the one that comes with a file; `put` other content to see it refused.

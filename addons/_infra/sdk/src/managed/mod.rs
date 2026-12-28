@@ -17,7 +17,7 @@ pub use activity::{Activity, Status, Work};
 pub use card::{Component, Particular, State};
 #[cfg(feature = "origin-fixture")]
 pub use origin::Shelf;
-pub use origin::{Answer, Arrived, File, Origin};
+pub use origin::{get_all, Answer, Arrived, File, Origin};
 pub use versions::Versions;
 
 /// What a person can do with a component. Each one is a button of its card.
