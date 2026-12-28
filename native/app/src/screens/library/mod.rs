@@ -17,6 +17,7 @@ pub(crate) mod model;
 mod recovery;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;
+pub(crate) use actions::status_badge;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;
@@ -135,11 +136,7 @@ impl Shell {
         )
     }
     pub fn library_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if !self.library_runtime.loaded {
-            self.library_runtime.loaded = true;
-            self.rescan_library(cx);
-        }
-        self.queue_library_artwork(cx);
+        self.load_library(cx);
         self.prepare_library_focus(window, cx);
         let installing = self.route == Route::Install;
         self.sync_library_cover_overlay(cx);

@@ -1,0 +1,20 @@
+{
+  "title": "Tela cheia",
+  "options": "Opções",
+  "to_window": "Voltar para a janela",
+  "empty": "Sua biblioteca está vazia.",
+  "searching": "Procurando seus jogos…",
+  "add_games": "Adicionar jogos no modo janela",
+  "window_busy": "Há uma operação em andamento na janela. Espere ela terminar.",
+  "key_arrows": "Setas",
+  "key_enter": "Enter",
+  "key_escape": "Esc",
+  "key_f": "F",
+  "key_f11": "F11",
+  "move": "Mover",
+  "open": "Abrir",
+  "choose": "Escolher",
+  "close": "Fechar",
+  "favorite": "Favoritar",
+  "window": "Janela"
+}

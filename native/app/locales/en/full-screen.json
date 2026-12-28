@@ -1,0 +1,20 @@
+{
+  "title": "Full screen",
+  "options": "Options",
+  "to_window": "Back to the window",
+  "empty": "Your library is empty.",
+  "searching": "Looking for your games…",
+  "add_games": "Add games in the window",
+  "window_busy": "Something is still running in the window. Wait for it to finish.",
+  "key_arrows": "Arrows",
+  "key_enter": "Enter",
+  "key_escape": "Esc",
+  "key_f": "F",
+  "key_f11": "F11",
+  "move": "Move",
+  "open": "Open",
+  "choose": "Choose",
+  "close": "Close",
+  "favorite": "Favourite",
+  "window": "Window"
+}

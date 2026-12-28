@@ -25,9 +25,6 @@ pub fn standard(palette: super::theme::Palette) -> Arc<RenderImage> {
         pixels
     )]))
 }
-pub fn layer(image: Arc<RenderImage>) -> impl IntoElement {
-    rounded_layer(image, 16.)
-}
 pub fn rounded_layer(image: Arc<RenderImage>, radius: f32) -> impl IntoElement {
     use gpui::prelude::*;
     canvas(

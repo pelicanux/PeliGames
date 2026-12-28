@@ -42,6 +42,22 @@ impl Shell {
             )
         })
     }
+    /// The passing notice, for a screen that draws it instead of `notification_layer`. Nothing
+    /// there holds it nor animates its way out.
+    pub(crate) fn standing_notice(&mut self, cx: &mut Context<Self>) -> Option<StandingNotice> {
+        if self.chrome_ui.notices_motion.toast_exit.take().is_some() {
+            self.chrome_toast_timer(cx);
+        }
+        if self.chrome_ui.toast_hover || self.chrome_ui.toast_focus {
+            self.chrome_ui.toast_focus = false;
+            self.pause_chrome_toast(false, cx);
+        }
+        self.chrome_ui.toasts.first().map(|notice| StandingNotice {
+            title: self.notice_title(notice),
+            message: self.notice_message(notice),
+            error: notice.target == "error",
+        })
+    }
     pub(super) fn notification_layer(
         &mut self,
         w: &mut Window,

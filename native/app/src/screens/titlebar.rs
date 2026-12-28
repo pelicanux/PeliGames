@@ -7,6 +7,7 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub(crate) const HEIGHT: f32 = 44.;
+const FULL_SCREEN: &str = "enter-full-screen";
 // Modern theme: modern.css 32–35, 235–239; dimensions from titlebarControls.css.
 fn chrome(
     shell: &Shell,
@@ -29,6 +30,7 @@ fn chrome(
         "credits" => s.i18n.section("credits", "button"),
         "quick-settings" => s.i18n.section("settings", "title"),
         "notifications" => s.i18n.section("ui-notification-center", "notifications"),
+        FULL_SCREEN => format!("{} (F11)", s.i18n.section("full-screen", "title")),
         _ => id.into(),
     };
     let handle = shell.chrome_focus(id, cx);
@@ -216,6 +218,7 @@ fn chrome(
                     "minimize" => w.minimize_window(),
                     "maximize" => w.zoom_window(),
                     "close" => w.remove_window(),
+                    FULL_SCREEN => s.toggle_full_screen(w, cx),
                     _ => s.activate_chrome(id, w, cx),
                 }
                 cx.stop_propagation();
@@ -230,6 +233,7 @@ fn chrome(
                 "minimize" => window.minimize_window(),
                 "maximize" => window.zoom_window(),
                 "close" => window.remove_window(),
+                FULL_SCREEN => s.toggle_full_screen(window, cx),
                 "update" | "credits" | "quick-settings" | "notifications" => {
                     s.activate_chrome(id, window, cx)
                 }
@@ -412,6 +416,14 @@ impl Shell {
                             )),
                     )
                     .child(div().w(px(1.)).h(px(20.)).mr(px(8.)).bg(rgba(0xffffff1a)))
+                    .child(chrome(
+                        self,
+                        FULL_SCREEN,
+                        "fullscreen",
+                        true,
+                        self.chrome_hover == Some(FULL_SCREEN),
+                        cx,
+                    ))
                     .child(chrome(
                         self,
                         "minimize",

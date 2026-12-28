@@ -23,7 +23,7 @@ impl State {
         self.statuses.iter().find(|s| s.path == path && s.active())
     }
 
-    pub(super) fn display_status(&self, path: &str) -> Option<&'static str> {
+    pub(crate) fn display_status(&self, path: &str) -> Option<&'static str> {
         if self.is_stopping(path) {
             return Some("stopping");
         }

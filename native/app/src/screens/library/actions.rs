@@ -1,7 +1,7 @@
 //! Quick-play and execution status shared by portrait covers and recent banners.
 use super::*;
 use crate::widgets::{icons::icon_colored, neon};
-pub(super) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Div {
+pub(crate) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Div {
     let accent = Hsla::from(rgb(match key {
         "preparing" | "starting" => 0xee6675,
         "stopping" => 0xf0a54d,
