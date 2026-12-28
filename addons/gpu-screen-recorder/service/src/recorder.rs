@@ -1,11 +1,8 @@
 //! Downloading and installing the recorder that this add-on uses.
-use peligames_addon_kit::{
-    jobs::Report,
-    managed::{Answer, Arrived, File, Origin},
-    protocol::TransferProgress,
-};
+use peligames_addon_kit::{jobs::Report, managed::Origin, protocol::TransferProgress};
 use peligames_gpu_screen_recorder::capture_runtime::{self, Progress};
-use std::{sync::Arc, time::Duration};
+use peligames_web_origin::Web;
+use std::sync::Arc;
 
 const PACKAGE_LIMIT: u64 = 80 * 1024 * 1024;
 
@@ -64,48 +61,4 @@ impl Source {
             .await
             .map_err(|e| e.to_string())?
     }
-}
-
-struct Web;
-
-impl Origin for Web {
-    fn get(&self, url: &str, limit: u64, arrived: Arrived) -> Answer {
-        let url = url.to_owned();
-        Box::pin(async move {
-            get(&url, limit, arrived)
-                .await
-                .map_err(|error| error.to_string())
-        })
-    }
-}
-
-async fn get(
-    url: &str,
-    limit: u64,
-    arrived: Arrived,
-) -> Result<File, Box<dyn std::error::Error + Send + Sync>> {
-    let mut response = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(180))
-        .build()?
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()?;
-    let total = response.content_length().filter(|size| *size > 0);
-    if total.is_some_and(|size| size > limit) {
-        return Err("Recorder package too large".into());
-    }
-    let mut content = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        if (content.len() + chunk.len()) as u64 > limit {
-            return Err("Recorder package too large".into());
-        }
-        content.extend_from_slice(&chunk);
-        arrived(content.len() as u64, total);
-    }
-    Ok(File {
-        content,
-        sha256: None,
-    })
 }

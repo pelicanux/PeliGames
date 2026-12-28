@@ -2,7 +2,6 @@
 pub mod compatibility;
 pub mod download;
 pub mod management;
-pub mod origin;
 pub mod releases;
 pub mod runtime;
 mod settings;

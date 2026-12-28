@@ -35,7 +35,7 @@ pub struct Service {
 }
 impl Service {
     pub fn new() -> std::io::Result<Self> {
-        Self::with_origin(Arc::new(peligames_mako::origin::GitHub))
+        Self::with_origin(Arc::new(peligames_web_origin::Web))
     }
     /// The tests put another origin in the place of the network.
     fn with_origin(origin: Arc<dyn Origin>) -> std::io::Result<Self> {

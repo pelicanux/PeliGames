@@ -430,7 +430,7 @@ mod tests {
             .starts_with("/tmp/peligames-fg-"));
         for backend in ["mako"] {
             let storage = std::env::var("XDG_CONFIG_HOME").unwrap();
-            check_updates(&origin::GitHub, Path::new(&storage), backend)
+            check_updates(&peligames_web_origin::Web, Path::new(&storage), backend)
                 .await
                 .unwrap();
             let known = known(Path::new(&storage), backend).unwrap();
