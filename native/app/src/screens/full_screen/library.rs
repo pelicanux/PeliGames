@@ -239,7 +239,7 @@ impl FullScreen {
                 label: self.text("add_games", cx),
                 icon: Some("plus"),
                 area,
-                focused: self.options.is_none(),
+                focused: !self.covered(),
             };
             self.button(button, metrics, cx)
         });

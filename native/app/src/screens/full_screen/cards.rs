@@ -46,7 +46,7 @@ impl FullScreen {
         };
         let status = s.library_execution.display_status(game.id());
         Card {
-            focused: self.options.is_none() && self.library.nav.is(&target.id),
+            focused: !self.covered() && self.library.nav.is(&target.id),
             name: game.info.name.clone(),
             caption: s.library_played(game),
             art,

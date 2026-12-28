@@ -36,6 +36,7 @@ impl FullScreen {
             .w(area.size.width)
             .h(area.size.height)
             .cursor_pointer()
+            .active(|d| d.opacity(0.75))
             .child(element)
             .when(focused, |d| {
                 d.child(ring(metrics.of(radius), metrics.scale, cx).debug_selector(|| "full-screen-ring".into()))

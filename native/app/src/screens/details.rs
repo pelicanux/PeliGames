@@ -147,16 +147,18 @@ impl State {
     }
 }
 impl Shell {
+    /// Whether an add-on is working on the open page, which stays open until it ends.
+    pub(crate) fn game_details_busy(&self, cx: &App) -> bool {
+        let mounted = self.details_runtime.addon_panel.as_ref();
+        mounted.is_some_and(|mounted| mounted.panel.read(cx).busy())
+    }
     pub(crate) fn close_game_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .details_runtime
-            .addon_panel
-            .as_ref()
-            .is_some_and(|p| p.panel.read(cx).busy())
-        {
+        if self.game_details_busy(cx) {
             return;
         }
-        if !cfg!(test) && !self.preferences.reduce_motion {
+        // The full-screen mode comes back at once: there is no library to fade into.
+        let fades = !self.preferences.reduce_motion && !self.visiting(cx);
+        if !cfg!(test) && fades {
             self.start_closing_game_details(cx);
             return;
         }

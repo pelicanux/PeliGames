@@ -2,6 +2,9 @@
 mod carousel;
 mod game;
 mod library;
+mod menu;
+mod sound;
+mod visit;
 use super::metrics::Metrics;
 use crate::{
     navigation::Route,
@@ -113,6 +116,11 @@ impl<'a> Mode<'a> {
     pub fn active(&mut self) -> bool {
         self.shell
             .read_with(self.cx, |shell, cx| shell.full_screen.read(cx).is_active())
+    }
+
+    /// Whether a screen of the window is open inside the mode.
+    pub fn visiting(&mut self) -> bool {
+        self.shell.read_with(self.cx, |shell, cx| shell.visiting(cx))
     }
 
     /// The id of what is in focus on the open screen.

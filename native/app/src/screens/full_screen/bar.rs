@@ -1,0 +1,157 @@
+//! The top of the screen: the name that opens the menu, the clock and, over a screen of the
+//! window, the way back.
+use super::{
+    Event, FullScreen, hints,
+    metrics::{BODY, HEADER, MARGIN, Metrics, SMALL},
+    now,
+    parts::RADIUS,
+};
+use crate::{
+    screens::titlebar,
+    widgets::{clock::time_of_day, icons::icon_colored, palette, typography},
+};
+use gpui::{prelude::*, *};
+
+impl FullScreen {
+    pub(super) fn header(&self, metrics: &Metrics, cx: &mut Context<Self>) -> Div {
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(metrics.px(HEADER))
+            .pl(metrics.px(MARGIN - 12.))
+            .pr(metrics.px(MARGIN))
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(self.brand(34., metrics, cx))
+            .child(clock(metrics, cx))
+    }
+
+    /// The name of the launcher, which opens and closes the menu.
+    fn brand(&self, size: f32, metrics: &Metrics, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
+        let open = self.menu.is_some();
+        div()
+            .id("full-screen-brand")
+            .debug_selector(|| "full-screen-brand".into())
+            .px(metrics.px(12.))
+            .flex()
+            .items_center()
+            .gap(metrics.px(size * 0.3))
+            .rounded(metrics.px(RADIUS))
+            .cursor_pointer()
+            .hover(|d| d.bg(accent.opacity(0.14)))
+            .active(|d| d.bg(accent.opacity(0.26)))
+            .when(open, |d| d.bg(accent.opacity(0.14)))
+            .child(menu_mark(size * 0.62, metrics, rgb(colors.muted)))
+            .child(
+                div()
+                    .flex()
+                    .font_family(typography::RETRO)
+                    .text_size(metrics.px(size))
+                    .child("Peli")
+                    .child(div().text_color(rgb(colors.accent)).child("Games")),
+            )
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.toggle_menu(cx);
+                cx.notify();
+            }))
+    }
+
+    /// Takes the place of the title bar over a screen of the window, with its height.
+    pub(super) fn visit_bar(&self, screen: &Metrics, cx: &mut Context<Self>) -> Stateful<Div> {
+        // The height is fixed; only a small window makes the texts smaller.
+        let metrics = &Metrics { scale: screen.scale.min(1.), ..*screen };
+        let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
+        let back = if self.game.is_some() { "to_game" } else { "to_library" };
+        let hints: &[_] = if self.menu.is_some() {
+            hints::MENU
+        } else if self.mouse_only {
+            &[("key_escape", "back"), ("key_f10", "menu")]
+        } else {
+            &[
+                ("key_arrows", "move"),
+                ("key_enter", "choose"),
+                ("key_escape", "back"),
+                ("key_f10", "menu"),
+            ]
+        };
+        let mouse_only = (self.mouse_only && self.menu.is_none()).then(|| {
+            div()
+                .debug_selector(|| "full-screen-mouse-only".into())
+                .flex_shrink_0()
+                .text_size(metrics.px(BODY - 1.))
+                .text_color(rgb(colors.text))
+                .child(self.text("mouse_only", cx))
+        });
+        div()
+            .id("full-screen-visit-bar")
+            .debug_selector(|| "full-screen-visit-bar".into())
+            .occlude()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(px(titlebar::HEIGHT))
+            .px(metrics.px(16.))
+            .flex()
+            .items_center()
+            .gap(metrics.px(16.))
+            .border_b_1()
+            .border_color(colors.line)
+            .bg(rgb(colors.background))
+            .child(self.brand(24., metrics, cx))
+            .child(
+                div()
+                    .id("full-screen-return")
+                    .debug_selector(|| "full-screen-return".into())
+                    .h(px(titlebar::HEIGHT - 12.))
+                    .px(metrics.px(14.))
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap(metrics.px(8.))
+                    .rounded(metrics.px(RADIUS / 2.))
+                    .border_1()
+                    .border_color(rgb(colors.border))
+                    .bg(rgb(colors.surface))
+                    .cursor_pointer()
+                    .hover(|d| d.border_color(accent))
+                    .active(|d| d.bg(accent.opacity(0.2)))
+                    .text_size(metrics.px(BODY - 1.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(icon_colored("installer-back", rgb(colors.text)).size(metrics.px(18.)))
+                    .child(self.text(back, cx))
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Return))),
+            )
+            .child(div().flex_1())
+            .children(mouse_only)
+            .child(self.hint_row(hints, metrics, cx).gap(metrics.px(18.)))
+            .child(clock(metrics, cx))
+    }
+}
+
+/// Three lines: the drawing that says there is a menu behind the name.
+fn menu_mark(size: f32, metrics: &Metrics, ink: Rgba) -> Div {
+    let line = || div().w_full().h(metrics.px(2.5)).rounded_full().bg(ink);
+    div()
+        .size(metrics.px(size))
+        .flex_shrink_0()
+        .flex()
+        .flex_col()
+        .justify_around()
+        .children([line(), line(), line()])
+}
+
+fn clock(metrics: &Metrics, cx: &App) -> Div {
+    div()
+        .flex_shrink_0()
+        .text_size(metrics.px(SMALL + 4.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(palette(cx).muted))
+        .child(time_of_day(now().as_millis() as i64))
+}

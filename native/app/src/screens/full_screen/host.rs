@@ -1,12 +1,12 @@
 //! What the shell does for the full-screen mode: when it covers the window and what it asks for.
 use super::{Event, FullScreen};
 use crate::{
-    navigation::Route,
     screens::library::model,
     state::Shell,
     widgets::{palette, typography},
 };
 use gpui::{prelude::*, *};
+use peligames_desktop::navigation_sound;
 
 pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<FullScreen> {
     let shell = cx.weak_entity();
@@ -20,10 +20,16 @@ pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<Ful
     let (shell, launcher) = (cx.weak_entity(), window.window_handle());
     cx.intercept_keystrokes(move |event, window, cx| {
         let stroke = &event.keystroke;
-        if stroke.key == "f11" && !stroke.modifiers.modified() && window.window_handle() == launcher
-        {
-            let _ = shell.update(cx, |shell, cx| shell.full_screen_key(window, cx));
+        if window.window_handle() != launcher {
+            return;
         }
+        let _ = shell.update(cx, |shell, cx| {
+            if stroke.key == "f11" && !stroke.modifiers.modified() {
+                shell.full_screen_key(window, cx);
+            } else {
+                shell.keep_visit_focus(stroke, window, cx);
+            }
+        });
     })
     .detach();
     screen
@@ -42,14 +48,15 @@ impl Shell {
         cx.notify();
     }
 
-    /// F11 in the window enters the mode, which then receives the keys and leaves by itself.
+    /// F11 in the window enters the mode, which then receives the keys and leaves by itself. In a
+    /// visit the keys belong to the window again.
     fn full_screen_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
-        let enters = self.full_screen.update(cx, |screen, _| {
+        let toggles = self.full_screen.update(cx, |screen, _| {
             let held = screen.keys.holds_toggle(now);
-            !screen.is_active() && !held
+            (!screen.active || screen.visiting) && !held
         });
-        if enters {
+        if toggles {
             self.toggle_full_screen(window, cx);
             cx.stop_propagation();
         }
@@ -69,20 +76,16 @@ impl Shell {
                 }
             }
             Event::ReadMetadata(game) => self.read_full_screen_game(game, cx),
-            // The window would not open anything, and the mode has nowhere else to say why.
-            Event::OpenInWindow(_) | Event::AddGames if self.navigation_blocked(cx) => {
-                let message = self.i18n.section("full-screen", "window_busy");
-                self.push_notice("info", None, message, None, cx);
-            }
-            Event::OpenInWindow(game) => {
-                if let Some(index) = self.game_index(game) {
-                    self.toggle_full_screen(window, cx);
-                    self.library_open(index, cx);
-                }
-            }
-            Event::AddGames => {
-                self.toggle_full_screen(window, cx);
-                self.navigate(Route::Install, cx);
+            Event::Go(target) => self.visit_destination(*target, window, cx),
+            Event::Return => self.leave_visit(window, cx),
+            Event::OpenGame(game) => self.visit_game(game, cx, Self::library_open),
+            Event::OpenAddons(game) => self.visit_game(game, cx, Self::open_game_addons),
+            // A test asks for the sounds without playing them.
+            Event::Sound(_) if cfg!(test) => {}
+            Event::Sound(tone) => navigation_sound::play(*tone),
+            Event::ToggleSounds => {
+                self.preferences.navigation_sounds = !self.preferences.navigation_sounds;
+                self.save_preferences(cx);
             }
         }
     }
@@ -116,8 +119,8 @@ impl Shell {
             .position(|game| model::identity(game) == identity)
     }
 
-    /// The whole window while the mode is on. The layers of the window are not drawn then and
-    /// keep their state for when it comes back.
+    /// The whole window while the mode is on, except in a visit. The layers of the window are not
+    /// drawn then and keep their state for when it comes back.
     pub(crate) fn full_screen_root(
         &mut self,
         window: &mut Window,
@@ -126,6 +129,14 @@ impl Shell {
         self.full_screen
             .update(cx, |screen, _| screen.window.settle(window));
         if !self.full_screen.read(cx).is_active() {
+            return None;
+        }
+        let (sounds, reduced) =
+            (self.preferences.navigation_sounds, self.preferences.reduce_motion);
+        self.full_screen
+            .update(cx, |screen, _| (screen.sounds, screen.reduced) = (sounds, reduced));
+        self.settle_visit(cx);
+        if self.visiting(cx) {
             return None;
         }
         self.load_library(cx);
