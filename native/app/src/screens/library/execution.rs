@@ -15,6 +15,8 @@ pub struct State {
     stop_requested: Option<String>,
     pub started_at: HashMap<String, Instant>,
     pub errors_seen: HashSet<String>,
+    /// Why the last run of each game failed, until it starts again.
+    failures: HashMap<String, String>,
     _poller: Option<Task<()>>,
 }
 
@@ -23,7 +25,7 @@ impl State {
         self.statuses.iter().find(|s| s.path == path && s.active())
     }
 
-    pub(super) fn display_status(&self, path: &str) -> Option<&'static str> {
+    pub(crate) fn display_status(&self, path: &str) -> Option<&'static str> {
         if self.is_stopping(path) {
             return Some("stopping");
         }
@@ -35,6 +37,10 @@ impl State {
                 "running" => "running",
                 _ => "starting",
             })
+    }
+
+    pub(crate) fn failure(&self, path: &str) -> Option<&str> {
+        self.failures.get(path).map(String::as_str)
     }
 
     pub fn is_active(&self, path: &str) -> bool {
@@ -131,6 +137,7 @@ impl Shell {
         }
         self.library_execution.pending_path = Some(path.clone());
         self.library_execution.stop_requested = None;
+        self.library_execution.failures.remove(&path);
         self.message = None;
         self.ensure_execution_poller(cx);
         cx.notify();
@@ -169,7 +176,7 @@ impl Shell {
                         if s.library_execution.cancelling_path.as_deref() == Some(path.as_str()) {
                             s.library_execution.cancelling_path = None;
                         }
-                        s.report_execution_error(&path, error, cx);
+                        s.report_failed_run(&path, error, cx);
                         s.refresh_steam_setup(cx);
                     }
                 }
@@ -183,11 +190,11 @@ impl Shell {
                             if let Some(error) = status.error.as_ref()
                                 && s.library_execution.errors_seen.insert(status.id.clone())
                             {
-                                s.report_execution_error(&path, error.clone(), cx);
+                                s.report_failed_run(&path, error.clone(), cx);
                             }
                             s.upsert_execution_status(status);
                         }
-                        Err(error) => s.report_execution_error(&path, error, cx),
+                        Err(error) => s.report_failed_run(&path, error, cx),
                     }
                     s.library_execution.clear_completed_stop();
                     s.sync_matrix_game_activity(cx);
@@ -267,6 +274,17 @@ impl Shell {
         self.library_execution.statuses.push(status);
     }
 
+    /// The screen of the game keeps the reason after the notice is gone. A start refused
+    /// because of another game says nothing about this one.
+    fn report_failed_run(&mut self, path: &str, error: String, cx: &mut Context<Self>) {
+        if error != peligames_desktop::execution::BUSY {
+            self.library_execution
+                .failures
+                .insert(path.to_owned(), error.clone());
+        }
+        self.report_execution_error(path, error, cx);
+    }
+
     fn report_execution_error(&mut self, path: &str, error: String, cx: &mut Context<Self>) {
         let name = self
             .games
@@ -341,7 +359,7 @@ impl Shell {
                 && let Some(error) = &status.error
                 && self.library_execution.errors_seen.insert(status.id.clone())
             {
-                self.report_execution_error(&status.path, error.clone(), cx);
+                self.report_failed_run(&status.path, error.clone(), cx);
             }
         }
 

@@ -55,6 +55,14 @@ impl Shell {
         }
         self.library_runtime.focus_ready = true;
     }
+    /// What every presentation of the library asks for before drawing it.
+    pub(crate) fn load_library(&mut self, cx: &mut Context<Self>) {
+        if !self.library_runtime.loaded {
+            self.library_runtime.loaded = true;
+            self.rescan_library(cx);
+        }
+        self.queue_library_artwork(cx);
+    }
     pub(crate) fn rescan_library(&mut self, cx: &mut Context<Self>) {
         if self.library_scanning || self.library_uninstall.is_open() {
             return;
@@ -108,7 +116,7 @@ impl Shell {
             self.rescan_library(cx);
         }
     }
-    pub(super) fn queue_library_artwork(&mut self, cx: &mut Context<Self>) {
+    fn queue_library_artwork(&mut self, cx: &mut Context<Self>) {
         // UI fixtures never contact public catalogs.
         if cfg!(test)
             || self.library_scanning
@@ -281,7 +289,7 @@ impl Shell {
             crate::screens::details::State::for_game(self.games.get(index).cloned());
         self.navigate(Route::Game(index), cx);
     }
-    pub(super) fn library_played(&self, game: &LibraryGame) -> String {
+    pub(crate) fn library_played(&self, game: &LibraryGame) -> String {
         let cache_key = (
             model::identity(game),
             game.last_played,

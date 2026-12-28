@@ -32,6 +32,12 @@ pub enum Choice {
     Language,
     Effects,
 }
+/// A passing notice, for screens that draw it by themselves.
+pub(crate) struct StandingNotice {
+    pub title: String,
+    pub message: String,
+    pub error: bool,
+}
 #[derive(Default)]
 pub struct State {
     loaded: bool,
