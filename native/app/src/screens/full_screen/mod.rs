@@ -17,6 +17,7 @@ mod metrics;
 mod motion;
 mod notice;
 mod options;
+mod pad;
 mod parts;
 mod spotlight;
 #[cfg(all(test, feature = "ui-tests"))]
@@ -37,6 +38,7 @@ use input::{Command, Keys};
 use library::Library;
 use menu::Menu;
 use metrics::Metrics;
+use pad::Pad;
 use peligames_desktop::navigation_sound::Tone;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -58,6 +60,11 @@ pub(crate) enum Event {
     ReadMetadata(String),
     Sound(Tone),
     ToggleSounds,
+    ToggleButtonStyle,
+    /// Something the person should know, without having asked.
+    Say(String),
+    /// Controllers cannot be used, and why.
+    ControllerFailed(String),
 }
 
 pub(crate) struct FullScreen {
@@ -78,6 +85,7 @@ pub(crate) struct FullScreen {
     return_focus: Option<FocusHandle>,
     window: window_state::WindowState,
     keys: Keys,
+    pad: Pad,
     library: Library,
     /// The page of a game over the library, while it is open.
     game: Option<Game>,
@@ -95,7 +103,7 @@ pub(crate) struct FullScreen {
 impl EventEmitter<Event> for FullScreen {}
 
 impl FullScreen {
-    fn new(shell: WeakEntity<Shell>, cx: &mut Context<Self>) -> Self {
+    fn new(shell: WeakEntity<Shell>, pad: Pad, cx: &mut Context<Self>) -> Self {
         Self {
             shell,
             active: false,
@@ -108,6 +116,7 @@ impl FullScreen {
             return_focus: None,
             window: Default::default(),
             keys: Default::default(),
+            pad,
             library: Default::default(),
             game: None,
             options: None,
@@ -267,6 +276,7 @@ impl FullScreen {
                 self.sounds = !self.sounds;
                 cx.emit(Event::ToggleSounds);
             }
+            options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
             library::ADD_GAMES => cx.emit(Event::Go(Route::Install.into())),
             id => {
                 let Some(identity) = self.chosen_game() else {
@@ -339,6 +349,7 @@ impl Render for FullScreen {
             .child(self.header(&metrics, cx))
             .child(self.hints(&metrics, cx))
             .children(self.options_layer(&metrics, cx))
+            .child(self.mouse_watch(cx))
             .children(self.notice.as_ref().map(|notice| notice.element(&metrics, cx)))
             .into_any_element()
     }

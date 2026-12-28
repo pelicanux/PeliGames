@@ -2,7 +2,7 @@
 //!
 //! During a visit the shell draws its own screen as always. Only the title bar and the sidebar
 //! give their place to a bar of the mode, which always shows the way back.
-use super::{FullScreen, input::Command};
+use super::{FullScreen, input::Command, pad};
 use crate::{
     navigation::{NavDestination, Route},
     screens::titlebar,
@@ -189,7 +189,7 @@ impl Shell {
             key: "tab".into(),
             key_char: None,
         };
-        window.defer(cx, move |window, cx| {
+        pad::send(&self.full_screen, window, cx, move |window, cx| {
             window.dispatch_keystroke(tab, cx);
             screen.update(cx, |screen, cx| {
                 screen.stepped_from = Some(before);
@@ -213,7 +213,7 @@ impl Shell {
         window.focus(page);
         cx.stop_propagation();
         let stroke = stroke.clone();
-        window.defer(cx, move |window, cx| {
+        pad::send(&self.full_screen, window, cx, move |window, cx| {
             window.dispatch_keystroke(stroke, cx);
         });
     }
@@ -234,6 +234,7 @@ impl FullScreen {
         self.menu = None;
         self.options = None;
         self.behind = None;
+        self.pad.pointer.hide();
         cx.notify();
     }
 
@@ -244,6 +245,8 @@ impl FullScreen {
             self.mouse_only = window.focused(cx) == before;
             if !self.mouse_only {
                 self.sound(Tone::Move, cx);
+            } else if self.pad.in_use {
+                self.show_pointer(window, cx);
             }
         }
         let here = self.focus.is_focused(window);
@@ -272,6 +275,8 @@ impl FullScreen {
             .inset_0()
             .children(menu.map(|menu| menu.absolute().inset_0()))
             .child(self.visit_bar(&metrics, cx))
+            .child(self.mouse_watch(cx))
+            .children(self.pointer_layer(&metrics, cx))
             .into_any_element()
     }
 }

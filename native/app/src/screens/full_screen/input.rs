@@ -1,6 +1,7 @@
-//! From the keyboard to what the mode understands.
+//! From the keyboard and the controller to what the mode understands.
 use crate::widgets::focus_nav::Direction;
 use gpui::{KeyDownEvent, Keystroke};
+use peligames_desktop::gamepad::Button;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,15 @@ impl Command {
             "f11" => Self::Leave,
             _ => return None,
         })
+    }
+
+    pub fn from_button(button: Button) -> Self {
+        match button {
+            Button::South => Self::Confirm,
+            Button::East => Self::Back,
+            Button::North => Self::Favorite,
+            Button::Start => Self::Menu,
+        }
     }
 
     /// Holding the key only repeats what moves the focus: an Enter held on a cover must not

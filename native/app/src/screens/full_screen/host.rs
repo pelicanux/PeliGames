@@ -1,5 +1,5 @@
 //! What the shell does for the full-screen mode: when it covers the window and what it asks for.
-use super::{Event, FullScreen};
+use super::{Event, FullScreen, pad};
 use crate::{
     screens::library::model,
     state::Shell,
@@ -10,7 +10,9 @@ use peligames_desktop::navigation_sound;
 
 pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<FullScreen> {
     let shell = cx.weak_entity();
-    let screen = cx.new(|cx| FullScreen::new(shell, cx));
+    let (controller, reports) = pad::Pad::new();
+    let screen = cx.new(|cx| FullScreen::new(shell, controller, cx));
+    pad::attach(&screen, reports, window, cx);
     cx.subscribe_in(&screen, window, |shell, _, event, window, cx| {
         shell.answer_full_screen(event, window, cx)
     })
@@ -24,6 +26,7 @@ pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<Ful
             return;
         }
         let _ = shell.update(cx, |shell, cx| {
+            shell.full_screen.update(cx, |screen, cx| screen.key_used(cx));
             if stroke.key == "f11" && !stroke.modifiers.modified() {
                 shell.full_screen_key(window, cx);
             } else {
@@ -87,6 +90,15 @@ impl Shell {
                 self.preferences.navigation_sounds = !self.preferences.navigation_sounds;
                 self.save_preferences(cx);
             }
+            Event::ToggleButtonStyle => {
+                self.preferences.button_style = self.preferences.button_style.other();
+                self.save_preferences(cx);
+            }
+            Event::Say(message) => self.push_notice("info", None, message.clone(), None, cx),
+            Event::ControllerFailed(error) => {
+                let source = self.i18n.section("full-screen", "controller");
+                self.push_notice("error", Some(&source), error.clone(), None, cx);
+            }
         }
     }
 
@@ -128,6 +140,7 @@ impl Shell {
     ) -> Option<AnyElement> {
         self.full_screen
             .update(cx, |screen, _| screen.window.settle(window));
+        self.settle_controller(window, cx);
         if !self.full_screen.read(cx).is_active() {
             return None;
         }
