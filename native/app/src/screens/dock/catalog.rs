@@ -10,6 +10,38 @@ pub(crate) struct AppInfo {
 }
 
 impl Shell {
+    /// What is not pinned to the dock and opens from its shortcuts.
+    pub(crate) fn dock_unpinned(&self) -> Vec<DockApp> {
+        let pinned = self.dock_entries();
+        let apps = DockApp::ALL.into_iter();
+        apps.filter(|app| !pinned.contains(&Entry::App(*app))).collect()
+    }
+
+    /// Name and description of the button of the shortcuts.
+    pub(crate) fn dock_launcher_text(&self) -> [String; 2] {
+        [
+            self.dock_text("Atalhos", "Shortcuts"),
+            self.dock_text("Abrir atalhos fora da dock", "Open unpinned shortcuts"),
+        ]
+    }
+
+    /// The round drawing of a destination, or of the shortcuts when it is `dock-brand`.
+    pub(crate) fn dock_badge(
+        &self,
+        drawing: &str,
+        selected: bool,
+        scale: f32,
+        hover: f32,
+        cx: &App,
+    ) -> Div {
+        use crate::widgets::icons::{dock_brand_icon, nav_icon};
+        if drawing == "dock-brand" {
+            dock_brand_icon(cx, selected, scale * 1.20, hover, self.custom_dock_icon())
+        } else {
+            nav_icon(cx, drawing, selected, scale, hover, 0.)
+        }
+    }
+
     pub(crate) fn dock_app_info(&self, app: DockApp) -> AppInfo {
         let modern = |key| self.i18n.modern(key);
         let (target, icon, name, description) = match app {

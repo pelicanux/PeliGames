@@ -53,6 +53,16 @@ impl Shell {
         (ink, underline)
     }
 
+    /// Whether `target` is the page that is open.
+    pub(crate) fn is_at(&self, target: NavDestination) -> bool {
+        match target {
+            NavDestination::Settings(page) => {
+                self.route == Route::Settings && self.settings_page == page
+            }
+            NavDestination::Page(route) => self.route == route,
+        }
+    }
+
     pub(crate) fn nav_item(
         &self,
         target: NavDestination,
@@ -70,13 +80,7 @@ impl Shell {
             label.clone()
         };
         let hint_anchor = self.hints.register(hint_key.clone(), hint_text);
-        let selected = !self.dock_launcher_selected()
-            && match target {
-                NavDestination::Settings(page) => {
-                    self.route == Route::Settings && self.settings_page == page
-                }
-                NavDestination::Page(route) => self.route == route,
-            };
+        let selected = !self.dock_launcher_selected() && self.is_at(target);
         let hover = self.nav_motion.borrow_mut().sample(
             &format!("{target:?}"),
             self.nav_hover == Some(target),
