@@ -1,15 +1,13 @@
-use crate::{files, release, validate_runtime_at, versions, Failure};
+use crate::{files, origin, release, validate_runtime_at, versions, Failure};
+use peligames_addon_kit::managed::Origin;
 use peligames_archive::unpack_tar_xz as unpack;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
+    sync::Arc,
 };
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+const LIMIT: u64 = 32 * 1024 * 1024;
 pub type Progress = Arc<dyn Fn(InstallProgress) + Send + Sync>;
 #[derive(Clone)]
 pub struct InstallProgress {
@@ -21,117 +19,74 @@ pub struct InstallProgress {
 pub fn supported_platform() -> bool {
     std::env::consts::ARCH == "x86_64"
 }
-pub async fn install(
-    storage: PathBuf,
-    backend: String,
-    version: Option<String>,
-    on_progress: Progress,
-) -> Result<(), String> {
-    if INSTALLING.swap(true, Ordering::AcqRel) {
-        return Err(Failure::Busy.into());
-    }
-    struct Guard;
-    impl Drop for Guard {
-        fn drop(&mut self) {
-            INSTALLING.store(false, Ordering::Release);
-        }
-    }
-    let _guard = Guard;
+/// The official release of `version`, which has to be the newest known one, the one that comes
+/// with this integration or one that was downloaded before.
+pub fn select(storage: &Path, backend: &str, version: &str) -> Result<versions::Release, String> {
     if !supported_platform() {
         return Err(Failure::Platform.into());
     }
-    let latest = versions::latest(&storage, &backend)?;
-    let selected_release = if version.as_deref() == Some(release(&backend)?.0) {
-        versions::builtin(&backend)?
-    } else {
+    let latest = versions::latest(storage, backend)?;
+    let selected = if version == latest.version && version != release(backend)?.0 {
         latest
+    } else {
+        versions::published(storage, backend, version)?.ok_or(Failure::CatalogChanged)?
     };
-    if version
-        .as_ref()
-        .is_some_and(|v| v != &selected_release.version)
-    {
-        return Err(Failure::CatalogChanged.into());
-    }
-    if !versions::compatible(&backend, &selected_release.version) {
+    if !versions::compatible(backend, &selected.version) {
         return Err(Failure::HostOutdated.into());
     }
-    let url = selected_release.url.clone();
-    let hash = selected_release.hash.clone();
-    on_progress(InstallProgress {
+    Ok(selected)
+}
+/// Receives the package without checking or keeping it.
+pub async fn fetch(
+    origin: &dyn Origin,
+    release: &versions::Release,
+    progress: &Progress,
+) -> Result<Vec<u8>, String> {
+    progress(InstallProgress {
         phase: "connecting",
         downloaded: 0,
         total: None,
     });
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| Failure::Network)?;
-    let total = response.content_length().filter(|n| *n > 0);
-    if total.is_some_and(|n| n > 32 * 1024 * 1024) {
-        return Err(Failure::Package.into());
-    }
-    let mut last_update = std::time::Instant::now();
-    on_progress(InstallProgress {
-        phase: "downloading",
-        downloaded: 0,
-        total,
-    });
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
-        if bytes.len() + chunk.len() > 32 * 1024 * 1024 {
+    let progress = progress.clone();
+    let arrived = move |downloaded, total| {
+        progress(InstallProgress {
+            phase: "downloading",
+            downloaded,
+            total,
+        })
+    };
+    let bytes = origin::receive(origin, &release.url, LIMIT, arrived).await?;
+    Ok(bytes)
+}
+/// Verifies the package and puts it in use, replacing the files of the same version. Without
+/// success, the ones that were there stay.
+pub async fn store(
+    storage: PathBuf,
+    backend: String,
+    mut release: versions::Release,
+    bytes: Vec<u8>,
+    progress: Progress,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let downloaded = bytes.len() as u64;
+        let step = |phase| {
+            progress(InstallProgress {
+                phase,
+                downloaded,
+                total: Some(downloaded),
+            })
+        };
+        step("verifying");
+        let hash = format!("{:x}", Sha256::digest(&bytes));
+        if release.hash.as_ref().is_some_and(|known| known != &hash) {
             return Err(Failure::Package.into());
         }
-        bytes.extend_from_slice(&chunk);
-        if last_update.elapsed() >= std::time::Duration::from_millis(80) {
-            on_progress(InstallProgress {
-                phase: "downloading",
-                downloaded: bytes.len() as u64,
-                total,
-            });
-            last_update = std::time::Instant::now();
-        }
-    }
-    let downloaded = bytes.len() as u64;
-    on_progress(InstallProgress {
-        phase: "verifying",
-        downloaded,
-        total,
-    });
-    let downloaded_hash = format!("{:x}", Sha256::digest(&bytes));
-    if hash.as_ref().is_some_and(|h| &downloaded_hash != h) {
-        return Err(Failure::Package.into());
-    }
-    on_progress(InstallProgress {
-        phase: "extracting",
-        downloaded,
-        total,
-    });
-    let install_progress = on_progress.clone();
-    let mut installed_release = selected_release.clone();
-    installed_release.hash = Some(downloaded_hash);
-    tokio::task::spawn_blocking(move || {
-        place(&storage, &backend, &installed_release, &bytes, || {
-            install_progress(InstallProgress {
-                phase: "installing",
-                downloaded,
-                total,
-            })
-        })
+        release.hash = Some(hash);
+        step("extracting");
+        place(&storage, &backend, &release, &bytes, || step("installing"))
     })
     .await
-    .map_err(|e| e.to_string())??;
-    on_progress(InstallProgress {
-        phase: "complete",
-        downloaded,
-        total,
-    });
-    Ok(())
+    .map_err(|e| e.to_string())?
 }
 
 const STAGE: &str = ".install-mako-";
@@ -156,9 +111,6 @@ fn place(
         unpack(bytes, &stage).map_err(|_| Failure::Extract)?;
         validate_runtime_at(&stage, backend).map_err(|_| Failure::Package)?;
         installing();
-        if destination.exists() && validate_runtime_at(&destination, backend).is_ok() {
-            return versions::publish(storage, backend, release);
-        }
         for entry in walkdir::WalkDir::new(&stage).contents_first(true) {
             let entry = entry.map_err(|e| e.to_string())?;
             fs::File::open(entry.path())
@@ -191,7 +143,7 @@ fn place(
 }
 
 /// Removes what an interrupted installation left. Nothing uses these folders: one is an
-/// extraction that was not published, the other an incomplete version that was replaced.
+/// extraction that was not published, the other the files that were replaced.
 /// The caller holds the lock of the storage, so no installation is working in them.
 fn clear_interrupted(storage: &Path) -> Result<(), String> {
     for entry in fs::read_dir(storage).map_err(|e| e.to_string())?.flatten() {
@@ -275,19 +227,14 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
-    /// Both are refused before anything is downloaded.
-    #[tokio::test]
-    async fn versions_that_changed_or_need_a_newer_launcher_are_refused() {
+    #[test]
+    fn versions_that_changed_or_need_a_newer_launcher_are_refused() {
         let root = storage();
-        let ask = |version: &str| {
-            let version = Some(version.to_owned());
-            install(root.clone(), "mako".into(), version, Arc::new(|_| ()))
-        };
-        assert_eq!(
-            ask("5.0.9").await.unwrap_err(),
-            Failure::CatalogChanged.code()
-        );
+        let ask = |version| select(&root, "mako", version).err();
+        let code = |failure: Failure| Some(failure.code().to_owned());
+        assert_eq!(ask("5.0.9"), code(Failure::CatalogChanged));
         let builtin = versions::builtin("mako").unwrap();
+        assert_eq!(ask(&builtin.version), None);
         let newer = serde_json::json!({
             "version": "6.0.0",
             "url": builtin.url.replace(&builtin.version, "6.0.0"),
@@ -295,11 +242,30 @@ mod tests {
         let known = serde_json::json!({"checked": 0, "release": newer});
         fs::create_dir(root.join("mako")).unwrap();
         fs::write(root.join("mako/release.json"), known.to_string()).unwrap();
-        assert_eq!(
-            ask("6.0.0").await.unwrap_err(),
-            Failure::HostOutdated.code()
-        );
+        assert_eq!(ask("6.0.0"), code(Failure::HostOutdated));
         assert_eq!(names(&root.join("mako")), ["release.json"]);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_same_version_is_replaced_and_incomplete_files_are_told() {
+        let root = storage();
+        let release = versions::builtin("mako").unwrap();
+        let version = &release.version;
+        let put = || place(&root, "mako", &release, &package(&RUNTIME), || ()).unwrap();
+        assert!(versions::stored(&root, "mako").unwrap().is_none());
+        put();
+        let folder = versions::location(&root, "mako", version).unwrap();
+        fs::write(folder.join("changed"), "").unwrap();
+        put();
+        assert!(!folder.join("changed").exists());
+
+        fs::remove_file(folder.join(RUNTIME[0])).unwrap();
+        let stored = versions::stored(&root, "mako").unwrap().unwrap();
+        assert!(!stored.complete && &stored.version == version);
+        assert!(versions::installed(&root, "mako").unwrap().is_empty());
+        put();
+        assert!(versions::stored(&root, "mako").unwrap().unwrap().complete);
         fs::remove_dir_all(root).unwrap();
     }
 

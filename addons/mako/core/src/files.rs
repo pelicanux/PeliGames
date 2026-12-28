@@ -39,7 +39,7 @@ pub(crate) fn lock(storage: &Path) -> Result<DirectoryLock, String> {
 }
 
 /// A runtime that a game has loaded must stay where it is.
-pub(crate) fn ensure_unloaded(paths: &[PathBuf]) -> Result<(), String> {
+pub fn ensure_unloaded(paths: &[PathBuf]) -> Result<(), String> {
     files::ensure_unmapped(paths).map_err(|_| Failure::Loaded.into())
 }
 

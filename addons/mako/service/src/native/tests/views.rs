@@ -29,11 +29,7 @@ fn outside_a_game_only_the_component_is_managed() {
     let view = host.view();
     assert_eq!(enabled_tabs(&view), ["management"]);
     assert_eq!(view.categories.len(), 1);
-    shows(
-        &view,
-        "management",
-        &["runtime.download.primary", "Baixar MAKO"],
-    );
+    shows(&view, "management", &["runtime.download.primary", "Baixar"]);
     host.files.runtime();
     let view = host.view();
     shows(
@@ -41,11 +37,7 @@ fn outside_a_game_only_the_component_is_managed() {
         "management",
         &["Instalado", "5.0.0", "runtime.remove"],
     );
-    hides(
-        &view,
-        "management",
-        &["runtime.download.primary", "runtime.update.primary"],
-    );
+    hides(&view, "management", &["runtime.download.primary"]);
 }
 
 #[test]
@@ -62,8 +54,8 @@ fn a_known_newer_version_is_offered_only_when_it_works_here() {
     let view = known("5.1.0");
     let update = [
         "Atualização disponível",
-        "Nova versão 5.1.0",
-        "runtime.update.primary",
+        "Atualizar para 5.1.0",
+        "runtime.download.primary",
     ];
     shows(&view, "management", &update);
     let view = known("6.0.0");
@@ -72,7 +64,7 @@ fn a_known_newer_version_is_offered_only_when_it_works_here() {
         "management",
         &["A versão 6.0.0 pede um PeliGames mais novo."],
     );
-    hides(&view, "management", &["runtime.update.primary"]);
+    hides(&view, "management", &["runtime.download.primary"]);
 }
 
 #[test]

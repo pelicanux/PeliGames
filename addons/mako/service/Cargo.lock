@@ -777,13 +777,16 @@ dependencies = [
 
 [[package]]
 name = "peligames-mako-service"
-version = "0.1.0"
+version = "0.3.2"
 dependencies = [
  "peligames-addon-kit",
  "peligames-mako",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tokio",
+ "xz2",
 ]
 
 [[package]]

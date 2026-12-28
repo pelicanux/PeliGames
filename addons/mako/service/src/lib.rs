@@ -4,10 +4,12 @@ mod native;
 
 use peligames_addon_kit::{
     jobs::Jobs,
+    managed::{Activity, Origin},
     protocol::{RpcError, ServiceCall},
 };
 use serde::Deserialize;
 use serde_json::Value;
+use std::sync::Arc;
 
 fn error(message: impl Into<String>) -> RpcError {
     RpcError {
@@ -27,16 +29,24 @@ struct Job {
 pub struct Service {
     runtime: tokio::runtime::Runtime,
     jobs: Jobs,
+    activity: Activity,
+    origin: Arc<dyn Origin>,
     drafts: native::Drafts,
 }
 impl Service {
     pub fn new() -> std::io::Result<Self> {
+        Self::with_origin(Arc::new(peligames_mako::origin::GitHub))
+    }
+    /// The tests put another origin in the place of the network.
+    fn with_origin(origin: Arc<dyn Origin>) -> std::io::Result<Self> {
         Ok(Self {
             runtime: tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()?,
             jobs: Default::default(),
+            activity: Default::default(),
+            origin,
             drafts: Default::default(),
         })
     }
