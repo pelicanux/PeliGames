@@ -56,6 +56,7 @@
   "project_link": "Projeto original",
   "category_heading": "Categorias",
   "optional_features": "Recursos do seu jeito",
+  "game_without_addons": "Nenhum add-on instalado. Instale pelo Add-on Hub.",
   "no_installed": "Você ainda não tem add-ons instalados nesta categoria.",
   "uninstall": "Desinstalar",
   "independence_notice": "Os add-ons são integrações independentes com o PeliGames, sem vínculo oficial com as equipes dos projetos originais. Se o problema acontece no PeliGames, reporte a quem mantém o add-on.",

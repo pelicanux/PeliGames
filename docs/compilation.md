@@ -23,7 +23,7 @@ Outras opções:
 ### O que o contêiner precisa ter
 
 - Rust com os alvos `x86_64-unknown-linux-gnu` e `x86_64-unknown-linux-musl`, Clang 21 ou superior e Bun. O Bun reúne os avisos de licença das dependências e lê a versão fixada do verificador de instaladores.
-- Pacotes de desenvolvimento: `build-essential cmake git pkg-config libglib2.0-dev libasound2-dev liblzma-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev zlib1g-dev`. Com `libva-dev`, a transmissão de tela também pode usar a codificação de vídeo da GPU.
+- Pacotes de desenvolvimento: `build-essential cmake git pkg-config libglib2.0-dev libasound2-dev liblzma-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev libudev-dev zlib1g-dev`. Com `libva-dev`, a transmissão de tela também pode usar a codificação de vídeo da GPU.
 - As dependências Rust no cache, pois o Cargo compila sem acessar a rede:
 
   ```sh

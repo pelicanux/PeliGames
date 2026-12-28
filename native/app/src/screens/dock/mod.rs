@@ -329,18 +329,8 @@ impl Shell {
         cx: &App,
     ) -> Div {
         let scale = self.dock_icon_scale() * hover_scale * if horizontal { 1. } else { 1.10 };
-        let icon = if drawing == "dock-brand" {
-            crate::widgets::icons::dock_brand_icon(
-                cx,
-                selected,
-                scale * 1.20,
-                hover,
-                self.custom_dock_icon(),
-            )
-        } else {
-            crate::widgets::icons::nav_icon(cx, drawing, selected, scale, hover, 0.)
-        };
-        icon.when(!horizontal, |icon| icon.top(px(-1.5)))
+        self.dock_badge(drawing, selected, scale, hover, cx)
+            .when(!horizontal, |icon| icon.top(px(-1.5)))
     }
 
     pub(crate) fn dock_menu_button(
@@ -356,8 +346,7 @@ impl Shell {
             self.preferences.reduce_motion,
             0.18,
         );
-        let label = self.dock_text("Atalhos", "Shortcuts");
-        let description = self.dock_text("Abrir atalhos fora da dock", "Open unpinned shortcuts");
+        let [label, description] = self.dock_launcher_text();
         let anchor = self
             .hints
             .register("dock-launcher".into(), format!("{label}\n{description}"));

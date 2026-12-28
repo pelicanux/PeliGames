@@ -1,19 +1,21 @@
 //! Where everything in the library goes. Covers outside the view are not drawn, so their places
 //! are calculated here instead of measured.
-use super::metrics::{CAPTION, MARGIN, Metrics, SECTION};
+use super::{
+    carousel::{self, Strip},
+    metrics::{CAPTION, MARGIN, Metrics, SECTION},
+};
 use gpui::{Bounds, Pixels, point, px, size};
 
 const GAP: f32 = 20.;
 const COVER: f32 = 180.;
-const BANNERS: usize = 4;
-const BANNER_HEIGHT: f32 = 150.;
 /// Space of a section title, including what separates it from its content.
 const HEADING: f32 = 44.;
 const SECTION_GAP: f32 = 32.;
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Layout {
-    pub recents: Vec<Bounds<Pixels>>,
+    /// The games played last, unless there are none.
+    pub strip: Option<Strip>,
     pub covers: Vec<Bounds<Pixels>>,
     /// Top of the title over the covers.
     pub games_title: f32,
@@ -28,34 +30,30 @@ impl Layout {
     pub fn new(metrics: &Metrics, recents: usize, covers: usize) -> Self {
         let (left, gap) = (metrics.of(MARGIN), metrics.of(GAP));
         let width = metrics.content_width();
-        let cell = |columns: usize| (width - (columns - 1) as f32 * gap) / columns as f32;
-        let row_of = |count: usize, columns: usize, top: f32, height: f32, row: f32| {
-            let cell = cell(columns);
-            (0..count)
-                .map(|index| {
-                    let origin = point(
-                        px(left + (index % columns) as f32 * (cell + gap)),
-                        px(top + (index / columns) as f32 * row),
-                    );
-                    Bounds::new(origin, size(px(cell), px(height)))
-                })
-                .collect::<Vec<_>>()
-        };
         let heading = metrics.of(HEADING);
-        let banner = metrics.of(BANNER_HEIGHT);
-        let games_title = if recents == 0 {
-            0.
+        let strip = (recents > 0).then(|| Strip::new(metrics, recents, heading));
+        let games_title = if strip.is_some() {
+            heading + metrics.of(carousel::HEIGHT + SECTION_GAP)
         } else {
-            heading + banner + metrics.of(SECTION_GAP)
+            0.
         };
         let columns = columns(metrics);
-        let cover_height = cell(columns) * 1.5;
+        let cell = (width - (columns - 1) as f32 * gap) / columns as f32;
+        let cover_height = cell * 1.5;
         let name_height = metrics.of(CAPTION * 1.5 + 8.);
         let row = cover_height + name_height + gap;
         let first = games_title + heading;
         Self {
-            recents: row_of(recents, BANNERS, heading, banner, banner + gap),
-            covers: row_of(covers, columns, first, cover_height, row),
+            strip,
+            covers: (0..covers)
+                .map(|index| {
+                    let origin = point(
+                        px(left + (index % columns) as f32 * (cell + gap)),
+                        px(first + (index / columns) as f32 * row),
+                    );
+                    Bounds::new(origin, size(px(cell), px(cover_height)))
+                })
+                .collect(),
             games_title,
             name_height,
             row,
@@ -109,13 +107,15 @@ mod tests {
             let metrics = metrics(width, height);
             assert_eq!(columns(&metrics), expected, "{width}x{height}");
             let layout = Layout::new(&metrics, 4, 20);
-            for area in layout.recents.iter().chain(&layout.covers) {
+            for area in &layout.covers {
                 assert!(f32::from(area.left()) >= metrics.of(MARGIN) - 0.1);
                 assert!(f32::from(area.right()) <= width - metrics.of(MARGIN) + 0.1);
                 assert!(f32::from(area.bottom()) <= layout.height);
             }
         }
-        let cover = Layout::new(&metrics(1280., 800.), 0, 1).covers[0].size;
+        let alone = Layout::new(&metrics(1280., 800.), 0, 1);
+        assert_eq!(alone.games_title, 0., "without recent games the covers go up");
+        let cover = alone.covers[0].size;
         assert_eq!((f32::from(cover.width).round(), f32::from(cover.height).round()), (183., 275.));
     }
 
@@ -124,7 +124,7 @@ mod tests {
         let metrics = metrics(1280., 800.);
         let layout = Layout::new(&metrics, 4, 60);
         let view = metrics.body_height();
-        assert_eq!(layout.reveal(layout.recents[0], 900., view), 0.);
+        assert_eq!(layout.reveal(layout.strip.unwrap().area(0, 0., 0.), 900., view), 0.);
         let half = layout.row / 2.;
         let area = layout.covers[30];
         let down = layout.reveal(area, 0., view);

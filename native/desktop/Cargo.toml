@@ -6,6 +6,8 @@ license.workspace = true
 
 [features]
 game-overlay = ["peligames-core/game-overlay"]
+# Reads controllers through libudev. Only the launcher asks for it.
+gamepad = ["dep:gilrs"]
 
 [dependencies]
 peligames-core = {path = "../core"}
@@ -20,6 +22,9 @@ image = {version = "0.25", default-features = false, features = ["jpeg", "png", 
 tokio = {version = "1", features = ["rt-multi-thread", "sync", "time"]}
 
 libc = "0.2"
+
+# Game controllers, only in `gamepad/reader.rs`.
+gilrs = {version = "0.11", optional = true}
 
 [dev-dependencies]
 peligames-addon-kit = {path = "../../addons/_infra/sdk", features = ["fixture"]}

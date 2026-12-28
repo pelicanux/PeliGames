@@ -34,6 +34,17 @@
   ],
   "changes": [
     {
+      "version": "0.2.2",
+      "notes": {
+        "pt-BR": [
+          "O bloco de instalar um mod do computador voltou a se chamar Mod Local."
+        ],
+        "en": [
+          "The tile that installs a mod from your computer is called Local Mod again."
+        ]
+      }
+    },
+    {
       "version": "0.2.1",
       "notes": {
         "pt-BR": [

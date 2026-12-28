@@ -1,6 +1,7 @@
-//! From the keyboard to what the mode understands.
+//! From the keyboard and the controller to what the mode understands.
 use crate::widgets::focus_nav::Direction;
 use gpui::{KeyDownEvent, Keystroke};
+use peligames_desktop::gamepad::Button;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,7 @@ pub(super) enum Command {
     Confirm,
     Back,
     Favorite,
+    Menu,
     Leave,
 }
 
@@ -29,9 +31,19 @@ impl Command {
             "enter" | "space" => Self::Confirm,
             "escape" | "backspace" => Self::Back,
             "f" => Self::Favorite,
+            "f10" => Self::Menu,
             "f11" => Self::Leave,
             _ => return None,
         })
+    }
+
+    pub fn from_button(button: Button) -> Self {
+        match button {
+            Button::South => Self::Confirm,
+            Button::East => Self::Back,
+            Button::North => Self::Favorite,
+            Button::Start => Self::Menu,
+        }
     }
 
     /// Holding the key only repeats what moves the focus: an Enter held on a cover must not
@@ -111,6 +123,7 @@ mod tests {
         assert_eq!(command("alt-enter"), None);
         assert_eq!(command("q"), None);
         assert_eq!(command("shift-tab"), Some(Command::Cycle { backwards: true }));
+        assert_eq!(command("f10"), Some(Command::Menu));
         assert_eq!(command("f11"), Some(Command::Leave));
     }
 }

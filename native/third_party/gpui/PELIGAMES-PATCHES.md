@@ -141,3 +141,9 @@ the screen always have one.
 user pressed (`SerialTracker::latest_press`), not only the last key. A copy button
 clicked with the mouse used the serial of an old key press, or zero, and a
 compositor that compares it with the current selection ignored the copy.
+
+## Events sent by the application
+
+`DispatchEventResult` is public, as the public `Window::dispatch_event` returns it.
+Without that, an application cannot send mouse events to its own window, which is how
+a game controller moves a pointer over the interface.

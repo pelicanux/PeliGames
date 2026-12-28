@@ -12,6 +12,7 @@ mod external_settings;
 pub mod steam_setup;
 pub mod winetricks;
 mod wine_tool_launch;
+pub mod gamepad;
 pub mod installation;
 pub mod interface;
 mod launch_profiles;
@@ -29,7 +30,9 @@ pub mod sidebar_motion;
 pub mod startup;
 pub mod tooltip;
 
-pub use peligames_core::{config, game_logs, library::GameInfo, neon_wave, paths};
+pub use peligames_core::{
+    config, game_logs, library::GameInfo, navigation_sound, neon_wave, paths,
+};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},

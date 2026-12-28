@@ -1,6 +1,9 @@
 //! The page of one game: its button, what blocks it and the way back.
 use super::*;
-use crate::screens::full_screen::game::{FAVORITE, MORE, PLAY};
+use crate::screens::{
+    appimage::tests::click,
+    full_screen::game::{ADDONS, FAVORITE, MORE, PLAY},
+};
 use peligames_desktop::{
     execution::ExecutionStatus,
     game_details::{CopyReference, Metadata},
@@ -144,7 +147,7 @@ fn what_the_window_solves_takes_the_place_of_the_button(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn the_page_favorites_the_game_and_leads_to_its_page_in_the_window(cx: &mut TestAppContext) {
+fn the_page_favorites_the_game_and_opens_the_rest_without_leaving(cx: &mut TestAppContext) {
     let mut mode = page("full-screen-actions", cx);
     mode.press("down");
     assert_eq!(mode.focused(), FAVORITE);
@@ -155,11 +158,36 @@ fn the_page_favorites_the_game_and_leads_to_its_page_in_the_window(cx: &mut Test
     assert!(favorite(&mut mode));
     mode.press("f");
     assert!(!favorite(&mut mode));
-    mode.press("right");
-    assert_eq!(mode.focused(), MORE);
-    mode.press("enter");
-    assert!(!mode.active());
-    assert_eq!(mode.route(), Route::Game(1));
+
+    for (key, button) in [("right", ADDONS), ("right", MORE)] {
+        mode.press(key);
+        assert_eq!(mode.focused(), button);
+        mode.press("enter");
+        assert!(mode.active() && mode.visiting(), "{button}");
+        assert_eq!(mode.route(), Route::Game(1));
+        assert!(mode.shows("full-screen-visit-bar") && !mode.shows(PAGE));
+        mode.press("escape");
+        assert!(!mode.visiting() && mode.shows(PAGE), "{button}");
+        assert_eq!(mode.focused(), button, "the focus is back where it was");
+        assert_eq!(mode.route(), Route::Library);
+    }
+}
+
+#[gpui::test]
+fn the_addons_of_the_game_open_whatever_was_open_in_its_page(cx: &mut TestAppContext) {
+    let mut mode = page("full-screen-addons", cx);
+    let saved = |mode: &mut Mode| {
+        mode.shell.read_with(mode.cx, |shell, _| {
+            let workspaces = shell.preferences.details_workspaces.values();
+            workspaces.map(|page| page.selected.clone()).collect::<Vec<_>>()
+        })
+    };
+    mode.press("down right right enter");
+    click(mode.cx, "details-home-Overview");
+    assert_eq!(saved(&mut mode), ["overview"]);
+    mode.press("escape left enter");
+    assert!(mode.visiting() && mode.shows("details-home-addon-cards"));
+    assert_eq!(saved(&mut mode), ["home"]);
 }
 
 #[gpui::test]
