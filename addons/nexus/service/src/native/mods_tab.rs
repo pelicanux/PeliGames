@@ -236,13 +236,7 @@ fn sources(t: &UiText, game: &GameView) -> Vec<ActionTile> {
     let catalog = if game.mods.is_empty() { "mods.tile.catalog.empty" } else { "mods.tile.catalog" };
     vec![
         tile(catalog, t.pick("Catálogo Nexus", "Nexus catalog"), "hub-puzzle", true, Vec::new()),
-        tile(
-            "mods.import",
-            t.pick("Arquivo do computador", "File from this computer"),
-            "plusCircle",
-            false,
-            api::archive_formats(),
-        ),
+        tile("mods.import", t.pick("Mod Local", "Local Mod"), "plusCircle", false, api::archive_formats()),
         tile("collection.open", t.pick("Coleção", "Collection"), "menu-cube", false, Vec::new()),
     ]
 }

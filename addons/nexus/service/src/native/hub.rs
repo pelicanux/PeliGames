@@ -26,8 +26,8 @@ pub(super) fn categories(
             t.pick("Conta", "Account"),
             "connection-chainLinked",
             t.pick(
-                "Necessária só para o catálogo e as coleções. Arquivos do computador funcionam sem conta.",
-                "Only needed for the catalog and collections. Files from your computer work without an account.",
+                "Necessária só para o catálogo e as coleções. Mods locais funcionam sem conta.",
+                "Only needed for the catalog and collections. Local mods work without an account.",
             ),
             vec![
                 section("", vec![connection::card(t, account)]),
