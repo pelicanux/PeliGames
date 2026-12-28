@@ -30,6 +30,8 @@ pub mod release_features;
 #[path = "../../launch-runtime/src/discord_socket.rs"]
 pub mod discord_socket;
 
+mod audio_output;
+pub mod navigation_sound;
 pub mod notification_sound;
 
 pub mod maintenance;
