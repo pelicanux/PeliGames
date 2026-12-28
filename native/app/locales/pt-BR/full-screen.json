@@ -16,5 +16,17 @@
   "choose": "Escolher",
   "close": "Fechar",
   "favorite": "Favoritar",
-  "window": "Janela"
+  "window": "Janela",
+  "play": "Jogar",
+  "stop": "Parar",
+  "cancel": "Cancelar",
+  "back": "Voltar",
+  "unfavorite": "Remover dos favoritos",
+  "more": "Mais opções na janela",
+  "solve": "Resolver na janela",
+  "failed": "Falha ao executar o jogo.",
+  "reserved": "Este jogo é a base de uma cópia. Abra a cópia para jogar.",
+  "not_launchable": "O PeliGames não consegue abrir este jogo por aqui. Adicione-o pela janela.",
+  "steam_setup": "Este jogo precisa de uma configuração na Steam.",
+  "busy": "O PeliGames está concluindo outra operação. O jogo pode ser aberto quando ela terminar."
 }

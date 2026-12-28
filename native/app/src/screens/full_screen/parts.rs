@@ -3,7 +3,7 @@ use super::{FullScreen, metrics::Metrics};
 use crate::widgets::{focus_nav::ring, icons::icon_colored, palette};
 use gpui::{prelude::*, *};
 
-const RADIUS: f32 = 16.;
+pub(super) const RADIUS: f32 = 16.;
 
 pub(super) struct Button {
     pub id: &'static str,

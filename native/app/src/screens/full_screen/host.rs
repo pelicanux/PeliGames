@@ -63,6 +63,12 @@ impl Shell {
                     self.library_favorite(index, cx);
                 }
             }
+            Event::Play(game) => {
+                if let Some(index) = self.game_index(game) {
+                    self.start_game_at(index, cx);
+                }
+            }
+            Event::ReadMetadata(game) => self.read_full_screen_game(game, cx),
             // The window would not open anything, and the mode has nowhere else to say why.
             Event::OpenInWindow(_) | Event::AddGames if self.navigation_blocked(cx) => {
                 let message = self.i18n.section("full-screen", "window_busy");
@@ -81,7 +87,30 @@ impl Shell {
         }
     }
 
-    fn game_index(&self, identity: &str) -> Option<usize> {
+    fn read_full_screen_game(&self, identity: &str, cx: &mut Context<Self>) {
+        let Some(index) = self.game_index(identity) else {
+            return;
+        };
+        let game = self.games[index].clone();
+        let (name, identity) = (game.info.name.clone(), identity.to_owned());
+        let (services, sources) = (self.services.clone(), self.library_sources.clone());
+        cx.spawn(async move |this, cx| {
+            let metadata = cx
+                .background_executor()
+                .spawn(async move { services.game_metadata(&sources, &game) })
+                .await;
+            let _ = this.update(cx, |shell, cx| match metadata {
+                Ok(metadata) => shell.full_screen.update(cx, |screen, cx| {
+                    screen.set_metadata(&identity, metadata);
+                    cx.notify();
+                }),
+                Err(error) => shell.push_notice("error", Some(&name), error, None, cx),
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn game_index(&self, identity: &str) -> Option<usize> {
         self.games
             .iter()
             .position(|game| model::identity(game) == identity)

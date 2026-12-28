@@ -2,6 +2,7 @@
 //!
 //! It is another presentation of the same library: games, artwork, texts and actions belong to
 //! the shell, which this screen reads and asks through `Event`.
+mod game;
 mod hints;
 mod host;
 mod input;
@@ -22,6 +23,7 @@ use crate::{
     widgets::{clock::time_of_day, focus_nav::FocusNav, palette, typography},
 };
 use gpui::{prelude::*, *};
+use game::Game;
 use input::{Command, Keys};
 use library::Library;
 use metrics::{HEADER, MARGIN, Metrics, SMALL};
@@ -34,6 +36,10 @@ pub(crate) enum Event {
     OpenInWindow(String),
     AddGames,
     Favorite(String),
+    /// Starts the game or, when it is open, stops it.
+    Play(String),
+    /// The page of the game was opened and needs what is read from the disk.
+    ReadMetadata(String),
 }
 
 pub(crate) struct FullScreen {
@@ -45,6 +51,8 @@ pub(crate) struct FullScreen {
     window: window_state::WindowState,
     keys: Keys,
     library: Library,
+    /// The page of a game over the library, while it is open.
+    game: Option<Game>,
     /// The options over the current screen, while they are open.
     options: Option<FocusNav>,
     notice: Option<notice::Notice>,
@@ -63,6 +71,7 @@ impl FullScreen {
             window: Default::default(),
             keys: Default::default(),
             library: Default::default(),
+            game: None,
             options: None,
             notice: None,
             clock: None,
@@ -75,6 +84,7 @@ impl FullScreen {
 
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.active = true;
+        self.game = None;
         self.options = None;
         self.return_focus = window.focused(cx);
         self.window.enter(window);
@@ -117,7 +127,11 @@ impl FullScreen {
 
     /// The focus of what receives the commands now.
     fn nav(&mut self) -> &mut FocusNav {
-        self.options.as_mut().unwrap_or(&mut self.library.nav)
+        match (&mut self.options, &mut self.game) {
+            (Some(options), _) => options,
+            (None, Some(game)) => &mut game.nav,
+            (None, None) => &mut self.library.nav,
+        }
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -136,14 +150,13 @@ impl FullScreen {
             Command::Cycle { backwards } => self.nav().cycle(backwards),
             Command::Confirm => self.confirm(cx),
             Command::Back => {
-                self.options = match self.options {
-                    Some(_) => None,
-                    None => Some(FocusNav::default()),
-                };
+                if self.options.take().is_none() && self.game.take().is_none() {
+                    self.options = Some(FocusNav::default());
+                }
             }
             Command::Favorite => {
                 if self.options.is_none()
-                    && let Some(game) = self.library.focused_game()
+                    && let Some(game) = self.chosen_game()
                 {
                     cx.emit(Event::Favorite(game));
                 }
@@ -160,9 +173,17 @@ impl FullScreen {
         match id.as_ref() {
             options::TO_WINDOW => self.leave_with(Event::Leave, cx),
             library::ADD_GAMES => self.leave_with(Event::AddGames, cx),
-            _ => {
-                if let Some(game) = self.library.focused_game() {
-                    self.leave_with(Event::OpenInWindow(game), cx);
+            id => {
+                let Some(identity) = self.chosen_game() else {
+                    return;
+                };
+                match id {
+                    // The page already says why the button does nothing.
+                    game::PLAY if self.play_hint(cx).is_none() => {}
+                    game::PLAY => cx.emit(Event::Play(identity)),
+                    game::FAVORITE => cx.emit(Event::Favorite(identity)),
+                    game::MORE => self.leave_with(Event::OpenInWindow(identity), cx),
+                    _ => self.open_game(identity, cx),
                 }
             }
         }
@@ -213,8 +234,19 @@ impl FullScreen {
     }
 
     fn hints(&self, metrics: &Metrics, cx: &App) -> Div {
+        let page = self.game.as_ref().map(|game| {
+            let playing = game.nav.is(game::PLAY);
+            let enter = if playing { self.play_hint(cx) } else { Some("choose") };
+            enter
+                .map(|action| ("key_enter", action))
+                .into_iter()
+                .chain([("key_f", "favorite"), ("key_escape", "back"), ("key_f11", "window")])
+                .collect::<Vec<_>>()
+        });
         let hints: &[(&str, &str)] = if self.options.is_some() {
             &[("key_enter", "choose"), ("key_escape", "close")]
+        } else if let Some(page) = &page {
+            page
         } else if self.library.focused_game().is_some() {
             &[
                 ("key_arrows", "move"),
@@ -248,7 +280,10 @@ impl Render for FullScreen {
         if !self.focus.is_focused(window) {
             window.focus(&self.focus);
         }
-        let screen = self.library_screen(&metrics, window, cx);
+        let screen = match self.game_screen(&metrics, cx) {
+            Some(game) => Some(game),
+            None => self.library_screen(&metrics, window, cx),
+        };
         div()
             .id("full-screen")
             .debug_selector(|| "full-screen".into())

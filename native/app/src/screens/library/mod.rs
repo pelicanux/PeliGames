@@ -14,6 +14,7 @@ pub(crate) mod launch_effect;
 mod layout;
 pub(crate) mod logs;
 pub(crate) mod model;
+pub(crate) mod play_state;
 mod recovery;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;

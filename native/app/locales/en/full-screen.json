@@ -16,5 +16,17 @@
   "choose": "Choose",
   "close": "Close",
   "favorite": "Favourite",
-  "window": "Window"
+  "window": "Window",
+  "play": "Play",
+  "stop": "Stop",
+  "cancel": "Cancel",
+  "back": "Back",
+  "unfavorite": "Remove from favourites",
+  "more": "More options in the window",
+  "solve": "Solve it in the window",
+  "failed": "The game failed to run.",
+  "reserved": "This game is the base of a copy. Open the copy to play.",
+  "not_launchable": "PeliGames cannot open this game from here. Add it in the window.",
+  "steam_setup": "This game needs to be set up in Steam.",
+  "busy": "PeliGames is finishing something else. The game can be opened when it ends."
 }

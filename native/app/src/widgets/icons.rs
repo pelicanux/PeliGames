@@ -28,7 +28,14 @@ pub fn icon_colored(name: &str, color: impl Into<Hsla>) -> Svg {
         .text_color(color)
 }
 pub fn loading_ring(cx: &App, size: Pixels, reduce_motion: bool) -> AnyElement {
-    let ring = icon_colored("launcher-check-ring", rgb(palette(cx).accent)).size(size);
+    loading_ring_colored(rgb(palette(cx).accent), size, reduce_motion)
+}
+pub fn loading_ring_colored(
+    color: impl Into<Hsla>,
+    size: Pixels,
+    reduce_motion: bool,
+) -> AnyElement {
+    let ring = icon_colored("launcher-check-ring", color).size(size);
     if reduce_motion {
         return ring.into_any_element();
     }
