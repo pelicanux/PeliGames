@@ -2,6 +2,7 @@
 use super::{
     Screen,
     controls::{button, card, danger, folder, note, row, section, status},
+    downloads::needed,
     fields::{RECORDER_ADVANCED, RECORDER_KEYS, rows},
     game_view::running,
 };
@@ -43,13 +44,8 @@ fn next_step(screen: &Screen, game: &Game) -> Control {
             "record_needs_open",
         )
     } else if !Package::Recorder.ready(screen.root) {
-        step(
-            "download",
-            "record_missing",
-            "record_missing_text",
-            DOWNLOAD,
-            "download",
-        )
+        let texts = ["record_missing", "record_missing_text"];
+        needed(screen, Package::Recorder, DOWNLOAD, texts)
     } else if screen.running {
         running(screen)
     } else {

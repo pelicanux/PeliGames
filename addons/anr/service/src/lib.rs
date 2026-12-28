@@ -8,19 +8,23 @@ mod game;
 mod ini;
 mod install;
 mod native;
+mod origin;
 mod recorder;
 
 use peligames_addon_kit::{
     jobs::Jobs,
+    managed::Activity,
     protocol::{RpcError, ServiceCall},
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::io;
+use std::{io, sync::Arc};
 
 pub struct Service {
     runtime: tokio::runtime::Runtime,
     jobs: Jobs,
+    activity: Activity,
+    origin: Arc<dyn origin::Origin>,
     pages: native::Pages,
 }
 
@@ -31,12 +35,18 @@ struct Job {
 
 impl Service {
     pub fn new() -> io::Result<Self> {
+        Self::with_origin(Arc::new(origin::GitHub))
+    }
+
+    fn with_origin(origin: Arc<dyn origin::Origin>) -> io::Result<Self> {
         Ok(Self {
             runtime: tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()?,
             jobs: Jobs::default(),
+            activity: Activity::default(),
+            origin,
             pages: Default::default(),
         })
     }

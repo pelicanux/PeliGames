@@ -30,8 +30,11 @@ options are saved as they change and apply the next time the game opens.
   comparison program.
 - **How to use** also provides the PeliRun command for another launcher.
 - **Reset** restores the ANR options of the game and keeps the rest.
-- **Manage** downloads the newest ANR and recorder, opens their folders and removes them.
-  It is also available in the Add-on Hub, without a game.
+- **Manage** shows whether ANR and the recorder are downloaded, which version is stored and
+  which one is the newest. It downloads, updates and removes them, opens their folders, and
+  **Repair** downloads the stored version again. Point at a button that is downloading to cancel:
+  the stored version stays as it was. It is also available in the Add-on Hub,
+  without a game.
 
 ## What is installed
 
@@ -50,10 +53,13 @@ Keep the menu of OptiScaler on: without it, OptiScaler turns frame generation of
 ## Files
 
 Downloads stay in the component directory assigned by the launcher, in `anr-fg` and
-`nr-record`. In the game folder, ANR uses `OptiScaler.ini`, the loader DLL and the
+`nr-record`. `latest-versions.json` keeps the last answer about the newest versions: Manage asks
+GitHub again when it opens in the Hub after six hours, or when you select **Check for updates**.
+
+In the game folder, ANR uses `OptiScaler.ini`, the loader DLL and the
 `OptiScaler` folder, or only the `custom` folder of the OptiScaler that was there.
-nr-record keeps its recordings in `~/.local/share/nr-record`. Removing a downloaded
-package does not change the games where it is installed.
+nr-record keeps its recordings in `~/.local/share/nr-record`. Removing or
+repairing a downloaded package does not change the games where it is installed.
 
 ## Building
 

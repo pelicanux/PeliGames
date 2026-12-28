@@ -1,5 +1,6 @@
 //! Native screens of the ANR integration: which pages exist and where each action goes.
 mod controls;
+mod downloads;
 mod fields;
 mod game_view;
 mod management;
@@ -15,9 +16,9 @@ mod usage;
 pub(crate) use pages::Pages;
 
 use crate::{
-    Service,
-    component::{self, Package},
-    download, encode, error,
+    Service, component,
+    download::versions,
+    encode, error,
     failure::{Failure, Result as Outcome},
     game::{self, ANR, FG_OFF, FG_ON, FG_PROVIDER, Game, OVERLAY_MENU, RECORDER},
     install, recorder,
@@ -26,11 +27,15 @@ use controls::{ON, category};
 use messages::{Text, explain};
 use pages::Memory;
 use peligames_addon_kit::{
+    managed::{Activity, Versions},
     native_ui::{self as ui, Category, Context, View},
     protocol::RpcError,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+
+/// While something is downloaded or checked.
+const REFRESH_MS: u64 = 1000;
 
 /// What the pages of one request show.
 struct Screen<'a> {
@@ -40,6 +45,9 @@ struct Screen<'a> {
     game: Outcome<Game>,
     running: bool,
     memory: Memory,
+    activity: Activity,
+    /// The newest versions, as the origin last told them.
+    versions: Option<Versions>,
 }
 
 fn open_game(context: &Context) -> Outcome<Game> {
@@ -66,14 +74,20 @@ pub(crate) fn view(
     let context = request.context;
     let t = Text::new(&context.language);
     let (memory, once) = service.pages.show(&context);
+    let in_game = has_game(&context);
+    if !in_game {
+        // Without a game, Manage is the page that is open.
+        downloads::check_if_old(service, root);
+    }
     let screen = Screen {
         t,
         root,
         game: open_game(&context),
         running: context.running,
         memory,
+        activity: service.activity.clone(),
+        versions: versions(root),
     };
-    let in_game = has_game(&context);
     let mut categories = if in_game {
         game_pages(&screen)
     } else {
@@ -91,6 +105,7 @@ pub(crate) fn view(
         categories,
         notice: once.notice.map(|key| t.get(key).into()),
         select_category: once.category.map(Into::into),
+        refresh_ms: service.activity.running().then_some(REFRESH_MS),
         ..Default::default()
     };
     ui::validate(&view).map_err(|e| error(e.to_string()))?;
@@ -178,23 +193,11 @@ fn run(
     id: &str,
     value: &str,
 ) -> Outcome<Value> {
+    if let Some((package, operation)) = downloads::requested(id) {
+        let t = Text::new(&context.language);
+        return downloads::start(service, root, t, package, operation);
+    }
     match id {
-        game_view::DOWNLOAD | management::DOWNLOAD_ANR | management::REFRESH_ANR => {
-            return start_download(service, root, context, Package::Anr);
-        }
-        record::DOWNLOAD | management::DOWNLOAD_RECORDER | management::REFRESH_RECORDER => {
-            return start_download(service, root, context, Package::Recorder);
-        }
-        management::REMOVE_ANR | management::REMOVE_RECORDER => {
-            idle(service)?;
-            let package = if id == management::REMOVE_ANR {
-                Package::Anr
-            } else {
-                Package::Recorder
-            };
-            package.remove(&root)?;
-            return Ok(Value::Null);
-        }
         record::VIEWER | management::VIEWER => {
             component::open_viewer(&root)?;
             service.pages.of(context).tell("viewer_opened");
@@ -288,23 +291,4 @@ fn run(
 /// The packages are not read while a download replaces them.
 fn idle(service: &Service) -> Outcome<()> {
     service.jobs.idle().map_err(|_| Failure::Busy)
-}
-
-fn start_download(
-    service: &Service,
-    root: PathBuf,
-    context: &Context,
-    package: Package,
-) -> Outcome<Value> {
-    let t = Text::new(&context.language);
-    let job = service
-        .jobs
-        .start(&service.runtime, move |progress| async move {
-            download::fetch(root, package, messages::translated(t, progress))
-                .await
-                .map(|()| Value::Null)
-                .map_err(|e| explain(t, &e))
-        })
-        .map_err(|_| Failure::Busy)?;
-    Ok(json!({"job": job}))
 }

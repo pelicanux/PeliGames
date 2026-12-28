@@ -190,9 +190,7 @@ impl Panel {
     /// Height of the picture outside a column that tells its own width.
     fn preview_height(&self) -> f32 {
         let panel_width = f32::from(self.bounds.get().size.width);
-        let content_width = panel_width
-            - self.navigation_width(panel_width)
-            - 2. * self.panel_padding(panel_width <= 640.);
+        let content_width = self.content_width();
         if panel_width > 720. {
             ((content_width - 16.) * 0.42 - 30.).max(150.) * 9. / 16.
         } else {

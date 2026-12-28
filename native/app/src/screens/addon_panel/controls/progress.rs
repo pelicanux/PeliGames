@@ -1,9 +1,58 @@
 //! Determinate transfer progress and an animated track for work with no known total.
 use super::*;
+use crate::screens::addon_panel::{
+    job::Stop,
+    transfer::{self, Report, Transfer},
+};
 
 impl Panel {
+    /// The phase, with how much has arrived.
+    fn progress_text(&self) -> String {
+        let portuguese = self.context.language.starts_with("pt");
+        let empty = Report::default();
+        let report = self.progress.as_ref().map_or(&empty, Transfer::report);
+        let phase = transfer::phase(&report.phase, portuguese);
+        let size = |bytes| transfer::size(bytes, portuguese);
+        match report.total {
+            Some(total) => format!("{phase} · {} / {}", size(report.done), size(total)),
+            None if report.done > 0 => format!("{phase} · {}", size(report.done)),
+            None => phase.into(),
+        }
+    }
+
+    /// At the end of the page, for a job whose button is not on it.
+    pub(in crate::screens::addon_panel) fn render_page_progress(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = palette(cx);
+        let report = self.progress.as_ref().map(Transfer::report);
+        let fraction = report.and_then(|report| {
+            Some((report.done as f32 / report.total?.max(1) as f32).clamp(0., 1.))
+        });
+        div()
+            .debug_selector(|| "native-page-progress".into())
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(div().text_size(px(12.)).text_color(rgb(p.muted)).child(self.progress_text()))
+            .children(self.render_stop_button(cx))
+            .children(fraction.map(|fraction| {
+                div().h(px(4.)).rounded(px(2.)).bg(p.line).child(
+                    div().h_full().w(relative(fraction)).rounded(px(2.)).bg(rgb(p.accent)),
+                )
+            }))
+            .into_any_element()
+    }
+
+    fn render_stop_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        matches!(self.stop, Stop::Possible(_)).then(|| {
+            button_frame(cx, "native-stop-job")
+                .child(self.label("Cancelar", "Cancel"))
+                .on_click(cx.listener(|s, _, _, cx| s.stop_job(cx)))
+                .into_any_element()
+        })
+    }
+
     pub(in crate::screens::addon_panel) fn render_nexus_install_progress(&self, cx: &App) -> AnyElement {
-        let Some((phase, done, total)) = &self.progress else {
+        let Some(Report { phase, done, total }) = self.progress.as_ref().map(Transfer::report) else {
             return self.render_progress(self.label("Preparando instalação…", "Preparing installation…"), String::new(), 0, 0, cx);
         };
         let label = match phase.as_str() {

@@ -2,6 +2,7 @@ use super::{Action, Control, DesktopServices, Panel, View, ui};
 use gpui::{
     AppContext, Context, Focusable, InteractiveElement, Modifiers, Styled, TestAppContext, point, px, size,
 };
+mod components;
 mod panes;
 
 fn fixture(cx: &mut Context<Panel>) -> (std::path::PathBuf, Panel) {

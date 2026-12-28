@@ -54,7 +54,13 @@ impl Panel {
                 )
             });
         for control in body {
-            copy = copy.child(self.control(control, cx));
+            copy = copy.child(match control {
+                // The state has the color of the card.
+                Control::StatusStrip { badge, detail, success, actions } => {
+                    self.render_status_strip(badge, detail, success, Some(color), actions, cx)
+                }
+                control => self.control(control, cx),
+            });
         }
         if !actions.is_empty() {
             copy = copy.child(div().pt(px(4.)).child(self.render_inline(actions, cx)));

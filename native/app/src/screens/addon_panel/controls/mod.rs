@@ -19,8 +19,10 @@ pub(super) mod range;
 pub(super) mod reorder;
 mod status_card;
 mod panel_details;
+mod working_button;
 #[cfg(all(test, feature = "ui-tests"))]
 pub(super) use media::tile_nudge_degrees;
+pub(super) use working_button::{JOB_FOCUS, Pointer};
 
 use super::*;
 
@@ -29,7 +31,7 @@ impl Panel {
         match control {
             Control::IconHeading { icon, title, subtitle, actions } => self.render_icon_heading(icon, title, subtitle, actions, cx),
             Control::AccentNote { icon, text } => self.render_accent_note(icon, text, cx),
-            Control::StatusStrip { badge, detail, success, actions } => self.render_status_strip(badge, detail, success, actions, cx),
+            Control::StatusStrip { badge, detail, success, actions } => self.render_status_strip(badge, detail, success, None, actions, cx),
             Control::Info { id, text } => {
                 let accent = Hsla::from(rgb(palette(cx).accent));
                 div()

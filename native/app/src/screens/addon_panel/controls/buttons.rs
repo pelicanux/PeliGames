@@ -8,6 +8,11 @@ pub(super) struct ButtonStyle {
     pub(super) stretch: bool,
 }
 
+/// The action that the page is for.
+pub(super) fn is_primary(id: &str) -> bool {
+    id.contains(".primary") || id == "download"
+}
+
 impl Panel {
     pub(super) fn render_button(
         &mut self,
@@ -19,42 +24,44 @@ impl Panel {
         style: ButtonStyle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(working) = self.working_button(&id) {
+            return self.render_working_button(id, label, style, working, cx);
+        }
         let p = palette(cx);
         let enabled = enabled && self.action_enabled(&id);
         let confirming = self.confirmation.as_ref() == Some(&id);
-        let primary_style = id.contains(".primary") || id == "download";
+        let primary_style = is_primary(&id);
         let accent = Hsla::from(rgb(p.accent));
         let setup_continue = self.id == "dlssnr-mochizuki" && id == "model.setup.continue.primary";
         let setup_started = setup_continue.then(|| self.mochi_setup_working()).flatten();
         let steady = self.reduce_motion;
         let label = if setup_started.is_some() {
-            match self.progress.as_ref().map(|(phase, _, _)| phase.as_str()) {
+            match self.progress.as_ref().map(|progress| progress.report().phase.as_str()) {
                 Some("extracting-model") => self.label("Extraindo modelos…", "Extracting models…"),
                 Some("importing-model") => self.label("Validando modelos…", "Validating models…"),
                 _ => self.label("Preparando…", "Preparing…"),
             }
         } else { label };
-        let mut row = div().py(px(4.)).flex().flex_wrap().items_center().gap(px(8.))
+        let question = confirming.then(|| {
+            div()
+                .w_full()
+                .text_size(px(12.))
+                .text_color(rgb(p.muted))
+                .child(confirmation.clone().unwrap_or_default())
+        });
+        let mut row = div().min_w_0().max_w_full().flex().items_center().gap(px(8.))
             .when(setup_continue || style.stretch, |d| d.w_full());
         if confirming {
-            row = row
-                .child(
-                    div()
-                        .w_full()
-                        .text_size(px(12.))
-                        .text_color(rgb(p.muted))
-                        .child(confirmation.clone().unwrap_or_default()),
-                )
-                .child(
-                    button_frame(cx, SharedString::from(format!("native-cancel-{id}")))
-                        .child(self.label("Cancelar", "Cancel"))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.confirmation = None;
-                            cx.notify();
-                        })),
-                );
+            row = row.child(
+                button_frame(cx, SharedString::from(format!("native-cancel-{id}")))
+                    .child(self.label("Cancelar", "Cancel"))
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.confirmation = None;
+                        cx.notify();
+                    })),
+            );
         }
-        row.child(
+        let row = row.child(
             button_frame(cx, SharedString::from(format!("native-action-{id}")))
             .when(self.in_expandable_item, |d| d.bg(self.expandable_button_fill(cx)))
                 .debug_selector({
@@ -105,12 +112,17 @@ impl Panel {
                 } else {
                     label
                 }))
+                .on_hover(self.pointer_listener(&id, cx))
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if enabled {
                         if confirmation.is_some() && !confirming {
                             s.confirmation = Some(id.clone());
                             cx.notify();
                         } else {
+                            if confirming {
+                                // This button goes away, and the one with its place comes back.
+                                s.pointer = Default::default();
+                            }
                             s.load(
                                 Some(Action {
                                     id: id.clone(),
@@ -121,8 +133,18 @@ impl Panel {
                         }
                     }
                 })),
-        )
-        .into_any_element()
+        );
+        div()
+            .py(px(4.))
+            .min_w_0()
+            .max_w_full()
+            .when(setup_continue || style.stretch || confirming, |d| d.w_full())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(question)
+            .child(row)
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -45,6 +45,25 @@
   ],
   "changes": [
     {
+      "version": "0.2.1",
+      "notes": {
+        "pt-BR": [
+          "Gerenciar mostra se o ANR e o gravador estão instalados, a versão guardada e a mais recente.",
+          "O botão acompanha a situação: Baixar, Atualizar ou nenhum quando está em dia.",
+          "Novos botões: Verificar atualização e Reparar, que baixa os arquivos de novo.",
+          "O botão mostra a porcentagem e a velocidade do download. Passe o mouse sobre ele para cancelar.",
+          "Uma falha fica explicada no cartão, com a opção de tentar de novo."
+        ],
+        "en": [
+          "Manage shows whether ANR and the recorder are installed, the stored version and the newest one.",
+          "The button follows the situation: Download, Update, or none when it is up to date.",
+          "New buttons: Check for updates, and Repair, which downloads the files again.",
+          "The button shows the percentage and the speed of the download. Point at it to cancel.",
+          "A failure is explained on the card, with the option to try again."
+        ]
+      }
+    },
+    {
       "version": "0.2.0",
       "notes": {
         "pt-BR": [
