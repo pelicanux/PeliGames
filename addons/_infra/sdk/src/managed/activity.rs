@@ -6,7 +6,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long the card says that a download has just ended.
+/// How long the card says that a download has just ended or was stopped.
 const RECENT: Duration = Duration::from_secs(30);
 /// How long to wait before asking again, by itself, an origin that did not answer.
 const RETRY: Duration = Duration::from_secs(300);
@@ -21,6 +21,8 @@ pub struct Status {
     pub unanswered: bool,
     /// The download or repair that has just ended.
     pub finished: Option<Operation>,
+    /// What the person has just stopped.
+    pub cancelled: Option<Operation>,
     /// The download or repair that failed, with the reason in the language of the person.
     pub failed: Option<(Operation, String)>,
 }
@@ -31,6 +33,7 @@ struct Entry {
     checking: bool,
     unanswered: Option<Instant>,
     finished: Option<(Instant, Operation)>,
+    cancelled: Option<(Instant, Operation)>,
     failed: Option<(Operation, String)>,
 }
 
@@ -56,6 +59,7 @@ impl Activity {
                 entry.failed = None;
             }
             entry.finished = None;
+            entry.cancelled = None;
         }
         Work {
             activity: self.clone(),
@@ -69,12 +73,16 @@ impl Activity {
         let Some(entry) = entries.get(component) else {
             return Status::default();
         };
-        let recent = entry.finished.filter(|(at, _)| at.elapsed() < RECENT);
+        let recent = |ended: Option<(Instant, Operation)>| {
+            let ended = ended.filter(|(at, _)| at.elapsed() < RECENT);
+            ended.map(|(_, operation)| operation)
+        };
         Status {
             working: entry.working,
             checking: entry.checking,
             unanswered: entry.unanswered.is_some(),
-            finished: recent.map(|(_, operation)| operation),
+            finished: recent(entry.finished),
+            cancelled: recent(entry.cancelled),
             failed: entry.failed.clone(),
         }
     }
@@ -99,6 +107,7 @@ impl Activity {
     pub fn forget(&self, component: &str) {
         if let Some(entry) = self.entries().get_mut(component) {
             entry.finished = None;
+            entry.cancelled = None;
             entry.failed = None;
         }
     }
@@ -113,6 +122,16 @@ pub struct Work {
 }
 
 impl Work {
+    /// The person stopped it: what was there before stays.
+    pub fn cancel(self) {
+        let mut entries = self.activity.entries();
+        for component in &self.components {
+            if let Some(entry) = entries.get_mut(component) {
+                entry.cancelled = Some((Instant::now(), self.operation));
+            }
+        }
+    }
+
     /// `result` has the reason of a failure, in the language of the person.
     pub fn finish(self, result: Result<(), String>) {
         let now = Instant::now();

@@ -70,6 +70,9 @@ fn show(component: Component) -> Shown {
         buttons: Vec::new(),
         folder: false,
     };
+    // Every button is in the row of the actions, and the state is above it.
+    let is_button = |own: &Control| matches!(own, Control::LabeledButton { .. });
+    assert!(!body.iter().any(is_button));
     let mut controls = body;
     controls.extend(actions);
     while !controls.is_empty() {
@@ -78,9 +81,6 @@ fn show(component: Component) -> Shown {
                 (shown.badge, shown.detail) = (badge, detail)
             }
             Control::Text { text, .. } => shown.message = Some(text),
-            Control::Inline { controls: inner } => {
-                controls.splice(0..0, inner);
-            }
             Control::LabeledButton {
                 id,
                 label,
@@ -124,6 +124,7 @@ fn the_main_button_follows_the_versions() {
 
     let current = show(component(Some("2"), Some("2")));
     assert_eq!(current.badge, "Em dia");
+    assert_eq!(current.detail, "Versão 2 · verificado há 2 h");
     assert_eq!(current.labels(), labels[1..]);
     assert!(matches!(current.tone, StatusTone::Success));
 }
@@ -154,7 +155,7 @@ fn a_version_that_nobody_told_is_not_invented() {
     assert_eq!(remembered.badge, "Em dia");
     assert!(remembered
         .detail
-        .ends_with("Disponível: 1 · não foi possível verificar agora · verificado há 2 h"));
+        .ends_with("Versão 1 · não foi possível verificar agora · verificado há 2 h"));
     let mut own = component(None, None);
     own.checked = Some(now());
     own.language = "en";
@@ -177,7 +178,7 @@ fn work_and_its_result_take_the_place_of_the_state() {
     );
     let working = show(with(None, Some("2")));
     assert_eq!(working.badge, "Baixando");
-    // The button stays where it was pressed, with the progress beside it.
+    // The button stays where it was pressed, and shows the progress.
     assert_eq!(working.buttons[0].0, "management.tool.download.primary");
     assert!(working.buttons.iter().all(|own| !own.2));
 
@@ -212,7 +213,7 @@ fn one_question_is_about_several_components_and_does_not_stop_a_download() {
     assert!(activity.status("other").checking && !activity.may_check(ID));
     let mut own = component(Some("1"), Some("1"));
     own.status = activity.status(ID);
-    assert!(own.detail_is("Instalada: 1 · Disponível: 1 · verificando…"));
+    assert!(own.detail_is("Versão 1 · verificando…"));
     let download = activity.begin(&[ID], Operation::Download);
     question.finish(Err(String::new()));
     let status = activity.status(ID);
@@ -266,4 +267,34 @@ fn the_last_answer_survives_the_service() {
     std::fs::write(&file, "{").unwrap();
     assert_eq!(Versions::read(&file), None);
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn stopping_brings_back_the_state_that_was_there() {
+    let activity = Activity::default();
+    let shown = || {
+        let mut own = component(Some("1"), Some("2"));
+        own.status = activity.status(ID);
+        show(own)
+    };
+    let before = shown();
+    let id = Operation::Cancel.id(ID);
+    assert_eq!(Operation::of(&id), Some((ID, Operation::Cancel)));
+
+    activity.begin(&[ID], Operation::Download).cancel();
+    let after = shown();
+    assert_eq!(
+        (&after.badge, &after.detail),
+        (&before.badge, &before.detail)
+    );
+    assert_eq!(after.buttons, before.buttons);
+    assert_eq!(after.message.unwrap(), "Cancelado. Nada foi alterado.");
+
+    activity.begin(&[ID], Operation::Check).cancel();
+    let after = shown();
+    assert!(after.message.is_none() && after.detail.contains("· verificação cancelada ·"));
+
+    // The next work forgets it.
+    let _work = activity.begin(&[ID], Operation::Check);
+    assert!(!shown().detail.contains("cancelada"));
 }

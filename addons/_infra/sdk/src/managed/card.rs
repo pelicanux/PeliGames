@@ -71,7 +71,7 @@ impl Component<'_> {
             State::Installed => ("check", StatusTone::Success, t.installed),
             State::Current => ("check", StatusTone::Success, t.current),
             State::Outdated => ("update", StatusTone::Accent, t.outdated),
-            State::Working(Operation::Repair) => ("repair", StatusTone::Accent, t.repairing),
+            State::Working(Operation::Repair) => ("hub-package", StatusTone::Accent, t.repairing),
             State::Working(_) => ("download", StatusTone::Accent, t.downloading),
             State::Failed => ("runner-warning", StatusTone::Danger, t.failed),
         };
@@ -81,20 +81,11 @@ impl Component<'_> {
             success: matches!(state, State::Installed | State::Current),
             actions: Vec::new(),
         }];
-        let message = match (&self.status.failed, self.status.finished) {
-            (Some((_, reason)), _) => Some(reason.as_str()),
-            (None, Some(Operation::Repair)) => Some(t.repaired),
-            (None, Some(_)) => Some(t.downloaded),
-            (None, None) => None,
-        };
-        body.extend(message.map(|text| Control::Text {
+        body.extend(self.message(t).map(|text| Control::Text {
             label: String::new(),
             text: text.into(),
         }));
-        body.extend(self.main_button(t).map(|button| Control::Inline {
-            controls: vec![button],
-        }));
-        let actions = self.other_buttons(t);
+        let actions = self.buttons(t);
         body.extend(self.details);
         Control::StatusCard {
             icon: icon.into(),
@@ -106,15 +97,31 @@ impl Component<'_> {
         }
     }
 
+    /// How the last operation ended.
+    fn message<'a>(&'a self, t: &'a Text) -> Option<&'a str> {
+        let status = &self.status;
+        if let Some((_, reason)) = &status.failed {
+            return Some(reason);
+        }
+        match (status.finished, status.cancelled) {
+            (Some(Operation::Repair), _) => Some(t.repaired),
+            (Some(_), _) => Some(t.downloaded),
+            (None, Some(Operation::Download | Operation::Repair)) => Some(t.cancelled),
+            _ => None,
+        }
+    }
+
     /// Which version is there, which one could be, and how recent that information is.
     fn detail(&self, t: &Text) -> String {
         let mut parts = Vec::new();
-        if let Some(own) = self.installed {
+        let current = self.versions() == State::Current;
+        if let Some(own) = self.installed.filter(|_| !current) {
             let known = Some(own).filter(|own| !own.is_empty());
             parts.push(format!("{} {}", t.in_use, known.unwrap_or(t.unknown)));
         }
         let news = match &self.status {
             status if status.checking => Some(t.checking),
+            status if status.cancelled == Some(Operation::Check) => Some(t.check_cancelled),
             status if status.unanswered => Some(t.unanswered),
             _ => None,
         };
@@ -126,7 +133,8 @@ impl Component<'_> {
             parts.push(format!("{} {}", t.available, news.unwrap_or(unknown)));
             return parts.join(SEPARATOR);
         };
-        parts.push(format!("{} {latest}", t.available));
+        let name = if current { t.version } else { t.available };
+        parts.push(format!("{name} {latest}"));
         parts.extend(news.map(Into::into));
         if !self.status.checking {
             let moment = self.checked.map(|moment| t.since(moment));
@@ -147,9 +155,10 @@ impl Component<'_> {
         Some(self.button(Operation::Download, icon, label, None))
     }
 
-    fn other_buttons(&self, t: &Text) -> Vec<Control> {
-        let check = Operation::Check;
-        let mut buttons = vec![self.button(check, "search", t.check.into(), None)];
+    /// All of them in one row: the main one, then the others always in the same order.
+    fn buttons(&self, t: &Text) -> Vec<Control> {
+        let mut buttons = Vec::from_iter(self.main_button(t));
+        buttons.push(self.button(Operation::Check, "repair", t.check.into(), None));
         if self.installed.is_none() {
             return buttons;
         }
@@ -160,7 +169,7 @@ impl Component<'_> {
             (t.repair, Some(self.repair_question))
         };
         let repair = Operation::Repair;
-        buttons.push(self.button(repair, "repair", label.into(), question));
+        buttons.push(self.button(repair, "hub-package", label.into(), question));
         buttons.push(Control::FolderButton {
             label: t.folder.into(),
             path: self.folder.into(),

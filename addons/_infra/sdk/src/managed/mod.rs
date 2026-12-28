@@ -24,10 +24,19 @@ pub enum Operation {
     /// Downloads the version in use again.
     Repair,
     Remove,
+    /// Stops the download, the repair or the check in progress. PeliGames shows it in the button
+    /// that started the work, so the card has none.
+    Cancel,
 }
 
 impl Operation {
-    const ALL: [Self; 4] = [Self::Download, Self::Check, Self::Repair, Self::Remove];
+    const ALL: [Self; 5] = [
+        Self::Download,
+        Self::Check,
+        Self::Repair,
+        Self::Remove,
+        Self::Cancel,
+    ];
 
     fn suffix(self) -> &'static str {
         match self {
@@ -35,6 +44,7 @@ impl Operation {
             Self::Check => ".check",
             Self::Repair => ".repair",
             Self::Remove => ".remove",
+            Self::Cancel => ".cancel",
         }
     }
 

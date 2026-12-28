@@ -14,8 +14,11 @@ PeliGames.
 - An action can answer `{"job": 1, "refresh": true}` for the screen to show at once that a
   [long task](../docs/protocol.md#long-tasks) started. Older versions of PeliGames ignore
   `refresh`.
-- PeliGames draws the progress of a long task beside the button that started it, with the speed.
+- PeliGames draws the progress of a long task in the button that started it, with the speed.
   Add-ons do not need to change.
+- `jobs::Jobs::start_stoppable` makes tasks that the person can
+  [stop](../docs/protocol.md#stopping-a-task): `job.inspect` answers with `cancel` while it is
+  possible. Older versions of PeliGames ignore it.
 
 ## 0.1.0
 

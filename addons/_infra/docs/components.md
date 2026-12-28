@@ -6,7 +6,8 @@ card that says it the same way in every add-on. Use it in the page where people 
 the add-on keeps.
 
 The card is made of ordinary [controls](controls.md), so it works in any PeliGames that
-accepts the add-on. PeliGames draws the progress beside the button that was pressed.
+accepts the add-on. The button that was pressed shows the
+progress.
 
 ## What the card shows
 
@@ -16,12 +17,15 @@ accepts the add-on. PeliGames draws the progress beside the button that was pres
 | Installed: the origin was never asked | None |
 | Up to date | None |
 | Update available | Update to the new version |
-| Downloading or repairing | The one that was pressed, with the progress beside it |
+| Downloading or repairing | The one that was pressed, which shows the progress and can cancel |
 | Failed, with the reason | Try again |
 
-Below the state are the installed version, the newest one and when that was checked. When the
-origin does not answer, the card says so and keeps the last version it knew. Then come, always
-in this order, **Check for updates**, **Repair**, **Open folder** and **Remove**.
+Beside the state are the installed version, the newest one and when that was checked. When they
+are the same, there is only one. When the origin does not answer, the card says so and keeps the
+last version it knew.
+
+All the buttons are in one row: the main one and then, always in this order, **Check for
+updates**, **Repair**, **Open folder** and **Remove**. In a narrow page the row breaks.
 
 ```rust
 use peligames_addon_kit::managed::Component;
@@ -58,6 +62,7 @@ match Operation::of(&action.id) {
     Some((component, Operation::Check)) => { /* only ask which one is the newest */ }
     Some((component, Operation::Repair)) => { /* the installed version, again */ }
     Some((component, Operation::Remove)) => { /* delete the files */ }
+    Some((_, Operation::Cancel)) => { jobs.stop(); }
     None => { /* another control */ }
 }
 ```
@@ -73,6 +78,9 @@ let work = activity.begin(&["management.tool"], Operation::Download);
 // In the task:
 work.finish(result.map_err(|error| explain(error)));
 ```
+
+If the person stops the work, end it with `work.cancel()` instead: the card goes back to what it
+was and says that nothing changed. [Stopping a task](protocol.md#stopping-a-task) has an example.
 
 While `activity.running()`, send `refresh_ms` in the screen. Someone who closes the page and
 comes back during a download then sees it end.
