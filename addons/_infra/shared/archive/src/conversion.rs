@@ -8,6 +8,22 @@ use std::{
 };
 pub const FILE_LIMIT: u64 = 512 * 1024 * 1024;
 pub const TOTAL_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+/// What a conversion may write; the defaults suit components of known size.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub entries: usize,
+    pub file: u64,
+    pub total: u64,
+}
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            entries: 10000,
+            file: FILE_LIMIT,
+            total: TOTAL_LIMIT,
+        }
+    }
+}
 pub fn safe_name(name: &str) -> Result<String, String> {
     let name = name.replace('\\', "/");
     let path = name.trim_end_matches('/');
@@ -72,6 +88,10 @@ impl Reader {
     }
 }
 pub fn normalize(source: &Path, destination: &Path) -> Result<(), String> {
+    normalize_within(source, destination, Limits::default())
+}
+/// `normalize` for packages whose size the caller bounds, e.g. by the free disk space.
+pub fn normalize_within(source: &Path, destination: &Path, limits: Limits) -> Result<(), String> {
     let path = CString::new(source.as_os_str().as_bytes()).map_err(|_| "Caminho inválido.")?;
     let handle = unsafe { archive_read_new() };
     if handle.is_null() {
@@ -102,8 +122,8 @@ pub fn normalize(source: &Path, destination: &Path) -> Result<(), String> {
             return Err(reader.error());
         }
         count += 1;
-        if count > 10000 {
-            return Err("O pacote contém mais de 10000 entradas.".into());
+        if count > limits.entries {
+            return Err(format!("O pacote contém mais de {} entradas.", limits.entries));
         }
         let mut pathname = unsafe { archive_entry_pathname_utf8(entry) };
         if pathname.is_null() {
@@ -139,15 +159,18 @@ pub fn normalize(source: &Path, destination: &Path) -> Result<(), String> {
         }
         let size = size as u64;
         total = total.checked_add(size).ok_or("Pacote grande demais.")?;
-        if size > FILE_LIMIT || total > TOTAL_LIMIT {
-            return Err(
-                "O pacote excede os limites de extração (512 MB por arquivo, 2 GB no total)."
-                    .into(),
-            );
+        if size > limits.file || total > limits.total {
+            return Err(format!(
+                "O pacote excede os limites de extração ({} MB por arquivo, {} MB no total).",
+                limits.file >> 20,
+                limits.total >> 20
+            ));
         }
         zip.start_file(
             &name,
-            zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Stored),
+            zip::write::FileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .large_file(size > u64::from(u32::MAX)),
         )
         .map_err(|e| e.to_string())?;
         let mut copied = 0u64;
