@@ -67,7 +67,7 @@ do serviço em `addons/nexus/service`: a matriz de rotas e a unicidade de identi
 
 ## Ajustes manuais e versão dos módulos
 
-- `overrides.json`: o que a análise estática não deduz, por domínio (`merge` mescla campos, `append` acrescenta itens que faltarem nas listas; `reason` é obrigatório). O `run.sh --emit` aplica os ajustes a cada geração, então nada feito à mão se perde. Um ajuste cujo jogo deixou de ser gerado interrompe a geração para revisão.
+- `overrides.json`: o que a análise estática não deduz, por domínio (`merge` mescla campos, `append` acrescenta itens que faltarem nas listas; `route_cases` traz os casos de rota que comprovam o ajuste; `reason` é obrigatório). O `run.sh --emit` aplica os ajustes a cada geração, então nada feito à mão se perde. Um ajuste cujo jogo deixou de ser gerado interrompe a geração para revisão.
 - **Versão:** cada módulo mantém a versão anterior quando o conteúdo gerado não mudou (as revisões nas URLs são ignoradas) e sobe a de correção (`1.0.0` → `1.0.1`) quando mudou. Jogos novos começam em `1.0.0`. Os casos de rota (`module_version`) acompanham.
 
 ## Downloads do GitHub

@@ -91,6 +91,14 @@ pub async fn update_nexus_loot_masterlist(game_id: String) -> Result<LootStatus,
     }).await.map_err(|e| e.to_string())?
 }
 
+/// Second plugin folder the game loads (Starfield Creations), when it exists.
+pub(super) fn user_data(game: &NexusGame, module: &Definition) -> Option<PathBuf> {
+    let path = module.plugins.as_ref()?.user_data.as_ref()?;
+    let root = Path::new(game.game["directory"].as_str()?);
+    let (base, relative) = super::nexus_targets::root(root, &game.compat_data, path).ok()?;
+    Some(base.join(relative)).filter(|folder| folder.is_dir())
+}
+
 fn name(line: &str) -> Option<String> {
     let trimmed = line.trim().trim_start_matches('*').trim();
     (!trimmed.is_empty() && !trimmed.starts_with('#')).then(|| trimmed.to_string())
@@ -103,7 +111,7 @@ pub(super) fn sort(game: &NexusGame, module: &Definition, runtime: &Path, data: 
     let Some((game_type, repository)) = kind(module) else { return lines; };
     let Ok(cache) = folder(repository) else { return lines; };
     if !cache.join("masterlist.yaml").is_file() { return lines; }
-    match sorted(game, game_type, &cache, runtime, data, local, &lines) {
+    match sorted(game, game_type, &cache, runtime, data, user_data(game, module).as_deref(), local, &lines) {
         Ok(order) => order,
         Err(error) => {
             super::nexus_reports::event(game, "WARN", "ordenação LOOT", &format!("ordem atual mantida: {error}"));
@@ -112,10 +120,10 @@ pub(super) fn sort(game: &NexusGame, module: &Definition, runtime: &Path, data: 
     }
 }
 
-pub(super) fn sorted(game: &NexusGame, game_type: GameType, cache: &Path, runtime: &Path, data: &str, local: &Path, lines: &[String]) -> Result<Vec<String>, String> {
+pub(super) fn sorted(game: &NexusGame, game_type: GameType, cache: &Path, runtime: &Path, data: &str, user: Option<&Path>, local: &Path, lines: &[String]) -> Result<Vec<String>, String> {
     let root = Path::new(game.game["directory"].as_str().ok_or("Pasta ausente.")?);
     let mut handle = libloot::Game::with_local_path(game_type, root, local).map_err(|e| e.to_string())?;
-    handle.set_additional_data_paths(vec![runtime.join(data)]).map_err(|e| e.to_string())?;
+    handle.set_additional_data_paths(std::iter::once(runtime.join(data)).chain(user.map(Path::to_path_buf)).collect()).map_err(|e| e.to_string())?;
     handle.database().write().map_err(|e| e.to_string())?
         .load_masterlist_with_prelude(&cache.join("masterlist.yaml"), &cache.join("prelude.yaml")).map_err(|e| e.to_string())?;
     // Rules and groups added on the plugins page (userlist).
@@ -123,8 +131,10 @@ pub(super) fn sorted(game: &NexusGame, game_type: GameType, cache: &Path, runtim
         handle.database().write().map_err(|e| e.to_string())?.load_userlist(&userlist).map_err(|e| format!("userlist inválida: {e}"))?;
     }
     let names: Vec<String> = lines.iter().filter_map(|line| name(line)).collect();
-    // Every listed plugin and the game's own masters are loaded; staged copies win.
-    let locate = |plugin: &str| super::nexus_discovery::locate(&runtime.join(data), plugin).or_else(|| super::nexus_discovery::locate(&root.join(data), plugin));
+    // Every listed plugin and the game's own masters are loaded; staged copies win,
+    // and the game folder comes before the user's.
+    let folders = [Some(runtime.join(data)), Some(root.join(data)), user.map(Path::to_path_buf)];
+    let locate = |plugin: &str| folders.iter().flatten().find_map(|folder| super::nexus_discovery::locate(folder, plugin));
     handle.load_current_load_order_state().map_err(|e| e.to_string())?;
     let mut paths: Vec<PathBuf> = Vec::new();
     for plugin in handle.load_order().into_iter().map(str::to_string).chain(names.iter().cloned()) {
@@ -185,6 +195,21 @@ mod tests {
         fs::remove_dir_all(base).unwrap();
     }
     #[test]
+    fn starfield_reads_the_creations_folder_of_the_documents() {
+        let base = std::env::temp_dir().join(format!("peligames-creations-{}", uuid::Uuid::new_v4()));
+        let module = super::super::nexus_modules::builtins().into_iter().find(|m| m.domain == "starfield").unwrap();
+        let (root, prefix) = (base.join("game"), base.join("prefix"));
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(prefix.join("pfx")).unwrap();
+        fs::write(prefix.join("pfx/system.reg"), "").unwrap();
+        let game: NexusGame = serde_json::from_value(serde_json::json!({"id": "t", "platform": "proton", "compat_data": prefix, "mods": [], "game": {"directory": root}})).unwrap();
+        assert_eq!(user_data(&game, &module), None);
+        let folder = prefix.join("pfx/drive_c/users/steamuser/Documents/My Games/Starfield/Data");
+        fs::create_dir_all(&folder).unwrap();
+        assert_eq!(user_data(&game, &module), Some(folder));
+        fs::remove_dir_all(base).unwrap();
+    }
+    #[test]
     fn masterlist_rules_reorder_listed_plugins_and_keep_their_flags() {
         let base = std::env::temp_dir().join(format!("peligames-loot-{}", uuid::Uuid::new_v4()));
         let (root, local, runtime, cache) = (base.join("game"), base.join("local"), base.join("stage"), base.join("cache"));
@@ -198,15 +223,21 @@ mod tests {
         fs::write(cache.join("masterlist.yaml"), "plugins:\n  - name: 'Patch.esp'\n    after: [ 'Main.esp', 'External.esp' ]\n").unwrap();
         let game: NexusGame = serde_json::from_value(serde_json::json!({"id": "t", "platform": "proton", "mods": [], "game": {"directory": root}})).unwrap();
         let lines: Vec<String> = ["# managed", "*Patch.esp", "External.esp", "*Main.esp"].map(String::from).to_vec();
-        let order = sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", &local, &lines).unwrap();
+        let order = sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", None, &local, &lines).unwrap();
         assert_eq!(order[0], "# managed");
         let patch = order.iter().position(|l| l == "*Patch.esp").unwrap();
         assert!(patch > order.iter().position(|l| l == "*Main.esp").unwrap());
         assert!(patch > order.iter().position(|l| l == "External.esp").unwrap());
         assert_eq!(order.len(), lines.len());
+        // A Creation present only in the user's folder is loaded from there.
+        let user = base.join("documents");
+        plugin(&user.join("Creation.esm"), &["Skyrim.esm"]);
+        let listed: Vec<String> = ["*Creation.esm", "*Patch.esp", "*Main.esp"].map(String::from).to_vec();
+        assert!(sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", None, &local, &listed).is_err());
+        assert_eq!(sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", Some(&user), &local, &listed).unwrap(), ["*Creation.esm", "*Main.esp", "*Patch.esp"]);
         // A listed plugin missing from both folders keeps the current order.
         let missing: Vec<String> = ["*Gone.esp", "*Main.esp"].map(String::from).to_vec();
-        assert!(sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", &local, &missing).is_err());
+        assert!(sorted(&game, GameType::SkyrimSE, &cache, &runtime, "Data", None, &local, &missing).is_err());
         fs::remove_dir_all(base).unwrap();
     }
     #[test]
@@ -244,6 +275,7 @@ impl<'a> PluginOracle<'a> {
         let list = base.join(&relative);
         let local = list.parent().ok_or("Lista de plugins inválida.")?;
         let mut data = vec![root.join(&rule.data)];
+        data.extend(user_data(self.game, self.module));
         // Enabled mods of the current profile count even before (or without) deployment.
         if let Ok(profile) = super::nexus_profile::profile(self.game) { data.insert(0, profile.join(&rule.data)); }
         let mut handle = libloot::Game::with_local_path(game_type, root, local).map_err(|e| e.to_string())?;

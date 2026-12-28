@@ -14,11 +14,12 @@ const TOOLS: [&str; 7] = ["CD JSON Mod Manager.exe", "CrimsonSharp.exe", "Crimso
 enum Layout {
     /// Files below the prefix go to the game root (`bin64`, tools, DMM).
     Root(String),
-    /// Plugins to `bin64/<name>`, everything else to `mods/` as it is.
-    SpecialPatch,
+    /// Plugins to `bin64/<name>`, everything else to `mods/`; a patch folder at the
+    /// archive root gets the mod's own folder.
+    SpecialPatch { own_folder: bool },
     /// Files below `base` go to `mods/`; a patch folder at the archive root gets the mod's own folder.
     Mods { base: String, own_folder: bool },
-    /// `.json`/`.cdmod` patches, flattened into `mods/`.
+    /// `.json`/`.cdmod` patches, directly in the mod's own folder in `mods/`.
     Json,
     /// Files below the plugin folder go to `bin64/`.
     Binaries(String),
@@ -62,7 +63,7 @@ fn classify(entries: &[String]) -> Layout {
     if let Some(prefix) = file_folder(entries, |file| name(file).starts_with("DMM") && executable(file)) { return Layout::Root(prefix); }
     if let Some(prefix) = file_folder(entries, |file| TOOLS.contains(&name(file))) { return Layout::Root(prefix); }
     let patch = folder(entries, patch_folder);
-    if patch.is_some() && any(&plugin) && !has_exe { return Layout::SpecialPatch; }
+    if patch.is_some() && any(&plugin) && !has_exe { return Layout::SpecialPatch { own_folder: patch.as_deref() == Some("") }; }
     if let Some(prefix) = folder(entries, |part| part.eq_ignore_ascii_case("files")) { return mods_layout(prefix); }
     if let Some(prefix) = patch { return mods_layout(prefix); }
     if any(&|file| file.to_ascii_lowercase().ends_with(".dds")) {
@@ -77,13 +78,16 @@ fn classify(entries: &[String]) -> Layout {
 
 fn json_patch(path: &str) -> bool { [".json", ".cdmod"].iter().any(|ext| path.to_ascii_lowercase().ends_with(ext)) }
 
+fn json_target(source: &str, mod_id: &str) -> String { format!("mods/{mod_id}/{}", name(source)) }
+
 fn place(layout: &Layout, source: &str, mod_id: &str) -> Option<String> {
     match layout {
         Layout::Root(prefix) => source.strip_prefix(prefix.as_str()).map(str::to_string),
-        Layout::SpecialPatch => Some(if plugin(source) { format!("bin64/{}", name(source)) } else { format!("mods/{source}") }),
+        Layout::SpecialPatch { .. } if plugin(source) => Some(format!("bin64/{}", name(source))),
+        Layout::SpecialPatch { own_folder } => Some(if *own_folder { format!("mods/{mod_id}/{source}") } else { format!("mods/{source}") }),
         Layout::Mods { base, own_folder } => source.strip_prefix(base.as_str())
             .map(|rest| if *own_folder { format!("mods/{mod_id}/{rest}") } else { format!("mods/{rest}") }),
-        Layout::Json => json_patch(source).then(|| format!("mods/{}", name(source))),
+        Layout::Json => json_patch(source).then(|| json_target(source, mod_id)),
         Layout::Binaries(prefix) => source.strip_prefix(prefix.as_str()).map(|rest| format!("bin64/{rest}")),
         Layout::Fallback => Some(source.to_string()),
     }
@@ -116,7 +120,7 @@ fn alternatives(entries: &[String]) -> Option<(&'static str, Vec<String>)> {
     }
 }
 
-pub(super) fn resolve(entries: &[String], module: &Definition, _mod_id: &str, choices: Option<&[String]>) -> Result<Option<Resolution>, String> {
+pub(super) fn resolve(entries: &[String], module: &Definition, mod_id: &str, choices: Option<&[String]>) -> Result<Option<Resolution>, String> {
     if module.domain != "crimsondesert" { return Ok(None); }
     let Some((group, options)) = alternatives(entries) else { return Ok(None); };
     let selection: Vec<String> = match choices {
@@ -128,7 +132,7 @@ pub(super) fn resolve(entries: &[String], module: &Definition, _mod_id: &str, ch
     let mut output: BTreeMap<String, (String, String)> = BTreeMap::new();
     for option in &selection {
         let chosen: Vec<(String, String)> = if json_patch(option) {
-            vec![(option.clone(), format!("mods/{}", name(option)))]
+            vec![(option.clone(), json_target(option, mod_id))]
         } else {
             files(entries).filter_map(|file| file.strip_prefix(option.as_str()).map(|rest| (file.to_string(), format!("bin64/{rest}")))).collect()
         };
@@ -187,11 +191,12 @@ mod tests {
     }
     #[test]
     fn plugins_with_patch_folders_split_between_bin64_and_mods() {
-        assert_eq!(routed(&["CharacterCreatorAsi/creator.asi", "0036/0.paz"]), some(&["bin64/creator.asi", "mods/0036/0.paz"]));
+        assert_eq!(routed(&["CharacterCreatorAsi/creator.asi", "0036/0.paz"]), [Some("bin64/creator.asi".to_string()), Some(format!("mods/{ID}/0036/0.paz"))]);
+        assert_eq!(routed(&["Creator/creator.asi", "Creator/0036/0.paz"]), some(&["bin64/creator.asi", "mods/Creator/0036/0.paz"]));
     }
     #[test]
-    fn json_patches_are_flattened_and_plugins_go_to_bin64() {
-        assert_eq!(routed(&["Stamina/infinite.json", "Stamina/readme.txt"]), vec![Some("mods/infinite.json".to_string()), None]);
+    fn json_patches_get_the_mod_folder_and_plugins_go_to_bin64() {
+        assert_eq!(routed(&["Stamina/infinite.json", "Stamina/readme.txt"]), vec![Some(format!("mods/{ID}/infinite.json")), None]);
         assert_eq!(routed(&["AutoLoot/autoloot.asi", "AutoLoot/autoloot.ini"]), some(&["bin64/autoloot.asi", "bin64/autoloot.ini"]));
         assert_eq!(routed(&["winmm.dll", "winmm-x64.SHA512"])[0].as_deref(), Some("bin64/winmm.dll"));
         assert_eq!(routed(&["preset.ini"]), some(&["preset.ini"]));
@@ -207,7 +212,7 @@ mod tests {
         let game = module();
         let list = entries(&["Options/fast.json", "Options/slow.json", "readme.txt"]);
         let resolution = resolve(&list, &game, ID, None).unwrap().unwrap();
-        assert_eq!(resolution.files.unwrap(), vec![("Options/fast.json".to_string(), "mods/fast.json".to_string())]);
+        assert_eq!(resolution.files.unwrap(), vec![("Options/fast.json".to_string(), format!("mods/{ID}/fast.json"))]);
         let both = resolve(&list, &game, ID, Some(&list[..2])).unwrap().unwrap();
         assert_eq!(both.files.unwrap().len(), 2);
         assert!(!resolve(&list, &game, ID, Some(&[])).unwrap().unwrap().issues.is_empty());

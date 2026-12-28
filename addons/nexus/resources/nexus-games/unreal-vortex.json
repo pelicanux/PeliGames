@@ -1,14 +1,15 @@
 [
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "abioticfactor",
     "name": "Abiotic Factor",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "AbioticFactor"
+      "project": "AbioticFactor",
+      "plugin_mods": "Mods"
     },
     "executable": "AbioticFactor/Binaries/Win64/AbioticFactor-Win64-Shipping.exe",
     "required": [
@@ -22,7 +23,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-abioticfactor/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-abioticfactor/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -56,7 +57,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "atomicheart",
     "name": "Atomic Heart",
     "platform": "proton",
@@ -74,16 +75,56 @@
       77,
       90
     ],
-    "destinations": [],
-    "routes": [],
+    "destinations": [
+      "AtomicHeart/Content/GameTune"
+    ],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "GameTune/",
+        "target": "AtomicHeart/Content/GameTune/",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "WeaponsAttributes.json",
+        "target": "AtomicHeart/Content/GameTune/WeaponsAttributes.json",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "CharactersAttributes.json",
+        "target": "AtomicHeart/Content/GameTune/CharactersAttributes.json",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "WeaponUpgrades.json",
+        "target": "AtomicHeart/Content/GameTune/WeaponUpgrades.json",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "Recipes.json",
+        "target": "AtomicHeart/Content/GameTune/Recipes.json",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "LootBoxes.csv",
+        "target": "AtomicHeart/Content/GameTune/LootBoxes.csv",
+        "search": true
+      }
+    ],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-atomicheart/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-atomicheart/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo.",
+      "Como na extensão Vortex: arquivos GameTune (armas, personagens, receitas) vão para AtomicHeart/Content/GameTune. Pacotes com mais de uma versão dos mesmos arquivos pedem uma escolha."
     ],
     "launch_executable": "AtomicHeart.exe",
     "steam_id": "668580",
@@ -103,16 +144,17 @@
       "atomicheart-ue4ssdll": "AtomicHeart/Binaries/Win64/ue4ss/Mods",
       "atomicheart-binaries": "AtomicHeart/Binaries/Win64",
       "atomicheart-ue4ss": "AtomicHeart/Binaries/Win64",
+      "atomicheart-gametune": "AtomicHeart/Content/GameTune",
       "atomicheart-sigbypass": "AtomicHeart/Binaries/Win64",
       "atomicheart-modkitmod": "AtomicHeart/Mods",
-      "atomicheart-logicmods": "AtomicHeart/Content/Paks",
+      "atomicheart-logicmods": "AtomicHeart/Content/Paks/LogicMods",
       "atomicheart-pakalt": "AtomicHeart/Content/Paks",
       "atomicheart-rootsubfolders": "AtomicHeart"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "avowed",
     "name": "Avowed",
     "platform": "proton",
@@ -133,7 +175,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-avowed/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-avowed/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -160,14 +202,14 @@
       "avowed-binaries": "Alabama/Binaries/Win64",
       "avowed-ue4ss": "Alabama/Binaries/Win64",
       "avowed-sigbypass": "Alabama/Binaries/Win64",
-      "avowed-logicmods": "Alabama/Content/Paks",
+      "avowed-logicmods": "Alabama/Content/Paks/LogicMods",
       "avowed-pakalt": "Alabama/Content/Paks",
       "avowed-ue5": "Alabama/Content/Paks/~mods"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "beastofreincarnation",
     "name": "Beast of Reincarnation",
     "platform": "proton",
@@ -189,7 +231,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-beastofreincarnation/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-beastofreincarnation/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -226,7 +268,7 @@
       "beastofreincarnation-binaries": "BeastOfReincarnation/Binaries/Win64",
       "beastofreincarnation-ue4ss": "BeastOfReincarnation/Binaries/Win64",
       "beastofreincarnation-sigbypass": "BeastOfReincarnation/Binaries/Win64",
-      "beastofreincarnation-logicmods": "BeastOfReincarnation/Content/Paks",
+      "beastofreincarnation-logicmods": "BeastOfReincarnation/Content/Paks/LogicMods",
       "beastofreincarnation-pakalt": "BeastOfReincarnation/Content/Paks"
     }
   },
@@ -253,7 +295,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-bellwright/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-bellwright/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -288,7 +330,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "blackmythwukong",
     "name": "Black Myth: Wukong",
     "platform": "proton",
@@ -310,7 +352,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-blackmythwukong/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-blackmythwukong/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -346,6 +388,7 @@
       "blackmythwukong-ue4ssdll": "b1/Binaries/Win64/ue4ss/Mods",
       "blackmythwukong-binaries": "b1/Binaries/Win64",
       "blackmythwukong-ue4ss": "b1/Binaries/Win64",
+      "blackmythwukong-csharploader": "b1/Binaries/Win64/CSharpLoader",
       "blackmythwukong-sigbypass": "b1/Binaries/Win64",
       "blackmythwukong-logicmods": "b1/Content/Paks/LogicMods",
       "blackmythwukong-pakalt": "b1/Content/Paks"
@@ -374,7 +417,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-borderlands4/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-borderlands4/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -408,7 +451,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "clivebarkershellraiserrevival",
     "name": "Clive Barker's Hellraiser: Revival",
     "platform": "proton",
@@ -429,7 +472,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-clivebarkershellraiserrevival/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-clivebarkershellraiserrevival/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -455,20 +498,23 @@
       "clivebarkershellraiserrevival-binaries": "Hellraiser/Binaries/Win64",
       "clivebarkershellraiserrevival-ue4ss": "Hellraiser/Binaries/Win64",
       "clivebarkershellraiserrevival-sigbypass": "Hellraiser/Binaries/Win64",
-      "clivebarkershellraiserrevival-logicmods": "Hellraiser/Content/Paks",
+      "clivebarkershellraiserrevival-logicmods": "Hellraiser/Content/Paks/LogicMods",
       "clivebarkershellraiserrevival-pakalt": "Hellraiser/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "codevein2",
     "name": "CODE VEIN II",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "CodeVein2"
+      "project": "CodeVein2",
+      "pak_extras": [
+        ".toml"
+      ]
     },
     "executable": "CodeVein2/Binaries/Win64/CodeVein2-Win64-Shipping.exe",
     "required": [
@@ -482,7 +528,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-codevein2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-codevein2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -508,14 +554,14 @@
       "codevein2-binaries": "CodeVein2/Binaries/Win64",
       "codevein2-ue4ss": "CodeVein2/Binaries/Win64",
       "codevein2-sigbypass": "CodeVein2/Binaries/Win64",
-      "codevein2-logicmods": "CodeVein2/Content/Paks",
+      "codevein2-logicmods": "CodeVein2/Content/Paks/LogicMods",
       "codevein2-pakalt": "CodeVein2/Content/Paks",
       "codevein2-rhff": "CodeVein2/Binaries/Win64"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "crisoltheaterofidols",
     "name": "Crisol: Theater of Idols",
     "platform": "proton",
@@ -536,7 +582,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-crisoltheaterofidols/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-crisoltheaterofidols/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -562,7 +608,7 @@
       "crisoltheaterofidols-binaries": "CRToiPrototype/Binaries/Win64",
       "crisoltheaterofidols-ue4ss": "CRToiPrototype/Binaries/Win64",
       "crisoltheaterofidols-sigbypass": "CRToiPrototype/Binaries/Win64",
-      "crisoltheaterofidols-logicmods": "CRToiPrototype/Content/Paks",
+      "crisoltheaterofidols-logicmods": "CRToiPrototype/Content/Paks/LogicMods",
       "crisoltheaterofidols-pakalt": "CRToiPrototype/Content/Paks"
     }
   },
@@ -589,7 +635,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-cronosthenewdawn/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-cronosthenewdawn/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -622,14 +668,17 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "deadasdisco",
-    "name": "Dead As Disco",
+    "name": "Dead as Disco",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "Pagoda"
+      "project": "Pagoda",
+      "pak_extras": [
+        ".json"
+      ]
     },
     "executable": "Pagoda/Binaries/Win64/Pagoda-Win64-Shipping.exe",
     "required": [
@@ -640,16 +689,25 @@
       77,
       90
     ],
-    "destinations": [],
-    "routes": [],
+    "destinations": [
+      "Pagoda/Content/FMOD/Banks/Desktop"
+    ],
+    "routes": [
+      {
+        "kind": "extension",
+        "extension": ".bank",
+        "target": "Pagoda/Content/FMOD/Banks/Desktop/"
+      }
+    ],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-deadasdisco/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-deadasdisco/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo.",
+      "Como na extensão Vortex: bancos de som FMOD (.bank) vão para Pagoda/Content/FMOD/Banks/Desktop. Pacotes que também trazem os bancos originais numa pasta de cópia precisam de escolha manual."
     ],
     "launch_executable": "Pagoda.exe",
     "steam_id": "3404260",
@@ -669,13 +727,14 @@
       "deadasdisco-binaries": "Pagoda/Binaries/Win64",
       "deadasdisco-ue4ss": "Pagoda/Binaries/Win64",
       "deadasdisco-sigbypass": "Pagoda/Binaries/Win64",
-      "deadasdisco-logicmods": "Pagoda/Content/Paks",
-      "deadasdisco-pakalt": "Pagoda/Content/Paks"
+      "deadasdisco-logicmods": "Pagoda/Content/Paks/LogicMods",
+      "deadasdisco-pakalt": "Pagoda/Content/Paks",
+      "deadasdisco-fmodbank": "Pagoda/Content/FMOD/Banks/Desktop"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "dispatch",
     "name": "Dispatch",
     "platform": "proton",
@@ -696,7 +755,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dispatch/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dispatch/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -722,7 +781,7 @@
       "dispatch-binaries": "Dispatch/Binaries/Win64",
       "dispatch-ue4ss": "Dispatch/Binaries/Win64",
       "dispatch-sigbypass": "Dispatch/Binaries/Win64",
-      "dispatch-logicmods": "Dispatch/Content/Paks",
+      "dispatch-logicmods": "Dispatch/Content/Paks/LogicMods",
       "dispatch-pakalt": "Dispatch/Content/Paks"
     }
   },
@@ -751,7 +810,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dragonballsparkingzero/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonballsparkingzero/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -825,7 +884,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dragonquest1and2hd2dremake/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonquest1and2hd2dremake/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -858,7 +917,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "dragonquest7reimagined",
     "name": "DRAGON QUEST VII Reimagined",
     "platform": "proton",
@@ -879,7 +938,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dragonquest7reimagined/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonquest7reimagined/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -905,8 +964,114 @@
       "dragonquest7reimagined-binaries": "DQ7R/Binaries/Win64",
       "dragonquest7reimagined-ue4ss": "DQ7R/Binaries/Win64",
       "dragonquest7reimagined-sigbypass": "DQ7R/Binaries/Win64",
-      "dragonquest7reimagined-logicmods": "DQ7R/Content/Paks",
+      "dragonquest7reimagined-logicmods": "DQ7R/Content/Paks/LogicMods",
       "dragonquest7reimagined-pakalt": "DQ7R/Content/Paks"
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "dragonquestmonstersthewitheredworld",
+    "name": "DRAGON QUEST MONSTERS: The Withered World",
+    "platform": "proton",
+    "engine": "deployment",
+    "family": {
+      "kind": "unreal",
+      "project": "DragonQuestMonsters4"
+    },
+    "executable": "DragonQuestMonsters4/Binaries/Win64/DragonQuestMonsters4-Win64-Shipping.exe",
+    "required": [
+      "DragonQuestMonsters4.exe",
+      "DragonQuestMonsters4/Binaries/Win64/DragonQuestMonsters4-Win64-Shipping.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "destinations": [],
+    "routes": [],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonquestmonstersthewitheredworld/index.js"
+    ],
+    "credits": [
+      "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+    ],
+    "launch_executable": "DragonQuestMonsters4.exe",
+    "steam_id": "3681610",
+    "downloads": [
+      {
+        "name": "UE4SS",
+        "repository": "UE4SS-RE/RE-UE4SS",
+        "tag": "experimental-latest",
+        "prefix": "UE4SS_v",
+        "automatic": false
+      }
+    ],
+    "vortex_mod_types": {
+      "dragonquestmonstersthewitheredworld-uesortablepak": "DragonQuestMonsters4/Content/Paks/~mods",
+      "dragonquestmonstersthewitheredworld-scripts": "DragonQuestMonsters4/Binaries/Win64/ue4ss/Mods",
+      "dragonquestmonstersthewitheredworld-ue4ssdll": "DragonQuestMonsters4/Binaries/Win64/ue4ss/Mods",
+      "dragonquestmonstersthewitheredworld-binaries": "DragonQuestMonsters4/Binaries/Win64",
+      "dragonquestmonstersthewitheredworld-ue4ss": "DragonQuestMonsters4/Binaries/Win64",
+      "dragonquestmonstersthewitheredworld-sigbypass": "DragonQuestMonsters4/Binaries/Win64",
+      "dragonquestmonstersthewitheredworld-logicmods": "DragonQuestMonsters4/Content/Paks/LogicMods",
+      "dragonquestmonstersthewitheredworld-pakalt": "DragonQuestMonsters4/Content/Paks"
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "dreadmoor",
+    "name": "DREADMOOR",
+    "platform": "proton",
+    "engine": "deployment",
+    "family": {
+      "kind": "unreal",
+      "project": "Dreadmoor"
+    },
+    "executable": "Dreadmoor/Binaries/Win64/Dreadmoor-Win64-Shipping.exe",
+    "required": [
+      "Dreadmoor.exe",
+      "Dreadmoor/Binaries/Win64/Dreadmoor-Win64-Shipping.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "destinations": [],
+    "routes": [],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dreadmoor/index.js"
+    ],
+    "credits": [
+      "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+    ],
+    "launch_executable": "Dreadmoor.exe",
+    "steam_id": "3629430",
+    "downloads": [
+      {
+        "name": "UE4SS",
+        "repository": "UE4SS-RE/RE-UE4SS",
+        "tag": "experimental-latest",
+        "prefix": "UE4SS_v",
+        "automatic": false
+      }
+    ],
+    "vortex_mod_types": {
+      "dreadmoor-uesortablepak": "Dreadmoor/Content/Paks/~mods",
+      "dreadmoor-scripts": "Dreadmoor/Binaries/Win64/ue4ss/Mods",
+      "dreadmoor-ue4ssdll": "Dreadmoor/Binaries/Win64/ue4ss/Mods",
+      "dreadmoor-binaries": "Dreadmoor/Binaries/Win64",
+      "dreadmoor-ue4ss": "Dreadmoor/Binaries/Win64",
+      "dreadmoor-sigbypass": "Dreadmoor/Binaries/Win64",
+      "dreadmoor-logicmods": "Dreadmoor/Content/Paks/LogicMods",
+      "dreadmoor-pakalt": "Dreadmoor/Content/Paks"
     }
   },
   {
@@ -932,7 +1097,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-fantasylifeithegirlwhostealstime/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-fantasylifeithegirlwhostealstime/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -956,7 +1121,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "farfarwest",
     "name": "Far Far West",
     "platform": "proton",
@@ -977,7 +1142,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-farfarwest/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-farfarwest/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -991,7 +1156,7 @@
       {
         "name": "UE4SS",
         "source": "nexus",
-        "mod_id": 27,
+        "mod_id": 2,
         "domain": null,
         "prefix": "UE4SS",
         "automatic": true
@@ -1004,13 +1169,13 @@
       "farfarwest-binaries": "FarFarWest/Binaries/Win64",
       "farfarwest-ue4ss": "FarFarWest/Binaries/Win64",
       "farfarwest-sigbypass": "FarFarWest/Binaries/Win64",
-      "farfarwest-logicmods": "FarFarWest/Content/Paks",
+      "farfarwest-logicmods": "FarFarWest/Content/Paks/LogicMods",
       "farfarwest-pakalt": "FarFarWest/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "fatekeeper",
     "name": "Fatekeeper",
     "platform": "proton",
@@ -1032,7 +1197,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-fatekeeper/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-fatekeeper/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1068,8 +1233,62 @@
       "fatekeeper-binaries": "SLASHER/Binaries/Win64",
       "fatekeeper-ue4ss": "SLASHER/Binaries/Win64",
       "fatekeeper-sigbypass": "SLASHER/Binaries/Win64",
-      "fatekeeper-logicmods": "SLASHER/Content/Paks",
+      "fatekeeper-logicmods": "SLASHER/Content/Paks/LogicMods",
       "fatekeeper-pakalt": "SLASHER/Content/Paks"
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.0",
+    "domain": "finalfantasyresonance",
+    "name": "FINAL FANTASY RESONANCE",
+    "platform": "proton",
+    "engine": "deployment",
+    "family": {
+      "kind": "unreal",
+      "project": "FFRS"
+    },
+    "executable": "FFRS/Binaries/Win64/FFRS-Win64-Shipping.exe",
+    "required": [
+      "FFRS.exe",
+      "FFRS/Binaries/Win64/FFRS-Win64-Shipping.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "destinations": [],
+    "routes": [],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-finalfantasyresonance/index.js"
+    ],
+    "credits": [
+      "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+    ],
+    "launch_executable": "FFRS.exe",
+    "steam_id": "3259780",
+    "downloads": [
+      {
+        "name": "UE4SS",
+        "repository": "UE4SS-RE/RE-UE4SS",
+        "tag": "experimental-latest",
+        "prefix": "UE4SS_v",
+        "automatic": true
+      }
+    ],
+    "vortex_mod_types": {
+      "finalfantasyresonance-uesortablepak": "FFRS/Content/Paks/~mods",
+      "finalfantasyresonance-scripts": "FFRS/Binaries/Win64/ue4ss/Mods",
+      "finalfantasyresonance-ue4ssdll": "FFRS/Binaries/Win64/ue4ss/Mods",
+      "finalfantasyresonance-binaries": "FFRS/Binaries/Win64",
+      "finalfantasyresonance-ue4ss": "FFRS/Binaries/Win64",
+      "finalfantasyresonance-sigbypass": "FFRS/Binaries/Win64",
+      "finalfantasyresonance-logicmods": "FFRS/Content/Paks/LogicMods",
+      "finalfantasyresonance-pakalt": "FFRS/Content/Paks",
+      "finalfantasyresonance-ffrspack": "FFRSPacks"
     }
   },
   {
@@ -1096,7 +1315,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-frostpunk2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-frostpunk2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1140,7 +1359,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.1",
+    "version": "1.0.2",
     "domain": "gearsofwareday",
     "name": "Gears of War: E-Day",
     "platform": "proton",
@@ -1159,15 +1378,23 @@
       90
     ],
     "destinations": [],
-    "routes": [],
+    "routes": [
+      {
+        "kind": "manifest",
+        "marker": "modsettings.json",
+        "target": "FairlightConcept/Content/Paks/~mods/",
+        "first": true
+      }
+    ],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-gearsofwareday/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-gearsofwareday/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo.",
+      "Como na extensão Vortex: mods com modsettings.json ficam inteiros numa pasta própria em ~mods."
     ],
     "launch_executable": "FairlightConcept/Binaries/Win64/GoWEDay-Steam.exe",
     "steam_id": "3010850",
@@ -1187,13 +1414,64 @@
       "gearsofwareday-binaries": "FairlightConcept/Binaries/Win64",
       "gearsofwareday-ue4ss": "FairlightConcept/Binaries/Win64",
       "gearsofwareday-sigbypass": "FairlightConcept/Binaries/Win64",
-      "gearsofwareday-logicmods": "FairlightConcept/Content/Paks",
+      "gearsofwareday-logicmods": "FairlightConcept/Content/Paks/LogicMods",
       "gearsofwareday-pakalt": "FairlightConcept/Content/Paks"
     }
   },
   {
     "schema": 1,
     "version": "1.0.0",
+    "domain": "godzilladestroyallmonstersmeleeremastered",
+    "name": "Godzilla: Destroy All Monsters Melee Remastered",
+    "platform": "proton",
+    "engine": "deployment",
+    "family": {
+      "kind": "unreal",
+      "project": "GZPro"
+    },
+    "executable": "GZPro/Binaries/Win64/GZProSteam-Win64-Shipping.exe",
+    "required": [
+      "GZPro/Binaries/Win64/GZProSteam-Win64-Shipping.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "destinations": [],
+    "routes": [],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-godzilladestroyallmonstersmeleeremastered/index.js"
+    ],
+    "credits": [
+      "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+    ],
+    "steam_id": "4251460",
+    "downloads": [
+      {
+        "name": "UE4SS",
+        "repository": "UE4SS-RE/RE-UE4SS",
+        "tag": "experimental-latest",
+        "prefix": "UE4SS_v",
+        "automatic": false
+      }
+    ],
+    "vortex_mod_types": {
+      "godzilladestroyallmonstersmeleeremastered-uesortablepak": "GZPro/Content/Paks/~mods",
+      "godzilladestroyallmonstersmeleeremastered-scripts": "GZPro/Binaries/Win64/ue4ss/Mods",
+      "godzilladestroyallmonstersmeleeremastered-ue4ssdll": "GZPro/Binaries/Win64/ue4ss/Mods",
+      "godzilladestroyallmonstersmeleeremastered-binaries": "GZPro/Binaries/Win64",
+      "godzilladestroyallmonstersmeleeremastered-ue4ss": "GZPro/Binaries/Win64",
+      "godzilladestroyallmonstersmeleeremastered-sigbypass": "GZPro/Binaries/Win64",
+      "godzilladestroyallmonstersmeleeremastered-logicmods": "GZPro/Content/Paks/LogicMods",
+      "godzilladestroyallmonstersmeleeremastered-pakalt": "GZPro/Content/Paks"
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.1",
     "domain": "halloweenthegame",
     "name": "Halloween: The Game",
     "platform": "proton",
@@ -1213,7 +1491,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-halloweenthegame/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-halloweenthegame/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1238,7 +1516,7 @@
       "halloweenthegame-binaries": "Ravage/Binaries/Win64",
       "halloweenthegame-ue4ss": "Ravage/Binaries/Win64",
       "halloweenthegame-sigbypass": "Ravage/Binaries/Win64",
-      "halloweenthegame-logicmods": "Ravage/Content/Paks",
+      "halloweenthegame-logicmods": "Ravage/Content/Paks/LogicMods",
       "halloweenthegame-pakalt": "Ravage/Content/Paks"
     }
   },
@@ -1266,7 +1544,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-hellisus/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-hellisus/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1309,7 +1587,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "highonlife",
     "name": "High On Life",
     "platform": "proton",
@@ -1330,7 +1608,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-highonlife/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-highonlife/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1356,13 +1634,13 @@
       "highonlife-binaries": "Oregon/Binaries/Win64",
       "highonlife-ue4ss": "Oregon/Binaries/Win64",
       "highonlife-sigbypass": "Oregon/Binaries/Win64",
-      "highonlife-logicmods": "Oregon/Content/Paks",
+      "highonlife-logicmods": "Oregon/Content/Paks/LogicMods",
       "highonlife-pakalt": "Oregon/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "highonlife2",
     "name": "High On Life 2",
     "platform": "proton",
@@ -1383,7 +1661,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-highonlife2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-highonlife2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1409,13 +1687,13 @@
       "highonlife2-binaries": "HighOnLife2/Binaries/Win64",
       "highonlife2-ue4ss": "HighOnLife2/Binaries/Win64",
       "highonlife2-sigbypass": "HighOnLife2/Binaries/Win64",
-      "highonlife2-logicmods": "HighOnLife2/Content/Paks",
+      "highonlife2-logicmods": "HighOnLife2/Content/Paks/LogicMods",
       "highonlife2-pakalt": "HighOnLife2/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "humanitz",
     "name": "HumanitZ",
     "platform": "proton",
@@ -1436,7 +1714,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-humanitz/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-humanitz/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1462,13 +1740,13 @@
       "humanitz-binaries": "Humanitz/Binaries/Win64",
       "humanitz-ue4ss": "Humanitz/Binaries/Win64",
       "humanitz-sigbypass": "Humanitz/Binaries/Win64",
-      "humanitz-logicmods": "Humanitz/Content/Paks",
+      "humanitz-logicmods": "Humanitz/Content/Paks/LogicMods",
       "humanitz-pakalt": "Humanitz/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "inzoi",
     "name": "inZOI",
     "platform": "proton",
@@ -1489,7 +1767,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-inzoi/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-inzoi/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1516,7 +1794,7 @@
       "inzoi-ue4ss": "BlueClient/Binaries/Win64",
       "inzoi-sigbypass": "BlueClient/Binaries/Win64",
       "ue5-sortable-modtype": "BlueClient/Content/Paks/~mods",
-      "inzoi-logicmods": "BlueClient/Content/Paks",
+      "inzoi-logicmods": "BlueClient/Content/Paks/LogicMods",
       "inzoi-pakalt": "BlueClient/Content/Paks"
     }
   },
@@ -1543,7 +1821,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-keeper/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-keeper/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1575,7 +1853,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "legobatmanlegacyofthedarkknight",
     "name": "LEGO Batman: Legacy of the Dark Knight",
     "platform": "proton",
@@ -1596,7 +1874,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-legobatmanlegacyofthedarkknight/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-legobatmanlegacyofthedarkknight/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1610,7 +1888,7 @@
       {
         "name": "UE4SS",
         "source": "nexus",
-        "mod_id": 5,
+        "mod_id": 230,
         "domain": null,
         "prefix": "UE4SS",
         "automatic": false
@@ -1623,13 +1901,13 @@
       "legobatmanlegacyofthedarkknight-binaries": "LEGOBatmanLotDK/Binaries/Win64",
       "legobatmanlegacyofthedarkknight-ue4ss": "LEGOBatmanLotDK/Binaries/Win64",
       "legobatmanlegacyofthedarkknight-sigbypass": "LEGOBatmanLotDK/Binaries/Win64",
-      "legobatmanlegacyofthedarkknight-logicmods": "LEGOBatmanLotDK/Content/Paks",
+      "legobatmanlegacyofthedarkknight-logicmods": "LEGOBatmanLotDK/Content/Paks/LogicMods",
       "legobatmanlegacyofthedarkknight-pakalt": "LEGOBatmanLotDK/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "liesofp",
     "name": "Lies of P",
     "platform": "proton",
@@ -1650,7 +1928,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-liesofp/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-liesofp/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1663,9 +1941,10 @@
     "downloads": [
       {
         "name": "UE4SS",
-        "repository": "UE4SS-RE/RE-UE4SS",
-        "tag": "experimental-latest",
-        "prefix": "UE4SS_v",
+        "source": "nexus",
+        "mod_id": 259,
+        "domain": null,
+        "prefix": "UE4SS",
         "automatic": false
       }
     ],
@@ -1676,7 +1955,7 @@
       "liesofp-binaries": "LiesofP/Binaries/Win64",
       "liesofp-ue4ss": "LiesofP/Binaries/Win64",
       "liesofp-sigbypass": "LiesofP/Binaries/Win64",
-      "liesofp-logicmods": "LiesofP/Content/Paks",
+      "liesofp-logicmods": "LiesofP/Content/Paks/LogicMods",
       "liesofp-pakalt": "LiesofP/Content/Paks"
     }
   },
@@ -1703,7 +1982,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-lordsofthefallen2023/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-lordsofthefallen2023/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1759,7 +2038,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-lostsoulaside/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-lostsoulaside/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1824,7 +2103,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-mandragorawhispersofthewitchtree/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-mandragorawhispersofthewitchtree/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1866,7 +2145,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "manorlords",
     "name": "Manor Lords",
     "platform": "proton",
@@ -1887,7 +2166,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-manorlords/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-manorlords/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1914,20 +2193,21 @@
       "manorlords-binaries": "ManorLords/Binaries/Win64",
       "manorlords-ue4ss": "ManorLords/Binaries/Win64",
       "manorlords-sigbypass": "ManorLords/Binaries/Win64",
-      "manorlords-logicmods": "ManorLords/Content/Paks",
+      "manorlords-logicmods": "ManorLords/Content/Paks/LogicMods",
       "manorlords-pakalt": "ManorLords/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "mechwarrior5clans",
     "name": "MechWarrior 5: Clans",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "MW5Clans"
+      "project": "MW5Clans",
+      "plugin_mods": "Mods"
     },
     "executable": "MW5Clans/Binaries/Win64/MechWarrior-Win64-Shipping.exe",
     "required": [
@@ -1941,7 +2221,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-mechwarrior5clans/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-mechwarrior5clans/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -1997,7 +2277,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-metaleden/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-metaleden/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2061,7 +2341,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-metalgearsoliddeltasnakeeater/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-metalgearsoliddeltasnakeeater/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2093,7 +2373,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "misery",
     "name": "MISERY",
     "platform": "proton",
@@ -2114,7 +2394,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-misery/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-misery/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2142,7 +2422,7 @@
       "misery-ue4ss": "MISERY/Binaries/Win64",
       "misery-sigbypass": "MISERY/Binaries/Win64",
       "misery-modkitmod": "MISERY/Mods",
-      "misery-logicmods": "MISERY/Content/Paks",
+      "misery-logicmods": "MISERY/Content/Paks/LogicMods",
       "misery-pakalt": "MISERY/Content/Paks",
       "misery-rootsubfolders": "MISERY"
     }
@@ -2171,7 +2451,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-mortalkombat/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-mortalkombat/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2215,7 +2495,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "myheroacademiaallsjustice",
     "name": "MY HERO ACADEMIA: All's Justice",
     "platform": "proton",
@@ -2236,7 +2516,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-myheroacademiaallsjustice/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-myheroacademiaallsjustice/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2271,7 +2551,7 @@
       "myheroacademiaallsjustice-binaries": "HeroGame/Binaries/Win64",
       "myheroacademiaallsjustice-ue4ss": "HeroGame/Binaries/Win64",
       "myheroacademiaallsjustice-sigbypass": "HeroGame/Binaries/Win64",
-      "myheroacademiaallsjustice-logicmods": "HeroGame/Content/Paks",
+      "myheroacademiaallsjustice-logicmods": "HeroGame/Content/Paks/LogicMods",
       "myheroacademiaallsjustice-pakalt": "HeroGame/Content/Paks"
     }
   },
@@ -2299,7 +2579,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-ninjagaiden2black/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-ninjagaiden2black/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2346,7 +2626,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "nobodywantstodie",
     "name": "Nobody Wants to Die",
     "platform": "proton",
@@ -2367,7 +2647,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-nobodywantstodie/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-nobodywantstodie/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2394,14 +2674,14 @@
       "nobodywantstodie-binaries": "detnoir/Binaries/Win64",
       "nobodywantstodie-ue4ss": "detnoir/Binaries/Win64",
       "nobodywantstodie-sigbypass": "detnoir/Binaries/Win64",
-      "nobodywantstodie-logicmods": "detnoir/Content/Paks",
+      "nobodywantstodie-logicmods": "detnoir/Content/Paks/LogicMods",
       "nobodywantstodie-pakalt": "detnoir/Content/Paks",
       "nobodywantstodie-ue5": "detnoir/Content/Paks/~mods"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "norse",
     "name": "NORSE: Oath of Blood",
     "platform": "proton",
@@ -2420,15 +2700,23 @@
       90
     ],
     "destinations": [],
-    "routes": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "NorsePacks/",
+        "target": "Norse/Binaries/Win64/ue4ss/NorsePacks/",
+        "search": true
+      }
+    ],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-norse/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-norse/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
     ],
     "notes": [
-      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo.",
+      "Como na extensão Vortex: manifestos NorsePacks vão para ue4ss/NorsePacks. Regras .ini soltas do NorsePatcher e páginas do NMMF ainda exigem escolha manual da pasta."
     ],
     "launch_executable": "Norse.exe",
     "steam_id": "3054690",
@@ -2445,16 +2733,18 @@
       "norse-uesortablepak": "Norse/Content/Paks/~mods",
       "norse-scripts": "Norse/Binaries/Win64/ue4ss/Mods",
       "norse-ue4ssdll": "Norse/Binaries/Win64/ue4ss/Mods",
+      "norse-norsepatch": "Norse/Binaries/Win64/ue4ss/Mods",
+      "norse-nmmfpage": "Norse/Binaries/Win64/ue4ss/Mods",
       "norse-binaries": "Norse/Binaries/Win64",
       "norse-ue4ss": "Norse/Binaries/Win64",
       "norse-sigbypass": "Norse/Binaries/Win64",
-      "norse-logicmods": "Norse/Content/Paks",
+      "norse-logicmods": "Norse/Content/Paks/LogicMods",
       "norse-pakalt": "Norse/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "octopathtraveler0",
     "name": "OCTOPATH TRAVELER 0",
     "platform": "proton",
@@ -2475,7 +2765,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-octopathtraveler0/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-octopathtraveler0/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2501,13 +2791,13 @@
       "octopathtraveler0-binaries": "Octopath_Traveler0/Binaries/Win64",
       "octopathtraveler0-ue4ss": "Octopath_Traveler0/Binaries/Win64",
       "octopathtraveler0-sigbypass": "Octopath_Traveler0/Binaries/Win64",
-      "octopathtraveler0-logicmods": "Octopath_Traveler0/Content/Paks",
+      "octopathtraveler0-logicmods": "Octopath_Traveler0/Content/Paks/LogicMods",
       "octopathtraveler0-pakalt": "Octopath_Traveler0/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "ofashandsteel",
     "name": "Of Ash and Steel",
     "platform": "proton",
@@ -2528,7 +2818,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-ofashandsteel/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-ofashandsteel/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2554,7 +2844,7 @@
       "ofashandsteel-binaries": "ofAshAndSteelGame/Binaries/Win64",
       "ofashandsteel-ue4ss": "ofAshAndSteelGame/Binaries/Win64",
       "ofashandsteel-sigbypass": "ofAshAndSteelGame/Binaries/Win64",
-      "ofashandsteel-logicmods": "ofAshAndSteelGame/Content/Paks",
+      "ofashandsteel-logicmods": "ofAshAndSteelGame/Content/Paks/LogicMods",
       "ofashandsteel-pakalt": "ofAshAndSteelGame/Content/Paks"
     }
   },
@@ -2581,7 +2871,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-painkiller/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-painkiller/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2614,14 +2904,15 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "quarantinezonethelastcheck",
     "name": "Quarantine Zone: The Last Check",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "QZSim"
+      "project": "QZSim",
+      "plugin_mods": "Mods"
     },
     "executable": "QZSim/Binaries/Win64/QZSim-Win64-Shipping.exe",
     "required": [
@@ -2635,7 +2926,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-quarantinezonethelastcheck/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-quarantinezonethelastcheck/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2661,13 +2952,66 @@
       "quarantinezonethelastcheck-binaries": "QZSim/Binaries/Win64",
       "quarantinezonethelastcheck-ue4ss": "QZSim/Binaries/Win64",
       "quarantinezonethelastcheck-sigbypass": "QZSim/Binaries/Win64",
-      "quarantinezonethelastcheck-logicmods": "QZSim/Content/Paks",
+      "quarantinezonethelastcheck-logicmods": "QZSim/Content/Paks/LogicMods",
       "quarantinezonethelastcheck-pakalt": "QZSim/Content/Paks"
     }
   },
   {
     "schema": 1,
     "version": "1.0.0",
+    "domain": "queensdomain",
+    "name": "Queen's Domain",
+    "platform": "proton",
+    "engine": "deployment",
+    "family": {
+      "kind": "unreal",
+      "project": "QueensDomain"
+    },
+    "executable": "QueensDomain/Binaries/Win64/QueensDomain-Win64-Shipping.exe",
+    "required": [
+      "QueensDomain.exe",
+      "QueensDomain/Binaries/Win64/QueensDomain-Win64-Shipping.exe"
+    ],
+    "header": [
+      77,
+      90
+    ],
+    "destinations": [],
+    "routes": [],
+    "sources": [
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-queensdomain/index.js"
+    ],
+    "credits": [
+      "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
+    ],
+    "notes": [
+      "Módulo gerado do template Unreal do Vortex: paks em ~mods, LogicMods, UE4SS e scripts Lua/DLL. Estrutura verificada por testes sintéticos; não validado no jogo."
+    ],
+    "launch_executable": "QueensDomain.exe",
+    "steam_id": "1799840",
+    "downloads": [
+      {
+        "name": "UE4SS",
+        "repository": "UE4SS-RE/RE-UE4SS",
+        "tag": "experimental-latest",
+        "prefix": "UE4SS_v",
+        "automatic": false
+      }
+    ],
+    "vortex_mod_types": {
+      "queensdomain-uesortablepak": "QueensDomain/Content/Paks/~mods",
+      "queensdomain-scripts": "QueensDomain/Binaries/Win64/ue4ss/Mods",
+      "queensdomain-ue4ssdll": "QueensDomain/Binaries/Win64/ue4ss/Mods",
+      "queensdomain-binaries": "QueensDomain/Binaries/Win64",
+      "queensdomain-ue4ss": "QueensDomain/Binaries/Win64",
+      "queensdomain-sigbypass": "QueensDomain/Binaries/Win64",
+      "queensdomain-logicmods": "QueensDomain/Content/Paks/LogicMods",
+      "queensdomain-pakalt": "QueensDomain/Content/Paks"
+    }
+  },
+  {
+    "schema": 1,
+    "version": "1.0.1",
     "domain": "reanimal",
     "name": "REANIMAL",
     "platform": "proton",
@@ -2687,7 +3031,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-reanimal/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-reanimal/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2712,7 +3056,7 @@
       "reanimal-binaries": "Everholm/Binaries/Win64",
       "reanimal-ue4ss": "Everholm/Binaries/Win64",
       "reanimal-sigbypass": "Everholm/Binaries/Win64",
-      "reanimal-logicmods": "Everholm/Content/Paks",
+      "reanimal-logicmods": "Everholm/Content/Paks/LogicMods",
       "reanimal-pakalt": "Everholm/Content/Paks"
     }
   },
@@ -2739,7 +3083,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-robocoproguecity/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-robocoproguecity/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2767,7 +3111,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "romeoisadeadman",
     "name": "ROMEO IS A DEAD MAN",
     "platform": "proton",
@@ -2788,7 +3132,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-romeoisadeadman/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-romeoisadeadman/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2814,13 +3158,13 @@
       "romeoisadeadman-binaries": "SevGame/Binaries/Win64",
       "romeoisadeadman-ue4ss": "SevGame/Binaries/Win64",
       "romeoisadeadman-sigbypass": "SevGame/Binaries/Win64",
-      "romeoisadeadman-logicmods": "SevGame/Content/Paks",
+      "romeoisadeadman-logicmods": "SevGame/Content/Paks/LogicMods",
       "romeoisadeadman-pakalt": "SevGame/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "routine",
     "name": "ROUTINE",
     "platform": "proton",
@@ -2841,7 +3185,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-routine/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-routine/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2867,13 +3211,13 @@
       "routine-binaries": "Routine/Binaries/Win64",
       "routine-ue4ss": "Routine/Binaries/Win64",
       "routine-sigbypass": "Routine/Binaries/Win64",
-      "routine-logicmods": "Routine/Content/Paks",
+      "routine-logicmods": "Routine/Content/Paks/LogicMods",
       "routine-pakalt": "Routine/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "runescapedragonwilds",
     "name": "RuneScape: Dragonwilds",
     "platform": "proton",
@@ -2894,7 +3238,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-runescapedragonwilds/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-runescapedragonwilds/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2908,7 +3252,7 @@
       {
         "name": "UE4SS",
         "source": "nexus",
-        "mod_id": 4,
+        "mod_id": 935,
         "domain": null,
         "prefix": "UE4SS",
         "automatic": true
@@ -2930,7 +3274,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "rvthereyet",
     "name": "RV There Yet?",
     "platform": "proton",
@@ -2951,7 +3295,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-rvthereyet/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-rvthereyet/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -2977,13 +3321,13 @@
       "rvthereyet-binaries": "Ride/Binaries/Win64",
       "rvthereyet-ue4ss": "Ride/Binaries/Win64",
       "rvthereyet-sigbypass": "Ride/Binaries/Win64",
-      "rvthereyet-logicmods": "Ride/Content/Paks",
+      "rvthereyet-logicmods": "Ride/Content/Paks/LogicMods",
       "rvthereyet-pakalt": "Ride/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "senuassagahellblade2",
     "name": "Senua's Saga: Hellblade 2",
     "platform": "proton",
@@ -3004,7 +3348,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-senuassagahellblade2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-senuassagahellblade2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3031,21 +3375,24 @@
       "senuassagahellblade2-binaries": "Hellblade2/Binaries/Win64",
       "senuassagahellblade2-ue4ss": "Hellblade2/Binaries/Win64",
       "senuassagahellblade2-sigbypass": "Hellblade2/Binaries/Win64",
-      "senuassagahellblade2-logicmods": "Hellblade2/Content/Paks",
+      "senuassagahellblade2-logicmods": "Hellblade2/Content/Paks/LogicMods",
       "senuassagahellblade2-pakalt": "Hellblade2/Content/Paks",
       "senuassagahellblade2-ue5": "Hellblade2/Content/Paks/~mods"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "sifu",
     "name": "Sifu",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "Sifu"
+      "project": "Sifu",
+      "pak_extras": [
+        ".sig"
+      ]
     },
     "executable": "Sifu/Binaries/Win64/Sifu-Win64-Shipping.exe",
     "required": [
@@ -3059,7 +3406,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-sifu/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-sifu/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3093,7 +3440,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "silenthill2",
     "name": "Silent Hill 2 (2024)",
     "platform": "proton",
@@ -3114,7 +3461,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-silenthill2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-silenthill2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3141,7 +3488,7 @@
       "silenthill2-binaries": "SHProto/Binaries/Win64",
       "silenthill2-ue4ss": "SHProto/Binaries/Win64",
       "silenthill2-sigbypass": "SHProto/Binaries/Win64",
-      "silenthill2-logicmods": "SHProto/Content/Paks",
+      "silenthill2-logicmods": "SHProto/Content/Paks/LogicMods",
       "silenthill2-pakalt": "SHProto/Content/Paks",
       "silenthill2-ue5": "SHProto/Content/Paks/~mods"
     }
@@ -3169,7 +3516,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-silenthillf/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-silenthillf/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3202,7 +3549,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "silenthilltownfall",
     "name": "SILENT HILL: Townfall",
     "platform": "proton",
@@ -3223,7 +3570,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-silenthilltownfall/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-silenthilltownfall/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3250,13 +3597,13 @@
       "silenthilltownfall-binaries": "Townfall/Binaries/Win64",
       "silenthilltownfall-ue4ss": "Townfall/Binaries/Win64",
       "silenthilltownfall-sigbypass": "Townfall/Binaries/Win64",
-      "silenthilltownfall-logicmods": "Townfall/Content/Paks",
+      "silenthilltownfall-logicmods": "Townfall/Content/Paks/LogicMods",
       "silenthilltownfall-pakalt": "Townfall/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "starrupture",
     "name": "StarRupture",
     "platform": "proton",
@@ -3277,7 +3624,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-starrupture/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-starrupture/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3302,14 +3649,15 @@
       "starrupture-ue4ssdll": "StarRupture/Binaries/Win64/ue4ss/Mods",
       "starrupture-binaries": "StarRupture/Binaries/Win64",
       "starrupture-ue4ss": "StarRupture/Binaries/Win64",
+      "starrupture-modloader": "StarRupture/Binaries/Win64",
       "starrupture-sigbypass": "StarRupture/Binaries/Win64",
-      "starrupture-logicmods": "StarRupture/Content/Paks",
+      "starrupture-logicmods": "StarRupture/Content/Paks/LogicMods",
       "starrupture-pakalt": "StarRupture/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "starwarsgalacticracer",
     "name": "STAR WARS: Galactic Racer",
     "platform": "proton",
@@ -3330,7 +3678,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-starwarsgalacticracer/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-starwarsgalacticracer/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3357,13 +3705,13 @@
       "starwarsgalacticracer-binaries": "Griffin/Binaries/Win64",
       "starwarsgalacticracer-ue4ss": "Griffin/Binaries/Win64",
       "starwarsgalacticracer-sigbypass": "Griffin/Binaries/Win64",
-      "starwarsgalacticracer-logicmods": "Griffin/Content/Paks",
+      "starwarsgalacticracer-logicmods": "Griffin/Content/Paks/LogicMods",
       "starwarsgalacticracer-pakalt": "Griffin/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "starwarszerocompany",
     "name": "STAR WARS Zero Company",
     "platform": "proton",
@@ -3384,7 +3732,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-starwarszerocompany/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-starwarszerocompany/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3411,13 +3759,13 @@
       "starwarszerocompany-binaries": "SWZeroCompany/Binaries/Win64",
       "starwarszerocompany-ue4ss": "SWZeroCompany/Binaries/Win64",
       "starwarszerocompany-sigbypass": "SWZeroCompany/Binaries/Win64",
-      "starwarszerocompany-logicmods": "SWZeroCompany/Content/Paks",
+      "starwarszerocompany-logicmods": "SWZeroCompany/Content/Paks/LogicMods",
       "starwarszerocompany-pakalt": "SWZeroCompany/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "styxbladesofgreed",
     "name": "Styx: Blades of Greed",
     "platform": "proton",
@@ -3438,7 +3786,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-styxbladesofgreed/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-styxbladesofgreed/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3464,13 +3812,13 @@
       "styxbladesofgreed-binaries": "Styx3/Binaries/Win64",
       "styxbladesofgreed-ue4ss": "Styx3/Binaries/Win64",
       "styxbladesofgreed-sigbypass": "Styx3/Binaries/Win64",
-      "styxbladesofgreed-logicmods": "Styx3/Content/Paks",
+      "styxbladesofgreed-logicmods": "Styx3/Content/Paks/LogicMods",
       "styxbladesofgreed-pakalt": "Styx3/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "subnautica2",
     "name": "Subnautica 2",
     "platform": "proton",
@@ -3491,7 +3839,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-subnautica2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-subnautica2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3518,13 +3866,13 @@
       "subnautica2-binaries": "Subnautica2/Binaries/Win64",
       "subnautica2-ue4ss": "Subnautica2/Binaries/Win64",
       "subnautica2-sigbypass": "Subnautica2/Binaries/Win64",
-      "subnautica2-logicmods": "Subnautica2/Content/Paks",
+      "subnautica2-logicmods": "Subnautica2/Content/Paks/LogicMods",
       "subnautica2-pakalt": "Subnautica2/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "surroundead",
     "name": "SurrounDead",
     "platform": "proton",
@@ -3545,7 +3893,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-surroundead/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-surroundead/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3571,13 +3919,13 @@
       "surroundead-binaries": "SurrounDead/Binaries/Win64",
       "surroundead-ue4ss": "SurrounDead/Binaries/Win64",
       "surroundead-sigbypass": "SurrounDead/Binaries/Win64",
-      "surroundead-logicmods": "SurrounDead/Content/Paks",
+      "surroundead-logicmods": "SurrounDead/Content/Paks/LogicMods",
       "surroundead-pakalt": "SurrounDead/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "systemshock2023",
     "name": "System Shock (2023)",
     "platform": "proton",
@@ -3598,7 +3946,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-systemshock2023/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-systemshock2023/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3624,13 +3972,13 @@
       "systemshock2023-binaries": "SystemShock/Binaries/Win64",
       "systemshock2023-ue4ss": "SystemShock/Binaries/Win64",
       "systemshock2023-sigbypass": "SystemShock/Binaries/Win64",
-      "systemshock2023-logicmods": "SystemShock/Content/Paks",
+      "systemshock2023-logicmods": "SystemShock/Content/Paks/LogicMods",
       "systemshock2023-pakalt": "SystemShock/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "tekken8",
     "name": "TEKKEN 8",
     "platform": "proton",
@@ -3651,7 +3999,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-tekken8/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-tekken8/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3669,14 +4017,14 @@
       "tekken8-ue4ss": "Polaris/Binaries/Win64",
       "tekken8-sigbypass": "Polaris/Binaries/Win64",
       "tekken8-modkitmod": "Polaris/Mods",
-      "tekken8-logicmods": "Polaris/Content/Paks",
+      "tekken8-logicmods": "Polaris/Content/Paks/LogicMods",
       "tekken8-pakalt": "Polaris/Content/Paks",
       "tekken8-rootsubfolders": "Polaris"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "thebloodofdawnwalker",
     "name": "The Blood of Dawnwalker",
     "platform": "proton",
@@ -3697,7 +4045,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-thebloodofdawnwalker/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-thebloodofdawnwalker/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3723,20 +4071,24 @@
       "thebloodofdawnwalker-binaries": "Dawnwalker/Binaries/Win64",
       "thebloodofdawnwalker-ue4ss": "Dawnwalker/Binaries/Win64",
       "thebloodofdawnwalker-sigbypass": "Dawnwalker/Binaries/Win64",
-      "thebloodofdawnwalker-logicmods": "Dawnwalker/Content/Paks",
+      "thebloodofdawnwalker-logicmods": "Dawnwalker/Content/Paks/LogicMods",
       "thebloodofdawnwalker-pakalt": "Dawnwalker/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "thelastcaretaker",
     "name": "The Last Caretaker",
     "platform": "proton",
     "engine": "deployment",
     "family": {
       "kind": "unreal",
-      "project": "Voyage"
+      "project": "Voyage",
+      "plugin_mods": "Mods",
+      "pak_extras": [
+        ".json"
+      ]
     },
     "executable": "Voyage/Binaries/Win64/Voyage-Win64-Shipping.exe",
     "required": [
@@ -3750,7 +4102,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-thelastcaretaker/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-thelastcaretaker/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3777,13 +4129,13 @@
       "thelastcaretaker-binaries": "Voyage/Binaries/Win64",
       "thelastcaretaker-ue4ss": "Voyage/Binaries/Win64",
       "thelastcaretaker-sigbypass": "Voyage/Binaries/Win64",
-      "thelastcaretaker-logicmods": "Voyage/Content/Paks",
+      "thelastcaretaker-logicmods": "Voyage/Content/Paks/LogicMods",
       "thelastcaretaker-pakalt": "Voyage/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "thelordoftheringsreturntomoria",
     "name": "The Lord of the Rings: Return to Moria",
     "platform": "proton",
@@ -3804,7 +4156,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-thelordoftheringsreturntomoria/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-thelordoftheringsreturntomoria/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3830,13 +4182,13 @@
       "thelordoftheringsreturntomoria-binaries": "Moria/Binaries/Win64",
       "thelordoftheringsreturntomoria-ue4ss": "Moria/Binaries/Win64",
       "thelordoftheringsreturntomoria-sigbypass": "Moria/Binaries/Win64",
-      "thelordoftheringsreturntomoria-logicmods": "Moria/Content/Paks",
+      "thelordoftheringsreturntomoria-logicmods": "Moria/Content/Paks/LogicMods",
       "thelordoftheringsreturntomoria-pakalt": "Moria/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "theouterworlds",
     "name": "The Outer Worlds",
     "platform": "proton",
@@ -3857,7 +4209,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-theouterworlds/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-theouterworlds/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3883,13 +4235,13 @@
       "theouterworlds-binaries": "Indiana/Binaries/Win64",
       "theouterworlds-ue4ss": "Indiana/Binaries/Win64",
       "theouterworlds-sigbypass": "Indiana/Binaries/Win64",
-      "theouterworlds-logicmods": "Indiana/Content/Paks",
+      "theouterworlds-logicmods": "Indiana/Content/Paks/LogicMods",
       "theouterworlds-pakalt": "Indiana/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "theouterworlds2",
     "name": "The Outer Worlds 2",
     "platform": "proton",
@@ -3910,7 +4262,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-theouterworlds2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-theouterworlds2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3936,14 +4288,14 @@
       "theouterworlds2-binaries": "Arkansas/Binaries/Win64",
       "theouterworlds2-ue4ss": "Arkansas/Binaries/Win64",
       "theouterworlds2-sigbypass": "Arkansas/Binaries/Win64",
-      "theouterworlds2-logicmods": "Arkansas/Content/Paks",
+      "theouterworlds2-logicmods": "Arkansas/Content/Paks/LogicMods",
       "theouterworlds2-pakalt": "Arkansas/Content/Paks",
       "theouterworlds2-contentfolder": "Arkansas"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "thesinkingcity2",
     "name": "The Sinking City 2",
     "platform": "proton",
@@ -3963,7 +4315,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-thesinkingcity2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-thesinkingcity2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -3988,15 +4340,15 @@
       "thesinkingcity2-binaries": "PlayGround/Binaries/Win64",
       "thesinkingcity2-ue4ss": "PlayGround/Binaries/Win64",
       "thesinkingcity2-sigbypass": "PlayGround/Binaries/Win64",
-      "thesinkingcity2-logicmods": "PlayGround/Content/Paks",
+      "thesinkingcity2-logicmods": "PlayGround/Content/Paks/LogicMods",
       "thesinkingcity2-pakalt": "PlayGround/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "titanquest2",
-    "name": "Titan Quest 2",
+    "name": "Titan Quest II",
     "platform": "proton",
     "engine": "deployment",
     "family": {
@@ -4015,7 +4367,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-titanquest2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-titanquest2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4049,7 +4401,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "trepang2",
     "name": "Trepang2",
     "platform": "proton",
@@ -4070,7 +4422,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-trepang2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-trepang2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4096,13 +4448,13 @@
       "trepang2-binaries": "CPPFPS/Binaries/Win64",
       "trepang2-ue4ss": "CPPFPS/Binaries/Win64",
       "trepang2-sigbypass": "CPPFPS/Binaries/Win64",
-      "trepang2-logicmods": "CPPFPS/Content/Paks",
+      "trepang2-logicmods": "CPPFPS/Content/Paks/LogicMods",
       "trepang2-pakalt": "CPPFPS/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "valormortis",
     "name": "Valor Mortis",
     "platform": "proton",
@@ -4123,7 +4475,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-valormortis/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-valormortis/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4144,7 +4496,7 @@
     ],
     "vortex_mod_types": {
       "valormortis-uesortablepak": "ValorMortis/Content/Paks/~mods",
-      "valormortis-logicmods": "ValorMortis/Content/Paks",
+      "valormortis-logicmods": "ValorMortis/Content/Paks/LogicMods",
       "valormortis-pakalt": "ValorMortis/Content/Paks",
       "valormortis-scripts": "ValorMortis/Binaries/Win64/ue4ss/Mods",
       "valormortis-ue4ssdll": "ValorMortis/Binaries/Win64/ue4ss/Mods",
@@ -4155,7 +4507,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "vein",
     "name": "VEIN",
     "platform": "proton",
@@ -4176,7 +4528,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-vein/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-vein/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4202,13 +4554,13 @@
       "vein-binaries": "Vein/Binaries/Win64",
       "vein-ue4ss": "Vein/Binaries/Win64",
       "vein-sigbypass": "Vein/Binaries/Win64",
-      "vein-logicmods": "Vein/Content/Paks",
+      "vein-logicmods": "Vein/Content/Paks/LogicMods",
       "vein-pakalt": "Vein/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "voidtrain",
     "name": "Voidtrain",
     "platform": "proton",
@@ -4229,7 +4581,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-voidtrain/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-voidtrain/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4255,7 +4607,7 @@
       "voidtrain-binaries": "VoidTrain/Binaries/Win64",
       "voidtrain-ue4ss": "VoidTrain/Binaries/Win64",
       "voidtrain-sigbypass": "VoidTrain/Binaries/Win64",
-      "voidtrain-logicmods": "VoidTrain/Content/Paks",
+      "voidtrain-logicmods": "VoidTrain/Content/Paks/LogicMods",
       "voidtrain-pakalt": "VoidTrain/Content/Paks"
     }
   },
@@ -4282,7 +4634,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-vtmbloodlines2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-vtmbloodlines2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4315,7 +4667,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "warhammer40000boltgun",
     "name": "Warhammer 40,000: Boltgun",
     "platform": "proton",
@@ -4336,7 +4688,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-warhammer40000boltgun/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-warhammer40000boltgun/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4362,13 +4714,13 @@
       "warhammer40000boltgun-binaries": "Boltgun/Binaries/Win64",
       "warhammer40000boltgun-ue4ss": "Boltgun/Binaries/Win64",
       "warhammer40000boltgun-sigbypass": "Boltgun/Binaries/Win64",
-      "warhammer40000boltgun-logicmods": "Boltgun/Content/Paks",
+      "warhammer40000boltgun-logicmods": "Boltgun/Content/Paks/LogicMods",
       "warhammer40000boltgun-pakalt": "Boltgun/Content/Paks"
     }
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "warhammer40000boltgun2",
     "name": "Warhammer 40,000: Boltgun 2",
     "platform": "proton",
@@ -4389,7 +4741,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-warhammer40000boltgun2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-warhammer40000boltgun2/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4415,7 +4767,7 @@
       "warhammer40000boltgun2-binaries": "Boltgun2/Binaries/Win64",
       "warhammer40000boltgun2-ue4ss": "Boltgun2/Binaries/Win64",
       "warhammer40000boltgun2-sigbypass": "Boltgun2/Binaries/Win64",
-      "warhammer40000boltgun2-logicmods": "Boltgun2/Content/Paks",
+      "warhammer40000boltgun2-logicmods": "Boltgun2/Content/Paks/LogicMods",
       "warhammer40000boltgun2-pakalt": "Boltgun2/Content/Paks"
     }
   },
@@ -4442,7 +4794,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-whiskerwood/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-whiskerwood/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4474,7 +4826,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.0.1",
     "domain": "witchfire",
     "name": "Witchfire",
     "platform": "proton",
@@ -4495,7 +4847,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-witchfire/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-witchfire/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."
@@ -4521,7 +4873,7 @@
       "witchfire-binaries": "Witchfire/Binaries/Win64",
       "witchfire-ue4ss": "Witchfire/Binaries/Win64",
       "witchfire-sigbypass": "Witchfire/Binaries/Win64",
-      "witchfire-logicmods": "Witchfire/Content/Paks",
+      "witchfire-logicmods": "Witchfire/Content/Paks/LogicMods",
       "witchfire-pakalt": "Witchfire/Content/Paks"
     }
   },
@@ -4549,7 +4901,7 @@
     "destinations": [],
     "routes": [],
     "sources": [
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-wuchangfallenfeathers/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-wuchangfallenfeathers/index.js"
     ],
     "credits": [
       "Fatos extraídos por análise estática da extensão Vortex (GPL-3.0) com tools/vortex-import; implementação independente PeliGames."

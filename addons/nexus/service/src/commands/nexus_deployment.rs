@@ -923,7 +923,7 @@ fn missing_frameworks(module: &super::nexus_modules::Definition, root: &Path, ta
             // package with its built-in ue4ss/Mods), with or without an existing profile.
             let present = |file: &String| targets.contains(file) || staged.is_some_and(|stage| stage.join(file).is_file())
                 || !owned.contains_key(file) && root.join(file).is_file() && fs::canonicalize(root.join(file)).is_ok_and(|path| path.starts_with(root));
-            !item.required_files.iter().all(present) || !item.any_files.is_empty() && !item.any_files.iter().any(present)
+            !item.satisfied(present)
         }).map(|item| FrameworkStatus { name:item.name.clone(), mod_id:item.mod_id, url:item.url.clone().unwrap_or_else(|| format!("https://www.nexusmods.com/{}/mods/{}",module.domain,item.mod_id)), kind: if item.mod_id == 0 { "external" } else { "nexus" }.into(), installed:false }).collect()
 }
 #[derive(Serialize)]

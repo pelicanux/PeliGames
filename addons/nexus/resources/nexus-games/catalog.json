@@ -150,12 +150,12 @@
     "sources": [
       "https://github.com/Nexus-Mods/game-cyberpunk2077",
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/Cyberpunk%202077/cyberpunk_2077.py",
-      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/0ddc3e8a9c593dd6cf144d67739d9a9986d95f3b/src/index.metadata.ts",
-      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/0ddc3e8a9c593dd6cf144d67739d9a9986d95f3b/src/index.ts",
+      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/a934850337c649002c9b3120cad26000b593157b/src/index.metadata.ts",
+      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/a934850337c649002c9b3120cad26000b593157b/src/index.ts",
       "https://www.nexusmods.com/site/mods/196",
       "https://wiki.redmodding.org/cyber-engine-tweaks/getting-started/installing",
       "https://www.nexusmods.com/cyberpunk2077/mods/1511?tab=docs",
-      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/0ddc3e8a9c593dd6cf144d67739d9a9986d95f3b/src/installers.layouts.ts"
+      "https://github.com/Nexus-Mods/game-cyberpunk2077/blob/a934850337c649002c9b3120cad26000b593157b/src/installers.layouts.ts"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -352,7 +352,7 @@
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-stardewvalley/src/index.ts",
       "https://stardewvalleywiki.com/Modding:Player_Guide/Getting_Started",
       "https://github.com/Pathoschild/SMAPI/blob/develop/src/SMAPI.Installer/assets/README.txt",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-stardewvalley/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-stardewvalley/src/index.ts",
       "https://www.nexusmods.com/site/mods/267"
     ],
     "credits": [
@@ -530,7 +530,7 @@
   },
   {
     "schema": 1,
-    "version": "1.1.0",
+    "version": "1.2.0",
     "domain": "stellarblade",
     "name": "Stellar Blade",
     "platform": "proton",
@@ -550,10 +550,28 @@
     "steam_id": "3489700",
     "destinations": [],
     "allowed_files": [],
-    "routes": [],
+    "routes": [
+      {
+        "kind": "prefix",
+        "source": "HD-ATOOL_P/",
+        "target": "SB/Content/Paks/LogicMods/HD-ATOOL_P/",
+        "search": true
+      },
+      {
+        "kind": "file",
+        "source": "HD-ATOOL_P.pak",
+        "target": "SB/Content/Paks/LogicMods/HD-ATOOL_P/HD-ATOOL_P.pak"
+      },
+      {
+        "kind": "prefix",
+        "source": "audio/",
+        "target": "SB/Content/Paks/LogicMods/HD-ATOOL_P/audio/",
+        "search": true
+      }
+    ],
     "sources": [
       "https://www.nexusmods.com/stellarblade/mods/2650",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-stellarblade/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-stellarblade/index.js",
       "https://www.nexusmods.com/site/mods/1324"
     ],
     "credits": [
@@ -561,7 +579,8 @@
     ],
     "notes": [
       "Família Unreal (perfil do template UE4/5 do Vortex): paks .pak/.utoc/.ucas em SB/Content/Paks/~mods, LogicMods, loader UE4SS (dwmapi.dll e ue4ss/) e scripts identificados por Scripts/main.lua ou dlls/main.dll. Scripts seguem o layout do UE4SS instalado (ue4ss/Mods ou Mods). LogicMods e scripts exigem UE4SS ativo; dwmapi recebe override n,b no Proton.",
-      "Configurações em AppData, saves, filmes e substituição de paks originais da extensão Vortex não são aplicados. Arquivos soltos sem rota continuam recusados."
+      "Configurações em AppData, saves, filmes e substituição de paks originais da extensão Vortex não são aplicados. Arquivos soltos sem rota continuam recusados.",
+      "Como na extensão Vortex: o ATOOL fica inteiro em LogicMods/HD-ATOOL_P, e os sons (pasta audio) dos mods de animação vão para a pasta audio dele. O Mod Pak Chunk ID Patcher, programa externo, não é instalado."
     ]
   },
   {
@@ -589,7 +608,7 @@
     "routes": [],
     "sources": [
       "https://github.com/tnebes/stalker2mods/blob/master/GUIDE.md",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-stalker2heartofchornobyl/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-stalker2heartofchornobyl/index.js",
       "https://www.nexusmods.com/site/mods/958"
     ],
     "credits": [
@@ -685,9 +704,9 @@
     ],
     "sources": [
       "https://www.nexusmods.com/finalfantasy7rebirth/mods/392",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-finalfantasy7rebirth/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-finalfantasy7rebirth/index.js",
       "https://www.nexusmods.com/site/mods/1150",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-finalfantasy7rebirth/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-finalfantasy7rebirth/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -750,7 +769,7 @@
     "routes": [],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-codevein/src/common.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-codevein/src/index.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-codevein/src/index.ts"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -784,7 +803,7 @@
     "routes": [],
     "sources": [
       "https://www.nexusmods.com/clairobscurexpedition33/mods/704",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-clairobscurexpedition33/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-clairobscurexpedition33/index.js",
       "https://www.nexusmods.com/site/mods/1279"
     ],
     "credits": [
@@ -818,7 +837,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_LooseLoading/monster_hunter_rise.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-monsterhunterrise/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-monsterhunterrise/index.js",
       "https://www.nexusmods.com/site/mods/349"
     ],
     "credits": [
@@ -864,7 +883,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_LooseLoading/monster_hunter_wilds.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-monsterhunterwilds/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-monsterhunterwilds/index.js",
       "https://www.nexusmods.com/site/mods/1149"
     ],
     "credits": [
@@ -909,7 +928,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/resident_evil_2.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevil22019/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevil22019/index.js",
       "https://www.nexusmods.com/site/mods/432"
     ],
     "credits": [
@@ -954,7 +973,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/resident_evil_3.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevil32020/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevil32020/index.js",
       "https://www.nexusmods.com/site/mods/433"
     ],
     "credits": [
@@ -999,7 +1018,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/resident_evil_4.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevil42023/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevil42023/index.js",
       "https://www.nexusmods.com/site/mods/913"
     ],
     "credits": [
@@ -1044,7 +1063,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/resident_evil_village.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevilvillage/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevilvillage/index.js",
       "https://www.nexusmods.com/site/mods/237"
     ],
     "credits": [
@@ -1089,7 +1108,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/devil_may_cry_5.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-devilmaycry5/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-devilmaycry5/index.js",
       "https://www.nexusmods.com/site/mods/434"
     ],
     "credits": [
@@ -1134,7 +1153,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/dragons_dogma_2.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dragonsdogma2/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonsdogma2/index.js",
       "https://www.nexusmods.com/site/mods/851"
     ],
     "credits": [
@@ -1179,7 +1198,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_Invalidation/street_fighter_6.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-streetfighter6/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-streetfighter6/index.js",
       "https://www.nexusmods.com/site/mods/956"
     ],
     "credits": [
@@ -1224,7 +1243,7 @@
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/RE_Engine_LooseLoading/resident_evil_requiem.py",
       "https://github.com/praydog/REFramework",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-residentevilrequiem/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-residentevilrequiem/index.js",
       "https://www.nexusmods.com/site/mods/1653"
     ],
     "credits": [
@@ -1647,7 +1666,7 @@
     ],
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/7%20Days%20to%20Die/7_days_to_die.py",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-7daystodie/src/index.tsx"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-7daystodie/src/index.tsx"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -1693,7 +1712,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-kingdomcome-deliverance/src/index.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-kingdomcome-deliverance/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-kingdomcome-deliverance/src/index.ts",
       "https://www.nexusmods.com/site/mods/338"
     ],
     "credits": [
@@ -1706,7 +1725,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "domain": "kingdomcomedeliverance2",
     "name": "Kingdom Come: Deliverance II",
     "platform": "proton",
@@ -1721,10 +1740,17 @@
     ],
     "steam_id": "1771300",
     "destinations": [
-      "mods"
+      "mods",
+      "KCSE"
     ],
     "allowed_files": [],
     "routes": [
+      {
+        "kind": "manifest",
+        "marker": "mod.manifest",
+        "target": "mods/",
+        "first": true
+      },
       {
         "kind": "prefix",
         "source": "mods/",
@@ -1732,21 +1758,29 @@
         "search": true
       },
       {
-        "kind": "manifest",
-        "marker": "mod.manifest",
-        "target": "mods/"
+        "kind": "prefix",
+        "source": "KCSE/",
+        "target": "KCSE/",
+        "search": true
+      },
+      {
+        "kind": "prefix",
+        "source": "addresslib/",
+        "target": "KCSE/addresslib/",
+        "search": true
       }
     ],
     "sources": [
       "https://github.com/ChrisDKN/Amethyst-Mod-Manager/blob/main/src/Games/Kingdom%20Come%20Deliverance%20II/kingdom_come_deliverance_2.py",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-kingdomcomedeliverance2/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-kingdomcomedeliverance2/index.js",
       "https://www.nexusmods.com/site/mods/1146"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
     ],
     "notes": [
-      "Mods com mod.manifest ou estrutura mods explícita."
+      "Mods com mod.manifest ou estrutura mods explícita.",
+      "Como na extensão Vortex: a pasta KCSE vai para a raiz do jogo e a Address Library (pasta addresslib) para KCSE/addresslib. O carregador do KCSE fora dessa pasta não é instalado."
     ],
     "rejected_prefixes": []
   },
@@ -1846,7 +1880,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-darkestdungeon/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-darkestdungeon/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-darkestdungeon/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -1891,7 +1925,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-bladeandsorcery/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-bladeandsorcery/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-bladeandsorcery/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -1936,7 +1970,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-x4foundations/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-x4foundations/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-x4foundations/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2012,7 +2046,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-monster-hunter-world/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-monster-hunter-world/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-monster-hunter-world/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2095,7 +2129,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-daggerfallunity/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-daggerfallunity/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-daggerfallunity/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2218,7 +2252,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-witcher/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-witcher/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-witcher/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2283,7 +2317,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-witcher2/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-witcher2/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-witcher2/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2425,7 +2459,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-sw-kotor/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-sw-kotor/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-sw-kotor/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -2593,7 +2627,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-skyrimse",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-skyrimse/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-skyrimse/src/index.js",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation",
       "https://github.com/Ortham/libloadorder/blob/18.8.2/src/game_settings.rs"
     ],
@@ -2899,9 +2933,9 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-skyrimvr",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-skyrimvr/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/local-gamesettings/src/util/gameSupport.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-skyrimvr/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/local-gamesettings/src/util/gameSupport.ts"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -3202,7 +3236,7 @@
     "sources": [
       "https://github.com/Pickysaurus/vortex-game-enderal-se/blob/d0ee7a3d54f99def03bd0d54cea65332be86ae7d/index.js",
       "https://www.nexusmods.com/site/mods/218",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/local-gamesettings/src/util/gameSupport.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/local-gamesettings/src/util/gameSupport.ts",
       "https://github.com/Ortham/libloadorder/blob/18.8.2/src/game_settings.rs"
     ],
     "credits": [
@@ -3462,7 +3496,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-skyrim",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-skyrim/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-skyrim/src/index.js",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation"
     ],
     "credits": [
@@ -3735,9 +3769,9 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-enderal",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-enderal/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/local-gamesettings/src/util/gameSupport.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-enderal/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/local-gamesettings/src/util/gameSupport.ts"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -4014,7 +4048,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-fallout4",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-fallout4/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-fallout4/src/index.js",
       "https://www.nexusmods.com/site/mods/1349",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation",
       "https://github.com/Ortham/libloadorder/blob/18.8.2/src/game_settings.rs"
@@ -4343,9 +4377,9 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-fallout4vr",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-fallout4vr/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/local-gamesettings/src/util/gameSupport.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-fallout4vr/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/gamebryo-archive-invalidation/src/gameSupport.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/local-gamesettings/src/util/gameSupport.ts"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -4654,12 +4688,12 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-falloutnv",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-falloutnv/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-falloutnv/src/index.ts",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation",
       "https://github.com/Ortham/libloadorder/blob/18.8.2/src/game_settings.rs",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-falloutnv/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-falloutnv/src/index.ts",
       "https://www.nexusmods.com/site/mods/945",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/gamebryo-archive-invalidation/src/util/gameSupport.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/gamebryo-archive-invalidation/src/util/gameSupport.ts"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -4971,7 +5005,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-fallout3",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-fallout3/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-fallout3/src/index.js",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation"
     ],
     "credits": [
@@ -5237,7 +5271,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-oblivion",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-oblivion/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-oblivion/src/index.js",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation"
     ],
     "credits": [
@@ -5372,7 +5406,7 @@
   },
   {
     "schema": 1,
-    "version": "1.2.1",
+    "version": "1.2.2",
     "domain": "starfield",
     "name": "Starfield",
     "platform": "proton",
@@ -5503,7 +5537,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-starfield",
-      "https://github.com/Nexus-Mods/game-starfield/blob/ebea0bf2aa1e41f96f0c3fba8e5a58855466f3b7/src/index.ts",
+      "https://github.com/Nexus-Mods/game-starfield/blob/9791ccc3d0659501bca1b277cbed3536dde9e9ff/src/index.ts",
       "https://www.nexusmods.com/site/mods/634",
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/gamebryo-archive-invalidation"
     ],
@@ -5514,7 +5548,8 @@
       "Ativa e desativa os plugins gerenciados no prefixo selecionado, preservando entradas externas. Não substitui LOOT, patches de compatibilidade nem geradores externos.",
       "SFSE: o loader (sfse_loader.exe) e suas DLLs vão para a raiz do jogo; com o loader instalado, Iniciar com mods abre o jogo por ele. Plugins em Data/SFSE/Plugins exigem o SFSE (página 106 no Nexus).",
       "Tipos ENB e dinput do Vortex: pacotes com enbseries.ini ou dinput8.dll vão para a pasta do jogo, relativos a esse arquivo; o Proton carrega dxgi.dll e dinput8.dll do jogo quando existem.",
-      "Página de plugins (gamebryo-plugin-management do Vortex) no painel expandido: ativar ou desativar cada plugin, ordem manual ou LOOT automático, marcas, masters faltando, limite de plugins e mensagens do LOOT. Plugins do próprio jogo ficam sempre ativos."
+      "Página de plugins (gamebryo-plugin-management do Vortex) no painel expandido: ativar ou desativar cada plugin, ordem manual ou LOOT automático, marcas, masters faltando, limite de plugins e mensagens do LOOT. Plugins do próprio jogo ficam sempre ativos.",
+      "Como na extensão Vortex: as Creations instaladas em Documentos/My Games/Starfield/Data aparecem na página de plugins e entram na ordem do LOOT."
     ],
     "rejected_prefixes": [
       "F4SE/",
@@ -5609,7 +5644,8 @@
         "sfbgs008.esm"
       ],
       "light": true,
-      "medium": true
+      "medium": true,
+      "user_data": "@documents/My Games/Starfield/Data"
     }
   },
   {
@@ -5704,7 +5740,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-morrowind",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-morrowind/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-morrowind/src/index.ts",
       "https://www.nexusmods.com/site/mods/1295"
     ],
     "credits": [
@@ -5820,7 +5856,7 @@
     ],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-finalfantasy16",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-finalfantasy16/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-finalfantasy16/index.js",
       "https://www.nexusmods.com/site/mods/1041"
     ],
     "credits": [
@@ -5947,7 +5983,7 @@
     ],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-finalfantasytacticstheivalicechronicles",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-finalfantasytacticstheivalicechronicles/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-finalfantasytacticstheivalicechronicles/index.js",
       "https://www.nexusmods.com/site/mods/1515"
     ],
     "credits": [
@@ -6157,9 +6193,9 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-baldursgate3",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-baldursgate3/src/index.tsx",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-baldursgate3/src/installers.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-baldursgate3/src/loadOrder.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-baldursgate3/src/index.tsx",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-baldursgate3/src/installers.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-baldursgate3/src/loadOrder.ts"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -6359,7 +6395,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-dragonage",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-dragonage/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-dragonage/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
@@ -6421,7 +6457,7 @@
     ],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-witcher3",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-witcher3/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-witcher3/src/index.ts",
       "https://github.com/Nexus-Mods/Vortex/blob/master/extensions/games/game-witcher3/src/modTypes.ts"
     ],
     "credits": [
@@ -6441,7 +6477,7 @@
   },
   {
     "schema": 1,
-    "version": "1.0.1",
+    "version": "1.1.0",
     "domain": "reddeadredemption2",
     "name": "Red Dead Redemption 2",
     "platform": "proton",
@@ -6524,14 +6560,15 @@
     ],
     "sources": [
       "https://www.nexusmods.com/site/mods/68",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-reddeadredemption2/index.js"
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-reddeadredemption2/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões públicas; implementação independente PeliGames."
     ],
     "notes": [
       "Instala LML/install.xml, scripts e plugins ASI. Carregadores dependem da versão do jogo e do prefixo.",
-      "Uma pasta invólucro comum (ScriptHook V2 2.0/, Bank Robbery/) é removida, como em outros módulos. O SDK do ScriptHook (ScriptHookRDR2.lib) é ignorado. Plugins .asi que dependem de pastas de dados com outro nome (RampageFiles/, BountiesExpansion/) ainda não são reconhecidos."
+      "Uma pasta invólucro comum (ScriptHook V2 2.0/, Bank Robbery/) é removida, como em outros módulos. O SDK do ScriptHook (ScriptHookRDR2.lib) é ignorado. Plugins .asi que dependem de pastas de dados com outro nome (RampageFiles/, BountiesExpansion/) ainda não são reconhecidos.",
+      "Como na extensão Vortex: sem install.xml, as pastas stream e replace vão para lml, assets soltos (.ytd, .ydd, .yft…) para lml/stream, pastas update_N/x64 para lml/replace e scripts .cs/.vb para scripts. A ordem do mods.xml, o commandline.txt e o RedM não são feitos."
     ],
     "rejected_prefixes": [],
     "root_extensions": [
@@ -6811,7 +6848,7 @@
     "routes": [],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-marvelrivals",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-marvelrivals/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-marvelrivals/index.js",
       "https://www.nexusmods.com/site/mods/1132"
     ],
     "credits": [
@@ -6975,7 +7012,7 @@
     "frameworks": [],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-dragonage2",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-dragonage2/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-dragonage2/src/index.js"
     ],
     "credits": [
       "Definições factuais de extensões públicas; implementação independente PeliGames."
@@ -7113,7 +7150,7 @@
     "frameworks": [],
     "sources": [
       "https://github.com/Nexus-Mods/Vortex/tree/master/extensions/games/game-sims4",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-sims4/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-sims4/src/index.js"
     ],
     "credits": [
       "Definições factuais de extensões públicas; implementação independente PeliGames."
@@ -7250,7 +7287,7 @@
     "frameworks": [],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-helldivers2",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-helldivers2/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-helldivers2/index.js",
       "https://www.nexusmods.com/site/mods/845"
     ],
     "credits": [
@@ -7499,7 +7536,7 @@
     ],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-dragonageinquisition",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-dragonageinquisition/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-dragonageinquisition/index.js",
       "https://www.nexusmods.com/site/mods/876"
     ],
     "credits": [
@@ -7639,7 +7676,7 @@
     ],
     "sources": [
       "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/tree/main/game-starwarsbattlefront22017",
-      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/9951b6a04c6bc498be39c160b58df90927152b72/game-starwarsbattlefront22017/index.js",
+      "https://github.com/ChemGuy1611/ChemBoy1-Vortex-Games/blob/40bd2367874989f66fa353a91ba4239f06a94b58/game-starwarsbattlefront22017/index.js",
       "https://www.nexusmods.com/site/mods/112"
     ],
     "credits": [
@@ -7785,7 +7822,7 @@
     "sources": [
       "https://www.nexusmods.com/site/mods/1808",
       "https://github.com/Toemmsen96/FSVortexExtension/blob/6d64d257fafe9a28c66446a4ab3b94cb35e016dc/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/modtype-bepinex/src/common.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-bepinex/src/common.ts"
     ],
     "credits": [
       "Regras factuais adaptadas da extensão Vortex da comunidade (Toemmsen96); implementação independente PeliGames."
@@ -7943,7 +7980,7 @@
       "https://github.com/mehmetkursataydin/Vortex-Fallout-76-Steam-Xbox-Game-Pass/blob/7284aa442b76b82136e02bd24deb3c6e099449cc/index.js",
       "https://www.nexusmods.com/site/mods/1581",
       "https://www.nexusmods.com/site/mods/110",
-      "https://github.com/Dakraid/Vortex_Fallout76/blob/771ffa82eef8946153844591e930197545c69782/index.js"
+      "https://github.com/Dakraid/Vortex_Fallout76/blob/2cc412b76bde3607ffabceca202fb15e85d16ac8/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas das extensões Vortex da comunidade (Fiatpax, Netrve, Pickysaurus, MassimoMx; GPL-3.0); implementação independente PeliGames."
@@ -7983,7 +8020,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-breakingwheel/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-breakingwheel/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8026,7 +8063,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-stateofdecay/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-stateofdecay/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8069,7 +8106,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-grimdawn/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-grimdawn/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8112,7 +8149,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-greedfall/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-greedfall/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8154,7 +8191,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-elex/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-elex/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8332,7 +8369,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-sekiro/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-sekiro/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8422,7 +8459,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-darksouls/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-darksouls/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8491,7 +8528,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-vtmbloodlines/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-vtmbloodlines/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8564,7 +8601,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-wolcen/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-wolcen/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8609,7 +8646,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-kenshi/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-kenshi/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8657,7 +8694,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-totalwarthreekingdoms/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-totalwarthreekingdoms/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -8727,8 +8764,8 @@
       "binaries": true
     },
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-pathfinderwrathoftherighteous/src/index.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/modtype-umm/src/common.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-pathfinderwrathoftherighteous/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-umm/src/common.ts",
       "https://github.com/IDCs/unity-mod-manager/releases/tag/0.24.2"
     ],
     "credits": [
@@ -8830,8 +8867,8 @@
       "binaries": true
     },
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-dawnofman/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/modtype-umm/src/common.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-dawnofman/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-umm/src/common.ts",
       "https://github.com/IDCs/unity-mod-manager/releases/tag/0.24.2"
     ],
     "credits": [
@@ -8926,8 +8963,8 @@
       "binaries": true
     },
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-gardenpaws/src/index.js",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/modtype-umm/src/common.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-gardenpaws/src/index.js",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/modtype-umm/src/common.ts",
       "https://github.com/IDCs/unity-mod-manager/releases/tag/0.24.2"
     ],
     "credits": [
@@ -9011,7 +9048,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-sims3/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-sims3/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9061,7 +9098,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-teso/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-teso/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9109,7 +9146,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-galciv3/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-galciv3/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9159,7 +9196,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-ahatintime/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-ahatintime/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9210,7 +9247,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-neverwinter-nights2/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-neverwinter-nights2/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9302,7 +9339,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-dragons-dogma/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-dragons-dogma/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9348,7 +9385,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-conanexiles/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-conanexiles/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9400,7 +9437,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-worldoftanks/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-worldoftanks/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9439,7 +9476,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-bloodstainedritualofthenight/src/index.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-bloodstainedritualofthenight/src/index.ts"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9478,7 +9515,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-spyroreignitedtrilogy/src/index.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-spyroreignitedtrilogy/src/index.ts"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9536,7 +9573,7 @@
     },
     "launch_executable": "bin/EoCApp.exe",
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-divinityoriginalsin2/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-divinityoriginalsin2/src/index.js"
     ],
     "notes": [
       "Como na extensão Vortex: arquivos .pak em Documents/Larian Studios/Divinity Original Sin 2/Mods no prefixo. Ative os mods no menu do jogo."
@@ -9589,7 +9626,7 @@
     },
     "launch_executable": "DefEd/bin/EoCApp.exe",
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-divinityoriginalsin2/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-divinityoriginalsin2/src/index.js"
     ],
     "notes": [
       "Como na extensão Vortex: arquivos .pak em Documents/Larian Studios/Divinity Original Sin 2 Definitive Edition/Mods no prefixo. Ative os mods no menu do jogo."
@@ -9688,9 +9725,9 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-masterchiefcollection/src/index.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-masterchiefcollection/src/installers.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-masterchiefcollection/src/util.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-masterchiefcollection/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-masterchiefcollection/src/installers.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-masterchiefcollection/src/util.ts"
     ],
     "notes": [
       "Como na extensão Vortex: mods plug-and-play (pasta com ModInfo.json) ficam na pasta PeliGames-Mods do jogo, listada em AppData/LocalLow/MCC/Config/ModManifest.txt no prefixo; mods clássicos com halo1, halo2, halo3, halo3odst, halo4 ou haloreach vão para essas pastas (substituir mapas originais exige Instalar como substituição).",
@@ -9813,8 +9850,8 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-darksouls2/src/index.ts",
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-darksouls2/src/installers.ts"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-darksouls2/src/index.ts",
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-darksouls2/src/installers.ts"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."
@@ -9854,7 +9891,7 @@
       }
     ],
     "sources": [
-      "https://github.com/Nexus-Mods/Vortex/blob/e7698e5a038b74642544916c2bfafe6d64dc19bd/extensions/games/game-microsoftflightsimulator/src/index.js"
+      "https://github.com/Nexus-Mods/Vortex/blob/2a983ac42472c08a1d97eae3db5f32f82d57697b/extensions/games/game-microsoftflightsimulator/src/index.js"
     ],
     "credits": [
       "Regras factuais adaptadas de definições públicas; implementação independente PeliGames."

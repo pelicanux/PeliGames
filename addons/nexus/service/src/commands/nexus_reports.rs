@@ -63,7 +63,7 @@ pub(super) fn launch_context(game: &NexusGame, command: &std::process::Command) 
         let _ = writeln!(out, "Módulo={} versão={}", module.domain, module.version);
         for framework in &module.frameworks {
             let _ = writeln!(out, "Framework {} — presença de arquivos (não comprova carregamento):", framework.name);
-            for path in framework.required_files.iter().chain(&framework.any_files) {
+            for path in framework.files() {
                 let file = root.join(path);
                 let _ = writeln!(out, "  {}: existe={} link={} destino={}",path,file.is_file(),file.is_symlink(),
                     fs::canonicalize(&file).map(|p|p.display().to_string()).unwrap_or_else(|e|e.to_string()));

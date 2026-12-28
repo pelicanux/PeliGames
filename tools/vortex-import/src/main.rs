@@ -165,6 +165,7 @@ fn run() -> Result<(), String> {
             let versions: std::collections::BTreeMap<String, serde_json::Value> = modules.iter().filter_map(|m| Some((m["domain"].as_str()?.to_string(), m["version"].clone()))).collect();
             let mut audits = generated.audits.clone();
             for audit in &mut audits {
+                finish::append_route_cases(audit, &overrides);
                 if let Some(version) = audit["domain"].as_str().and_then(|domain| versions.get(domain)) {
                     if audit.get("module_version").is_some() { audit["module_version"] = version.clone(); }
                 }
