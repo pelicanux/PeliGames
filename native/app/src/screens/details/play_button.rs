@@ -1,5 +1,6 @@
 //! App.tsx modernActions, GameRunTimer and modern-launch-glow.
 use super::*;
+use crate::screens::library::play_state::{PLAY_FILLS, PlayState};
 use std::time::Instant;
 
 const HOVER_SWEEP_SECONDS: f32 = 0.52;
@@ -7,32 +8,22 @@ const FILL_TRANSITION_SECONDS: f64 = 0.42;
 const PLAY_EDGE: u32 = 0x29d5ad;
 const LOADING_EDGE: u32 = 0xffdf6b;
 const STOP_EDGE: u32 = 0xff5c5c;
-const PLAY_FILLS: [(u32, u32); 3] = [
-    (0x159b79, 0x087b67),
-    (0xf7d04e, 0xd99f23),
-    (0xe8475a, 0xa92438),
-];
 
 impl Shell {
     pub(super) fn details_play_button(
         &self,
         game: &LibraryGame,
-        reserved: bool,
-        launchable: bool,
-        blocked: bool,
+        mut state: PlayState,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let active = self.library_execution.is_active(game.id());
-        let running = self.library_execution.is_running(game.id());
-        let stopping = self.library_execution.is_stopping(game.id());
         let timer = self.library_execution.formatted_elapsed(game.id());
-        let blocked = blocked
-            || self
-                .details_runtime
-                .addon_panel
-                .as_ref()
-                .is_some_and(|p| p.panel.read(cx).busy());
-        let actionable = !stopping && (active || (!blocked && launchable));
+        state.busy |= self
+            .details_runtime
+            .addon_panel
+            .as_ref()
+            .is_some_and(|p| p.panel.read(cx).busy());
+        let PlayState { active, running, stopping, reserved, launchable, .. } = state;
+        let actionable = state.actionable();
         let play_hint_id = "details-play";
         let unavailable_hint = if reserved {
             Some("Base reservada: execute uma cópia overlay.")
@@ -43,17 +34,11 @@ impl Shell {
         };
         let play_hint =
             unavailable_hint.map(|label| self.hints.register(play_hint_id.into(), label.into()));
-        let preparing = active && !running && !stopping;
+        let preparing = state.preparing();
         let play_label = if reserved {
             "Base reservada".into()
-        } else if stopping {
-            self.i18n.section("gameExecution", "stopping")
-        } else if preparing {
-            self.i18n.section("gameExecution", "loading")
-        } else if active {
-            self.i18n.section("gameExecution", "cancel")
         } else {
-            self.i18n.modern("play")
+            state.label(&self.i18n)
         };
         let reduced = self.preferences.reduce_motion;
         let hover_sweep = if actionable && !active && !reduced {
@@ -175,14 +160,10 @@ impl Shell {
                     .child(
                         icon(
                             cx,
-                            if running || stopping {
-                                "library-stop"
-                            } else if reserved {
+                            if reserved && !running && !stopping {
                                 "folder"
-                            } else if preparing {
-                                "close"
                             } else {
-                                "details-play"
+                                state.icon()
                             },
                         )
                         .size(px(20.))

@@ -7,6 +7,7 @@ pub(crate) mod covers;
 pub(crate) mod details;
 pub(crate) mod disks;
 pub(crate) mod dock;
+pub(crate) mod full_screen;
 pub(crate) mod hub;
 mod install;
 pub(crate) mod installation;
@@ -27,6 +28,8 @@ pub(crate) mod welcome;
 pub(crate) mod window_frame;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
+/// Corners of the window.
+const CORNERS: f32 = 16.;
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.advance_cover_flight(window);
@@ -41,6 +44,9 @@ impl Render for Shell {
         }
         for image in self.scene.retired.drain(..) {
             let _ = window.drop_image(image);
+        }
+        if let Some(full_screen) = self.full_screen_root(window, cx) {
+            return full_screen;
         }
         if !window.is_window_active() {
             self.cover_hold = None;
@@ -106,14 +112,11 @@ impl Render for Shell {
         }
         let handles = window_frame::resize_handles(window);
         let effects = self.theme_effects.read(cx);
-        let backdrop = match effects.background(cx) {
-            Some(animated) => animated.into_any_element(),
-            None => background::layer(self.workspace_background.clone()).into_any_element(),
-        };
         // The community terminal has scanlines of its own; two patterns would interfere.
         let screen = effects.screen(self.route != Route::Community);
         let reveal = effects.reveal_layer(window, cx);
         let meter = self.frame_meter(window, cx);
+        let backdrop = self.backdrop(CORNERS, cx);
         let background = match self.route {
             Route::Game(_) => self
                 .details_runtime
@@ -316,7 +319,7 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .bg(rgb(palette(cx).background))
-            .rounded(px(16.))
+            .rounded(px(CORNERS))
             .clip_corners()
             .border_1()
             .border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
@@ -405,5 +408,16 @@ impl Render for Shell {
             .child(self.chrome_layer(window, cx))
             .children(screen)
             .children(reveal)
+            .into_any_element()
+    }
+}
+impl Shell {
+    /// What is behind every screen: the background of the theme.
+    fn backdrop(&self, radius: f32, cx: &App) -> AnyElement {
+        match self.theme_effects.read(cx).background(cx) {
+            Some(animated) => animated.into_any_element(),
+            None => background::rounded_layer(self.workspace_background.clone(), radius)
+                .into_any_element(),
+        }
     }
 }

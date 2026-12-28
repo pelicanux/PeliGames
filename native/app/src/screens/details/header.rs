@@ -241,19 +241,13 @@ impl Shell {
         width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let reserved = self
-            .details_runtime
-            .metadata
-            .as_ref()
-            .is_some_and(|m| m.copy.reserved());
-        let launchable = game.is_launchable();
-        let blocked = self.installation_busy || self.library_mutation_busy() || reserved;
-        let pending = self.details_runtime.metadata.as_ref().is_some_and(|m| m.steam_pending)
-            && !self.library_execution.is_active(game.id());
+        let state = self.play_state(game, self.details_runtime.metadata.as_ref());
+        let blocked = state.busy || state.reserved;
+        let pending = state.steam_pending && !state.active;
         let play = if pending {
             self.steam_setup_actions(blocked, cx)
         } else {
-            self.details_play_button(game, reserved, launchable, blocked, cx).into_any_element()
+            self.details_play_button(game, state, cx).into_any_element()
         };
         let mut quick = div().flex().items_center().justify_end().gap(px(8.));
         for (action, drawing) in [
@@ -328,7 +322,7 @@ impl Shell {
                     })),
             );
         }
-        if blocked || !launchable {
+        if blocked || !state.launchable {
             self.details_runtime
                 .order
                 .borrow_mut()

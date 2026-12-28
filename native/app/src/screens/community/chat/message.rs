@@ -38,7 +38,7 @@ impl Shell {
             .get(&msg.sender)
             .and_then(|v| v.clone());
         let replied = msg.reply_to.as_deref().and_then(|id| by_id.get(id));
-        let time_str = format_hh_mm(msg.ts);
+        let time_str = crate::widgets::clock::time_of_day(msg.ts);
 
         let msg_for_reply = msg.clone();
         let msg_for_menu = msg.clone();
@@ -651,16 +651,4 @@ impl Shell {
                 .into_any_element(),
         );
     }
-}
-
-fn format_hh_mm(ts_ms: i64) -> String {
-    if ts_ms <= 0 {
-        return "--:--".into();
-    }
-    let secs = (ts_ms / 1000) as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    if unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
-        return "--:--".into();
-    }
-    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
 }

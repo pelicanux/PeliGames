@@ -81,6 +81,14 @@ fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
     )
 }
 impl Shell {
+    /// The picture of a game that was played recently. The cover only takes the place of a
+    /// banner that will not come.
+    pub(crate) fn recent_banner<'a>(&self, game: &'a LibraryGame) -> Option<&'a str> {
+        let waiting = game.info.launcher == "Steam"
+            && !self.library_runtime.banner_done.contains(game.id());
+        let cover = game.info.cover_url.as_deref().filter(|_| !waiting);
+        game.banner_url.as_deref().or(cover)
+    }
     pub(super) fn library_card(
         &self,
         index: usize,
@@ -579,15 +587,7 @@ impl Shell {
             a: border_base.a + (border_accent.a - border_base.a) * ease,
         };
         let art = artwork(
-            game.banner_url.as_deref().or_else(|| {
-                if game.info.launcher != "Steam"
-                    || self.library_runtime.banner_done.contains(game.id())
-                {
-                    game.info.cover_url.as_deref()
-                } else {
-                    None
-                }
-            }),
+            self.recent_banner(&game),
             art_corners,
             width - 2.,
             148. * scale - 2.,
