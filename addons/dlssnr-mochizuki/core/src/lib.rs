@@ -1,4 +1,5 @@
 //! Independent DLSSNR Mochizuki implementation. No Tauri or launcher imports.
+pub mod backend_download;
 pub mod backend_inventory;
 pub mod backend_package;
 pub mod backend_release;

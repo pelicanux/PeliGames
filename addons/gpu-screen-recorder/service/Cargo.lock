@@ -805,13 +805,13 @@ dependencies = [
 
 [[package]]
 name = "peligames-capture-service"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "peligames-addon-kit",
  "peligames-gpu-screen-recorder",
  "peligames-mod-config",
- "reqwest",
+ "peligames-web-origin",
  "serde",
  "serde_json",
  "tokio",
@@ -838,6 +838,14 @@ name = "peligames-mod-config"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "peligames-web-origin"
+version = "0.1.0"
+dependencies = [
+ "peligames-addon-kit",
+ "reqwest",
 ]
 
 [[package]]

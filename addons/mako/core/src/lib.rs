@@ -67,6 +67,7 @@ pub fn validate_runtime_at(path: &Path, backend: &str) -> Result<(), String> {
     }
     Ok(())
 }
+pub mod origin;
 pub mod removal;
 #[cfg(test)]
 mod test_support;

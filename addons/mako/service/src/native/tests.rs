@@ -1,16 +1,21 @@
 //! A game seen by the service as the host presents it.
 mod choices;
+mod downloads;
 #[path = "../../../tests/fixtures.rs"]
 mod fixtures;
 mod views;
 
 use crate::Service;
 use fixtures::Fixture;
-use peligames_addon_kit::native_ui::{self as ui, View};
+use peligames_addon_kit::{
+    managed::Shelf,
+    native_ui::{self as ui, View},
+};
 use peligames_mako::Settings;
 use serde_json::{json, Value};
 use std::{
     fs,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -20,6 +25,7 @@ const GAME: &str = "Steam:native::10";
 struct Host {
     service: Service,
     files: Fixture,
+    shelf: Arc<Shelf>,
     context: Value,
 }
 
@@ -28,8 +34,10 @@ impl Host {
         let files = Fixture::new();
         let game = files.0.join("game");
         fs::create_dir(&game).unwrap();
+        let shelf = Arc::new(Shelf::default());
         Self {
-            service: Service::new().unwrap(),
+            service: Service::with_origin(shelf.clone()).unwrap(),
+            shelf,
             context: json!({
                 "language": "pt-BR",
                 "directory": null,

@@ -1,6 +1,7 @@
 //! Stable release discovery and immutable runtime history. Updating never rewrites
 //! a runtime referenced by a game's launch profile.
-use super::{files, release, validate_runtime_at, Failure, Settings};
+use super::{files, origin, release, validate_runtime_at, Failure, Settings};
+use peligames_addon_kit::managed::Origin;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::{fs, path::PathBuf};
@@ -24,6 +25,7 @@ pub struct Installed {
 }
 /// For how long the last consultation of the project counts, in seconds.
 const RECENT: u64 = 6 * 60 * 60;
+const CATALOG_LIMIT: u64 = 2 * 1024 * 1024;
 fn semver(s: &str) -> Option<[u32; 3]> {
     let parts = s
         .split('.')
@@ -65,7 +67,7 @@ pub fn newer(a: &str, b: &str) -> bool {
 pub fn compatible(backend: &str, version: &str) -> bool {
     semver(version)
         .zip(release(backend).ok().and_then(|r| semver(r.0)))
-        .is_some_and(|(v, min)| (v[0] == 4 && v >= [4,5,0]) || (v[0] == min[0] && v >= min))
+        .is_some_and(|(v, min)| (v[0] == 4 && v >= [4, 5, 0]) || (v[0] == min[0] && v >= min))
 }
 pub fn location(storage: &Path, backend: &str, version: &str) -> Result<PathBuf, String> {
     location_at(storage, backend, version)
@@ -81,50 +83,103 @@ fn location_at(storage: &std::path::Path, backend: &str, version: &str) -> Resul
     }
     Ok(storage.join(backend).join("versions").join(version))
 }
+/// The version that was put in use, even if its files are no longer complete.
+fn chosen(storage: &Path, backend: &str) -> Result<Option<String>, String> {
+    let bytes = fs::read(base(storage, backend)?.join("current.json")).ok();
+    let version = bytes.and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok());
+    Ok(version.filter(|version| compatible(backend, version)))
+}
+pub fn complete(storage: &Path, backend: &str, version: &str) -> Result<bool, String> {
+    Ok(validate_runtime_at(&location(storage, backend, version)?, backend).is_ok())
+}
 pub fn current(storage: &Path, backend: &str) -> Result<String, String> {
-    if let Ok(bytes) = fs::read(base(storage, backend)?.join("current.json")) {
-        if let Ok(version) = serde_json::from_slice::<String>(&bytes) {
-            if compatible(backend, &version)
-                && validate_runtime_at(&location(storage, backend, &version)?, backend).is_ok()
-            {
-                return Ok(version);
-            }
+    if let Some(version) = chosen(storage, backend)? {
+        if complete(storage, backend, &version)? {
+            return Ok(version);
         }
     }
     Ok(release(backend)?.0.into())
 }
-pub fn latest(storage: &Path, backend: &str) -> Result<Release, String> {
-    if let Ok(bytes) = fs::read(base(storage, backend)?.join("release.json")) {
-        if let Ok(cache) = serde_json::from_slice::<Cached>(&bytes) {
-            if valid(backend, &cache.release)
-                && semver(&cache.release.version) >= semver(release(backend)?.0)
-            {
-                return Ok(cache.release);
-            }
+/// The version that is there: the one in use or, without it, the one with incomplete files.
+pub struct Stored {
+    pub version: String,
+    pub complete: bool,
+}
+pub fn stored(storage: &Path, backend: &str) -> Result<Option<Stored>, String> {
+    let current = current(storage, backend)?;
+    if complete(storage, backend, &current)? {
+        return Ok(Some(Stored {
+            version: current,
+            complete: true,
+        }));
+    }
+    for version in [chosen(storage, backend)?.unwrap_or_default(), current] {
+        if !version.is_empty() && location(storage, backend, &version)?.is_dir() {
+            return Ok(Some(Stored {
+                version,
+                complete: false,
+            }));
         }
     }
-    builtin(backend)
+    Ok(None)
+}
+/// The release that a stored version came from, to download it again.
+pub fn published(storage: &Path, backend: &str, version: &str) -> Result<Option<Release>, String> {
+    if version == release(backend)?.0 {
+        return builtin(backend).map(Some);
+    }
+    if semver(version).is_none() {
+        return Err(Failure::Version.into());
+    }
+    let file = base(storage, backend)?.join(format!("{version}.release.json"));
+    let release = fs::read(file).ok();
+    let release = release.and_then(|bytes| serde_json::from_slice::<Release>(&bytes).ok());
+    Ok(release.filter(|own| own.version == version && valid(backend, own)))
+}
+pub fn latest(storage: &Path, backend: &str) -> Result<Release, String> {
+    let least = semver(release(backend)?.0);
+    let cache = cached(storage, backend)?;
+    match cache.filter(|cache| semver(&cache.release.version) >= least) {
+        Some(cache) => Ok(cache.release),
+        None => builtin(backend),
+    }
+}
+fn cached(storage: &Path, backend: &str) -> Result<Option<Cached>, String> {
+    let bytes = fs::read(base(storage, backend)?.join("release.json")).ok();
+    let cache = bytes.and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok());
+    Ok(cache.filter(|cache| valid(backend, &cache.release)))
 }
 /// What is known about newer versions without going online.
 pub struct Known {
+    /// The newest one that works here, which is never older than the one that is there.
     pub version: String,
-    /// Newer than the version in use.
-    pub newer: bool,
-    pub compatible: bool,
-    /// The project was consulted recently, so "nothing newer" can be trusted.
+    /// The newest one of all, when it needs a newer PeliGames.
+    pub refused: Option<String>,
+    /// When the project was asked for the last time, in seconds since 1970.
+    pub checked: Option<u64>,
+    /// That was recently, so "nothing newer" can be trusted.
     pub recent: bool,
 }
 pub fn known(storage: &Path, backend: &str) -> Result<Known, String> {
-    let version = latest(storage, backend)?.version;
-    let recent = fs::read(base(storage, backend)?.join("release.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok())
-        .is_some_and(|cache| now().saturating_sub(cache.checked) < RECENT);
+    let latest = latest(storage, backend)?.version;
+    let checked = cached(storage, backend)?.map(|cache| cache.checked);
+    let usable = compatible(backend, &latest);
+    let offered = if usable {
+        latest.clone()
+    } else {
+        release(backend)?.0.into()
+    };
+    let stored = stored(storage, backend)?.map(|own| own.version);
     Ok(Known {
-        newer: newer(&version, &current(storage, backend)?),
-        compatible: compatible(backend, &version),
-        recent,
-        version,
+        version: stored
+            .filter(|own| !newer(&offered, own))
+            .unwrap_or(offered),
+        refused: (!usable).then_some(latest),
+        checked,
+        // A date in the future means a changed clock.
+        recent: checked
+            .and_then(|checked| now().checked_sub(checked))
+            .is_some_and(|age| age < RECENT),
     })
 }
 pub fn publish(storage: &Path, backend: &str, r: &Release) -> Result<(), String> {
@@ -187,26 +242,19 @@ fn parse_release(backend: &str, json: &serde_json::Value) -> Option<Release> {
         .map(|(_, r)| r)
 }
 /// Asks the project for its newest stable version and remembers the answer for `known`.
-pub async fn check_updates(storage: &Path, backend: &str) -> Result<(), String> {
+pub async fn check_updates(
+    origin: &dyn Origin,
+    storage: &Path,
+    backend: &str,
+) -> Result<(), String> {
     let builtin = builtin(backend)?;
     let (url, _, _) = catalog(backend).ok_or("Unknown frame generation component")?;
-    let mut response = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("PeliGames-frame-generation")
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(url)
-        .send()
+    let data = origin::receive(origin, url, CATALOG_LIMIT, |_, _| ())
         .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|_| Failure::Network)?;
-    let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| Failure::Network)? {
-        if data.len() + chunk.len() > 2 * 1024 * 1024 {
-            return Err(Failure::Catalog.into());
-        }
-        data.extend_from_slice(&chunk);
-    }
+        .map_err(|failure| match failure {
+            Failure::Network => failure,
+            _ => Failure::Catalog,
+        })?;
     let found = serde_json::from_slice(&data)
         .ok()
         .and_then(|j| parse_release(backend, &j))
@@ -243,8 +291,8 @@ fn referenced_at(profiles: &std::path::Path, backend: &str, version: &str) -> Re
         let p = entry.map_err(|e| e.to_string())?.path();
         if p.extension().is_some_and(|e| e == "json") {
             let bytes = fs::read(p).map_err(|e| e.to_string())?;
-            let settings: Settings = serde_json::from_slice(&bytes)
-                .map_err(|_| Failure::ProfileUnreadable)?;
+            let settings: Settings =
+                serde_json::from_slice(&bytes).map_err(|_| Failure::ProfileUnreadable)?;
             let used = if settings.runtime_version.is_empty() {
                 "4.5.0"
             } else {
@@ -382,7 +430,9 @@ mod tests {
             .starts_with("/tmp/peligames-fg-"));
         for backend in ["mako"] {
             let storage = std::env::var("XDG_CONFIG_HOME").unwrap();
-            check_updates(Path::new(&storage), backend).await.unwrap();
+            check_updates(&peligames_web_origin::Web, Path::new(&storage), backend)
+                .await
+                .unwrap();
             let known = known(Path::new(&storage), backend).unwrap();
             assert!(known.recent);
             assert!(semver(&known.version) >= semver(release(backend).unwrap().0));

@@ -1,4 +1,4 @@
-use super::{versions::now, Activity, Component, Operation, State, Status, Versions};
+use super::{versions::now, Activity, Component, Operation, Particular, State, Status, Versions};
 use crate::native_ui::{validate, Category, Control, Section, StatusTone, View};
 use std::{collections::BTreeSet, path::Path};
 
@@ -38,7 +38,11 @@ impl Shown {
 }
 
 fn show(component: Component) -> Shown {
-    let card = component.card();
+    show_of(component, Particular::default())
+}
+
+fn show_of(component: Component, own: Particular) -> Shown {
+    let card = component.card_of(own);
     let mut view = View::default();
     view.categories.push(Category {
         id: "management".into(),
@@ -297,4 +301,47 @@ fn stopping_brings_back_the_state_that_was_there() {
     // The next work forgets it.
     let _work = activity.begin(&[ID], Operation::Check);
     assert!(!shown().detail.contains("cancelada"));
+}
+
+#[test]
+fn a_component_can_have_something_of_its_own() {
+    let own = Particular {
+        incomplete: true,
+        ..Default::default()
+    };
+    let damaged = show_of(component(Some("2"), Some("2")), own);
+    assert_eq!(damaged.badge, "Arquivos incompletos");
+    assert!(matches!(damaged.tone, StatusTone::Danger));
+    assert_eq!(
+        damaged.labels(),
+        ["Reparar", "Verificar atualização", "Remover"]
+    );
+    assert!(!damaged.buttons[0].3);
+    let outdated = show_of(component(Some("1"), Some("2")), own);
+    assert_eq!(outdated.labels()[0], "Atualizar para 2");
+
+    let own = Particular {
+        fixed: true,
+        ..Default::default()
+    };
+    let missing = show_of(component(None, Some("2")), own);
+    assert_eq!(missing.labels(), ["Baixar"]);
+    let fixed = "Versão 2 · definida por esta versão do add-on";
+    assert_eq!(missing.detail, fixed);
+    let stored = show_of(component(Some("2"), Some("2")), own);
+    assert_eq!(stored.badge, "Instalado");
+    assert_eq!(stored.detail, fixed);
+    assert_eq!(stored.labels(), ["Reparar", "Remover"]);
+    let old = show_of(component(Some("1"), Some("2")), own);
+    assert_eq!(old.detail, format!("Instalada: 1 · {fixed}"));
+    assert_eq!(old.badge, "Atualização disponível");
+
+    let own = Particular {
+        in_use: true,
+        locked: true,
+        ..Default::default()
+    };
+    let open = show_of(component(Some("1"), Some("2")), own);
+    assert!(open.folder && !open.labels().contains(&"Remover"));
+    assert!(open.buttons.iter().all(|own| !own.2));
 }

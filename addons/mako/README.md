@@ -9,7 +9,7 @@ profile generation, live adjustments and the MangoHUD layer adapter.
 ## Use
 
 1. Open a game's details → **Frame generation → MAKO**. The first time, **Manage**
-   opens: select **Download MAKO**. One download serves every game.
+   opens: select **Download**. One download serves every game.
 2. In **This game**, turn on **Use MAKO in this game** and open the game.
 
 **This game** keeps the two choices most people need: the multiplier (2× to 5×) and
@@ -18,6 +18,11 @@ it is and what to do. **Advanced** holds the fine tuning: adaptive output, limit
 performance, image scaling, the model and the version used by the game. **How to use**
 has the PeliRun command for other launchers, and **Reset** restores the defaults of
 the game.
+
+**Manage** shows the installed and the newest version, and updates, checks, repairs or
+removes MAKO. A repair downloads the version in use again and replaces its files only after
+the new ones are verified; a download can be stopped until then. The Hub asks for the newest
+version when the last answer is over six hours old; the page of a game never asks by itself.
 
 MAKO FG and MAKO Scaler work without Lossless Scaling. The optional Lossless Scaling
 and LS1 models require your `Lossless.dll` from the public Steam release; this DLL is

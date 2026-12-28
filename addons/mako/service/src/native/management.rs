@@ -1,43 +1,30 @@
 //! "Gerenciar": the downloaded component, shared by every game. No setting of a game lives here.
-use super::{
-    button, category, game::Game, game_view, job, project_link, removal, row, section, text,
-    Outcome, Text,
-};
+use super::{category, downloads, project_link, removal, section, text, Text};
 use crate::Service;
 use peligames_addon_kit::{
+    managed::{Component, Particular},
     native_ui::{Category, Control, StatusTone},
-    protocol::TransferProgress,
 };
 use peligames_mako::{
-    self as mako, management,
-    versions::{self, Installed, Known},
+    management,
+    versions::{self, Installed},
 };
-use serde_json::Value;
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
 pub(super) const TAB: &str = "management";
-const DOWNLOAD: &str = "runtime.download.primary";
-const UPDATE: &str = "runtime.update.primary";
-const CHECK: &str = "runtime.check";
-const REMOVE: &str = "runtime.remove";
-const REMOVE_VERSION: &str = "runtime.version.remove:";
-const COMPONENT: &str = "mako";
 
-pub(super) fn tab(t: Text, root: &Path) -> Result<Category, String> {
-    let versions = versions::installed(root, COMPONENT)?;
+pub(super) fn tab(
+    service: &Service,
+    t: Text,
+    language: &str,
+    root: &Path,
+) -> Result<Category, String> {
+    let versions = versions::installed(root, downloads::COMPONENT)?;
     let mut tab = category(TAB, t.get("manage"), "download", t.get("manage.hint"));
-    let component = match versions.iter().find(|version| version.current) {
-        Some(current) => {
-            let known = versions::known(root, COMPONENT)?;
-            downloaded(
-                t,
-                current,
-                &known,
-                versions.iter().any(|version| version.in_use),
-            )
-        }
-        None => missing(t, management::supported_platform()),
-    };
+    // The card already carries the title and the explanation.
+    tab.hide_header = true;
+    let in_use = versions.iter().any(|version| version.in_use);
+    let component = card(service, t, language, root, in_use)?;
     tab.sections.push(section("", vec![component]));
     let kept: Vec<_> = versions
         .iter()
@@ -51,80 +38,55 @@ pub(super) fn tab(t: Text, root: &Path) -> Result<Category, String> {
     Ok(tab)
 }
 
-fn missing(t: Text, supported: bool) -> Control {
-    let (tone, title, subtitle, actions) = if supported {
-        (
-            StatusTone::Accent,
-            "missing",
-            t.get("missing.hint"),
-            vec![button(DOWNLOAD, t.get("download"))],
-        )
-    } else {
-        (StatusTone::Danger, "missing.platform", "", Vec::new())
-    };
-    Control::StatusCard {
-        icon: "download".into(),
-        tone,
-        title: t.get(title).into(),
-        subtitle: subtitle.into(),
-        body: Vec::new(),
-        actions,
+fn card(
+    service: &Service,
+    t: Text,
+    language: &str,
+    root: &Path,
+    in_use: bool,
+) -> Result<Control, String> {
+    let stored = versions::stored(root, downloads::COMPONENT)?;
+    if stored.is_none() && !management::supported_platform() {
+        return Ok(unsupported(t));
     }
+    let known = versions::known(root, downloads::COMPONENT)?;
+    let mut details = Vec::new();
+    if let Some(version) = &known.refused {
+        details.push(text(t.with("update.incompatible", "version", version)));
+    }
+    if in_use {
+        details.push(text(t.get("remove.in_use")));
+    }
+    let shown = stored.as_ref().map_or(&known.version, |own| &own.version);
+    let component = Component {
+        id: downloads::ID,
+        language,
+        title: "MAKO Renderer",
+        text: t.get("manage.hint"),
+        installed: stored.as_ref().map(|own| own.version.as_str()),
+        latest: known.checked.map(|_| known.version.as_str()),
+        checked: known.checked,
+        status: service.activity.status(downloads::ID),
+        folder: &versions::location(root, downloads::COMPONENT, shown)?,
+        repair_question: t.get("repair.confirm"),
+        remove_question: t.get("remove.confirm"),
+        details,
+    };
+    Ok(component.card_of(Particular {
+        incomplete: stored.as_ref().is_some_and(|own| !own.complete),
+        in_use,
+        ..Default::default()
+    }))
 }
 
-fn downloaded(t: Text, current: &Installed, known: &Known, in_use: bool) -> Control {
-    let badge = if known.newer {
-        "badge.update"
-    } else if known.recent {
-        "badge.updated"
-    } else {
-        "badge.installed"
-    };
-    let mut body = vec![Control::StatusStrip {
-        badge: t.get(badge).into(),
-        detail: t.with("version.number", "version", &current.version),
-        success: !known.newer,
-        actions: vec![button(CHECK, t.get("check"))],
-    }];
-    if known.newer && known.compatible {
-        body.push(row(
-            t.with("update.available", "version", &known.version),
-            "",
-            button(UPDATE, t.get("update")),
-        ));
-    } else if known.newer {
-        body.push(text(t.with(
-            "update.incompatible",
-            "version",
-            &known.version,
-        )));
-    }
-    body.push(row(
-        t.get("folder"),
-        "",
-        Control::FolderButton {
-            label: t.get("open").into(),
-            path: current.directory.clone().into(),
-        },
-    ));
-    body.push(if in_use {
-        text(t.get("remove.in_use"))
-    } else {
-        row(
-            t.get("remove.title"),
-            t.get("remove.hint"),
-            removal(REMOVE, t.get("remove"), t.get("remove.confirm")),
-        )
-    });
-    Control::FormCard {
-        heading: Box::new(Control::SettingsHeading {
-            title: "MAKO Renderer".into(),
-            hint: String::new(),
-            badge: String::new(),
-            accent: false,
-        }),
-        badge: String::new(),
-        body,
+fn unsupported(t: Text) -> Control {
+    Control::StatusCard {
+        icon: "download".into(),
+        tone: StatusTone::Danger,
+        title: t.get("missing.platform").into(),
+        subtitle: String::new(),
+        body: Vec::new(),
+        actions: Vec::new(),
     }
 }
 
@@ -140,58 +102,10 @@ fn kept_version(t: Text, version: &Installed) -> Control {
             Vec::new()
         } else {
             vec![removal(
-                format!("{REMOVE_VERSION}{}", version.version),
+                format!("{}{}", downloads::REMOVE_VERSION, version.version),
                 t.get("remove"),
                 t.get("version.remove"),
             )]
         },
-    }
-}
-
-pub(super) fn action(
-    service: &Service,
-    root: &Path,
-    t: Text,
-    game: Option<&Game>,
-    id: &str,
-) -> Outcome {
-    let root = root.to_owned();
-    match id {
-        CHECK => job(service, t, move |_| async move {
-            versions::check_updates(&root, COMPONENT).await?;
-            Ok(Value::Null)
-        }),
-        DOWNLOAD | UPDATE => {
-            // A newer version that needs a newer launcher must not stop the first download.
-            let known = versions::known(&root, COMPONENT)?;
-            let version = if known.compatible {
-                known.version
-            } else {
-                mako::release(COMPONENT)?.0.into()
-            };
-            let back = game.filter(|_| id == DOWNLOAD).map(|game| game.key.clone());
-            let drafts = service.drafts.clone();
-            job(service, t, move |report| async move {
-                let progress = Arc::new(move |step: management::InstallProgress| {
-                    report(TransferProgress {
-                        phase: t.phase(step.phase),
-                        downloaded: step.downloaded,
-                        total: step.total,
-                    })
-                });
-                management::install(root, COMPONENT.into(), Some(version), progress).await?;
-                if let Some(game) = back {
-                    drafts.jump(&game, game_view::TAB);
-                }
-                Ok(Value::Null)
-            })
-        }
-        REMOVE => versions::uninstall(&root, COMPONENT.into()).map(|()| Value::Null),
-        _ => {
-            let version = id
-                .strip_prefix(REMOVE_VERSION)
-                .ok_or_else(|| format!("Unknown MAKO control: {id}"))?;
-            versions::remove_backup(&root, COMPONENT.into(), version.into()).map(|()| Value::Null)
-        }
     }
 }

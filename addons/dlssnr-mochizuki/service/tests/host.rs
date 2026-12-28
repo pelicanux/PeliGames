@@ -7,6 +7,14 @@ use peligames_addon_kit::{
 };
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, time::Duration};
+
+/// The same one that the service was built with.
+const MANIFEST: &str = if cfg!(feature = "native-ui") {
+    include_str!("../../manifest.native.json")
+} else {
+    include_str!("../../manifest.json")
+};
+
 struct Fixture {
     root: PathBuf,
     store: Store,
@@ -36,8 +44,13 @@ impl Fixture {
             "export function createAddon() {return {}};",
         )
         .unwrap();
+        fs::write(
+            payload.join("ui/index.native.json"),
+            include_str!("../../ui/index.native.json"),
+        )
+        .unwrap();
         fs::write(payload.join("LICENSE"), include_str!("../../LICENSE")).unwrap();
-        let manifest: Manifest = serde_json::from_str(include_str!("../../manifest.json")).unwrap();
+        let manifest: Manifest = serde_json::from_str(MANIFEST).unwrap();
         let bytes = package::pack(manifest, &payload).unwrap();
         let receipt = package::prepare_local(
             &self.store.packages,
@@ -110,7 +123,8 @@ async fn local_package_runs_the_real_worker_and_disabled_packages_cannot_run() {
         ..Default::default()
     });
     assert!(host.statuses().is_empty());
-    assert!(f.store.read().unwrap().addons["dlssnr-mochizuki"].versions["0.1.0"].local);
+    let version = serde_json::from_str::<Manifest>(MANIFEST).unwrap().version;
+    assert!(f.store.read().unwrap().addons["dlssnr-mochizuki"].versions[&version].local);
     assert_eq!(
         f.call(&host, "runtime.inspect", Value::Null).await.unwrap()["ready"],
         false

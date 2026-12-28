@@ -145,7 +145,7 @@ fn a_start_in_progress_blocks_changes_until_it_ends() {
         "capture.quality",
         "capture.record.primary",
         "runtime.remove",
-        "runtime.download",
+        "runtime.repair",
     ] {
         assert!(fixture.act(id, Some("light")).is_err(), "{id}");
     }
@@ -269,11 +269,11 @@ fn a_running_download_locks_the_recorder_in_every_panel_and_language() {
     let manage = |fixture: &Fixture| {
         let view = serde_json::to_value(fixture.view()).unwrap();
         let enabled = |id: &str| search(&view, &|found| found == id).unwrap()["enabled"] == true;
-        (enabled("runtime.download"), enabled("runtime.remove"))
+        (enabled("runtime.repair"), enabled("runtime.remove"))
     };
     assert_eq!(manage(&fixture), (false, false));
     let refused = |fixture: &Fixture, id: &str| fixture.act(id, None).unwrap_err().message;
-    for id in ["runtime.download", "runtime.remove", "capture.stop.primary"] {
+    for id in ["runtime.repair", "runtime.remove", "capture.stop.primary"] {
         let message = refused(&fixture, id);
         assert_eq!(message, "Espere terminar o que o gravador já está fazendo.");
     }

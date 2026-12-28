@@ -1,6 +1,7 @@
 //! Native interface: which tabs exist, when they are locked and where each action goes.
 mod advanced;
 mod apply;
+mod downloads;
 mod draft;
 mod fields;
 mod game;
@@ -20,13 +21,15 @@ use crate::{error, Service};
 use game::Game;
 use peligames_addon_kit::{
     native_ui::{self as ui, Category, Control, Section, SwitchStyle, View},
-    protocol::{RpcError, TransferProgress},
+    protocol::RpcError,
 };
 use peligames_mako::Failure;
-use serde_json::{json, Value};
-use std::{future::Future, path::Path, sync::Arc};
+use serde_json::Value;
+use std::path::Path;
 
 const TITLE: &str = "MAKO";
+/// While something is downloaded or checked.
+const REFRESH_MS: u64 = 1000;
 const PROJECT: &str = "https://github.com/eugeniosegala/MAKO";
 
 /// Errors stay as codes of the core until they leave the service, where they are translated.
@@ -45,6 +48,11 @@ pub(super) fn view(
 
 fn build(service: &Service, root: &Path, t: Text, context: &ui::Context) -> Result<View, String> {
     let game = Game::inspect(&service.drafts, root, context)?;
+    if game.is_none() {
+        downloads::check_if_old(service, root);
+    }
+    // Asked before reading the versions: what ends in between is shown by one more view.
+    let running = service.activity.running();
     let mut view = View {
         title: TITLE.into(),
         ..Default::default()
@@ -58,7 +66,9 @@ fn build(service: &Service, root: &Path, t: Text, context: &ui::Context) -> Resu
         view.select_category = service.drafts.take_jump(&game.key).map(str::to_owned);
         view.categories = game_tabs(t, &game);
     }
-    view.categories.push(management::tab(t, root)?);
+    let management = management::tab(service, t, &context.language, root)?;
+    view.categories.push(management);
+    view.refresh_ms = running.then_some(REFRESH_MS);
     Ok(view)
 }
 
@@ -111,6 +121,9 @@ fn route(
     id: &str,
     value: &str,
 ) -> Outcome {
+    if downloads::cancel(service, id) {
+        return Ok(Value::Null);
+    }
     let game = Game::inspect(&service.drafts, root, context)?;
     if let Some(game) = &game {
         if reset::dismiss(service, game, id) {
@@ -119,7 +132,7 @@ fn route(
     }
     service.jobs.idle().map_err(|_| Failure::Busy)?;
     if id.starts_with("runtime.") {
-        return management::action(service, root, t, game.as_ref(), id);
+        return downloads::action(service, root, t, game.as_ref(), id);
     }
     let game = game.ok_or("Missing game")?;
     match id.split('.').next() {
@@ -127,24 +140,6 @@ fn route(
         Some("game") => game_view::action(service, root, &game, id, value),
         _ => apply::change(service, root, &game, id, value),
     }
-}
-
-type Report = Arc<dyn Fn(TransferProgress) + Send + Sync>;
-
-/// Runs in the background; the host follows it and applies its result.
-fn job<F, Fut>(service: &Service, t: Text, work: F) -> Outcome
-where
-    F: FnOnce(Report) -> Fut,
-    Fut: Future<Output = Outcome> + Send + 'static,
-{
-    let id = service
-        .jobs
-        .start(&service.runtime, |report| {
-            let work = work(report);
-            async move { work.await.map_err(|e| t.explain(&e)) }
-        })
-        .map_err(|_| Failure::Busy)?;
-    Ok(json!({"job": id}))
 }
 
 fn category(id: &str, label: &str, icon: &str, hint: &str) -> Category {

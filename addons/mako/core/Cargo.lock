@@ -715,7 +715,7 @@ dependencies = [
  "peligames-archive",
  "peligames-mangohud-layers",
  "peligames-mod-config",
- "reqwest",
+ "peligames-web-origin",
  "serde",
  "serde_json",
  "sha2",
@@ -740,6 +740,14 @@ name = "peligames-mod-config"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "peligames-web-origin"
+version = "0.1.0"
+dependencies = [
+ "peligames-addon-kit",
+ "reqwest",
 ]
 
 [[package]]

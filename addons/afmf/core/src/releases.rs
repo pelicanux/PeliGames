@@ -1,7 +1,14 @@
 use crate::runtime::RELEASE;
+use peligames_addon_kit::managed::Origin;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::Arc};
+
+pub const CATALOG: &str =
+    "https://api.github.com/repos/serialexperimentslainnnn/afmf-linux/releases?per_page=30";
+const LIMIT: u64 = 2 * 1024 * 1024;
+/// For how long an answer counts, in seconds.
+const RECENT: u64 = 6 * 60 * 60;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Release {
@@ -54,17 +61,29 @@ pub fn parse(value: &serde_json::Value) -> Option<Release> {
         })
         .max_by_key(|r| version(&r.version))
 }
-pub fn latest(root: &Path) -> Release {
-    if peligames_addon_kit::files::check_directory(root).is_err() {
-        return builtin();
+fn cached(root: &Path) -> Option<Cached> {
+    peligames_addon_kit::files::check_directory(root).ok()?;
+    let bytes = fs::read(root.join("afmf/release.json")).ok()?;
+    if bytes.len() as u64 > LIMIT {
+        return None;
     }
-    fs::read(root.join("afmf/release.json"))
-        .ok()
-        .filter(|bytes| bytes.len() <= 2 * 1024 * 1024)
-        .and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok())
+    let cached = serde_json::from_slice::<Cached>(&bytes).ok()?;
+    valid(&cached.release).then_some(cached)
+}
+pub fn latest(root: &Path) -> Release {
+    cached(root)
         .map(|cached| cached.release)
-        .filter(|release| valid(release) && version(&release.version) >= version(RELEASE.0))
+        .filter(|release| version(&release.version) >= version(RELEASE.0))
         .unwrap_or_else(builtin)
+}
+/// When the project answered for the last time, in seconds since 1970.
+pub fn checked(root: &Path) -> Option<u64> {
+    cached(root).map(|cached| cached.checked)
+}
+/// The last answer is recent enough not to ask again. A date in the future means a changed clock.
+pub fn recent(root: &Path) -> bool {
+    let age = checked(root).and_then(|checked| now().checked_sub(checked));
+    age.is_some_and(|age| age < RECENT)
 }
 fn now() -> u64 {
     std::time::SystemTime::now()
@@ -72,48 +91,21 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-pub async fn check(root: &Path, force: bool) -> Result<Release, String> {
+pub async fn check(origin: &dyn Origin, root: &Path, force: bool) -> Result<Release, String> {
     peligames_addon_kit::files::check_directory(root)?;
     peligames_addon_kit::files::check_directory(&root.join("afmf"))?;
-    let path = root.join("afmf/release.json");
-    if !force {
-        if let Some(cached) = fs::read(&path)
-            .ok()
-            .filter(|bytes| bytes.len() <= 2 * 1024 * 1024)
-            .and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok())
-            .filter(|c| valid(&c.release) && now().saturating_sub(c.checked) < 21600)
-        {
-            return Ok(cached.release);
-        }
+    if !force && recent(root) {
+        return Ok(latest(root));
     }
-    let mut response = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent("PeliGames-AFMF")
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(
-            "https://api.github.com/repos/serialexperimentslainnnn/afmf-linux/releases?per_page=30",
-        )
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len() + chunk.len() > 2 * 1024 * 1024 {
-            return Err("Release catalog exceeds limit".into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let mut release = parse(&serde_json::from_slice(&bytes).map_err(|e| e.to_string())?)
+    let answer = origin.get(CATALOG, LIMIT, Arc::new(|_, _| {})).await?;
+    let mut release = parse(&serde_json::from_slice(&answer.content).map_err(|e| e.to_string())?)
         .ok_or("No verified official AFMF release found")?;
     if version(&release.version) < version(RELEASE.0) {
         release = builtin();
     }
     fs::create_dir_all(root.join("afmf")).map_err(|e| e.to_string())?;
     peligames_mod_config::write_atomic_bytes(
-        &path,
+        &root.join("afmf/release.json"),
         &serde_json::to_vec(&Cached {
             checked: now(),
             release: release.clone(),

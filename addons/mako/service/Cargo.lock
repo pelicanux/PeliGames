@@ -766,7 +766,7 @@ dependencies = [
  "peligames-archive",
  "peligames-mangohud-layers",
  "peligames-mod-config",
- "reqwest",
+ "peligames-web-origin",
  "serde",
  "serde_json",
  "sha2",
@@ -777,13 +777,17 @@ dependencies = [
 
 [[package]]
 name = "peligames-mako-service"
-version = "0.1.0"
+version = "0.3.2"
 dependencies = [
  "peligames-addon-kit",
  "peligames-mako",
+ "peligames-web-origin",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tokio",
+ "xz2",
 ]
 
 [[package]]
@@ -800,6 +804,14 @@ name = "peligames-mod-config"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "peligames-web-origin"
+version = "0.1.0"
+dependencies = [
+ "peligames-addon-kit",
+ "reqwest",
 ]
 
 [[package]]

@@ -1,8 +1,6 @@
 //! Recorder session, in-game bridge and long operations shared by every entry point.
-use peligames_addon_kit::{
-    jobs::Jobs,
-    protocol::{RpcError, TransferProgress},
-};
+use crate::recorder::Source;
+use peligames_addon_kit::{jobs::Jobs, protocol::RpcError};
 use peligames_gpu_screen_recorder::{
     capture::{self, library::Details, CaptureManager, CaptureOptions, CaptureStatus},
     capture_overlay::Bridge,
@@ -13,8 +11,6 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
-
-const PACKAGE_LIMIT: u64 = 80 * 1024 * 1024;
 
 pub(crate) fn error(message: impl ToString) -> RpcError {
     RpcError {
@@ -31,6 +27,7 @@ pub(crate) struct Service {
     pub(crate) events: Arc<Mutex<Vec<Value>>>,
     pub(crate) runtime: tokio::runtime::Runtime,
     pub(crate) jobs: Jobs,
+    pub(crate) recorder: Source,
     #[cfg(feature = "native-ui")]
     pub(crate) native: crate::native::State,
 }
@@ -47,6 +44,7 @@ impl Service {
                 .build()
                 .unwrap(),
             jobs: Default::default(),
+            recorder: Default::default(),
             #[cfg(feature = "native-ui")]
             native: Default::default(),
         }
@@ -148,17 +146,17 @@ impl Service {
         Ok(json!({"job":id}))
     }
 
-    /// Downloads and unpacks the pinned recorder. `finish` sees the outcome before the job ends.
-    pub(crate) fn download_runtime(
-        &self,
-        finish: impl FnOnce(Result<Value, String>) -> Result<Value, String> + Send + 'static,
-    ) -> Result<Value, RpcError> {
+    /// Downloads and unpacks the pinned recorder.
+    pub(crate) fn download_runtime(&self) -> Result<Value, RpcError> {
         if !self.idle() {
             return Err(error("Stop the active capture first"));
         }
-        let manager = self.manager.clone();
+        let (manager, recorder) = (self.manager.clone(), self.recorder.clone());
         let id = self.jobs.start(&self.runtime, move |progress| async move {
-            finish(fetch_runtime(manager, progress).await)
+            let package = recorder.fetch(progress.clone()).await?;
+            let active = move || manager.status().phase != "idle";
+            recorder.keep(package, progress, active).await?;
+            serde_json::to_value(capture_runtime::status()?).map_err(|e| e.to_string())
         })?;
         Ok(json!({"job":id}))
     }
@@ -171,58 +169,6 @@ impl Drop for Service {
         }
         self.manager.shutdown();
     }
-}
-
-async fn fetch_runtime(
-    manager: Arc<CaptureManager>,
-    progress: Arc<dyn Fn(TransferProgress) + Send + Sync>,
-) -> Result<Value, String> {
-    let mut response = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(180))
-        .build()
-        .map_err(|e| e.to_string())?
-        .get(capture_runtime::URL)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    let total = response.content_length();
-    if total.is_some_and(|n| n > PACKAGE_LIMIT) {
-        return Err("Recorder package too large".into());
-    }
-    let mut bytes = vec![];
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if (bytes.len() + chunk.len()) as u64 > PACKAGE_LIMIT {
-            return Err("Recorder package too large".into());
-        }
-        bytes.extend_from_slice(&chunk);
-        progress(TransferProgress {
-            phase: "downloading",
-            downloaded: bytes.len() as u64,
-            total,
-        });
-    }
-    tokio::task::spawn_blocking(move || {
-        let state = capture_runtime::install_bytes(
-            &bytes,
-            |p| {
-                progress(TransferProgress {
-                    phase: if p.phase == "installed" {
-                        "complete"
-                    } else {
-                        p.phase
-                    },
-                    downloaded: p.downloaded,
-                    total: p.total,
-                })
-            },
-            || manager.status().phase != "idle",
-        )?;
-        serde_json::to_value(state).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Cached thumbnail of a clip, embedded so that the interface needs no file access.

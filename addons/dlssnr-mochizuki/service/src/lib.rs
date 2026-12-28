@@ -80,8 +80,6 @@ impl Service {
     fn dispatch(&self, method: &str, root: PathBuf, request: Value) -> Result<Value, RpcError> {
         if [
             "runtime.inspect",
-            "runtime.check",
-            "runtime.download",
             "runtime.remove",
         ]
         .contains(&method)
@@ -91,22 +89,6 @@ impl Service {
         }
         match method {
             "runtime.inspect" => encode(runtime::state(&root).map_err(error)?),
-            "runtime.check" => {
-                let id = self.jobs.start(&self.runtime, |_| async move {
-                    runtime::latest()
-                        .await
-                        .map(|text| Value::String(bounded(text)))
-                        .map_err(bounded)
-                })?;
-                Ok(json!({"job":id}))
-            }
-            "runtime.download" => {
-                let id = self.jobs.start(&self.runtime, move |progress| async move {
-                    serde_json::to_value(runtime::download(root, progress).await?)
-                        .map_err(|e| e.to_string())
-                })?;
-                Ok(json!({"job":id}))
-            }
             "runtime.import" | "model.import" | "model.extract" => {
                 let source: Source = decode(request)?;
                 let method = method.to_owned();

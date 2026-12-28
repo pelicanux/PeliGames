@@ -92,7 +92,7 @@ impl Service {
                 self.jobs.idle()?;
                 encode(capture_runtime::remove(|| !self.idle()))
             }
-            "runtime.download" => self.download_runtime(|outcome| outcome),
+            "runtime.download" => self.download_runtime(),
             "job.inspect" => encode(
                 self.jobs
                     .status(p["id"].as_u64().unwrap_or_default())

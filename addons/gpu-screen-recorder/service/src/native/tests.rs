@@ -1,3 +1,4 @@
+mod downloads;
 mod recording;
 mod settings;
 mod videos;
@@ -65,6 +66,7 @@ impl Fixture {
         }));
         native.runtime.answer(Ok(RuntimeStatus {
             installed: installed && ipc,
+            stored: (installed && ipc).then(|| "6.1.4".into()),
             version: "6.1.4",
             source: "",
             bytes: 43_000_000,
@@ -187,7 +189,7 @@ pub(super) fn json(value: &impl serde::Serialize) -> String {
 #[test]
 fn a_missing_recorder_opens_the_only_required_step_and_continues_to_the_capture_tab() {
     let mut fixture = Fixture::new();
-    for (ipc, title) in [(false, "Falta baixar o gravador"), (true, "é antigo")] {
+    for (ipc, title) in [(false, "Não instalado"), (true, "é antigo")] {
         // An installed recorder without remote controls is the outdated one.
         fixture.recorder(ipc, false);
         let view = fixture.view();

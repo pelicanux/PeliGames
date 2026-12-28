@@ -708,7 +708,6 @@ dependencies = [
  "peligames-archive",
  "peligames-mangohud-layers",
  "peligames-mod-config",
- "reqwest",
  "semver",
  "serde",
  "serde_json",
@@ -718,14 +717,18 @@ dependencies = [
 
 [[package]]
 name = "peligames-afmf-service"
-version = "0.1.0"
+version = "0.2.2"
 dependencies = [
  "peligames-addon-kit",
  "peligames-afmf",
  "peligames-mangohud-layers",
+ "peligames-web-origin",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tokio",
+ "xz2",
 ]
 
 [[package]]
@@ -750,6 +753,14 @@ name = "peligames-mod-config"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "peligames-web-origin"
+version = "0.1.0"
+dependencies = [
+ "peligames-addon-kit",
+ "reqwest",
 ]
 
 [[package]]
@@ -919,8 +930,6 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
- "serde",
- "serde_json",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",

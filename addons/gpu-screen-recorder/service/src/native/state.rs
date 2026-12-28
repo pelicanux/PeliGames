@@ -1,5 +1,6 @@
 //! What the screens remember between two views.
 use super::{clips::Clips, game::Game, more::Level, probe::Probe, refusal::Refusal, start::Start};
+use peligames_addon_kit::managed::Activity;
 use peligames_gpu_screen_recorder::{
     capture::{
         self,
@@ -40,6 +41,7 @@ struct Visit {
 pub(crate) struct State {
     pub(super) support: Probe<CaptureSupport>,
     pub(super) runtime: Probe<RuntimeStatus>,
+    pub(super) activity: Activity,
     pub(crate) start: Start,
     pub(super) clips: Clips,
     pub(super) refusal: Refusal,
