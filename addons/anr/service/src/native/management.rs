@@ -1,19 +1,16 @@
 //! What is downloaded, shared by every game: ANR and the optional recorder.
 use super::{
     Screen,
-    controls::{button, card, danger, folder, note, row, section},
-    record,
+    controls::{note, section},
+    downloads, record,
 };
 use crate::component::Package;
-use peligames_addon_kit::native_ui::{Control, Section, StatusTone};
+use peligames_addon_kit::{
+    managed::Component,
+    native_ui::{Control, Section},
+};
 
 pub(super) const ID: &str = "management";
-pub(super) const DOWNLOAD_ANR: &str = "management.anr.download.primary";
-pub(super) const REFRESH_ANR: &str = "management.anr.refresh";
-pub(super) const REMOVE_ANR: &str = "management.anr.remove";
-pub(super) const DOWNLOAD_RECORDER: &str = "management.recorder.download";
-pub(super) const REFRESH_RECORDER: &str = "management.recorder.refresh";
-pub(super) const REMOVE_RECORDER: &str = "management.recorder.remove";
 pub(super) const VIEWER: &str = "management.viewer";
 
 const LINKS: [(&str, &str); 2] = [
@@ -23,22 +20,26 @@ const LINKS: [(&str, &str); 2] = [
 
 pub(super) fn sections(screen: &Screen, in_game: bool) -> Vec<Section> {
     let t = screen.t;
-    let mut main = Vec::new();
-    if Package::Anr.ready(screen.root) {
-        main.push(anr(screen));
-        if !in_game {
-            main.push(note(t.get("hub_hint")));
-        }
-    } else {
-        main.push(card(
-            "download",
-            StatusTone::Accent,
-            t.get("missing"),
-            t.get("missing_hint"),
-            Some(button(DOWNLOAD_ANR, t.get("download"), true)),
-        ));
+    let mut main = vec![package(
+        screen,
+        Package::Anr,
+        ["title", "anr_text", "repair_anr", "remove_anr_confirm"],
+        Vec::new(),
+    )];
+    if !in_game && Package::Anr.ready(screen.root) {
+        main.push(note(t.get("hub_hint")));
     }
-    main.push(recorder(screen));
+    main.push(package(
+        screen,
+        Package::Recorder,
+        [
+            "recorder",
+            "recorder_text",
+            "repair_recorder",
+            "remove_recorder_confirm",
+        ],
+        record::tools(screen, VIEWER),
+    ));
     let links = LINKS.map(|(label, url)| Control::Link {
         label: t.get(label).into(),
         url: url.into(),
@@ -51,95 +52,33 @@ pub(super) fn sections(screen: &Screen, in_game: bool) -> Vec<Section> {
     ]
 }
 
-fn anr(screen: &Screen) -> Control {
-    let t = screen.t;
-    let rows = stored(
-        screen,
-        Package::Anr,
-        [REFRESH_ANR, REMOVE_ANR],
-        "remove_anr_confirm",
-    );
-    package(
-        screen,
-        Package::Anr,
-        "hub-neural",
-        [t.get("title"), t.get("anr_text")],
-        rows,
-    )
-}
-
-fn recorder(screen: &Screen) -> Control {
-    let t = screen.t;
-    let mut rows = if Package::Recorder.ready(screen.root) {
-        stored(
-            screen,
-            Package::Recorder,
-            [REFRESH_RECORDER, REMOVE_RECORDER],
-            "remove_recorder_confirm",
-        )
-    } else {
-        let download = button(DOWNLOAD_RECORDER, t.get("download"), true);
-        vec![row(
-            t.get("recorder_download"),
-            t.get("recorder_download_hint"),
-            download,
-        )]
-    };
-    rows.extend(record::tools(screen, VIEWER));
-    package(
-        screen,
-        Package::Recorder,
-        "connection-platform",
-        [t.get("recorder"), t.get("recorder_text")],
-        rows,
-    )
-}
-
 fn package(
     screen: &Screen,
     package: Package,
-    icon: &str,
-    [title, subtitle]: [&str; 2],
-    body: Vec<Control>,
+    texts: [&'static str; 4],
+    details: Vec<Control>,
 ) -> Control {
-    let version = package
+    let [title, text, repair_question, remove_question] = texts.map(|key| screen.t.get(key));
+    let versions = screen.versions.as_ref();
+    let installed = package
         .ready(screen.root)
-        .then(|| package.version(screen.root))
-        .flatten();
-    Control::FormCard {
-        heading: Box::new(Control::IconHeading {
-            icon: icon.into(),
-            title: title.into(),
-            subtitle: subtitle.into(),
-            actions: Vec::new(),
-        }),
-        badge: version.unwrap_or_default(),
-        body,
+        .then(|| package.version(screen.root).unwrap_or_default());
+    let id = downloads::component(package);
+    Component {
+        id,
+        language: screen.t.language(),
+        title,
+        text,
+        installed: installed.as_deref(),
+        latest: versions
+            .and_then(|own| own.latest.get(package.name()))
+            .map(String::as_str),
+        checked: versions.map(|own| own.checked),
+        status: screen.activity.status(id),
+        folder: &package.folder(screen.root),
+        repair_question,
+        remove_question,
+        details,
     }
-}
-
-fn stored(
-    screen: &Screen,
-    package: Package,
-    [refresh, remove]: [&str; 2],
-    question: &'static str,
-) -> Vec<Control> {
-    let t = screen.t;
-    vec![
-        row(
-            t.get("refresh"),
-            t.get("refresh_hint"),
-            button(refresh, t.get("download"), true),
-        ),
-        row(
-            t.get("folder"),
-            "",
-            folder(t.get("open"), package.folder(screen.root)),
-        ),
-        row(
-            t.get("remove_package"),
-            t.get("remove_package_hint"),
-            danger(remove, t.get("remove"), true, t.get(question)),
-        ),
-    ]
+    .card()
 }
