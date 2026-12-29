@@ -2,9 +2,11 @@
 use super::{
     FullScreen,
     library::RECENTS,
+    lift::{Frame, ROOM},
     metrics::{BODY, CAPTION, Metrics, SMALL},
 };
 use crate::{
+    scene_bridge::{CoverSurface, paint_cover_scene},
     screens::library::{artwork, status_badge},
     state::Shell,
     widgets::{focus_nav::Target, icons::icon_colored, palette},
@@ -12,16 +14,17 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;
 
-const RADIUS: f32 = 14.;
+pub(super) const RADIUS: f32 = 14.;
 
 /// What is drawn of a game, already read from the shell.
 pub(super) struct Card {
     id: SharedString,
     area: Bounds<Pixels>,
-    focused: bool,
+    pub focused: bool,
     name: String,
     caption: String,
     art: Option<AnyElement>,
+    lifted: Option<Frame>,
     favorite: bool,
     badge: Option<Div>,
 }
@@ -30,15 +33,16 @@ impl FullScreen {
     pub(super) fn card(
         &self,
         s: &Shell,
-        game: usize,
+        index: usize,
         target: Target,
         banner: Size<Pixels>,
         metrics: &Metrics,
         cx: &App,
     ) -> Card {
-        let game: &LibraryGame = &s.games[game];
+        let game: &LibraryGame = &s.games[index];
         let radius = metrics.px(RADIUS);
-        let art = if target.group == RECENTS {
+        let recent = target.group == RECENTS;
+        let art = if recent {
             banner_picture(s, game, radius, banner)
         } else {
             let (width, height) = (target.area.size.width.into(), target.area.size.height.into());
@@ -50,6 +54,7 @@ impl FullScreen {
             name: game.info.name.clone(),
             caption: s.library_played(game),
             art,
+            lifted: (!recent).then(|| s.scene.frame(index, CoverSurface::FullScreen)).flatten(),
             favorite: game.favorite,
             badge: status.map(|key| {
                 let label = s.i18n.section("gameExecution", key);
@@ -71,15 +76,24 @@ impl FullScreen {
         let colors = palette(cx);
         let banner = card.id.starts_with(RECENTS);
         let radius = metrics.px(RADIUS);
+        let pose = card.lifted.as_ref().map(|(_, pose)| *pose).unwrap_or_default();
+        let room = ROOM * pose.hover;
+        // The mark of a favorite goes with its corner of the cover.
+        let corner = size(card.area.size.width, card.area.size.height) / metrics.scale / 2.;
+        let mark = pose.project_offset(f32::from(corner.width) - 23., 23. - f32::from(corner.height));
         let picture = div()
             .relative()
             .size_full()
             .rounded(radius)
-            .bg(colors.card2)
-            .map(|d| match card.art {
-                Some(art) => d.child(art),
-                None if banner => d,
-                None => d.child(artwork::generic_cover(radius)),
+            .map(|d| match (card.lifted, card.art) {
+                (Some((image, _)), _) => d.child(
+                    canvas(|_, _, _| (), move |area, _, window, _| paint_cover_scene(window, area, image))
+                        .absolute()
+                        .inset_0(),
+                ),
+                (None, Some(art)) => d.bg(colors.card2).child(art),
+                (None, None) if banner => d.bg(colors.card2),
+                (None, None) => d.child(artwork::generic_cover(radius)),
             })
             .when(banner, |d| {
                 d.child(
@@ -123,8 +137,8 @@ impl FullScreen {
                             move || selector
                         })
                         .absolute()
-                        .top(metrics.px(8.))
-                        .right(metrics.px(8.))
+                        .top(metrics.px(8. + mark.1))
+                        .right(metrics.px(8. - mark.0))
                         .size(metrics.px(30.))
                         .rounded_full()
                         .flex()
@@ -146,12 +160,12 @@ impl FullScreen {
                     .flex()
                     .child(badge)
             }));
-        self.target(card.id, card.area, card.focused, RADIUS, picture, metrics, cx)
+        self.target_with_room(card.id, card.area, card.focused, (RADIUS, room), picture, metrics, cx)
             .when(!banner, |d| {
                 d.child(
                     div()
                         .absolute()
-                        .top(card.area.size.height + metrics.px(8.))
+                        .top(card.area.size.height + metrics.px(8. + room))
                         .w_full()
                         .h(px(name_height) - metrics.px(8.))
                         .truncate()

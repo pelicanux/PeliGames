@@ -2,7 +2,7 @@
 use super::{
     FullScreen,
     cards::banner_picture,
-    carousel::{Carousel, Strip, TURN},
+    carousel::{self, Carousel, Strip, TURN},
     layout::Layout,
     metrics::{CONTROL, HEADER, MARGIN, Metrics, SECTION},
     motion::Glide,
@@ -10,7 +10,7 @@ use super::{
     spotlight::Spotlight,
 };
 use crate::{
-    screens::library::model,
+    screens::library::{artwork, model},
     widgets::{
         focus_nav::{FocusNav, Target},
         icons::loading_ring,
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 pub(super) const ADD_GAMES: &str = "full-screen-add-games";
 pub(super) const RECENTS: &str = "recent";
-const COVERS: &str = "cover";
+pub(super) const COVERS: &str = "cover";
 const GLIDE: Duration = Duration::from_millis(160);
 
 #[derive(Default)]
@@ -35,6 +35,8 @@ pub(super) struct Library {
     /// The focus came from the mouse. What is under it is already in view; moving it would
     /// change the target.
     pub pointed: bool,
+    /// Where the mouse is, until a key moves the focus.
+    pub pointer: Option<Point<Pixels>>,
     carousel: Carousel,
     spotlight: Spotlight,
 }
@@ -47,7 +49,7 @@ impl Library {
         Some(identity.to_owned())
     }
 
-    fn offset(&self) -> f32 {
+    pub fn offset(&self) -> f32 {
         -f32::from(self.scroll.offset().y)
     }
 
@@ -136,9 +138,21 @@ impl FullScreen {
         targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| {
             Target { id: id(COVERS, game), group: COVERS, area }
         }));
+        let before = library.nav.current().cloned();
         library.nav.sync(targets.clone());
-        let lit = library.nav.current().filter(|target| target.group == RECENTS);
-        library.spotlight.show(lit.map(|target| &target.id), reduced, now);
+        if library.nav.current() != before.as_ref() {
+            // What the shell lifts is the focus of the last frame.
+            window.request_animation_frame();
+        }
+        let banner = carousel::chosen_size(metrics);
+        let identity = library.focused_game().map(SharedString::from);
+        let lit = identity.and_then(|identity| {
+            let game = &s.games[s.game_index(&identity)?];
+            let source = s.recent_banner(game)?;
+            let ready = artwork::is_ready(source, banner.width.into(), banner.height.into(), true);
+            Some((identity, ready))
+        });
+        library.spotlight.show(lit.as_ref().map(|(id, ready)| (id, *ready)), reduced, now);
         let scrolling = library.follow(&layout, metrics, reduced, now);
         library.pointed = false;
         if scrolling || library.carousel.moving(now) || library.spotlight.moving(now) {
@@ -149,18 +163,18 @@ impl FullScreen {
             target.area = library.carousel.area(index, now).unwrap_or(target.area);
         }
         let (scroll, view) = (library.offset(), metrics.body_height());
-        let banner = layout.strip.map_or(Size::default(), |strip| strip.chosen_size());
         let spotlight = self.library.spotlight.element(metrics, banner, now, |id| {
-            let game = recents[recent_ids.iter().position(|recent| recent == id)?];
-            banner_picture(s, &s.games[game], px(0.), banner)
+            banner_picture(s, &s.games[s.game_index(id)?], px(0.), banner)
         });
-        let cards: Vec<_> = recents
+        let mut cards: Vec<_> = recents
             .iter()
             .chain(&games)
             .zip(targets)
             .filter(|(_, target)| layout.shows(target.area, scroll, view))
             .map(|(&game, target)| self.card(s, game, target, banner, metrics, cx))
             .collect();
+        // Over its neighbours, for its light to reach them.
+        cards.sort_by_key(|card| card.focused);
         let title = |label: String, top: f32| {
             div()
                 .absolute()
@@ -199,6 +213,10 @@ impl FullScreen {
             .track_scroll(&self.library.scroll)
             .on_scroll_wheel(cx.listener(|s, _, _, cx| {
                 s.library.glide = None;
+                cx.notify();
+            }))
+            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
+                s.library.pointer = Some(event.position);
                 cx.notify();
             }))
             .child(content);

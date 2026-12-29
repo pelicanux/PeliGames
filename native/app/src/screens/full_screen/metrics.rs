@@ -4,7 +4,7 @@ use gpui::{Pixels, Size, px};
 /// Space around the content.
 pub(super) const MARGIN: f32 = 40.;
 pub(super) const HEADER: f32 = 76.;
-pub(super) const HINTS: f32 = 60.;
+pub(super) const HINTS: f32 = 42.;
 pub(super) const TITLE: f32 = 28.;
 pub(super) const SECTION: f32 = 20.;
 pub(super) const BODY: f32 = 17.;

@@ -47,7 +47,7 @@ fn the_option_turns_the_sounds_off_and_on_and_is_remembered(cx: &mut TestAppCont
     };
     assert!(saved(&mut mode), "they start on");
     let heard = listen(&mut mode);
-    mode.press("escape down");
+    mode.press("escape");
     assert_eq!(mode.focused(), "full-screen-sounds");
     assert!(mode.shows("full-screen-switch-on"));
     heard.borrow_mut().clear();
@@ -56,7 +56,7 @@ fn the_option_turns_the_sounds_off_and_on_and_is_remembered(cx: &mut TestAppCont
     mode.press("escape right right enter escape");
     assert!(heard.borrow().is_empty(), "{:?}", heard.borrow());
 
-    mode.press("escape down enter");
+    mode.press("escape enter");
     assert!(mode.shows("full-screen-switch-on") && saved(&mut mode));
     assert_eq!(*heard.borrow(), [Confirm], "turning them on is already heard");
 }

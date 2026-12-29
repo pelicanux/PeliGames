@@ -1,7 +1,7 @@
 {
   "title": "Full screen",
   "options": "Options",
-  "to_window": "Back to the window",
+  "exit": "Exit full screen",
   "empty": "Your library is empty.",
   "searching": "Looking for your games…",
   "add_games": "Add games",

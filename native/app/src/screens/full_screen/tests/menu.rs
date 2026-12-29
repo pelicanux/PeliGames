@@ -7,6 +7,7 @@ use peligames_desktop::dock::{App, Entry, Group};
 const MENU: &str = "full-screen-menu";
 const BRAND: &str = "full-screen-brand";
 const SHORTCUTS: &str = "full-screen-menu-shortcuts";
+const EXIT: &str = "full-screen-exit";
 const LIBRARY: &str = "full-screen-menu-Library";
 
 /// What each press of `key` puts in focus, until the edge.
@@ -66,6 +67,7 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     });
     let mut expected = vec![SHORTCUTS.to_owned()];
     expected.extend(ids(pinned));
+    expected.push(EXIT.to_owned());
     mode.press("f10");
     assert_eq!(walk(&mut mode, "down"), expected);
 
@@ -75,7 +77,7 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     let shown = mode.shell.read_with(mode.cx, |shell, _| shell.dock_entries());
     mode.press("f10");
     if shown.len() == 3 {
-        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub])].concat();
+        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub]), vec![EXIT.to_owned()]].concat();
         assert_eq!(walk(&mut mode, "down"), expected, "a sidebar the person arranged");
     }
 }
@@ -86,6 +88,7 @@ fn the_shortcuts_hold_what_the_sidebar_leaves_out(cx: &mut TestAppContext) {
     let unpinned = mode.shell.read_with(mode.cx, |shell, _| shell.dock_unpinned());
     assert!(!unpinned.is_empty());
     mode.press("f10 enter");
+    assert!(!mode.shows(EXIT), "the way out is in the menu, one step back");
     assert_eq!(walk(&mut mode, "down"), ids(unpinned));
     mode.press("escape");
     assert_eq!(mode.focused(), SHORTCUTS, "back in the menu");
@@ -126,4 +129,33 @@ fn the_focus_of_the_menu_is_always_in_view(cx: &mut TestAppContext) {
         assert!(area.top() >= panel.top() && area.bottom() <= panel.bottom(), "{selector}");
         mode.press("escape");
     }
+}
+
+#[gpui::test]
+fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-menu-exit", games(8, 0), cx);
+    let every = App::ALL.map(Entry::App).to_vec();
+    mode.change(|shell, _| shell.preferences.dock.entries = every);
+    for (width, height) in [(960., 640.), (1280., 800.)] {
+        mode.cx.simulate_resize(size(px(width), px(height)));
+        mode.press("f10");
+        let hints = mode.cx.debug_bounds("full-screen-hints").unwrap();
+        assert!(mode.cx.debug_bounds(EXIT).unwrap().bottom() <= hints.top());
+        mode.press("escape");
+    }
+    mode.press("f10");
+    walk(&mut mode, "down");
+    assert_eq!(mode.focused(), EXIT);
+    assert_ring_around(&mut mode, EXIT);
+    mode.press("enter");
+    assert!(!mode.active());
+
+    mode.wait(1_000);
+    mode.press("f11 enter");
+    let more = crate::screens::full_screen::game::MORE;
+    click(mode.cx, more);
+    assert!(mode.visiting());
+    mode.press("f10");
+    click(mode.cx, EXIT);
+    assert!(!mode.active() && matches!(mode.route(), Route::Game(_)), "the page stays open");
 }

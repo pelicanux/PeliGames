@@ -12,6 +12,7 @@ mod host;
 mod input;
 mod layout;
 mod library;
+mod lift;
 mod menu;
 mod metrics;
 mod motion;
@@ -223,8 +224,14 @@ impl FullScreen {
 
     fn run(&mut self, command: Command, cx: &mut Context<Self>) {
         match command {
-            Command::Move(direction) => self.move_focus(cx, |nav| nav.step(direction)),
-            Command::Cycle { backwards } => self.move_focus(cx, |nav| nav.cycle(backwards)),
+            Command::Move(direction) => {
+                self.library.pointer = None;
+                self.move_focus(cx, |nav| nav.step(direction));
+            }
+            Command::Cycle { backwards } => {
+                self.library.pointer = None;
+                self.move_focus(cx, |nav| nav.cycle(backwards));
+            }
             Command::Confirm => {
                 if self.confirm(cx) {
                     self.sound(Tone::Confirm, cx);
@@ -270,7 +277,6 @@ impl FullScreen {
             return self.confirm_in_menu(&id, cx);
         }
         match id.as_ref() {
-            options::TO_WINDOW => self.leave_with(Event::Leave, cx),
             options::SOUNDS => {
                 // At once, so that turning them on is already heard.
                 self.sounds = !self.sounds;

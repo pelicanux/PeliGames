@@ -1,5 +1,5 @@
 //! The menu that comes in from the left: the destinations of the sidebar of the window, in the
-//! same order and with the same names and icons.
+//! same order and with the same names and icons, and the way out of the mode under them.
 use super::{
     Event, FullScreen,
     metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
@@ -18,10 +18,13 @@ use gpui::{prelude::*, *};
 use peligames_desktop::{dock::Entry, navigation_sound::Tone};
 use std::time::{Duration, Instant};
 
+pub(super) const EXIT: &str = "full-screen-exit";
 const WIDTH: f32 = 424.;
 const PADDING: f32 = 24.;
 const GAP: f32 = 4.;
 const HEADING: f32 = 30.;
+/// Space around the way out, at the bottom.
+const FOOT: f32 = 10.;
 const SLIDE: Duration = Duration::from_millis(180);
 
 pub(super) struct Menu {
@@ -38,6 +41,7 @@ pub(super) struct Menu {
 enum Choice {
     Go(NavDestination),
     Shortcuts,
+    Leave,
 }
 
 struct Item {
@@ -77,6 +81,11 @@ impl Menu {
             return;
         };
         if self.followed.as_ref() == Some(&target.id) {
+            return;
+        }
+        if target.id == EXIT {
+            // It does not scroll with the others.
+            self.followed = Some(target.id);
             return;
         }
         let (top, bottom) = (f32::from(target.area.top()), f32::from(target.area.bottom()));
@@ -156,6 +165,7 @@ impl FullScreen {
     fn choose_in_menu(&mut self, choice: Choice, cx: &mut Context<Self>) {
         match choice {
             Choice::Go(target) => cx.emit(Event::Go(target)),
+            Choice::Leave => self.leave_with(Event::Leave, cx),
             Choice::Shortcuts => {
                 if let Some(menu) = &mut self.menu {
                     menu.shortcuts = Some(FocusNav::default());
@@ -170,6 +180,10 @@ impl FullScreen {
         let Some(shell) = self.shell.upgrade() else {
             return false;
         };
+        if id == EXIT {
+            self.choose_in_menu(Choice::Leave, cx);
+            return true;
+        }
         let shortcuts = self.menu.as_ref().is_some_and(|menu| menu.shortcuts.is_some());
         let choice = rows(shell.read(cx), shortcuts, self.visiting)
             .into_iter()
@@ -199,6 +213,15 @@ impl FullScreen {
             window.request_animation_frame();
         }
         let shown = menu.slide.value(now);
+        let exit = menu.shortcuts.is_none().then(|| Item {
+            id: EXIT.into(),
+            choice: Choice::Leave,
+            icon: "exit-fullscreen",
+            label: shell.read(cx).i18n.section("full-screen", "exit"),
+            description: String::new(),
+            badge: None,
+            selected: false,
+        });
         let rows = rows(shell.read(cx), menu.shortcuts.is_some(), self.visiting);
 
         let width = metrics.of(WIDTH - 2. * PADDING);
@@ -220,24 +243,48 @@ impl FullScreen {
             Row::Item(item) => Some(Target { id: item.id.clone(), group: "menu", area }),
             Row::Heading(_) => None,
         });
-        menu.nav().sync(targets.collect());
+        // For the directions it is after the last destination, wherever the list is scrolled to.
+        let after = Bounds::new(
+            point(metrics.px(PADDING), px(cursor)),
+            size(px(width), metrics.px(CONTROL)),
+        );
+        let last = exit.iter().map(|item| Target { id: item.id.clone(), group: "menu", area: after });
+        menu.nav().sync(targets.chain(last).collect());
         // In the mode the panel also goes under the name at the top.
         let header = (metrics.px(HEADER) - top).max(metrics.px(GAP * 2.));
-        let view = px(metrics.height) - top - bottom - header;
+        let foot = if exit.is_some() { metrics.px(CONTROL + 2. * FOOT) } else { px(0.) };
+        let view = px(metrics.height) - top - bottom - header - foot;
         menu.follow(f32::from(view));
         let focused = menu.nav().current().map(|target| target.id.clone());
         let scroll = menu.scroll.clone();
 
         let colors = palette(cx);
-        let content = rows.into_iter().zip(areas).map(|(row, area)| match row {
-            Row::Heading(name) => heading(name, area, metrics, cx).into_any_element(),
-            Row::Item(item) => {
-                let lit = focused.as_ref() == Some(&item.id);
-                let id = item.id.clone();
-                let face = item.face(lit, shell.read(cx), metrics, cx);
-                self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()
-            }
+        let draw = |item: Item, area, cx: &mut Context<Self>| {
+            let lit = focused.as_ref() == Some(&item.id);
+            let id = item.id.clone();
+            let face = item.face(lit, shell.read(cx), metrics, cx);
+            self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()
+        };
+        let exit = exit.map(|item| {
+            let area = Bounds::new(point(metrics.px(PADDING), metrics.px(FOOT)), after.size);
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .w_full()
+                .h(foot)
+                .border_t_1()
+                .border_color(colors.line)
+                .child(draw(item, area, cx))
         });
+        let content: Vec<_> = rows
+            .into_iter()
+            .zip(areas)
+            .map(|(row, area)| match row {
+                Row::Heading(name) => heading(name, area, metrics, cx).into_any_element(),
+                Row::Item(item) => draw(item, area, cx),
+            })
+            .collect();
         let list = div()
             .id("full-screen-menu-list")
             .absolute()
@@ -260,7 +307,8 @@ impl FullScreen {
             .border_r_1()
             .border_color(rgb(colors.border))
             .bg(rgb(colors.background))
-            .child(list);
+            .child(list)
+            .children(exit);
         Some(
             div()
                 .id("full-screen-menu-veil")
@@ -330,7 +378,9 @@ impl Item {
                     .flex_1()
                     .min_w_0()
                     .child(text(BODY, self.label).font_weight(FontWeight::SEMIBOLD))
-                    .child(text(SMALL, self.description).text_color(rgb(colors.muted))),
+                    .when(!self.description.is_empty(), |d| {
+                        d.child(text(SMALL, self.description).text_color(rgb(colors.muted)))
+                    }),
             )
             .children(self.badge.map(|count| {
                 text(SMALL, count.to_string())

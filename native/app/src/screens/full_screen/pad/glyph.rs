@@ -17,7 +17,7 @@ pub(in super::super) enum Glyph {
 
 impl Glyph {
     /// The button that does the same as a key of the hints. Leaving the mode has none: it is in
-    /// the options.
+    /// the menu.
     pub fn of_key(key: &str) -> Option<Self> {
         Some(match key {
             "key_arrows" => Self::Directional,

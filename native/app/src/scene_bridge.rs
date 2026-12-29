@@ -16,6 +16,8 @@ pub(crate) enum CoverSurface {
     #[default]
     Library,
     Details,
+    /// The grid of the full-screen mode.
+    FullScreen,
 }
 #[derive(Default)]
 pub struct CoverSceneState {
@@ -36,6 +38,14 @@ pub struct CoverSceneState {
     pub retired: Vec<Arc<RenderImage>>,
     pub bounds: Arc<Mutex<BTreeMap<usize, Bounds<Pixels>>>>,
     pub pending: Option<(usize, CoverArt, CoverPose, CoverAppearance)>,
+}
+impl CoverSceneState {
+    /// What is drawn now of the cover at `index`, when it is the one lifted on `surface`.
+    pub(crate) fn frame(&self, index: usize, surface: CoverSurface) -> Option<(Arc<RenderImage>, CoverPose)> {
+        let (drawn, image, pose) = self.latest.as_ref()?;
+        let current = *drawn == index && self.active == Some(index) && self.surface == surface;
+        current.then(|| (image.clone(), *pose))
+    }
 }
 impl Shell {
     pub fn clear_cover(&mut self) {
@@ -128,28 +138,21 @@ impl Shell {
         let Some(game) = self.games.get(index) else {
             return;
         };
-        let art = game
-            .info
-            .cover_url
-            .as_deref()
-            .and_then(crate::screens::library::artwork::cached_local_artwork_path)
-            .map_or(CoverArt::Generic, CoverArt::Local);
         let card_width = f32::from(bounds.size.width).max(1.);
         let x = f32::from(position.x - bounds.origin.x) / card_width * 2. - 1.;
         let y = f32::from(position.y - bounds.origin.y) / f32::from(bounds.size.height).max(1.) * 2.
             - 1.;
         let target = CoverPose::from_pointer(x, y);
-        let accent_u32 = palette(cx).accent;
         let platform = match surface {
             CoverSurface::Library => CoverPlatform::from_kind(game.platform.as_deref()),
-            CoverSurface::Details => CoverPlatform::None,
+            _ => CoverPlatform::None,
         };
         // Neon Wave shapes the library cards; the details cover is the same in every theme.
         let wave = surface == CoverSurface::Library && neon::active(cx);
         let corners = match surface {
             CoverSurface::Library if wave => neon::corners(0.),
             CoverSurface::Library => (16. * self.preferences.scale).max(0.).into(),
-            CoverSurface::Details => {
+            _ => {
                 crate::screens::details::cover::details_cover_radius(card_width).into()
             }
         };
@@ -167,11 +170,7 @@ impl Shell {
                 CoverFinish::Standard
             },
             card_width,
-            accent: [
-                ((accent_u32 >> 16) & 0xff) as f32 / 255.,
-                ((accent_u32 >> 8) & 0xff) as f32 / 255.,
-                (accent_u32 & 0xff) as f32 / 255.,
-            ],
+            accent: accent(cx),
             ui_scale: self.preferences.scale,
             platform,
             overlay: if surface == CoverSurface::Library {
@@ -180,6 +179,22 @@ impl Shell {
                 CoverOverlay::default()
             },
         };
+        self.lift_cover(index, target, surface, appearance, cx);
+    }
+    /// Lifts the cover at `index` towards `target`, drawn with `appearance`.
+    pub(crate) fn lift_cover(&mut self, index: usize, target: CoverPose, surface: CoverSurface, appearance: CoverAppearance, cx: &mut Context<Self>) {
+        if !self.preferences.cover_tilt || self.preferences.reduce_motion {
+            return;
+        }
+        let Some(game) = self.games.get(index) else {
+            return;
+        };
+        let art = game
+            .info
+            .cover_url
+            .as_deref()
+            .and_then(crate::screens::library::artwork::cached_local_artwork_path)
+            .map_or(CoverArt::Generic, CoverArt::Local);
         if self.scene.active == Some(index)
             && self.scene.surface == surface
             && self.scene.hovered == Some(index)
@@ -380,6 +395,12 @@ impl Shell {
         })
         .detach();
     }
+}
+
+/// The accent of the theme, as the cover scene takes it.
+pub(crate) fn accent(cx: &App) -> [f32; 3] {
+    let accent = rgb(palette(cx).accent);
+    [accent.r, accent.g, accent.b]
 }
 
 /// The scene texture includes transparent bleed for tilted corners and glow.

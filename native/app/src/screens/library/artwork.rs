@@ -253,6 +253,16 @@ pub(crate) fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
     ready_images().lock().ok()?.get(&key).cloned()
 }
 
+/// Whether `artwork` draws this picture at once, without waiting for it to be loaded.
+pub(crate) fn is_ready(source: &str, width: f32, height: f32, banner: bool) -> bool {
+    let Some(path) = cached_local_artwork_path(source).filter(|_| !cfg!(test)) else {
+        return true;
+    };
+    let (width, height) = target_dimensions(width, height, banner);
+    let source = Source { path, banner, width, height };
+    ready_images().lock().is_ok_and(|ready| ready.contains_key(&source))
+}
+
 pub(crate) fn generic_cover(radius: impl Into<Corners<Pixels>>) -> Img {
     static IMAGE: OnceLock<Arc<Image>> = OnceLock::new();
     let image = img(IMAGE

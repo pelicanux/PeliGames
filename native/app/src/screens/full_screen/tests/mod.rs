@@ -2,6 +2,7 @@
 mod carousel;
 mod game;
 mod library;
+mod lift;
 mod menu;
 mod pad;
 mod sound;
@@ -56,6 +57,8 @@ impl<'a> Mode<'a> {
         mode.cx.simulate_resize(size(px(1280.), px(800.)));
         mode.change(|shell, _| {
             shell.library_runtime.loaded = true;
+            // The covers are lifted by the graphics card, which a test does not have.
+            shell.preferences.cover_tilt = false;
             for game in &games {
                 shell.services.add_library_entry(game.clone()).unwrap();
             }

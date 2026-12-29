@@ -26,6 +26,20 @@ impl FullScreen {
         metrics: &Metrics,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        self.target_with_room(id, area, focused, (radius, 0.), element, metrics, cx)
+    }
+
+    /// The same, with the ring farther from an element that is drawn bigger than its `area`.
+    pub(super) fn target_with_room(
+        &self,
+        id: SharedString,
+        area: Bounds<Pixels>,
+        focused: bool,
+        (radius, room): (f32, f32),
+        element: impl IntoElement,
+        metrics: &Metrics,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let (pointed, pressed, selector) = (id.clone(), id.clone(), id.to_string());
         div()
             .id(id)
@@ -39,7 +53,9 @@ impl FullScreen {
             .active(|d| d.opacity(0.75))
             .child(element)
             .when(focused, |d| {
-                d.child(ring(metrics.of(radius), metrics.scale, cx).debug_selector(|| "full-screen-ring".into()))
+                let ring = ring(metrics.of(radius + room), metrics.scale, cx)
+                    .debug_selector(|| "full-screen-ring".into());
+                d.child(div().absolute().inset(-metrics.px(room)).child(ring))
             })
             .on_mouse_move(cx.listener(move |s, _, _, cx| s.point(&pointed, cx)))
             .on_click(cx.listener(move |s, _, _, cx| s.press(&pressed, cx)))

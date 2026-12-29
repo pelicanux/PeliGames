@@ -48,6 +48,7 @@ impl Shell {
                 screen.enter(window, cx);
             }
         });
+        self.clear_cover();
         cx.notify();
     }
 
@@ -149,6 +150,7 @@ impl Shell {
         self.full_screen
             .update(cx, |screen, _| (screen.sounds, screen.reduced) = (sounds, reduced));
         self.settle_visit(cx);
+        self.settle_lifted_cover(window, cx);
         if self.visiting(cx) {
             return None;
         }

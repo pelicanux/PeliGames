@@ -1,5 +1,4 @@
-//! The picture of the chosen game behind the library, which gives way to the background of the
-//! theme when the focus leaves the carousel.
+//! The picture of the game in focus behind the library.
 use super::{carousel::TURN, metrics::Metrics, motion::Glide};
 use gpui::{prelude::*, *};
 use std::time::Instant;
@@ -14,20 +13,24 @@ pub(super) struct Spotlight {
 }
 
 impl Spotlight {
-    pub fn show(&mut self, wanted: Option<&SharedString>, reduced: bool, now: Instant) {
+    /// Turns to the game `wanted`. Until its picture is ready, the one before stays.
+    pub fn show(&mut self, wanted: Option<(&SharedString, bool)>, reduced: bool, now: Instant) {
         let duration = (!reduced).then_some(TURN);
+        let ready = wanted.is_none_or(|(_, ready)| ready);
+        let wanted = wanted.map(|(id, _)| id);
         if let Some(id) = wanted
             && !self.layers.iter().any(|(layer, _)| layer == id)
         {
             self.layers.push((id.clone(), Glide::default()));
         }
-        for (id, light) in &mut self.layers {
+        for (id, light) in self.layers.iter_mut().filter(|_| ready) {
             let to = if wanted == Some(id) { 1. } else { 0. };
             if light.target() != to {
                 light.turn(to, duration, now);
             }
         }
-        self.layers.retain(|(_, light)| light.target() > 0. || light.moving(now));
+        self.layers
+            .retain(|(id, light)| wanted == Some(id) || light.target() > 0. || light.moving(now));
     }
 
     pub fn moving(&self, now: Instant) -> bool {
@@ -83,12 +86,14 @@ mod tests {
         let (first, second) = (SharedString::from("a"), SharedString::from("b"));
         let mut spotlight = Spotlight::default();
         let seen = |spotlight: &Spotlight| spotlight.layers().cloned().collect::<Vec<_>>();
-        spotlight.show(Some(&first), true, start);
+        spotlight.show(Some((&first, true)), true, start);
         assert!(!spotlight.moving(start), "without motion the picture is simply there");
-        spotlight.show(Some(&second), false, start);
+        spotlight.show(Some((&second, false)), false, start);
+        assert!(!spotlight.moving(start), "the first stays until the second is ready");
+        spotlight.show(Some((&second, true)), false, start);
         assert!(spotlight.moving(start));
         assert_eq!(seen(&spotlight), [first, second.clone()]);
-        spotlight.show(Some(&second), false, start + TURN);
+        spotlight.show(Some((&second, true)), false, start + TURN);
         assert_eq!(seen(&spotlight), [second]);
         spotlight.show(None, false, start + TURN);
         spotlight.show(None, false, start + TURN * 2);

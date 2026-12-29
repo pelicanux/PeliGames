@@ -14,6 +14,11 @@ const NEIGHBOUR: f32 = 0.72;
 const GAP: f32 = 20.;
 pub(super) const TURN: Duration = Duration::from_millis(220);
 
+/// The size of the chosen game, also without any.
+pub(super) fn chosen_size(metrics: &Metrics) -> Size<Pixels> {
+    size(metrics.px(WIDTH).round(), metrics.px(HEIGHT).round())
+}
+
 /// Sizes and places of `count` games. Everything that rests is on whole pixels, to be sharp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Strip {
@@ -38,10 +43,6 @@ impl Strip {
             chosen: (whole(WIDTH), whole(HEIGHT)),
             neighbour: (whole(WIDTH * NEIGHBOUR), whole(HEIGHT * NEIGHBOUR)),
         }
-    }
-
-    pub fn chosen_size(&self) -> Size<Pixels> {
-        size(px(self.chosen.0), px(self.chosen.1))
     }
 
     /// Where the game at `index` is while the chosen place is `place`, which between two games
@@ -161,7 +162,7 @@ mod tests {
                 for chosen in 0..count {
                     let area = |index| strip.area(index, chosen as f32, strip.slide(chosen));
                     let big = area(chosen);
-                    assert_eq!(big.size, strip.chosen_size());
+                    assert_eq!(big.size, chosen_size(&Metrics::new(size(px(screen.0), px(screen.1)))));
                     assert!(f32::from(big.left()) >= strip.left, "{screen:?} {chosen}/{count}");
                     assert!(f32::from(big.right()) <= strip.left + strip.view + 0.5);
                     for index in (0..count).filter(|index| *index != chosen) {

@@ -19,18 +19,9 @@ impl Shell {
         let anchor = self.details_runtime.anchor_cell("details-cover");
         let pointer_bounds = anchor.clone();
         let hidden = self.is_details_cover_hidden(game);
-        let live = self
-            .scene
-            .latest
-            .as_ref()
-            .filter(|(i, _, _)| {
-                Some(*i) == index
-                    && self.scene.active == index
-                    && self.scene.surface == CoverSurface::Details
-                    && self.preferences.cover_tilt
-                    && !self.preferences.reduce_motion
-            })
-            .map(|(_, image, pose)| (image.clone(), *pose));
+        let live = index
+            .filter(|_| self.preferences.cover_tilt && !self.preferences.reduce_motion)
+            .and_then(|index| self.scene.frame(index, CoverSurface::Details));
         let active = live.is_some();
         let pose = live.as_ref().map(|(_, pose)| *pose).unwrap_or_default();
         let radius = details_cover_radius(width);

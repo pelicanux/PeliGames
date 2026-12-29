@@ -31,7 +31,8 @@ fn the_button_and_f11_enter_and_leave_without_changing_the_window(cx: &mut TestA
     assert!(mode.shows(OPTIONS), "back in the library opens the options");
     mode.press("escape");
     assert!(!mode.shows(OPTIONS) && mode.active());
-    mode.press("escape enter");
+    mode.press("f10");
+    click(mode.cx, "full-screen-exit");
     assert!(!mode.active());
     assert_eq!(mode.route(), Route::Settings);
 }

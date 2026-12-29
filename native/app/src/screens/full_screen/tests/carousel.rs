@@ -1,4 +1,5 @@
-//! The games played last: the chosen one is bigger, always whole, and lights the background.
+//! The games played last: the chosen one is bigger and always whole. The one in focus, here or
+//! among the covers, lights the background.
 use super::*;
 use gpui::Modifiers;
 
@@ -9,10 +10,10 @@ const CARDS: [&str; 4] = [
     "recent:PeliGames:/fixture/3",
 ];
 const LIGHTS: [&str; 4] = [
-    "spotlight-recent:PeliGames:/fixture/0",
-    "spotlight-recent:PeliGames:/fixture/1",
-    "spotlight-recent:PeliGames:/fixture/2",
-    "spotlight-recent:PeliGames:/fixture/3",
+    "spotlight-PeliGames:/fixture/0",
+    "spotlight-PeliGames:/fixture/1",
+    "spotlight-PeliGames:/fixture/2",
+    "spotlight-PeliGames:/fixture/3",
 ];
 const FIRST_COVER: &str = "cover:PeliGames:/fixture/0";
 
@@ -89,13 +90,16 @@ fn the_movement_goes_through_the_middle_and_can_be_turned_off(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn the_covers_keep_the_chosen_game_and_take_the_picture_away(cx: &mut TestAppContext) {
+fn the_covers_keep_the_chosen_game_and_light_the_background_too(cx: &mut TestAppContext) {
     let mut mode = open("carousel-covers", cx);
     mode.press("right right down");
     mode.settle();
     let below = mode.focused();
     assert!(below.starts_with("cover:"), "{below}");
-    assert!(LIGHTS.into_iter().all(|light| !mode.shows(light)), "the theme is back");
+    let light: &'static str = Box::leak(below.replace("cover:", "spotlight-").into_boxed_str());
+    assert!(mode.shows(light));
+    let lit = LIGHTS.into_iter().filter(|other| *other != light);
+    assert!(lit.into_iter().all(|other| !mode.shows(other)), "one picture at a time");
     assert_chosen(&mut mode, 2);
     mode.press("right up");
     mode.settle();
@@ -119,9 +123,10 @@ fn without_recent_games_the_covers_take_the_place(cx: &mut TestAppContext) {
     let before = area(&mut mode, FIRST_COVER).top();
     mode.change(|shell, _| shell.games.iter_mut().for_each(|game| game.last_played = 0));
     mode.settle();
-    assert!(CARDS.into_iter().chain(LIGHTS).all(|selector| !mode.shows(selector)));
+    assert!(CARDS.into_iter().all(|card| !mode.shows(card)));
     assert!(area(&mut mode, FIRST_COVER).top() < before - px(240.));
-    assert!(mode.focused().starts_with("cover:"));
+    let light = mode.focused().replace("cover:", "spotlight-");
+    assert!(mode.shows(Box::leak(light.into_boxed_str())), "with the size of the row it has not");
 }
 
 #[gpui::test]
