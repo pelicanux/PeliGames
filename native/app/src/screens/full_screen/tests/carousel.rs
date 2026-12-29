@@ -108,10 +108,10 @@ fn the_covers_keep_the_chosen_game_and_light_the_background_too(cx: &mut TestApp
     mode.press("down");
     assert_ne!(mode.focused(), below, "the covers remember theirs too");
 
-    // The page and back.
-    mode.press("up enter");
+    // The card, its page and back.
+    mode.press("up enter right up up enter");
     assert!(mode.shows("full-screen-game"));
-    mode.press("escape");
+    mode.press("escape escape");
     mode.settle();
     assert_eq!(mode.focused(), CARDS[2]);
     assert_chosen(&mut mode, 2);

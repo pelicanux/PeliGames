@@ -3,15 +3,11 @@
 use super::{
     FullScreen,
     game::{PLAY, Page},
-    metrics::{BODY, Metrics, SECTION, TITLE},
-    parts::RADIUS,
+    metrics::{BODY, Metrics, SECTION},
 };
 use crate::{
-    screens::library::play_state::{Obstacle, PLAY_FILLS, PlayState},
-    widgets::{
-        icons::{icon_colored, loading_ring_colored},
-        palette,
-    },
+    screens::library::play_state::{Obstacle, PlayState},
+    widgets::{icons::icon_colored, palette},
 };
 use gpui::{prelude::*, *};
 
@@ -21,56 +17,50 @@ impl FullScreen {
         page: &Page,
         area: Bounds<Pixels>,
         focused: bool,
+        (radius, text): (f32, f32),
         metrics: &Metrics,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let state = page.state;
-        let waiting = state.preparing() || state.stopping;
-        let [play, loading, stop] = PLAY_FILLS;
-        let ((top, bottom), ink) = if state.preparing() {
-            (loading, rgb(0x251900))
-        } else if state.active || state.stopping {
-            (stop, rgb(0xffffff))
-        } else {
-            (play, rgb(0xffffff))
-        };
+        let corner = metrics.of(radius);
+        let motion = self.play.face(page.game.id(), &state, corner, page.clock, page.reduced);
+        let ink = motion.ink;
+        // The card writes the time over the button.
+        let wide = area.size.width > metrics.px(240.);
         let face = div()
+            .relative()
             .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(metrics.px(14.))
-            .rounded(metrics.px(RADIUS))
-            .bg(linear_gradient(
-                120.,
-                linear_color_stop(rgb(top), 0.),
-                linear_color_stop(rgb(bottom), 1.),
-            ))
             .when(!state.actionable() && !state.stopping, |d| d.opacity(0.45))
-            .text_size(metrics.px(TITLE - 4.))
-            .text_color(ink)
-            .font_weight(FontWeight::EXTRA_BOLD)
-            .child(if waiting {
-                loading_ring_colored(ink, metrics.px(28.), page.reduced)
-            } else {
-                icon_colored(state.icon(), ink).size(metrics.px(28.)).into_any_element()
-            })
+            .child(motion.frame)
+            .children(motion.light)
             .child(
                 div()
-                    .debug_selector({
-                        let selector = format!("full-screen-play-{}", state_name(&state));
-                        move || selector
-                    })
-                    .child(page.label.clone()),
-            )
-            .children(page.elapsed.clone().map(|elapsed| {
-                div()
-                    .text_size(metrics.px(BODY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(elapsed)
-            }));
-        self.target(PLAY.into(), area, focused, RADIUS, face, metrics, cx)
-            .into_any_element()
+                    .relative()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(metrics.px(text * 0.55))
+                    .text_size(metrics.px(text))
+                    .text_color(ink)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .child(icon_colored(state.icon(), ink).size(metrics.px(text * 1.1)))
+                    .child(
+                        div()
+                            .debug_selector({
+                                let selector = format!("full-screen-play-{}", state_name(&state));
+                                move || selector
+                            })
+                            .child(page.label.clone()),
+                    )
+                    .children(page.elapsed.clone().filter(|_| wide).map(|elapsed| {
+                        div()
+                            .text_size(metrics.px(BODY))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(elapsed)
+                    })),
+            );
+        self.target(PLAY.into(), area, focused, radius, face, metrics, cx).into_any_element()
     }
 
     /// Takes the place of the play button: why the game does not start from here.

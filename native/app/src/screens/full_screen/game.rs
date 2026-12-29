@@ -21,6 +21,7 @@ pub(super) const PLAY: &str = "full-screen-play";
 pub(super) const FAVORITE: &str = "full-screen-favorite";
 pub(super) const ADDONS: &str = "full-screen-addons";
 pub(super) const MORE: &str = "full-screen-more";
+pub(super) const DETAILS: &str = "full-screen-details";
 
 const LEFT: f32 = 72.;
 const COVER: (f32, f32) = (260., 390.);
@@ -46,8 +47,12 @@ pub(super) struct Page {
     pub label: String,
     pub elapsed: Option<String>,
     history: String,
+    /// The same without where the game comes from.
+    pub played: String,
     pub failure: Option<String>,
     pub reduced: bool,
+    /// The time of the animations of the window.
+    pub clock: f64,
 }
 
 impl FullScreen {
@@ -62,33 +67,48 @@ impl FullScreen {
 
     pub(super) fn set_metadata(&mut self, identity: &str, metadata: Metadata) {
         if let Some(game) = self.game.as_mut().filter(|game| game.identity == identity) {
-            game.metadata = Some(metadata);
+            game.metadata = Some(metadata.clone());
+        }
+        if let Some(card) = self.card.as_mut().filter(|card| card.identity == identity) {
+            card.metadata = Some(metadata);
         }
     }
 
-    /// The game of the open page or, in the library, the one in focus.
+    /// The game of the open page or of the turned card or, in the library, the one in focus.
     pub(super) fn chosen_game(&self) -> Option<String> {
-        match &self.game {
-            Some(game) => Some(game.identity.clone()),
-            None => self.library.focused_game(),
+        match (&self.game, self.card()) {
+            (Some(game), _) => Some(game.identity.clone()),
+            (None, Some(card)) => Some(card.identity.clone()),
+            (None, None) => self.library.focused_game(),
         }
+    }
+
+    fn page(&self, cx: &App) -> Option<Page> {
+        let open = self.game.as_ref()?;
+        self.page_of(&open.identity, open.metadata.as_ref(), cx)
     }
 
     /// `None` when the game is no longer in the library.
-    fn page(&self, cx: &App) -> Option<Page> {
-        let open = self.game.as_ref()?;
+    pub(super) fn page_of(
+        &self,
+        identity: &str,
+        metadata: Option<&Metadata>,
+        cx: &App,
+    ) -> Option<Page> {
         let shell = self.shell.upgrade()?;
         let s = shell.read(cx);
-        let game = s.games[s.game_index(&open.identity)?].clone();
-        let state = s.play_state(&game, open.metadata.as_ref());
+        let game = s.games[s.game_index(identity)?].clone();
+        let state = s.play_state(&game, metadata);
         let history = Some(s.library_played(&game)).filter(|played| !played.is_empty());
         let history = history.unwrap_or_else(|| s.i18n.modern("neverPlayed"));
         Some(Page {
             label: state.label(&s.i18n),
             elapsed: s.library_execution.formatted_elapsed(game.id()),
             history: format!("{} · {history}", game.info.launcher),
+            played: history,
             failure: s.library_execution.failure(game.id()).map(str::to_owned),
             reduced: s.preferences.reduce_motion,
+            clock: s.motion_time(),
             state,
             game,
         })
@@ -96,7 +116,11 @@ impl FullScreen {
 
     /// What Enter does on the play button now, for the hints.
     pub(super) fn play_hint(&self, cx: &App) -> Option<&'static str> {
-        let state = self.page(cx)?.state;
+        let card = || {
+            let card = self.card()?;
+            self.page_of(&card.identity, card.metadata.as_ref(), cx)
+        };
+        let state = self.page(cx).or_else(card)?.state;
         if !state.actionable() {
             None
         } else if state.preparing() {
@@ -109,6 +133,7 @@ impl FullScreen {
     pub(super) fn game_screen(
         &mut self,
         metrics: &Metrics,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let Some(page) = self.page(cx) else {
@@ -154,6 +179,10 @@ impl FullScreen {
                 .collect(),
         );
         let current = open.nav.current().filter(|_| !covered).map(|target| target.id.clone());
+        self.play.point(current.as_ref().is_some_and(|current| current == PLAY));
+        if self.play.moving(page.clock) {
+            window.request_animation_frame();
+        }
         let focused = |id: &str| current.as_ref().is_some_and(|current| current == id);
 
         let colors = palette(cx);
@@ -192,7 +221,7 @@ impl FullScreen {
             .unwrap_or_else(|| artwork::generic_cover(radius).into_any_element());
         let action = match to_solve {
             Some(obstacle) => self.obstacle(obstacle, play.origin, width, metrics, cx),
-            None => self.play_button(&page, play, focused(PLAY), metrics, cx),
+            None => self.play_button(&page, play, focused(PLAY), (RADIUS, TITLE - 4.), metrics, cx),
         };
         let actions = actions.into_iter().map(|(id, area)| {
             let (label, icon) = match id {

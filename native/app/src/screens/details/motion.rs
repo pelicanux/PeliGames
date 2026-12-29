@@ -3,8 +3,7 @@ use super::*;
 #[derive(Default)]
 pub(super) struct Motion {
     pub opened: Option<std::time::Instant>,
-    pub play_arcade: super::play_arcade::Arcade,
-    pub play_hover_since: Option<std::time::Instant>,
+    pub play: crate::screens::library::play_face::PlayMotion,
     pub closing: Option<std::time::Instant>,
     pub browsing: Option<(bool, std::time::Instant)>,
     hovered: std::collections::BTreeSet<String>,
@@ -83,11 +82,8 @@ impl Shell {
         if self.details_runtime.workspace.rail_motion.moving() && !self.preferences.reduce_motion {
             window.request_animation_frame();
         }
-        if motion
-            .colors
-            .borrow()
-            .moving(self.animation_epoch.elapsed().as_secs_f64())
-        {
+        let now = self.motion_time();
+        if motion.colors.borrow().moving(now) || motion.play.moving(now) {
             window.request_animation_frame();
         }
         opacity
@@ -95,7 +91,7 @@ impl Shell {
 }
 
 /// Interpolate CSS RGBA values, rather than stacking two translucent fills.
-pub(super) fn mix(from: Rgba, to: Rgba, t: f32) -> Rgba {
+pub(crate) fn mix(from: Rgba, to: Rgba, t: f32) -> Rgba {
     Rgba {
         r: from.r + (to.r - from.r) * t,
         g: from.g + (to.g - from.g) * t,

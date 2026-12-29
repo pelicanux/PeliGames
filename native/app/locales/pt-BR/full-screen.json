@@ -46,5 +46,10 @@
   "reserved": "Este jogo é a base de uma cópia. Abra a cópia para jogar.",
   "not_launchable": "O PeliGames não consegue abrir este jogo por aqui. Adicione-o em Instalar jogo, no menu.",
   "steam_setup": "Este jogo precisa de uma configuração na Steam.",
-  "busy": "O PeliGames está concluindo outra operação. O jogo pode ser aberto quando ela terminar."
+  "busy": "O PeliGames está concluindo outra operação. O jogo pode ser aberto quando ela terminar.",
+  "turn": "Virar",
+  "hold_to_play": "Segurar para jogar",
+  "details": "Detalhes",
+  "addons_and_mods": "Add-ons e mods",
+  "favorited": "Favorito"
 }

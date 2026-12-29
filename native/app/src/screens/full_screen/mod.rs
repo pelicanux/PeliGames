@@ -3,11 +3,14 @@
 //! It is another presentation of the same library: games, artwork, texts and actions belong to
 //! the shell, which this screen reads and asks through `Event`.
 mod bar;
+mod card_back;
 mod cards;
 mod carousel;
+mod flip;
 mod game;
 mod game_actions;
 mod hints;
+mod hold;
 mod host;
 mod input;
 mod layout;
@@ -30,10 +33,12 @@ pub(crate) use host::attach;
 
 use crate::{
     navigation::{NavDestination, Route},
+    screens::library::{cover_launch::Source, play_face::PlayMotion},
     state::Shell,
     widgets::focus_nav::FocusNav,
 };
 use gpui::{prelude::*, *};
+use flip::Flip;
 use game::Game;
 use input::{Command, Keys};
 use library::Library;
@@ -57,6 +62,12 @@ pub(crate) enum Event {
     Favorite(String),
     /// Starts the game or, when it is open, stops it.
     Play(String),
+    /// The same, bringing its cover from there to the middle of the screen.
+    Launch(String, Source),
+    CancelLaunch,
+    /// The cover of a game is held, and starts it if it is held for long enough.
+    Hold(String, Source),
+    LetGo,
     /// The page of the game was opened and needs what is read from the disk.
     ReadMetadata(String),
     Sound(Tone),
@@ -88,6 +99,13 @@ pub(crate) struct FullScreen {
     keys: Keys,
     pad: Pad,
     library: Library,
+    /// What was drawn last was drawn for a screen of this size.
+    metrics: Option<Metrics>,
+    /// The game of the library that is turned over.
+    card: Option<Flip>,
+    press: Option<hold::Press>,
+    play: PlayMotion,
+    launching: bool,
     /// The page of a game over the library, while it is open.
     game: Option<Game>,
     /// The options over the current screen, while they are open.
@@ -119,6 +137,11 @@ impl FullScreen {
             keys: Default::default(),
             pad,
             library: Default::default(),
+            metrics: None,
+            card: None,
+            press: None,
+            play: Default::default(),
+            launching: false,
             game: None,
             options: None,
             menu: None,
@@ -131,6 +154,11 @@ impl FullScreen {
 
     pub(crate) fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Whether the games are shown here, and not in the window.
+    pub(crate) fn shows_library(&self) -> bool {
+        self.active && !self.visiting
     }
 
     fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -156,6 +184,7 @@ impl FullScreen {
         self.clock = None;
         self.window.leave(window);
         self.menu = None;
+        self.cancel_press(cx);
         // The window keeps the screen of the visit, and what had the focus there.
         if std::mem::take(&mut self.visiting) && !self.focus.is_focused(window) {
             cx.notify();
@@ -177,6 +206,8 @@ impl FullScreen {
 
     fn show_library(&mut self) {
         self.game = None;
+        self.card = None;
+        self.press = None;
         self.options = None;
         self.menu = None;
     }
@@ -207,6 +238,8 @@ impl FullScreen {
             options
         } else if let Some(game) = &mut self.game {
             &mut game.nav
+        } else if let Some(card) = self.card.as_mut().filter(|card| card.is_open()) {
+            &mut card.nav
         } else {
             &mut self.library.nav
         }
@@ -216,13 +249,26 @@ impl FullScreen {
         if Command::from_key(&event.keystroke).is_some() {
             cx.stop_propagation();
         }
+        if Command::from_key(&event.keystroke) == Some(Command::Confirm) {
+            self.keep_pressing();
+        }
         let now = cx.background_executor().now();
-        if let Some(command) = self.keys.command(event, now) {
-            self.run(command, cx);
+        match self.keys.command(event, now) {
+            Some(Command::Confirm) => self.press_confirm(cx),
+            Some(command) => self.run(command, cx),
+            None => {}
         }
     }
 
     fn run(&mut self, command: Command, cx: &mut Context<Self>) {
+        if self.launching {
+            if command == Command::Back {
+                cx.emit(Event::CancelLaunch);
+                self.sound(Tone::Back, cx);
+            }
+            return;
+        }
+        self.cancel_press(cx);
         match command {
             Command::Move(direction) => {
                 self.library.pointer = None;
@@ -241,6 +287,7 @@ impl FullScreen {
                 if !self.leave_menu()
                     && self.options.take().is_none()
                     && self.game.take().is_none()
+                    && !self.turn_back(cx)
                 {
                     self.options = Some(FocusNav::default());
                 }
@@ -296,11 +343,15 @@ impl FullScreen {
                 match id {
                     // The page already says why the button does nothing.
                     game::PLAY if self.play_hint(cx).is_none() => return false,
-                    game::PLAY => cx.emit(Event::Play(identity)),
+                    game::PLAY => match self.card_source().filter(|_| self.game.is_none()) {
+                        Some(source) => cx.emit(Event::Launch(identity, source)),
+                        None => cx.emit(Event::Play(identity)),
+                    },
+                    game::DETAILS => self.open_game(identity, cx),
                     game::FAVORITE => cx.emit(Event::Favorite(identity)),
                     game::ADDONS => cx.emit(Event::OpenAddons(identity)),
                     game::MORE => cx.emit(Event::OpenGame(identity)),
-                    _ => self.open_game(identity, cx),
+                    id => self.turn_card(id.to_owned().into(), identity, cx),
                 }
             }
         }
@@ -310,6 +361,7 @@ impl FullScreen {
     /// The mouse went over `id`.
     fn point(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         if !self.nav().is(id) {
+            self.cancel_press(cx);
             self.move_focus(cx, |nav| nav.focus(id));
             self.library.pointed = true;
             cx.notify();
@@ -324,12 +376,19 @@ impl FullScreen {
             .on_key_up(cx.listener(|s, event: &KeyUpEvent, _, cx| {
                 let now = cx.background_executor().now();
                 s.keys.released(&event.keystroke, now);
+                if Command::from_key(&event.keystroke) == Some(Command::Confirm) {
+                    s.release_key(cx);
+                }
             }))
     }
 
     fn press(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.nav().focus(id);
-        self.run(Command::Confirm, cx);
+        if self.press.is_some() {
+            self.release_game(cx);
+        } else {
+            self.run(Command::Confirm, cx);
+        }
     }
 }
 
@@ -340,11 +399,12 @@ fn now() -> Duration {
 impl Render for FullScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let metrics = Metrics::new(window.viewport_size());
+        self.metrics = Some(metrics);
         self.settle_focus(window, cx);
         if self.visiting {
             return self.visit_layer(window, cx);
         }
-        let screen = match self.game_screen(&metrics, cx) {
+        let screen = match self.game_screen(&metrics, window, cx) {
             Some(game) => Some(game),
             None => self.library_screen(&metrics, window, cx),
         };

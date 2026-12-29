@@ -103,7 +103,7 @@ fn the_scroll_follows_the_focus_and_draws_only_what_is_near(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_mouse_moves_the_focus_and_a_click_opens_the_game(cx: &mut TestAppContext) {
+fn the_mouse_moves_the_focus_and_a_click_turns_the_game(cx: &mut TestAppContext) {
     let mut mode = Mode::open("full-screen-mouse", games(6, 0), cx);
     let center = mode.cx.debug_bounds("cover:PeliGames:/fixture/3").unwrap().center();
     mode.cx.simulate_mouse_move(center, None, Modifiers::default());
@@ -112,7 +112,7 @@ fn the_mouse_moves_the_focus_and_a_click_opens_the_game(cx: &mut TestAppContext)
     mode.cx.simulate_mouse_move(point(px(4.), px(300.)), None, Modifiers::default());
     assert_eq!(mode.focused(), cover(3), "nothing else is under the mouse");
     click(mode.cx, "cover:PeliGames:/fixture/5");
-    assert!(mode.shows("full-screen-game"));
+    assert!(mode.shows("full-screen-card"));
 }
 
 #[gpui::test]

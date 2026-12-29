@@ -39,14 +39,18 @@ impl FullScreen {
     }
 
     fn current_hints(&self, cx: &App) -> Vec<Hint> {
+        if self.launching {
+            return vec![("key_escape", "cancel")];
+        }
         if self.menu.is_some() {
             return MENU.to_vec();
         }
         if self.options.is_some() {
             return vec![("key_enter", "choose"), ("key_escape", "close")];
         }
-        if let Some(game) = &self.game {
-            let playing = game.nav.is(game::PLAY);
+        let turned = self.card().map(|card| &card.nav);
+        if let Some(nav) = self.game.as_ref().map(|game| &game.nav).or(turned) {
+            let playing = nav.is(game::PLAY);
             let enter = if playing { self.play_hint(cx) } else { Some("choose") };
             return enter
                 .map(|action| ("key_enter", action))
@@ -61,7 +65,12 @@ impl FullScreen {
         }
         let rest = [("key_escape", "options"), ("key_f10", "menu"), ("key_f11", "window")];
         let mut hints = if self.library.focused_game().is_some() {
-            vec![("key_arrows", "move"), ("key_enter", "open"), ("key_f", "favorite")]
+            vec![
+                ("key_arrows", "move"),
+                ("key_enter", "turn"),
+                ("key_enter", "hold_to_play"),
+                ("key_f", "favorite"),
+            ]
         } else {
             vec![("key_enter", "choose")]
         };

@@ -1,10 +1,11 @@
 //! The cover in focus in the library, lifted with the light and the perspective that the covers
-//! have in the window. The mouse leans it; without one it rests slightly turned to the light.
+//! have in the window. The mouse and the right
+//! stick lean it; without them it rests slightly turned to the light.
 use super::{
     FullScreen,
     cards,
     library::COVERS,
-    metrics::{HEADER, Metrics},
+    metrics::Metrics,
 };
 use crate::{
     scene_bridge::{CoverSurface, accent},
@@ -31,17 +32,19 @@ struct Lift {
 
 impl FullScreen {
     fn lift(&self, metrics: &Metrics) -> Option<Lift> {
-        if !self.active || self.visiting || self.game.is_some() || self.covered() {
+        if !self.active || self.visiting || self.game.is_some() || self.covered() || self.card().is_some()
+            || self.launching
+        {
             return None;
         }
         let target = self.library.nav.current().filter(|target| target.group == COVERS)?;
-        let top = metrics.px(HEADER) - px(self.library.offset());
-        let area = target.area + point(px(0.), top);
+        let area = self.library.on_screen(target.area);
         let pointer = self.library.pointer.filter(|pointer| area.contains(pointer));
-        let (x, y) = pointer.map_or(REST, |pointer| {
+        let pointed = pointer.map(|pointer| {
             let from = pointer - area.center();
             (2. * (from.x / area.size.width), 2. * (from.y / area.size.height))
         });
+        let (x, y) = self.pad.lean().or(pointed).unwrap_or(REST);
         Some(Lift {
             identity: self.library.focused_game()?,
             pose: CoverPose::from_pointer(x, y),

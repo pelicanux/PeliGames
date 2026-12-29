@@ -411,7 +411,7 @@ impl Render for Shell {
             .children(self.disks_result_layer(window, cx))
             .children(self.discord_panel_layer(window, cx))
             .children(self.matrix_stream_dock_layer(window, cx))
-            .children(self.launch_teleport_layer(window, cx))
+            .children(self.launch_teleport_layer(library::launch_message::Stage::window(self.preferences.scale), window, cx))
             .children(self.appimage_layer(window, cx))
             .children(self.welcome_layer(window, cx))
             .children(visiting.then(|| self.full_screen.clone()))

@@ -33,7 +33,7 @@ fn each_move_confirmation_and_return_asks_for_its_sound(cx: &mut TestAppContext)
     assert_eq!(after("left left"), [Move], "the edge does not move the focus");
     assert_eq!(after("enter"), [Confirm]);
     assert_eq!(after("down"), [Move]);
-    assert_eq!(after("escape"), [Back]);
+    assert_eq!(after("escape"), [Back], "the card turns back");
     assert_eq!(after("f10 down escape"), [Confirm, Move, Back]);
 }
 
@@ -71,6 +71,7 @@ fn a_held_key_and_the_mouse_ask_once_for_each_target(cx: &mut TestAppContext) {
     }
     mode.cx.run_until_parked();
     assert_eq!(*heard.borrow(), [Move]);
+    mode.press("enter down");
     mode.hold("enter");
-    assert_eq!(*heard.borrow(), [Move, Confirm]);
+    assert_eq!(*heard.borrow(), [Move, Confirm, Move, Confirm]);
 }

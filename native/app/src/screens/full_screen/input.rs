@@ -54,7 +54,7 @@ impl Command {
 }
 
 /// X11 repeats a held key as releases followed at once by presses, without saying so.
-const REPEAT: Duration = Duration::from_millis(40);
+pub(super) const REPEAT: Duration = Duration::from_millis(40);
 /// How long a key is held before it starts repeating, on common desktops.
 const HOLD: Duration = Duration::from_millis(700);
 

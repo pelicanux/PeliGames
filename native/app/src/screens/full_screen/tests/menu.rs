@@ -151,7 +151,7 @@ fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppCo
     assert!(!mode.active());
 
     mode.wait(1_000);
-    mode.press("f11 enter");
+    mode.press("f11 enter down enter");
     let more = crate::screens::full_screen::game::MORE;
     click(mode.cx, more);
     assert!(mode.visiting());

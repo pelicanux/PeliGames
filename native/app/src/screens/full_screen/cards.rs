@@ -27,10 +27,15 @@ pub(super) struct Card {
     lifted: Option<Frame>,
     favorite: bool,
     badge: Option<Div>,
+    /// What is drawn over it while it is held, and how it shakes or shrinks.
+    held: Option<AnyElement>,
+    shake: (f32, f32, f32),
+    /// It is in the middle of the screen, about to start.
+    away: bool,
 }
 
 impl FullScreen {
-    pub(super) fn card(
+    pub(super) fn library_card(
         &self,
         s: &Shell,
         index: usize,
@@ -61,6 +66,15 @@ impl FullScreen {
                 // The badge is drawn with a text of 10 px.
                 status_badge(key, label, metrics.of(SMALL / 10.), cx)
             }),
+            held: s.card_hold_overlay(
+                game,
+                radius.into(),
+                false,
+                (target.area.size.width.into(), target.area.size.height.into()),
+                cx,
+            ),
+            shake: s.card_hold_transform(game),
+            away: s.is_cover_launched_away(game),
             id: target.id,
             area: target.area,
         }
@@ -160,7 +174,31 @@ impl FullScreen {
                     .flex()
                     .child(badge)
             }));
+        let (scale, x, y) = card.shake;
+        let picture = div()
+            .relative()
+            .size_full()
+            .when(card.away, |d| d.opacity(0.))
+            .child(
+                div()
+                    .absolute()
+                    .left(card.area.size.width * ((1. - scale) / 2.) + px(x))
+                    .top(card.area.size.height * ((1. - scale) / 2.) + px(y))
+                    .w(card.area.size.width * scale)
+                    .h(card.area.size.height * scale)
+                    .child(picture),
+            )
+            .children(card.held);
+        let id = card.id.clone();
         self.target_with_room(card.id, card.area, card.focused, (RADIUS, room), picture, metrics, cx)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |s, _, _, cx| {
+                    s.library.nav.focus(&id);
+                    s.press_game(cx);
+                }),
+            )
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|s, _, _, cx| s.cancel_press(cx)))
             .when(!banner, |d| {
                 d.child(
                     div()

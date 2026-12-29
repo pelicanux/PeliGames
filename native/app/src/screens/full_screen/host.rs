@@ -1,7 +1,11 @@
 //! What the shell does for the full-screen mode: when it covers the window and what it asks for.
-use super::{Event, FullScreen, pad};
+use super::{
+    Event, FullScreen,
+    metrics::{HINTS, Metrics},
+    pad,
+};
 use crate::{
-    screens::library::model,
+    screens::library::{cover_launch::Source, launch_message::Stage, model},
     state::Shell,
     widgets::{palette, typography},
 };
@@ -79,6 +83,23 @@ impl Shell {
                     self.start_game_at(index, cx);
                 }
             }
+            Event::Launch(game, source) => {
+                if let Some(index) = self.game_index(game) {
+                    self.launch_from(self.games[index].clone(), source.clone(), cx);
+                }
+            }
+            Event::CancelLaunch => {
+                self.cancel_launch_teleport(cx);
+            }
+            Event::Hold(game, Source { bounds, radius, .. }) => {
+                if let Some(index) = self.game_index(game) {
+                    self.hold_cover(index, bounds.center(), *bounds, *radius, cx);
+                }
+            }
+            Event::LetGo => {
+                self.cancel_cover_hold(cx);
+                self.suppress_hold_click = None;
+            }
             Event::ReadMetadata(game) => self.read_full_screen_game(game, cx),
             Event::Go(target) => self.visit_destination(*target, window, cx),
             Event::Return => self.leave_visit(window, cx),
@@ -147,8 +168,11 @@ impl Shell {
         }
         let (sounds, reduced) =
             (self.preferences.navigation_sounds, self.preferences.reduce_motion);
-        self.full_screen
-            .update(cx, |screen, _| (screen.sounds, screen.reduced) = (sounds, reduced));
+        let launching = self.launch_teleport.is_some();
+        self.full_screen.update(cx, |screen, cx| {
+            (screen.sounds, screen.reduced) = (sounds, reduced);
+            screen.set_launching(launching, cx);
+        });
         self.settle_visit(cx);
         self.settle_lifted_cover(window, cx);
         if self.visiting(cx) {
@@ -158,6 +182,13 @@ impl Shell {
         let notice = self.standing_notice(cx).map(Into::into);
         self.full_screen
             .update(cx, |screen, _| screen.notice = notice);
+        let metrics = Metrics::new(window.viewport_size());
+        let stage = Stage {
+            top: 0.,
+            bottom: metrics.of(HINTS),
+            zoom: metrics.scale,
+            text: metrics.scale,
+        };
         let effects = self.theme_effects.read(cx);
         let (scanlines, reveal) = (effects.screen(true), effects.reveal_layer(window, cx));
         Some(
@@ -171,6 +202,7 @@ impl Shell {
                 .font_weight(FontWeight::NORMAL)
                 .child(self.backdrop(0., cx))
                 .child(self.full_screen.clone())
+                .children(self.launch_teleport_layer(stage, window, cx))
                 .children(scanlines)
                 .children(reveal)
                 .into_any_element(),

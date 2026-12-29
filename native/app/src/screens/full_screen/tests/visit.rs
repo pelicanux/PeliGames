@@ -96,7 +96,7 @@ fn the_shortcuts_open_their_page_of_the_settings(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_directions_go_through_the_controls_of_the_page(cx: &mut TestAppContext) {
     let mut mode = Mode::open("full-screen-visit-keys", games(8, 0), cx);
-    mode.press("enter down right right enter");
+    mode.press("enter down enter down right right enter");
     assert!(mode.visiting());
     let control = |mode: &mut Mode| mode.cx.update(|window, cx| window.focused(cx));
     let page = control(&mut mode);

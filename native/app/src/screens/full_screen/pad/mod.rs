@@ -65,6 +65,11 @@ impl Pad {
         (pad, reports)
     }
 
+    /// Where the right stick leans the cover in focus to.
+    pub fn lean(&self) -> Option<(f32, f32)> {
+        Some(self.sticks.right.motion()).filter(|lean| *lean != (0., 0.))
+    }
+
     /// What the options say about what is connected.
     pub fn recognized(&self) -> Option<String> {
         (!self.known.is_empty()).then(|| self.known.join(", "))
@@ -114,6 +119,9 @@ impl Shell {
         self.full_screen.update(cx, |screen, cx| {
             let reading = screen.active && window.is_window_active() && !playing;
             screen.pad.style = style;
+            if !window.is_window_active() {
+                screen.cancel_press(cx);
+            }
             if screen.pad.link.set_reading(reading) && !reading {
                 screen.let_go(window, cx);
             }
@@ -139,7 +147,10 @@ impl FullScreen {
                 self.pad.in_use = true;
                 self.press_button(button, window, cx);
             }
-            Signal::Release(Button::South) => self.release(window, cx),
+            Signal::Release(Button::South) => {
+                self.release_game(cx);
+                self.release(window, cx);
+            }
             Signal::Release(_) => {}
             Signal::Pad(direction) => {
                 self.pad.in_use |= direction.is_some();
@@ -152,9 +163,11 @@ impl FullScreen {
                 self.pad.stick = sticks.left.direction(before);
                 if self.over_page() {
                     self.drive_pointer(window, cx);
-                } else if self.pad.stick != before {
-                    self.pad.in_use |= self.pad.stick.is_some();
-                    self.steer(window, cx);
+                } else {
+                    self.pad.in_use |= self.pad.stick.is_some() || self.pad.lean().is_some();
+                    if self.pad.stick != before {
+                        self.steer(window, cx);
+                    }
                 }
             }
         }
@@ -189,7 +202,10 @@ impl FullScreen {
 
     fn press_button(&mut self, button: Button, window: &mut Window, cx: &mut Context<Self>) {
         if !self.over_page() {
-            self.run(Command::from_button(button), cx);
+            match Command::from_button(button) {
+                Command::Confirm => self.press_confirm(cx),
+                command => self.run(command, cx),
+            }
             return;
         }
         match button {

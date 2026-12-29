@@ -8,11 +8,34 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-struct Source {
+pub(super) struct Source {
     path: PathBuf,
     banner: bool,
     width: u32,
     height: u32,
+}
+impl Source {
+    pub(super) fn new(source: Option<&str>, width: f32, height: f32, banner: bool) -> Option<Self> {
+        let path = source.and_then(cached_local_artwork_path)?;
+        let (width, height) = target_dimensions(width, height, banner);
+        Some(Self { path, banner, width, height })
+    }
+
+    /// The picture, or nothing while it is loaded. Only the last size of each one is kept.
+    pub(super) fn load(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
+        let crops = &mut cx.default_global::<Crops>().0;
+        let key = (self.path.clone(), self.banner);
+        if crops.get(&key) != Some(self)
+            && let Some(old) = crops.insert(key, self.clone())
+        {
+            cx.remove_asset::<CroppedArtwork>(&old);
+        }
+        window.use_asset::<CroppedArtwork>(self, cx)
+    }
 }
 #[derive(Default)]
 struct Crops(HashMap<(PathBuf, bool), Source>);
@@ -73,7 +96,7 @@ fn cache_file_for(source: &Source) -> Option<PathBuf> {
     Some(dir.join(filename))
 }
 
-fn load_source_image(source: &Source) -> Result<Arc<RenderImage>, ImageCacheError> {
+pub(super) fn load_source_image(source: &Source) -> Result<Arc<RenderImage>, ImageCacheError> {
     if !cfg!(test)
         && let Ok(guard) = ready_images().lock()
         && let Some(existing) = guard.get(source)
@@ -263,15 +286,15 @@ pub(crate) fn is_ready(source: &str, width: f32, height: f32, banner: bool) -> b
     ready_images().lock().is_ok_and(|ready| ready.contains_key(&source))
 }
 
-pub(crate) fn generic_cover(radius: impl Into<Corners<Pixels>>) -> Img {
+/// The picture of the games that have none.
+pub(super) fn generic_image() -> Arc<Image> {
     static IMAGE: OnceLock<Arc<Image>> = OnceLock::new();
-    let image = img(IMAGE
-        .get_or_init(|| Arc::new(Image::from_bytes(
-            ImageFormat::Png,
-            peligames_scene::GENERIC_COVER_ART.to_vec(),
-        )))
-        .clone());
-    rounded(image, radius.into())
+    let load = || Image::from_bytes(ImageFormat::Png, peligames_scene::GENERIC_COVER_ART.to_vec());
+    IMAGE.get_or_init(|| Arc::new(load())).clone()
+}
+
+pub(crate) fn generic_cover(radius: impl Into<Corners<Pixels>>) -> Img {
+    rounded(img(generic_image()), radius.into())
         .absolute()
         .inset_0()
         .size_full()
@@ -291,20 +314,13 @@ pub(crate) fn artwork(
 pub(crate) fn artwork_styled(
     source: Option<&str>,
     radius: impl Into<Corners<Pixels>>,
-    _width: f32,
-    _height: f32,
+    width: f32,
+    height: f32,
     banner: bool,
     grayscale: bool,
 ) -> Option<AnyElement> {
     let radius = radius.into();
-    let path = source.and_then(cached_local_artwork_path)?;
-    let (target_w, target_h) = target_dimensions(_width, _height, banner);
-    let source = Source {
-        path,
-        banner,
-        width: target_w,
-        height: target_h,
-    };
+    let source = Source::new(source, width, height, banner)?;
     if !cfg!(test)
         && let Ok(guard) = ready_images().lock()
         && let Some(ready) = guard.get(&source).cloned()
@@ -320,16 +336,7 @@ pub(crate) fn artwork_styled(
         );
     }
     Some(
-        rounded(img(move |window: &mut Window, cx: &mut App| {
-            let crops = &mut cx.default_global::<Crops>().0;
-            let key = (source.path.clone(), source.banner);
-            if crops.get(&key) != Some(&source) {
-                if let Some(old) = crops.insert(key, source.clone()) {
-                    cx.remove_asset::<CroppedArtwork>(&old);
-                }
-            }
-            window.use_asset::<CroppedArtwork>(&source, cx)
-        }), radius)
+        rounded(img(move |window: &mut Window, cx: &mut App| source.load(window, cx)), radius)
         .grayscale(grayscale)
         .absolute()
         .inset_0()

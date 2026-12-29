@@ -2,13 +2,14 @@
 //! `GameGrid.tsx`, `CoverLaunchTeleport.tsx`, `CoverFreeze.tsx`, `CoverHoldProgress.tsx`,
 //! `CoverHoldParticles.tsx`, `CoverParticleTransport.tsx`, `CoverTuxRise.tsx`, `CoverTuxPeek.tsx`,
 //! and `CoverWaterFill.tsx`.
-use super::{artwork, model};
+use super::{
+    artwork,
+    launch_message::Stage,
+    turned_cover::{Faces, paint_turned},
+};
 use crate::{
     screens::{
-        Route,
-        details::cover_flight::{
-            cubic_bezier_ease, ease_out, has_valid_bounds, lerp_bounds, lerp_f32,
-        },
+        details::cover_flight::{cubic_bezier_ease, ease_out, lerp_bounds, lerp_f32},
     },
     state::Shell,
     widgets::{
@@ -19,53 +20,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{interface::LaunchEffect, library::LibraryGame};
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
-
-pub const HOLD_FEEDBACK_DELAY: Duration = Duration::from_millis(250);
-pub const HOLD_ANIMATION_DURATION: Duration = Duration::from_millis(1200);
-pub const HOLD_MOVE_THRESHOLD: f32 = 10.0;
-pub const TELEPORT_DELAY_SHORT: Duration = Duration::from_millis(3500);
-pub const TELEPORT_DELAY_LONG: Duration = Duration::from_millis(4050);
-
-pub fn teleport_delay_for(effect: LaunchEffect) -> Duration {
-    match effect {
-        LaunchEffect::Smooth | LaunchEffect::Penguin | LaunchEffect::Shrink => TELEPORT_DELAY_SHORT,
-        _ => TELEPORT_DELAY_LONG,
-    }
-}
-
-pub struct CoverHold {
-    pub index: usize,
-    pub identity: String,
-    pub game: LibraryGame,
-    pub effect: LaunchEffect,
-    pub is_running: bool,
-    pub start_pos: Point<Pixels>,
-    pub started_at: Instant,
-    pub feedback_active: bool,
-    pub source_bounds: Bounds<Pixels>,
-    pub source_radius: f32,
-    pub generation: u64,
-    pub _task: Option<Task<()>>,
-}
-
-pub struct LaunchTeleport {
-    pub generation: u64,
-    pub identity: String,
-    pub game: LibraryGame,
-    pub effect: LaunchEffect,
-    pub source_bounds: Bounds<Pixels>,
-    pub source_radius: f32,
-    pub delay: Duration,
-    pub started_at: Instant,
-    pub landed_at: Option<Instant>,
-    pub shard_colors: Vec<u32>,
-    pub cancel_focus: FocusHandle,
-    pub _task: Option<Task<()>>,
-}
+use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 struct ShardPiece {
@@ -99,7 +54,7 @@ struct TransportTile {
     delay_t: f32,
 }
 
-fn rgba_with_alpha(hex: u32, alpha: f32) -> Rgba {
+pub(super) fn rgba_with_alpha(hex: u32, alpha: f32) -> Rgba {
     let mut c = rgb(hex);
     c.a = alpha.clamp(0.0, 1.0);
     c
@@ -1100,259 +1055,6 @@ fn paint_cover_artwork(
 }
 
 impl Shell {
-    pub(crate) fn effective_launch_effect(&self) -> LaunchEffect {
-        self.preferences
-            .interface
-            .effective_effect(self.discord_entitled())
-    }
-
-    pub(crate) fn begin_cover_hold(
-        &mut self,
-        index: usize,
-        start_pos: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.suppress_hold_click = None;
-        if self.route != Route::Library
-            || self.launch_teleport.is_some()
-            || self.installation_busy
-            || self.library_mutation_busy()
-        {
-            return;
-        }
-        let Some(game) = self.games.get(index).cloned() else {
-            return;
-        };
-        if !game.is_launchable() {
-            return;
-        }
-        let effect = self.effective_launch_effect();
-        if effect == LaunchEffect::Disabled {
-            return;
-        }
-        self.cancel_cover_hold(cx);
-        let identity = model::identity(&game);
-        let source_bounds = self
-            .library_runtime
-            .portrait_bounds
-            .borrow()
-            .get(&identity)
-            .copied()
-            .filter(|&b| has_valid_bounds(b))
-            .unwrap_or(Bounds {
-                origin: point(
-                    px(f32::from(start_pos.x) - 80.0),
-                    px(f32::from(start_pos.y) - 120.0),
-                ),
-                size: size(px(160.0), px(240.0)),
-            });
-        let scale = self.preferences.scale;
-        let source_radius = (16.0 * scale - 1.0).max(0.0);
-        let is_running = self.library_execution.is_running(game.id());
-        let generation = self.launch_effect_generation.wrapping_add(1);
-        self.launch_effect_generation = generation;
-
-        let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(HOLD_FEEDBACK_DELAY).await;
-            let active = this
-                .update(cx, |s, cx| {
-                    let Some(hold) = s.cover_hold.as_mut() else {
-                        return false;
-                    };
-                    if hold.generation != generation {
-                        return false;
-                    }
-                    hold.feedback_active = true;
-                    s.suppress_hold_click = Some(hold.index);
-                    cx.notify();
-                    true
-                })
-                .unwrap_or(false);
-            if !active {
-                return;
-            }
-            cx.background_executor()
-                .timer(HOLD_ANIMATION_DURATION)
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                s.complete_cover_hold(generation, cx);
-            });
-        });
-
-        self.cover_hold = Some(CoverHold {
-            index,
-            identity,
-            game,
-            effect,
-            is_running,
-            start_pos,
-            started_at: Instant::now(),
-            feedback_active: false,
-            source_bounds,
-            source_radius,
-            generation,
-            _task: Some(task),
-        });
-    }
-
-    pub(crate) fn maybe_cancel_hold_on_move(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(hold) = self.cover_hold.as_ref() else {
-            return;
-        };
-        let dx = f32::from(pos.x - hold.start_pos.x);
-        let dy = f32::from(pos.y - hold.start_pos.y);
-        if (dx * dx + dy * dy).sqrt() >= HOLD_MOVE_THRESHOLD {
-            self.cancel_cover_hold(cx);
-        }
-    }
-
-    pub(crate) fn cancel_cover_hold(&mut self, cx: &mut Context<Self>) {
-        if self.cover_hold.take().is_some() {
-            cx.notify();
-        }
-    }
-
-    pub(crate) fn take_suppressed_hold_click(&mut self, index: usize) -> bool {
-        if self.suppress_hold_click == Some(index) {
-            self.suppress_hold_click = None;
-            return true;
-        }
-        false
-    }
-
-    pub(crate) fn complete_cover_hold(&mut self, generation: u64, cx: &mut Context<Self>) {
-        let Some(hold) = self.cover_hold.as_ref() else {
-            return;
-        };
-        if hold.generation != generation {
-            return;
-        }
-        let hold = self.cover_hold.take().expect("checked");
-        if self.route != Route::Library
-            || self.launch_teleport.is_some()
-            || self.installation_busy
-            || self.library_mutation_busy()
-        {
-            cx.notify();
-            return;
-        }
-        if hold.is_running || self.library_execution.is_running(hold.game.id()) {
-            self.start_or_stop_game(&hold.game, cx);
-            return;
-        }
-        let source_bounds = self
-            .library_runtime
-            .portrait_bounds
-            .borrow()
-            .get(&hold.identity)
-            .copied()
-            .filter(|&b| has_valid_bounds(b))
-            .unwrap_or(hold.source_bounds);
-        let cached_image = artwork::cached_cover(hold.game.info.cover_url.as_deref());
-        let shard_colors = if hold.effect == LaunchEffect::Shatter {
-            sample_cover_shards(cached_image.as_deref())
-        } else {
-            Vec::new()
-        };
-        let delay = teleport_delay_for(hold.effect);
-        let cancel_focus = cx.focus_handle();
-        let teleport_gen = self.launch_effect_generation.wrapping_add(1);
-        self.launch_effect_generation = teleport_gen;
-
-        let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(delay).await;
-            let _ = this.update(cx, |s, cx| {
-                s.commit_launch_teleport(teleport_gen, cx);
-            });
-        });
-
-        self.library_runtime.clear_pointer_hover();
-        self.clear_cover();
-        self.launch_teleport = Some(LaunchTeleport {
-            generation: teleport_gen,
-            identity: hold.identity,
-            game: hold.game,
-            effect: hold.effect,
-            source_bounds,
-            source_radius: hold.source_radius,
-            delay,
-            started_at: Instant::now(),
-            landed_at: None,
-            shard_colors,
-            cancel_focus,
-            _task: Some(task),
-        });
-        cx.notify();
-    }
-
-    pub(crate) fn cancel_launch_teleport(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.launch_teleport.take().is_some() {
-            self.launch_effect_generation = self.launch_effect_generation.wrapping_add(1);
-            cx.notify();
-            return true;
-        }
-        false
-    }
-
-    pub(crate) fn commit_launch_teleport(&mut self, generation: u64, cx: &mut Context<Self>) {
-        let Some(tp) = self.launch_teleport.as_ref() else {
-            return;
-        };
-        if tp.generation != generation {
-            return;
-        }
-        let tp = self.launch_teleport.take().expect("checked");
-        self.start_or_stop_game(&tp.game, cx);
-        cx.notify();
-    }
-
-    pub(crate) fn advance_launch_effects(&mut self, window: &mut Window) {
-        if let Some(hold) = &self.cover_hold
-            && hold.feedback_active
-        {
-            window.request_animation_frame();
-        }
-        if let Some(tp) = self.launch_teleport.as_mut() {
-            if tp.landed_at.is_none() {
-                let transition_secs = if self.preferences.reduce_motion {
-                    0.0
-                } else {
-                    match tp.effect {
-                        LaunchEffect::Shatter => 1.05,
-                        LaunchEffect::Particles | LaunchEffect::Aquarium => 0.95,
-                        LaunchEffect::Freeze => 0.90,
-                        LaunchEffect::Shrink | LaunchEffect::Smooth | LaunchEffect::Penguin => 0.50,
-                        LaunchEffect::Disabled => 0.50,
-                    }
-                };
-                if tp.started_at.elapsed().as_secs_f32() >= transition_secs {
-                    tp.landed_at = Some(Instant::now());
-                }
-            }
-            window.request_animation_frame();
-        }
-    }
-
-    pub(crate) fn active_hold_for(&self, game: &LibraryGame) -> Option<(LaunchEffect, f32)> {
-        let hold = self.cover_hold.as_ref()?;
-        if !hold.feedback_active || hold.identity != model::identity(game) {
-            return None;
-        }
-        let anim_elapsed = hold
-            .started_at
-            .elapsed()
-            .saturating_sub(HOLD_FEEDBACK_DELAY)
-            .as_secs_f32();
-        let progress = (anim_elapsed / HOLD_ANIMATION_DURATION.as_secs_f32()).clamp(0.0, 1.0);
-        Some((hold.effect, progress))
-    }
-
-    pub(crate) fn is_cover_launched_away(&self, game: &LibraryGame) -> bool {
-        self.launch_teleport
-            .as_ref()
-            .is_some_and(|tp| tp.identity == model::identity(game))
-    }
-
     /// Computes card wobble / scale distortion for active card hold effects.
     pub(crate) fn card_hold_transform(&self, game: &LibraryGame) -> (f32, f32, f32) {
         let Some((effect, p)) = self.active_hold_for(game) else {
@@ -1560,7 +1262,8 @@ impl Shell {
 
     /// Full-window launch teleport overlay rendered above library and game details.
     pub(crate) fn launch_teleport_layer(
-        &mut self,
+        &self,
+        stage: Stage,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -1568,17 +1271,17 @@ impl Shell {
         let colors = palette(cx);
         let accent = colors.accent;
         let accent_light = mix_rgb(accent, 0xffffff, 0.48);
-        let scale = self.preferences.scale;
+        let zoom = stage.zoom;
         let reduced = self.preferences.reduce_motion;
 
         let vp = window.bounds().size;
         let vp_w = f32::from(vp.width).max(320.0);
         let vp_h = f32::from(vp.height).max(280.0);
-        let target_h = (vp_h * 0.52).min(380.0).max(160.0);
+        let target_h = (vp_h * 0.52).min(380.0 * zoom).max(160.0);
         let target_w = target_h * (2.0 / 3.0);
-        let target_top = ((vp_h - target_h) * 0.5 - 84.0)
+        let target_top = ((vp_h - target_h) * 0.5 - 84.0 * zoom)
             .max(60.0)
-            .min((vp_h - target_h - 196.0).max(58.0));
+            .min((vp_h - target_h - 196.0 * zoom).max(58.0));
         let target_left = (vp_w - target_w) * 0.5;
         // On whole device pixels, where the cover is sharp whenever it does not move.
         let device = window.scale_factor();
@@ -1591,8 +1294,6 @@ impl Shell {
         };
 
         let elapsed = tp.started_at.elapsed().as_secs_f32();
-        let delay_secs = tp.delay.as_secs_f32().max(0.001);
-        let countdown_progress = (elapsed / delay_secs).clamp(0.0, 1.0);
         let landed_secs = tp.landed_at.map(|at| at.elapsed().as_secs_f32());
         let float_dy = match (landed_secs, reduced) {
             (Some(ls), false) => cover_float(ls),
@@ -1604,22 +1305,17 @@ impl Shell {
         };
 
         let effect = tp.effect;
-        let source_bounds = tp.source_bounds;
-        let source_radius = tp.source_radius;
+        let source_bounds = tp.source.bounds;
+        let source_radius = tp.source.radius;
         let shard_colors = tp.shard_colors.clone();
+        let back = tp.source.back.clone();
         let cover_image = artwork::cached_cover(tp.game.info.cover_url.as_deref());
 
         let stage_fade = landed_secs
             .map(|ls| (ls / 0.45).clamp(0.0, 1.0))
             .unwrap_or(0.0);
-        let msg_top = target_top + target_h + 20.0;
-        let cancel_top = target_top + target_h + 122.0;
-
-        let starting_text = self
-            .i18n
-            .section("ui-cover-launch-teleport", "starting_game");
-        let cancel_text = self.i18n.section("ui-cover-launch-teleport", "cancel");
-        let game_name = tp.game.info.name.clone();
+        let msg_top = target_top + target_h + 20.0 * zoom;
+        let cancel_top = target_top + target_h + 122.0 * zoom;
 
         // Compute Tux position & wink animation when effect == LaunchEffect::Penguin
         let penguin_overlay = if effect == LaunchEffect::Penguin && !reduced {
@@ -1678,8 +1374,8 @@ impl Shell {
                 .debug_selector(|| "cover-launch-overlay".into())
                 .occlude()
                 .absolute()
-                .top(px(50.))
-                .bottom_0()
+                .top(px(stage.top))
+                .bottom(px(stage.bottom))
                 .left_0()
                 .right_0()
                 .bg(rgba(0x05060ae6))
@@ -1746,13 +1442,19 @@ impl Shell {
                                     };
                                     let radius = lerp_f32(source_radius, 12.0, t);
                                     paint_cover_launch_shadow(window, rect, radius, accent, t);
-                                    paint_cover_artwork(
-                                        window,
-                                        rect,
-                                        radius,
-                                        cover_image.as_ref(),
-                                        1.0,
-                                    );
+                                    if let Some(back) = back.as_ref().filter(|_| t < 1.0) {
+                                        let faces =
+                                            Faces { front: cover_image, back: Some(back.clone()) };
+                                        paint_turned(window, rect, radius, 1.0 - t, &faces);
+                                    } else {
+                                        paint_cover_artwork(
+                                            window,
+                                            rect,
+                                            radius,
+                                            cover_image.as_ref(),
+                                            1.0,
+                                        );
+                                    }
                                 }
                                 LaunchEffect::Shrink => {
                                     let raw = (elapsed / 0.50).clamp(0.0, 1.0);
@@ -2153,7 +1855,7 @@ impl Shell {
                             div()
                                 .absolute()
                                 .left(whole.x)
-                                .top(whole.y - whole_pixel(px(50.), device))
+                                .top(whole.y - whole_pixel(px(stage.top), device))
                                 .w(px(cw))
                                 .h(px(ch))
                                 .rounded(px(cover_radius))
@@ -2164,206 +1866,7 @@ impl Shell {
                         )
                     },
                 )
-                // Centered launch status banner ("Iniciando jogo..." + game title + countdown bar)
-                .child(
-                    div()
-                        .id("cover-launch-message")
-                        .debug_selector(|| "cover-launch-message".into())
-                        .absolute()
-                        .top(px((msg_top - 50.0).max(8.0)))
-                        .left_0()
-                        .right_0()
-                        .flex()
-                        .justify_center()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(14.))
-                                .max_w(px(440.))
-                                .min_w(px(280.))
-                                .pl(px(12.))
-                                .pr(px(18.))
-                                .py(px(12.))
-                                .rounded(px(18.))
-                                .border_1()
-                                .border_color(rgba(0xffffff1a))
-                                .bg(rgba(0x12131cd1))
-                                .shadow(vec![BoxShadow {
-                                    color: rgba(0x00000073).into(),
-                                    offset: point(px(0.), px(14.)),
-                                    blur_radius: px(24.),
-                                    spread_radius: px(0.),
-                                }])
-                                .child({
-                                    let pulse = if reduced {
-                                        1.0
-                                    } else {
-                                        0.5 - 0.5 * (elapsed * std::f32::consts::TAU / 1.8).cos()
-                                    };
-                                    let logo_opacity = 0.75 + 0.25 * pulse;
-                                    let orbit_start = if reduced {
-                                        -std::f32::consts::FRAC_PI_2
-                                    } else {
-                                        -std::f32::consts::FRAC_PI_2
-                                            + (elapsed / 1.4) * std::f32::consts::TAU
-                                    };
-                                    div()
-                                        .size(px(46.))
-                                        .flex_shrink_0()
-                                        .relative()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .child(
-                                            div()
-                                                .absolute()
-                                                .inset_0()
-                                                .rounded_full()
-                                                .border_2()
-                                                .border_color(
-                                                    Hsla::from(rgb(accent)).opacity(0.14),
-                                                ),
-                                        )
-                                        .child(
-                                            canvas(
-                                                |_, _, _| {},
-                                                move |bounds, _, window, _| {
-                                                    let c = bounds.center();
-                                                    let cx = f32::from(c.x);
-                                                    let cy = f32::from(c.y);
-                                                    let r = (f32::from(bounds.size.width)
-                                                        .min(f32::from(bounds.size.height))
-                                                        * 0.5
-                                                        - 1.0)
-                                                        .max(4.0);
-                                                    const DOTS: usize = 36;
-                                                    let dot_r = 1.1;
-                                                    for i in 0..DOTS {
-                                                        let frac = i as f32 / (DOTS - 1) as f32;
-                                                        let a = orbit_start
-                                                            + frac * std::f32::consts::PI;
-                                                        let px_c = cx + a.cos() * r;
-                                                        let py_c = cy + a.sin() * r;
-                                                        let tail = 0.22 + 0.78 * frac;
-                                                        window.paint_quad(
-                                                            fill(
-                                                                Bounds {
-                                                                    origin: point(
-                                                                        px(px_c - dot_r),
-                                                                        px(py_c - dot_r),
-                                                                    ),
-                                                                    size: size(
-                                                                        px(dot_r * 2.0),
-                                                                        px(dot_r * 2.0),
-                                                                    ),
-                                                                },
-                                                                rgba_with_alpha(accent, tail),
-                                                            )
-                                                            .corner_radii(px(dot_r)),
-                                                        );
-                                                    }
-                                                },
-                                            )
-                                            .absolute()
-                                            .inset_0(),
-                                        )
-                                        .child(
-                                            div()
-                                                .opacity(logo_opacity)
-                                                .child(crate::widgets::brand::logo(30.)),
-                                        )
-                                })
-                                .child(
-                                    div()
-                                        .min_w(px(200.))
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(3.))
-                                        .child(
-                                            div()
-                                                .text_size(px(16. * scale))
-                                                .font_weight(FontWeight::BOLD)
-                                                .text_color(rgb(0xedf0fd))
-                                                .child(starting_text),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_ellipsis()
-                                                .text_size(px(13. * scale))
-                                                .text_color(rgb(accent_light))
-                                                .child(game_name),
-                                        )
-                                        .child(
-                                            div()
-                                                .mt(px(5.))
-                                                .w_full()
-                                                .h(px(4.))
-                                                .rounded_full()
-                                                .bg(rgba(0xffffff1a))
-                                                .overflow_hidden()
-                                                .child(
-                                                    div()
-                                                        .h_full()
-                                                        .w(relative(countdown_progress))
-                                                        .rounded_full()
-                                                        .bg(linear_gradient(
-                                                            90.0,
-                                                            linear_color_stop(
-                                                                rgba_with_alpha(accent, 0.72),
-                                                                0.0,
-                                                            ),
-                                                            linear_color_stop(
-                                                                rgb(mix_rgb(
-                                                                    accent, 0xffffff, 0.35,
-                                                                )),
-                                                                1.0,
-                                                            ),
-                                                        )),
-                                                ),
-                                        ),
-                                ),
-                        ),
-                )
-                // Cancel button below message banner
-                .child(
-                    div()
-                        .absolute()
-                        .top(px((cancel_top - 50.0).max(80.0)))
-                        .left_0()
-                        .right_0()
-                        .flex()
-                        .justify_center()
-                        .child(
-                            div()
-                                .id("cover-launch-cancel")
-                                .debug_selector(|| "cover-launch-cancel".into())
-                                .track_focus(&tp.cancel_focus)
-                                .focusable()
-                                .px(px(26.))
-                                .py(px(9.))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(rgba(0xffffff24))
-                                .bg(rgba(0xffffff0f))
-                                .text_size(px(13. * scale))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xedf0fd))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(rgba(0xef444429)).border_color(rgba(0xef44448c)))
-                                .child(cancel_text)
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.cancel_launch_teleport(cx);
-                                    cx.stop_propagation();
-                                }))
-                                .on_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
-                                    if ["enter", "space"].contains(&e.keystroke.key.as_str()) {
-                                        s.cancel_launch_teleport(cx);
-                                        cx.stop_propagation();
-                                    }
-                                })),
-                        ),
-                )
+                .children(self.launch_message(tp, &stage, [msg_top, cancel_top], cx))
                 .into_any_element(),
         )
     }

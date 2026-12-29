@@ -107,9 +107,10 @@ fn the_controller_does_what_the_keys_do(cx: &mut TestAppContext) {
     mode.tap(North);
     assert!(mode.shell.read_with(mode.cx, |shell, _| shell.games.iter().any(|game| game.favorite)));
     mode.tap(South);
-    assert!(mode.shows("full-screen-game"));
+    assert!(mode.shows("full-screen-card"));
     mode.tap(East);
-    assert!(!mode.shows("full-screen-game"));
+    mode.settle();
+    assert!(!mode.shows("full-screen-card"));
     mode.tap(Start);
     assert!(mode.shows("full-screen-menu"));
     mode.tap(East);
@@ -135,6 +136,8 @@ fn a_held_direction_repeats_until_it_is_released(cx: &mut TestAppContext) {
     mode.wait(1_000);
     assert_eq!(mode.focused(), places[3]);
 
+    mode.tap(South);
+    mode.aim(Direction::Down);
     mode.signal(Signal::Press(South));
     mode.wait(2_000);
     assert!(mode.shows("full-screen-game"), "a button held does not repeat");
@@ -300,8 +303,10 @@ fn the_pointer_gives_way_to_the_keys_and_to_the_directions(cx: &mut TestAppConte
     mode.tap(East);
     assert!(!mode.visiting() && !mode.shows(POINTER));
 
-    mode.tap(South);
-    mode.aim(Direction::Down);
+    for _ in 0..2 {
+        mode.tap(South);
+        mode.aim(Direction::Down);
+    }
     for _ in 0..2 {
         mode.aim(Direction::Right);
     }

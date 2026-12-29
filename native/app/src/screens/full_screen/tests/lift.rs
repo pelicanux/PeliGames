@@ -66,3 +66,17 @@ fn nothing_is_lifted_under_a_layer_nor_outside_the_covers(cx: &mut TestAppContex
     mode.press("f11");
     mode.shell.read_with(mode.cx, |shell, _| assert!(shell.scene.active.is_none()));
 }
+
+#[gpui::test]
+fn the_right_stick_leans_the_cover_until_it_is_let_go(cx: &mut TestAppContext) {
+    use peligames_desktop::gamepad::{Signal, Stick, Sticks};
+    let mut mode = open("full-screen-lift-stick", 0, cx);
+    let (first, rest) = lifted(&mut mode).unwrap();
+    let push = |x, y| Signal::Sticks(Sticks { right: Stick { x, y }, ..Default::default() });
+    mode.connect(&["Pad"]);
+    mode.signal(push(-1., 0.8));
+    let (leaned, pose) = lifted(&mut mode).unwrap();
+    assert!(leaned == first && pose.horizontal < 0. && pose.vertical > 0., "{pose:?}");
+    mode.signal(push(0., 0.));
+    assert_eq!(lifted(&mut mode), Some((first, rest)));
+}

@@ -2,7 +2,7 @@
 use super::*;
 use crate::screens::{
     appimage::tests::click,
-    full_screen::game::{ADDONS, FAVORITE, MORE, PLAY},
+    full_screen::game::{ADDONS, DETAILS, FAVORITE, MORE, PLAY},
 };
 use peligames_desktop::{
     execution::ExecutionStatus,
@@ -10,14 +10,15 @@ use peligames_desktop::{
 };
 
 const PAGE: &str = "full-screen-game";
+const CARD: &str = "full-screen-card";
 const PATH: &str = "/fixture/1";
 const COVER: &str = "cover:PeliGames:/fixture/1";
 const OBSTACLE: &str = "full-screen-obstacle";
 
-/// The page of `Game 01`, opened from its cover.
+/// The page of `Game 01`, opened from the back of its card.
 fn page<'a>(name: &str, cx: &'a mut TestAppContext) -> Mode<'a> {
     let mut mode = Mode::open(name, games(8, 0), cx);
-    mode.press("right enter");
+    mode.press("right enter down enter");
     assert!(mode.shows(PAGE));
     mode
 }
@@ -43,13 +44,17 @@ fn describe(mode: &mut Mode, metadata: Metadata) {
 }
 
 #[gpui::test]
-fn enter_opens_the_page_without_starting_the_game_and_back_returns_to_its_cover(
+fn enter_turns_the_card_and_its_details_are_the_page_without_starting_the_game(
     cx: &mut TestAppContext,
 ) {
     let mut mode = Mode::open("full-screen-page", games(8, 0), cx);
     mode.press("right");
+    mode.press("enter");
+    assert!(mode.shows(CARD) && !mode.shows(PAGE) && mode.active());
+    assert_eq!(mode.focused(), PLAY);
+    mode.press("down");
     mode.hold("enter");
-    assert!(mode.shows(PAGE) && mode.active());
+    assert!(mode.shows(PAGE));
     assert_eq!(mode.focused(), PLAY);
     assert_ring_around(&mut mode, PLAY);
     let failed = mode.shell.read_with(mode.cx, |shell, _| {
@@ -59,8 +64,12 @@ fn enter_opens_the_page_without_starting_the_game_and_back_returns_to_its_cover(
     assert_eq!(mode.route(), Route::Library, "the window stays where it was");
 
     mode.press("escape");
-    assert!(!mode.shows(PAGE));
+    assert!(!mode.shows(PAGE) && mode.shows(CARD));
+    assert_eq!(mode.focused(), DETAILS);
+    mode.press("escape");
     assert_eq!(mode.focused(), COVER);
+    mode.settle();
+    assert!(!mode.shows(CARD));
     assert_ring_around(&mut mode, COVER);
 }
 

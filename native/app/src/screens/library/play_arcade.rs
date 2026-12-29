@@ -1,6 +1,6 @@
 //! A decorative arcade flight on the upper edge of the launch button.
-use super::*;
-use std::time::Instant;
+use gpui::{prelude::*, *};
+use std::{cell::Cell, time::Instant};
 
 const EXIT_SECONDS: f32 = 0.18;
 const FIRST_ASTEROID_SECONDS: f32 = 0.48;

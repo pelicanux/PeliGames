@@ -46,5 +46,10 @@
   "reserved": "This game is the base of a copy. Open the copy to play.",
   "not_launchable": "PeliGames cannot open this game from here. Add it from the menu.",
   "steam_setup": "This game needs to be set up in Steam.",
-  "busy": "PeliGames is finishing something else. The game can be opened when it ends."
+  "busy": "PeliGames is finishing something else. The game can be opened when it ends.",
+  "turn": "Flip",
+  "hold_to_play": "Hold to play",
+  "details": "Details",
+  "addons_and_mods": "Add-ons and mods",
+  "favorited": "Favourite"
 }

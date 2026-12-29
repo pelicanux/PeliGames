@@ -13,7 +13,7 @@ use gpui::{prelude::*, *};
 use peligames_desktop::{dock::Position, sidebar::Mode};
 impl Shell {
     /// The time that `nav_motion` is asked with.
-    pub(super) fn motion_time(&self) -> f64 {
+    pub(crate) fn motion_time(&self) -> f64 {
         self.animation_epoch.elapsed().as_secs_f64()
     }
 

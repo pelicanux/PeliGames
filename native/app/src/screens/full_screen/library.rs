@@ -53,6 +53,11 @@ impl Library {
         -f32::from(self.scroll.offset().y)
     }
 
+    /// Where something of the content is on the screen now.
+    pub fn on_screen(&self, area: Bounds<Pixels>) -> Bounds<Pixels> {
+        area + self.scroll.bounds().origin + self.scroll.offset()
+    }
+
     fn scroll_to(&self, top: f32) {
         self.scroll.set_offset(point(px(0.), px(-top)));
     }
@@ -165,6 +170,7 @@ impl FullScreen {
             target.area = library.carousel.area(index, now).unwrap_or(target.area);
         }
         let (scroll, view) = (library.offset(), metrics.body_height());
+        self.settle_card(&targets, metrics, now);
         let spotlight = self.library.spotlight.element(metrics, banner, now, |id| {
             banner_picture(s, &s.games[s.game_index(id)?], px(0.), banner)
         });
@@ -173,7 +179,8 @@ impl FullScreen {
             .chain(&games)
             .zip(targets)
             .filter(|(_, target)| layout.shows(target.area, scroll, view))
-            .map(|(&game, target)| self.card(s, game, target, banner, metrics, cx))
+            .filter(|(_, target)| !self.card.as_ref().is_some_and(|card| card.is(&target.id)))
+            .map(|(&game, target)| self.library_card(s, game, target, banner, metrics, cx))
             .collect();
         // Over its neighbours, for its light to reach them.
         cards.sort_by_key(|card| card.focused);
@@ -202,7 +209,8 @@ impl FullScreen {
                         .child(games.len().to_string()),
                 ),
             )
-            .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)));
+            .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)))
+            .children(self.card_layer(metrics, window, cx).into_iter().flatten());
         let list = div()
             .id("full-screen-library")
             .debug_selector(|| "full-screen-library".into())

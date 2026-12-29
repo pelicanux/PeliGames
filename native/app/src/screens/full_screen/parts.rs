@@ -27,6 +27,7 @@ impl FullScreen {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         self.target_with_room(id, area, focused, (radius, 0.), element, metrics, cx)
+            .active(|d| d.opacity(0.75))
     }
 
     /// The same, with the ring farther from an element that is drawn bigger than its `area`.
@@ -50,7 +51,6 @@ impl FullScreen {
             .w(area.size.width)
             .h(area.size.height)
             .cursor_pointer()
-            .active(|d| d.opacity(0.75))
             .child(element)
             .when(focused, |d| {
                 let ring = ring(metrics.of(radius + room), metrics.scale, cx)
