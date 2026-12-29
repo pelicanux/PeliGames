@@ -310,3 +310,76 @@ fn any_button_that_starts_a_job_shows_its_progress(cx: &mut TestAppContext) {
     assert_eq!(cx.debug_bounds("native-progress-get"), None);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// A list of transfers has no job in the panel: each card stops its own.
+#[gpui::test]
+fn a_transfer_of_a_list_shows_its_progress_in_the_button_that_stops_it(cx: &mut TestAppContext) {
+    let card = Control::StatusCard {
+        icon: "download".into(),
+        tone: ui::StatusTone::Accent,
+        title: "sound.zip".into(),
+        subtitle: "Downloading".into(),
+        body: vec![Control::Progress {
+            label: "100.4 MB / 2.33 GB".into(),
+            detail: "4% · 3.2 MB/s".into(),
+            current: 4,
+            total: 100,
+        }],
+        actions: vec![Control::Button {
+            id: "dl.cancel.a".into(),
+            label: "Cancel".into(),
+            enabled: true,
+            danger: true,
+            confirmation: None,
+        }],
+    };
+    let (root, panel, cx) = open(card, 700., cx);
+    draw(cx);
+    let button = bounds(cx, "native-progress-dl.cancel.a");
+    assert_eq!(cx.debug_bounds("native-action-dl.cancel.a"), None);
+    let place = |cx: &mut VisualTestContext| bounds(cx, "native-progress-dl.cancel.a").center();
+    cx.simulate_mouse_move(button.center(), None, Modifiers::default());
+    draw(cx);
+    assert_eq!(place(cx), button.center(), "the button stays while its text changes");
+    // Another request is running, so that the action waits where it can be seen.
+    work(&panel, "other", None, cx);
+    cx.simulate_click(button.center(), Modifiers::default());
+    panel.read_with(cx, |panel, _| assert!(panel.action_pending("dl.cancel.a")));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+/// The numbers of a list form a column, whatever each row has at its end.
+#[gpui::test]
+fn rows_of_a_list_have_one_height_and_aligned_numbers(cx: &mut TestAppContext) {
+    let row = |number: &str, action| Control::Item {
+        badge: Some(number.into()),
+        leading: Vec::new(),
+        title: "Mod".into(),
+        subtitle: "1.0".into(),
+        accent: None,
+        actions: vec![action],
+        reorder: None,
+    };
+    let button = Control::Button {
+        id: "install".into(),
+        label: "Install".into(),
+        enabled: true,
+        danger: false,
+        confirmation: None,
+    };
+    let switch = serde_json::from_value(serde_json::json!({
+        "kind": "switch", "id": "on", "label": "", "hint": "", "checked": true, "enabled": true, "on": "", "off": "",
+    }))
+    .unwrap();
+    let list = Control::ScrollList {
+        id: "mods".into(),
+        max_height: 400,
+        items: vec![row("1", button.clone()), row("2", switch), row("3", button)],
+    };
+    let (root, _, cx) = open(list, 700., cx);
+    let [one, two, three] =
+        ["native-item-badge-1", "native-item-badge-2", "native-item-badge-3"].map(|id| bounds(cx, id));
+    assert_eq!((one.left(), one.size), (two.left(), two.size));
+    assert_eq!(two.top() - one.top(), three.top() - two.top());
+    std::fs::remove_dir_all(root).unwrap();
+}

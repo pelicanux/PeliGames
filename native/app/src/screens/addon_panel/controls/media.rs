@@ -127,7 +127,7 @@ impl Panel {
         tile: &ui::ActionTile,
         icon_px: f32,
         active: bool,
-        hovered: bool,
+        hover_amount: f32,
         cx: &Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
@@ -241,9 +241,9 @@ impl Panel {
                 .items_center()
                 .justify_center()
                 .shadow(vec![BoxShadow {
-                    color: accent.opacity(if hovered && active { 0.45 } else { 0.28 }),
+                    color: accent.opacity(0.28 + 0.17 * hover_amount),
                     offset: point(px(0.), px(0.)),
-                    blur_radius: px(if hovered && active { 5.5 } else { 4. }),
+                    blur_radius: px(4. + 1.5 * hover_amount),
                     spread_radius: px(-6.),
                 }])
                 .child(
@@ -251,7 +251,7 @@ impl Panel {
                         .absolute()
                         .size(px(icon_px * 0.74))
                         .rounded_full()
-                        .bg(accent.opacity(if hovered && active { 0.22 } else { 0.16 })),
+                        .bg(accent.opacity(0.16 + 0.06 * hover_amount)),
                 )
                 .child(glyph)
                 .into_any_element();
@@ -284,20 +284,13 @@ impl Panel {
         let action_id = tile.id.clone();
         let hover_id = action_id.clone();
         let is_hovered = active && self.hovered_tile.as_deref() == Some(action_id.as_str());
-        let smooth_hover = tile.highlight && tile.icon == "hub-puzzle";
-        let hover_amount = if smooth_hover {
-            self.nav_motion.borrow_mut().sample_color(
-                &format!("tile-hover:{action_id}"),
-                is_hovered,
-                self.nav_now(),
-                self.reduce_motion,
-                0.30,
-            )
-        } else if is_hovered {
-            1.
-        } else {
-            0.
-        };
+        let hover_amount = self.nav_motion.borrow_mut().sample_color(
+            &format!("tile-hover:{action_id}"),
+            is_hovered,
+            self.nav_now(),
+            self.reduce_motion,
+            0.30,
+        );
         let (rest_border, rest_background) = if rest_accent_border && tile.highlight {
             (accent.opacity(0.45), accent.opacity(0.08))
         } else {
@@ -305,7 +298,7 @@ impl Panel {
         };
         let pick_files = !tile.extensions.is_empty();
         let picker_label = tile.label.clone();
-        let icon_el = self.render_tile_icon(&tile, icon_px, active, is_hovered, cx);
+        let icon_el = self.render_tile_icon(&tile, icon_px, active, hover_amount, cx);
 
         let mut card = div()
             .id(SharedString::from(format!("native-tile-{action_id}")))

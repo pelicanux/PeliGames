@@ -1,5 +1,31 @@
 use super::*;
 
+/// What a card says about something that goes on by itself: `label` and `detail`, how much is
+/// done and of how much, and the button that stops it.
+struct Going {
+    label: String,
+    detail: String,
+    amount: (u64, u64),
+    stop: Option<(String, String)>,
+}
+
+/// A card with only a progress shows it in the button that stops it, as every other job does.
+fn going(body: &mut Vec<Control>, actions: &mut Vec<Control>) -> Option<Going> {
+    let [Control::Progress { label, detail, current, total }] = body.as_mut_slice() else {
+        return None;
+    };
+    let (label, detail, amount) = (std::mem::take(label), std::mem::take(detail), (*current, *total));
+    body.clear();
+    let stops = |action: &Control| {
+        matches!(action, Control::Button { enabled: true, danger: true, confirmation: None, .. })
+    };
+    let stop = actions.iter().position(stops).and_then(|at| match actions.remove(at) {
+        Control::Button { id, label, .. } => Some((id, label)),
+        _ => None,
+    });
+    Some(Going { label, detail, amount, stop })
+}
+
 impl Panel {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn render_status_card(
@@ -8,10 +34,26 @@ impl Panel {
         tone: ui::StatusTone,
         title: String,
         subtitle: String,
-        body: Vec<Control>,
-        actions: Vec<Control>,
+        mut body: Vec<Control>,
+        mut actions: Vec<Control>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let going = going(&mut body, &mut actions);
+        // With nothing else to say, the actions stay beside the text.
+        let single_row = body.is_empty();
+        let subtitle = match &going {
+            Some(going) if !going.label.is_empty() => format!("{subtitle} · {}", going.label),
+            _ => subtitle,
+        };
+        let mut beside = Vec::new();
+        if single_row {
+            for action in std::mem::take(&mut actions) {
+                beside.push(self.control(action, cx));
+            }
+        }
+        if let Some(Going { detail, amount, stop, .. }) = going {
+            beside.push(self.render_transfer_button(stop, detail, amount, format!("card:{title}"), cx));
+        }
         let p = palette(cx);
         let color = Hsla::from(rgb(match tone {
             ui::StatusTone::Accent => p.accent,
@@ -33,10 +75,10 @@ impl Panel {
         }));
         let mut copy = div()
             .flex_1()
-            .min_w_0()
+            .min_w(px(if beside.is_empty() { 0. } else { 180. }))
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(if single_row { 1. } else { 4. }))
             .when(!title.is_empty(), |d| {
                 d.child(
                     div()
@@ -69,13 +111,15 @@ impl Panel {
             .w_full()
             .min_w_0()
             .my(px(4.))
-            .p(px(14.))
+            .px(px(12.))
+            .py(px(if single_row { 5. } else { 10. }))
             .rounded(px(15.))
             .border_1()
             .border_color(p.line)
             .bg(p.card)
             .flex()
-            .items_start()
+            .when(single_row, |d| d.flex_wrap().items_center())
+            .when(!single_row, |d| d.items_start())
             .gap(px(12.))
             .child(
                 div()
@@ -89,6 +133,9 @@ impl Panel {
                     .child(crate::widgets::icons::icon_colored(&icon_name, color)),
             )
             .child(copy)
+            .when(!beside.is_empty(), |d| {
+                d.child(div().max_w_full().flex().flex_wrap().items_center().gap(px(8.)).children(beside))
+            })
             .into_any_element()
     }
 }

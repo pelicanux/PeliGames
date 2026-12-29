@@ -58,6 +58,8 @@ pub struct Panel {
     queued_actions: std::collections::VecDeque<backend::QueuedAction>,
     error: Option<String>,
     progress: Option<transfer::Transfer>,
+    /// Transfers of the lists of the page, by the button that stops each one.
+    transfers: BTreeMap<String, transfer::Transfer>,
     /// The progress was drawn in the button that started the job.
     progress_in_button: bool,
     stop: job::Stop,
@@ -152,6 +154,7 @@ impl Panel {
             stop: Default::default(),
             pointer: Default::default(),
             task: None,
+            transfers: BTreeMap::new(),
             refresh_task: None,
             refresh_suspended: false,
             selected: Default::default(),
@@ -237,6 +240,7 @@ impl Panel {
             self.category = category;
             self.menu = None;
             self.hovered_tile = None;
+            self.transfers.clear();
             cx.notify();
         }
     }

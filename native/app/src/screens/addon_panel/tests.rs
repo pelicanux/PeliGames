@@ -1052,6 +1052,18 @@ fn empty_state_centers_labeled_square_tiles_and_lifts_on_hover(cx: &mut TestAppC
     let restored_cat = cx.debug_bounds("native-tile-mods.tile.catalog.empty").unwrap();
     assert_eq!(restored_cat.top(), cat.top());
 
+    // Every square moves the same way, not only the highlighted one.
+    cx.simulate_mouse_move(local.center(), None, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.debug_bounds("native-tile-mods.import").unwrap().top(), local.top());
+    view.update(cx, |p, cx| {
+        p.nav_time_override = Some(0.77);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let mid_local = cx.debug_bounds("native-tile-mods.import").unwrap();
+    assert!(mid_local.top() < local.top() && mid_local.top() > local.top() - px(3.));
+
     let _ = std::fs::remove_dir_all(&root);
 }
 

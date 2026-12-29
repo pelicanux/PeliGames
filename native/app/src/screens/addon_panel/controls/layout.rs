@@ -218,9 +218,10 @@ impl Panel {
         let mut row = div()
             .w_full()
             .min_w_0()
-            .min_h(px(54.))
+            // The height of a row with a button, so that every row of a list is equal.
+            .min_h(px(50.))
             .px(px(12.))
-            .py(px(8.))
+            .py(px(3.))
             .rounded(px(14.))
             .when(!self.in_expandable_item, |d| d.border_1().border_color(border).bg(bg))
             .flex()
@@ -232,7 +233,11 @@ impl Panel {
         }
         if let Some(num) = badge {
             row = row.child(
-                div()
+                tabular(div())
+                    .debug_selector({
+                        let num = num.clone();
+                        move || format!("native-item-badge-{num}")
+                    })
                     .w(px(24.))
                     .h(px(26.))
                     .flex_shrink_0()
@@ -334,7 +339,8 @@ impl Panel {
         div()
             .w_full()
             .min_w_0()
-            .p(px(8.))
+            .px(px(12.))
+            .py(px(3.))
             .rounded(px(12.))
             .border_1()
             .border_color(p.line)

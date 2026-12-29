@@ -26,6 +26,13 @@ pub(super) use working_button::{JOB_FOCUS, Pointer};
 
 use super::*;
 
+/// Digits of one width, so that numbers neither move nor misalign.
+fn tabular(mut text: Div) -> Div {
+    let digits = FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]));
+    text.text_style().get_or_insert_with(Default::default).font_features = Some(digits);
+    text
+}
+
 impl Panel {
     pub(super) fn control(&mut self, control: Control, cx: &mut Context<Self>) -> AnyElement {
         match control {
