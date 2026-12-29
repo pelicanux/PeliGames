@@ -227,7 +227,7 @@ impl FullScreen {
                 self.pad.pointer.hide();
                 self.run(Command::Menu, cx);
             }
-            Button::North => {}
+            Button::North | Button::LeftShoulder | Button::RightShoulder => {}
         }
     }
 

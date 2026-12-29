@@ -163,7 +163,7 @@ impl FullScreen {
             .bg(rgb(palette(cx).background))
             .opacity(0.55 * turn)
             .when(!leaving, |d| {
-                d.occlude().on_click(cx.listener(|s, _, _, cx| s.run(super::Command::Back, cx)))
+                d.occlude().on_click(cx.listener(|s, _, _, cx| s.run(super::input::Command::Back, cx)))
             });
         let drawing = canvas(
             move |_, window, cx| {

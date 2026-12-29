@@ -12,6 +12,8 @@ pub(super) enum Command {
     Confirm,
     Back,
     Favorite,
+    /// Goes to the title beside the current one.
+    Title { backwards: bool },
     Menu,
     Leave,
 }
@@ -31,6 +33,8 @@ impl Command {
             "enter" | "space" => Self::Confirm,
             "escape" | "backspace" => Self::Back,
             "f" => Self::Favorite,
+            "q" => Self::Title { backwards: true },
+            "e" => Self::Title { backwards: false },
             "f10" => Self::Menu,
             "f11" => Self::Leave,
             _ => return None,
@@ -43,6 +47,8 @@ impl Command {
             Button::East => Self::Back,
             Button::North => Self::Favorite,
             Button::Start => Self::Menu,
+            Button::LeftShoulder => Self::Title { backwards: true },
+            Button::RightShoulder => Self::Title { backwards: false },
         }
     }
 
@@ -121,7 +127,8 @@ mod tests {
         let command = |key| Command::from_key(&press(key, false).keystroke);
         assert_eq!(command("ctrl-f"), None);
         assert_eq!(command("alt-enter"), None);
-        assert_eq!(command("q"), None);
+        assert_eq!(command("z"), None);
+        assert_eq!(command("q"), Some(Command::Title { backwards: true }));
         assert_eq!(command("shift-tab"), Some(Command::Cycle { backwards: true }));
         assert_eq!(command("f10"), Some(Command::Menu));
         assert_eq!(command("f11"), Some(Command::Leave));

@@ -249,6 +249,13 @@ impl FullScreen {
                 self.show_pointer(window, cx);
             }
         }
+        if self.search.typing && !self.visiting && self.menu.is_none() {
+            let field = self.search.focus(cx);
+            if !field.is_focused(window) {
+                window.focus(&field);
+            }
+            return;
+        }
         let here = self.focus.is_focused(window);
         if !self.visiting || self.menu.is_some() {
             if !here {

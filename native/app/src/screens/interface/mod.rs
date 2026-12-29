@@ -78,7 +78,7 @@ impl Shell {
     fn interface_text(&self, key: &str) -> String {
         self.i18n.section("ui-preference-pages", key)
     }
-    fn pref_text(&self, key: &str) -> String {
+    pub(crate) fn pref_text(&self, key: &str) -> String {
         self.i18n.section("preferences", key)
     }
     fn section_heading(

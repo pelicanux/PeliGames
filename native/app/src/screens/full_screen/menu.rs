@@ -5,6 +5,7 @@ use super::{
     metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
     motion::Glide,
     parts::RADIUS,
+    roll::Roll,
 };
 use crate::{
     navigation::{NavDestination, Route},
@@ -33,8 +34,7 @@ pub(super) struct Menu {
     shortcuts: Option<FocusNav>,
     /// How much of the panel is on the screen.
     slide: Glide,
-    scroll: ScrollHandle,
-    followed: Option<SharedString>,
+    roll: Roll,
 }
 
 #[derive(Clone, Copy)]
@@ -66,8 +66,7 @@ impl Menu {
             nav: Default::default(),
             shortcuts: None,
             slide: Glide::between(start, 1., SLIDE, now),
-            scroll: Default::default(),
-            followed: None,
+            roll: Default::default(),
         }
     }
 
@@ -75,25 +74,16 @@ impl Menu {
         self.shortcuts.as_mut().unwrap_or(&mut self.nav)
     }
 
-    /// Keeps the focus in view, leaving the wheel alone while the focus stays.
+    /// Keeps the focus in view. The way out does not scroll with the others.
     fn follow(&mut self, view: f32) {
         let Some(target) = self.nav().current().cloned() else {
             return;
         };
-        if self.followed.as_ref() == Some(&target.id) {
-            return;
-        }
         if target.id == EXIT {
-            // It does not scroll with the others.
-            self.followed = Some(target.id);
-            return;
+            self.roll.leave(&target);
+        } else {
+            self.roll.follow(Some(&target), view);
         }
-        let (top, bottom) = (f32::from(target.area.top()), f32::from(target.area.bottom()));
-        let offset = -f32::from(self.scroll.offset().y);
-        let margin = f32::from(target.area.size.height) / 2.;
-        let offset = offset.min(top - margin).max(bottom + margin - view).max(0.);
-        self.scroll.set_offset(point(px(0.), px(-offset)));
-        self.followed = Some(target.id);
     }
 }
 
@@ -155,7 +145,7 @@ impl FullScreen {
             return false;
         };
         if menu.shortcuts.take().is_some() {
-            menu.followed = None;
+            menu.roll.forget();
         } else {
             self.menu = None;
         }
@@ -169,7 +159,7 @@ impl FullScreen {
             Choice::Shortcuts => {
                 if let Some(menu) = &mut self.menu {
                     menu.shortcuts = Some(FocusNav::default());
-                    menu.followed = None;
+                    menu.roll.forget();
                 }
             }
         }
@@ -259,7 +249,7 @@ impl FullScreen {
         let view = px(metrics.height) - top - bottom - header - foot;
         menu.follow(f32::from(view));
         let focused = menu.nav().current().map(|target| target.id.clone());
-        let scroll = menu.scroll.clone();
+        let scroll = menu.roll.scroll.clone();
 
         let colors = palette(cx);
         let draw = |item: Item, area, cx: &mut Context<Self>| {

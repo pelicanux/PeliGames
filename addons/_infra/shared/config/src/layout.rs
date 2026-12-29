@@ -6,6 +6,7 @@ pub const ADDON_STATE: &str = "settings/addons.json";
 pub const ADDON_CATALOG: &str = "cache/addons/catalog.json";
 pub const ADDON_COMPONENTS: &str = "components/addons";
 pub const DOCK_LAUNCHER_ICON: &str = "settings/dock/launcher-icon.png";
+pub const FULL_SCREEN_PICTURE: &str = "settings/full-screen/background.jpg";
 pub const MOVES: &[(&str, &str)] = &[
     ("config.json", "settings/config.json"),
     ("mod-backup.json", "settings/mod-backup.json"),

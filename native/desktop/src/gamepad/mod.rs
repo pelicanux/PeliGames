@@ -28,6 +28,8 @@ pub enum Button {
     East,
     North,
     Start,
+    LeftShoulder,
+    RightShoulder,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

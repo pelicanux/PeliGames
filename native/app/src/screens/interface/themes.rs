@@ -218,7 +218,7 @@ impl Shell {
             })
     }
 
-    pub(super) fn theme_name(&self, theme: InterfaceTheme) -> String {
+    pub(crate) fn theme_name(&self, theme: InterfaceTheme) -> String {
         match theme {
             InterfaceTheme::Standard => self.interface_text("standard"),
             InterfaceTheme::Hackerman => "Hackerman".into(),

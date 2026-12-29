@@ -19,11 +19,37 @@ use gpui::{prelude::*, *};
 
 pub(super) const BRAND: &str = "full-screen-brand";
 
+pub(super) const ARRANGE: &str = "full-screen-arrange";
+pub(super) const APPEARANCE: &str = "full-screen-appearance";
+pub(super) const GROUP: &str = "header";
+
+/// What the titles leave to the name on their left and to what is on their right.
+pub(super) fn brand_width(metrics: &Metrics) -> f32 {
+    metrics.of(HEADER * 2.5)
+}
+
+pub(super) fn end_width(metrics: &Metrics) -> f32 {
+    metrics.of(MARGIN + 340.)
+}
+
+/// The buttons after the titles.
+pub(super) fn end_targets(metrics: &Metrics) -> [Target; 2] {
+    let (width, start) = (metrics.of(140.), metrics.width - end_width(metrics));
+    [(ARRANGE, 0.), (APPEARANCE, 1.)].map(|(id, index)| Target {
+        id: id.into(),
+        group: GROUP,
+        area: Bounds::new(
+            point(px(start + index * width), -metrics.px(HEADER)),
+            size(px(width), metrics.px(HEADER / 2.)),
+        ),
+    })
+}
+
 /// The name as something the focus goes to, over the first row of the library.
 pub(super) fn target(metrics: &Metrics) -> Target {
     Target {
         id: BRAND.into(),
-        group: "header",
+        group: GROUP,
         area: Bounds::new(
             point(metrics.px(MARGIN), -metrics.px(HEADER)),
             size(metrics.px(HEADER * 2.), metrics.px(HEADER / 2.)),
@@ -43,9 +69,49 @@ impl FullScreen {
             .pr(metrics.px(MARGIN))
             .flex()
             .items_center()
-            .justify_between()
+            .gap(metrics.px(16.))
             .child(self.brand(34., metrics, cx))
+            .child(self.title_row(metrics, cx))
+            .children(self.game.is_none().then(|| {
+                [(ARRANGE, "toolbar-list", "arrange"), (APPEARANCE, "interface-image", "appearance")]
+                    .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx))
+            }).into_iter().flatten())
             .child(clock(metrics, cx))
+    }
+
+    fn end_button(
+        &self,
+        id: &'static str,
+        icon: &str,
+        label: &str,
+        metrics: &Metrics,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
+        let focused = !self.covered() && self.library.nav.is(id);
+        div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .relative()
+            .flex_shrink_0()
+            .px(metrics.px(12.))
+            .py(metrics.px(6.))
+            .flex()
+            .items_center()
+            .gap(metrics.px(8.))
+            .rounded(metrics.px(RADIUS / 2.))
+            .cursor_pointer()
+            .text_size(metrics.px(SMALL + 1.))
+            .text_color(rgb(colors.muted))
+            .hover(|d| d.bg(accent.opacity(0.14)))
+            .child(icon_colored(icon, rgb(colors.muted)).size(metrics.px(18.)))
+            .child(self.text(label, cx))
+            .when(focused, |d| {
+                let ring = ring(metrics.of(RADIUS / 2.), metrics.scale, cx);
+                d.child(ring.debug_selector(|| "full-screen-ring".into()))
+            })
+            .on_click(cx.listener(move |s, _, _, cx| s.press(&id.into(), cx)))
     }
 
     /// The name of the launcher, which opens and closes the menu.

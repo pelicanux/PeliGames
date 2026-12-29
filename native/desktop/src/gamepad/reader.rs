@@ -92,6 +92,9 @@ pub(super) fn translate_button(
         B::South => Some(Button::South),
         B::East => Some(Button::East),
         B::Start => Some(Button::Start),
+        // The library calls the shoulders triggers, and the triggers second ones.
+        B::LeftTrigger => Some(Button::LeftShoulder),
+        B::RightTrigger => Some(Button::RightShoulder),
         button if button == top => Some(Button::North),
         _ => None,
     };

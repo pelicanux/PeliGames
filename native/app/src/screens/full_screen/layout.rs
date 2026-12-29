@@ -11,14 +11,16 @@ const COVER: f32 = 180.;
 /// Space of a section title, including what separates it from its content.
 const HEADING: f32 = 44.;
 const SECTION_GAP: f32 = 32.;
+/// The row with the search, over everything else.
+pub(super) const TOOLS: f32 = 64.;
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Layout {
     /// The games played last, unless there are none.
     pub strip: Option<Strip>,
     pub covers: Vec<Bounds<Pixels>>,
-    /// Top of the title over the covers.
-    pub games_title: f32,
+    /// Top of the title over the covers, which they only need under the recent games.
+    pub games_title: Option<f32>,
     /// Height of a name under its cover.
     pub name_height: f32,
     /// Distance between the tops of two rows of covers.
@@ -31,18 +33,16 @@ impl Layout {
         let (left, gap) = (metrics.of(MARGIN), metrics.of(GAP));
         let width = metrics.content_width();
         let heading = metrics.of(HEADING);
-        let strip = (recents > 0).then(|| Strip::new(metrics, recents, heading));
-        let games_title = if strip.is_some() {
-            heading + metrics.of(carousel::HEIGHT + SECTION_GAP)
-        } else {
-            0.
-        };
+        let tools = metrics.of(TOOLS);
+        let strip = (recents > 0).then(|| Strip::new(metrics, recents, tools + heading));
+        let games_title =
+            strip.map(|_| tools + heading + metrics.of(carousel::HEIGHT + SECTION_GAP));
         let columns = columns(metrics);
         let cell = (width - (columns - 1) as f32 * gap) / columns as f32;
         let cover_height = cell * 1.5;
         let name_height = metrics.of(CAPTION * 1.5 + 8.);
         let row = cover_height + name_height + gap;
-        let first = games_title + heading;
+        let first = games_title.map_or(tools, |title| title + heading);
         Self {
             strip,
             covers: (0..covers)
@@ -114,7 +114,8 @@ mod tests {
             }
         }
         let alone = Layout::new(&metrics(1280., 800.), 0, 1);
-        assert_eq!(alone.games_title, 0., "without recent games the covers go up");
+        assert_eq!(alone.games_title, None, "without recent games the covers go up");
+        assert_eq!(f32::from(alone.covers[0].top()), TOOLS);
         let cover = alone.covers[0].size;
         assert_eq!((f32::from(cover.width).round(), f32::from(cover.height).round()), (183., 275.));
     }

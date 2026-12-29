@@ -13,6 +13,8 @@ pub(in super::super) enum Glyph {
     East,
     North,
     Start,
+    LeftShoulder,
+    RightShoulder,
 }
 
 impl Glyph {
@@ -25,6 +27,8 @@ impl Glyph {
             "key_escape" => Self::East,
             "key_f" => Self::North,
             "key_f10" => Self::Start,
+            "key_q" => Self::LeftShoulder,
+            "key_e" => Self::RightShoulder,
             "left_stick" => Self::LeftStick,
             "right_stick" => Self::RightStick,
             _ => return None,
@@ -37,6 +41,10 @@ impl Glyph {
             (Self::LeftStick, _) => "pad-stick-left",
             (Self::RightStick, _) => "pad-stick-right",
             (Self::Start, _) => "pad-menu",
+            (Self::LeftShoulder, ButtonStyle::Xbox) => "pad-lb",
+            (Self::RightShoulder, ButtonStyle::Xbox) => "pad-rb",
+            (Self::LeftShoulder, ButtonStyle::PlayStation) => "pad-l1",
+            (Self::RightShoulder, ButtonStyle::PlayStation) => "pad-r1",
             (Self::South, ButtonStyle::Xbox) => "pad-a",
             (Self::East, ButtonStyle::Xbox) => "pad-b",
             (Self::North, ButtonStyle::Xbox) => "pad-y",

@@ -53,11 +53,7 @@ impl Shell {
             file_filter: Some((
                 self.dock_text("Imagens PNG, JPEG e WebP", "PNG, JPEG and WebP images")
                     .into(),
-                [
-                    "*.png", "*.jpg", "*.jpeg", "*.webp", "*.PNG", "*.JPG", "*.JPEG", "*.WEBP",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                peligames_desktop::chosen_image::PATTERNS.map(str::to_owned).to_vec(),
             )),
             files: true,
             directories: false,

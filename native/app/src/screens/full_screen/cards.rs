@@ -195,6 +195,8 @@ impl FullScreen {
                 MouseButton::Left,
                 cx.listener(move |s, _, _, cx| {
                     s.library.nav.focus(&id);
+                    // A touch has no movement before it, and what it presses must not move.
+                    s.library.pointed = true;
                     s.press_game(cx);
                 }),
             )

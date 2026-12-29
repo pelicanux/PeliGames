@@ -168,11 +168,13 @@ fn the_directions_also_reach_the_name_that_opens_the_menu(cx: &mut TestAppContex
         mode.press("right");
         let game = mode.focused();
         mode.press("up");
+        assert_eq!(mode.focused(), "full-screen-search");
+        mode.press("up left");
         assert_eq!(mode.focused(), BRAND);
         assert_ring_around(&mut mode, BRAND);
-        mode.press("down");
+        mode.press("down down");
         assert_eq!(mode.focused(), game);
-        mode.press("up enter");
+        mode.press("up up left enter");
         assert!(mode.shows(MENU));
         mode.press("escape");
         assert_eq!(mode.focused(), BRAND);

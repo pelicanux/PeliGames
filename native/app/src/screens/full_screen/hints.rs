@@ -45,7 +45,18 @@ impl FullScreen {
         if self.menu.is_some() {
             return MENU.to_vec();
         }
-        if self.options.is_some() {
+        if self.search.letters.is_some() {
+            return vec![
+                ("key_arrows", "move"),
+                ("key_enter", "choose"),
+                ("key_f", "erase"),
+                ("key_escape", "close"),
+            ];
+        }
+        if self.search.typing {
+            return vec![("key_enter", "see_games"), ("key_escape", "back")];
+        }
+        if self.options.is_some() || self.side.is_some() {
             return vec![("key_enter", "choose"), ("key_escape", "close")];
         }
         let turned = self.card().map(|card| &card.nav);
@@ -80,13 +91,8 @@ impl FullScreen {
 
     pub(super) fn hint_row(&self, hints: &[Hint], metrics: &Metrics, cx: &App) -> Div {
         let colors = palette(cx);
-        let hints = hints.iter().filter_map(|(key, action)| {
-            if !self.pad.in_use {
-                return Some((self.key_cap(key, metrics, cx), action));
-            }
-            let glyph = Glyph::of_key(key)?;
-            Some((glyph.element(self.pad.style, rgb(colors.text), metrics), action))
-        });
+        let hints =
+            hints.iter().filter_map(|(key, action)| Some((self.mark(key, metrics, cx)?, action)));
         div()
             .flex()
             .items_center()
@@ -105,6 +111,15 @@ impl FullScreen {
                             .child(self.text(action, cx)),
                     )
             }))
+    }
+
+    /// The key, or the button of the controller when it is what is being used.
+    pub(super) fn mark(&self, key: &str, metrics: &Metrics, cx: &App) -> Option<Div> {
+        if !self.pad.in_use {
+            return Some(self.key_cap(key, metrics, cx));
+        }
+        let ink = rgb(palette(cx).text);
+        Some(Glyph::of_key(key)?.element(self.pad.style, ink, metrics))
     }
 
     fn key_cap(&self, key: &str, metrics: &Metrics, cx: &App) -> Div {

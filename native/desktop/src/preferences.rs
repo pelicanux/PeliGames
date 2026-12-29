@@ -20,6 +20,7 @@ pub struct Preferences {
     pub navigation_sounds: bool,
     /// How the full-screen mode draws the buttons of the controller.
     pub button_style: crate::gamepad::ButtonStyle,
+    pub full_screen: crate::full_screen::Preferences,
     pub frame_rate_meter: bool,
     pub scan_steam_protons: bool,
     #[serde(default)]
@@ -48,6 +49,7 @@ impl Default for Preferences {
             reduce_motion: false,
             navigation_sounds: true,
             button_style: Default::default(),
+            full_screen: Default::default(),
             frame_rate_meter: false,
             scan_steam_protons: false,
             custom_folders: Vec::new(),

@@ -45,7 +45,9 @@ pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<Ful
 impl Shell {
     pub(crate) fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hints.close();
+        let picture = self.services.full_screen_picture();
         self.full_screen.update(cx, |screen, cx| {
+            screen.picture = picture;
             if screen.is_active() {
                 screen.leave(window, cx);
             } else {
@@ -105,6 +107,11 @@ impl Shell {
             Event::Return => self.leave_visit(window, cx),
             Event::OpenGame(game) => self.visit_game(game, cx, Self::library_open),
             Event::OpenAddons(game) => self.visit_game(game, cx, Self::open_game_addons),
+            Event::Dress(change) => self.dress_full_screen(*change, window, cx),
+            Event::Arrange(change) => {
+                change.apply(&mut self.preferences.full_screen);
+                self.save_preferences(cx);
+            }
             // A test asks for the sounds without playing them.
             Event::Sound(_) if cfg!(test) => {}
             Event::Sound(tone) => navigation_sound::play(*tone),

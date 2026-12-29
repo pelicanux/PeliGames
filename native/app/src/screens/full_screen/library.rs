@@ -1,13 +1,14 @@
 //! The library over the whole screen: what was played last and every game.
 use super::{
-    FullScreen, bar,
+    FullScreen, bar, filter, friends,
     cards::banner_picture,
     carousel::{self, Carousel, Strip, TURN},
-    layout::Layout,
+    layout::{Layout, TOOLS},
     metrics::{CONTROL, HEADER, MARGIN, Metrics, SECTION},
     motion::Glide,
     parts::Button,
     spotlight::Spotlight,
+    titles, tools,
 };
 use crate::{
     screens::library::{artwork, model},
@@ -18,6 +19,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use peligames_desktop::full_screen::{Background, Title};
 use std::time::{Duration, Instant};
 
 pub(super) const ADD_GAMES: &str = "full-screen-add-games";
@@ -25,8 +27,12 @@ pub(super) const RECENTS: &str = "recent";
 pub(super) const COVERS: &str = "cover";
 const GLIDE: Duration = Duration::from_millis(160);
 
-#[derive(Default)]
 pub(super) struct Library {
+    /// What is chosen at the top.
+    pub title: Title,
+    /// The filter of all the games, as the library of the window writes it.
+    pub filter: String,
+    pub titles: ScrollHandle,
     pub nav: FocusNav,
     scroll: ScrollHandle,
     glide: Option<Glide>,
@@ -41,7 +47,38 @@ pub(super) struct Library {
     spotlight: Spotlight,
 }
 
+impl Default for Library {
+    fn default() -> Self {
+        Self {
+            title: Title::Games,
+            filter: filter::ALL.into(),
+            titles: Default::default(),
+            nav: Default::default(),
+            scroll: Default::default(),
+            glide: None,
+            followed: None,
+            pointed: false,
+            pointer: None,
+            carousel: Default::default(),
+            spotlight: Default::default(),
+        }
+    }
+}
+
 impl Library {
+    /// Puts the focus on the first game there is.
+    pub fn focus_first(&mut self) {
+        self.nav = FocusNav::default();
+        self.restart();
+    }
+
+    /// Goes to the top, for the content that is about to change.
+    pub fn restart(&mut self) {
+        self.scroll_to(0.);
+        self.glide = None;
+        self.followed = None;
+    }
+
     /// The identity of the game in focus.
     pub fn focused_game(&self) -> Option<String> {
         let target = self.nav.current()?;
@@ -114,12 +151,18 @@ impl FullScreen {
     ) -> Option<AnyElement> {
         let shell = self.shell.upgrade()?;
         let s = shell.read(cx);
-        let games = model::filtered(&s.games, "", "all", &s.preferences.language);
-        if games.is_empty() {
+        if s.games.is_empty() {
             let searching = s.library_scanning;
             return Some(self.empty_library(searching, metrics, cx));
         }
-        let recents = model::recent_from_filtered(&s.games, &games);
+        let top = s.preferences.full_screen.titles().to_vec();
+        self.settle_title(&top);
+        let title = self.library.title.clone();
+        let query = self.search.query(cx);
+        let games = s.games_under(&title, &self.library.filter, &query);
+        let whole = title == Title::Games && self.library.filter == filter::ALL && query.is_empty();
+        let recents =
+            if whole { model::recent_from_filtered(&s.games, &games) } else { vec![] };
         let reduced = s.preferences.reduce_motion;
         let layout = Layout::new(metrics, recents.len(), games.len());
         let id = |group: &str, game: usize| {
@@ -143,16 +186,31 @@ impl FullScreen {
         targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| {
             Target { id: id(COVERS, game), group: COVERS, area }
         }));
-        // The last one, for the focus not to start there.
-        let places = targets.iter().cloned().chain([bar::target(metrics)]).collect();
+        // The last ones, for the focus not to start there.
+        let social = title == Title::Friends;
+        let around = if social { vec![friends::target(metrics)] } else { tools::targets(&title, metrics) };
+        let places = targets
+            .iter()
+            .cloned()
+            .chain(around)
+            .chain(titles::targets(&top, metrics))
+            .chain([bar::target(metrics)])
+            .chain(bar::end_targets(metrics))
+            .collect();
         let before = library.nav.current().cloned();
+        if before.as_ref().is_none_or(|target| target.group != bar::GROUP)
+            && let Some(target) = titles::targets(&top, metrics).into_iter().find(|target| target.id == titles::id(&title))
+        {
+            library.nav.remember(target);
+        }
         library.nav.sync(places);
         if library.nav.current() != before.as_ref() {
             // What the shell lifts is the focus of the last frame.
             window.request_animation_frame();
         }
         let banner = carousel::chosen_size(metrics);
-        let identity = library.focused_game().map(SharedString::from);
+        let from_game = s.preferences.full_screen.background == Background::Game;
+        let identity = library.focused_game().filter(|_| from_game).map(SharedString::from);
         let lit = identity.and_then(|identity| {
             let game = &s.games[s.game_index(&identity)?];
             let source = s.recent_banner(game)?;
@@ -184,7 +242,7 @@ impl FullScreen {
             .collect();
         // Over its neighbours, for its light to reach them.
         cards.sort_by_key(|card| card.focused);
-        let title = |label: String, top: f32| {
+        let heading = |label: String, top: f32| {
             div()
                 .absolute()
                 .left(metrics.px(MARGIN))
@@ -196,19 +254,18 @@ impl FullScreen {
                 .font_weight(FontWeight::BOLD)
                 .child(label)
         };
+        let name = s.title_name(&title);
+        let headings = layout.games_title.map(|top| {
+            let recent = heading(s.i18n.modern("continuePlaying"), metrics.of(TOOLS));
+            [recent, heading(s.i18n.modern("allGames"), top)]
+        });
         let content = div()
             .relative()
             .w_full()
             .h(px(layout.height))
-            .when(layout.strip.is_some(), |d| d.child(title(s.i18n.modern("continuePlaying"), 0.)))
-            .child(
-                title(s.i18n.modern("allGames"), layout.games_title).child(
-                    div()
-                        .debug_selector(|| "full-screen-count".into())
-                        .text_color(rgb(palette(cx).muted))
-                        .child(games.len().to_string()),
-                ),
-            )
+            .child(self.tools(name, (!social).then_some(games.len()), metrics, cx))
+            .children(headings.into_iter().flatten())
+            .children((games.is_empty() && !social).then(|| self.nothing_found(&title, &query, metrics, cx)))
             .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)))
             .children(self.card_layer(metrics, window, cx).into_iter().flatten());
         let list = div()
@@ -236,8 +293,26 @@ impl FullScreen {
                 .size_full()
                 .child(spotlight)
                 .child(list)
+                .children(social.then(|| div().absolute().top(metrics.px(HEADER)).size_full().child(self.friends(metrics, cx))))
                 .into_any_element(),
         )
+    }
+
+    /// Why there is no game under a title.
+    fn nothing_found(&self, title: &Title, query: &str, metrics: &Metrics, cx: &App) -> Div {
+        let text = match title {
+            _ if !query.is_empty() => self.text("nothing_found", cx),
+            Title::Favorites => self.text("no_favorites", cx),
+            _ => self.text("no_games_here", cx),
+        };
+        div()
+            .debug_selector(|| "full-screen-nothing".into())
+            .absolute()
+            .top(metrics.px(TOOLS + 90.))
+            .w_full()
+            .text_center()
+            .text_color(rgb(palette(cx).muted))
+            .child(text)
     }
 
     /// Nothing to show yet: either the launcher is still looking or there is nothing to find.

@@ -102,13 +102,13 @@ impl Shell {
         }
         self.update_interface(|p| p.appearance = appearance, cx);
     }
-    pub(super) fn choose_accent(&mut self, accent: Accent, cx: &mut Context<Self>) {
+    pub(crate) fn choose_accent(&mut self, accent: Accent, cx: &mut Context<Self>) {
         if self.palette_locked(cx) || self.preferences.interface.openrgb.enabled {
             return;
         }
         self.update_interface(|p| p.accent = accent, cx);
     }
-    pub(super) fn choose_theme(
+    pub(crate) fn choose_theme(
         &mut self,
         theme: InterfaceTheme,
         window: &mut Window,

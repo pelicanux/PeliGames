@@ -1,7 +1,7 @@
 //! What is written on the back of a card: the game, its history and what can be done with it.
 use super::{
     FullScreen,
-    game::{ADDONS, DETAILS, FAVORITE, MORE, PLAY, Page},
+    game::{DETAILS, FAVORITE, MORE, PLAY, Page},
     metrics::{BODY, Metrics, SMALL},
 };
 use crate::{
@@ -19,7 +19,7 @@ pub(super) struct Places {
     text: Bounds<Pixels>,
     /// The button that plays, or that solves what does not let the game start.
     play: Bounds<Pixels>,
-    rest: [Bounds<Pixels>; 3],
+    rest: [Bounds<Pixels>; 2],
 }
 
 impl Places {
@@ -35,22 +35,22 @@ impl Places {
             let column = (width - 2. * margin - metrics.of(20.)) / 2.;
             let right = width - margin - column;
             let play = metrics.of(58.);
-            let button = (height - 2. * margin - 2. * gap) / 3.;
+            let button = (height - 2. * margin - gap) / 2.;
             return Self {
                 text: place(margin, margin, column, height - 2. * margin - play - gap),
                 play: place(margin, height - margin - play, column, play),
-                rest: [0., 1., 2.].map(|row| place(right, margin + row * (button + gap), column, button)),
+                rest: [0., 1.].map(|row| place(right, margin + row * (button + gap), column, button)),
             };
         }
         let margin = metrics.of(12.);
         let inside = width - 2. * margin;
-        let (play, button) = (metrics.of(46.), metrics.of(36.));
+        let (play, button) = (metrics.of(50.), metrics.of(42.));
         let row = |from_last: f32| height - margin - button - from_last * (button + gap);
-        let top = row(2.) - gap - play;
+        let top = row(1.) - gap - play;
         Self {
             text: place(margin, margin, inside, top - gap - margin),
             play: place(margin, top, inside, play),
-            rest: [2., 1., 0.].map(|from_last| place(margin, row(from_last), inside, button)),
+            rest: [1., 0.].map(|from_last| place(margin, row(from_last), inside, button)),
         }
     }
 }
@@ -70,9 +70,9 @@ impl FullScreen {
     ) -> Places {
         let places = Places::new(card, metrics);
         let first = if to_solve(page) { MORE } else { PLAY };
-        let [details, addons, favorite] = places.rest;
+        let [details, favorite] = places.rest;
         let targets =
-            [(first, places.play), (DETAILS, details), (ADDONS, addons), (FAVORITE, favorite)];
+            [(first, places.play), (DETAILS, details), (FAVORITE, favorite)];
         let targets = targets.map(|(id, area)| Target { id: id.into(), group: "card", area });
         if let Some(card) = &mut self.card {
             card.nav.sync(targets.into());
@@ -104,7 +104,6 @@ impl FullScreen {
         };
         let rest = [
             (DETAILS, (("library-info", white()), "details")),
-            (ADDONS, (("hub-puzzle", white()), "addons_and_mods")),
             (FAVORITE, favorite),
         ];
         let buttons = rest.into_iter().zip(places.rest).map(|((id, (icon, label)), area)| {

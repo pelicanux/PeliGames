@@ -2,11 +2,16 @@
 //!
 //! It is another presentation of the same library: games, artwork, texts and actions belong to
 //! the shell, which this screen reads and asks through `Event`.
+mod appearance;
+mod arrange;
 mod bar;
 mod card_back;
 mod cards;
 mod carousel;
+mod commands;
+mod filter;
 mod flip;
+mod friends;
 mod game;
 mod game_actions;
 mod hints;
@@ -23,16 +28,21 @@ mod notice;
 mod options;
 mod pad;
 mod parts;
+mod roll;
+mod search;
+mod side;
 mod spotlight;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
+mod titles;
+mod tools;
 mod visit;
 mod window_state;
 
 pub(crate) use host::attach;
 
 use crate::{
-    navigation::{NavDestination, Route},
+    navigation::NavDestination,
     screens::library::{cover_launch::Source, play_face::PlayMotion},
     state::Shell,
     widgets::focus_nav::FocusNav,
@@ -40,11 +50,13 @@ use crate::{
 use gpui::{prelude::*, *};
 use flip::Flip;
 use game::Game;
-use input::{Command, Keys};
+use input::Keys;
 use library::Library;
 use menu::Menu;
 use metrics::Metrics;
 use pad::Pad;
+use search::Search;
+use side::Side;
 use peligames_desktop::navigation_sound::Tone;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -70,6 +82,9 @@ pub(crate) enum Event {
     LetGo,
     /// The page of the game was opened and needs what is read from the disk.
     ReadMetadata(String),
+    /// The titles of the top.
+    Arrange(arrange::Change),
+    Dress(appearance::Change),
     Sound(Tone),
     ToggleSounds,
     ToggleButtonStyle,
@@ -99,6 +114,11 @@ pub(crate) struct FullScreen {
     keys: Keys,
     pad: Pad,
     library: Library,
+    search: Search,
+    /// The panel on the right, while it is open.
+    side: Option<Side>,
+    /// The picture that the person keeps to put behind the games.
+    picture: Option<std::path::PathBuf>,
     /// What was drawn last was drawn for a screen of this size.
     metrics: Option<Metrics>,
     /// The game of the library that is turned over.
@@ -137,6 +157,9 @@ impl FullScreen {
             keys: Default::default(),
             pad,
             library: Default::default(),
+            search: Search::new(cx),
+            side: None,
+            picture: None,
             metrics: None,
             card: None,
             press: None,
@@ -210,11 +233,17 @@ impl FullScreen {
         self.press = None;
         self.options = None;
         self.menu = None;
+        self.side = None;
+        self.search.typing = false;
+        self.search.letters = None;
     }
 
     /// Whether a layer is over the screen, whose targets then do not show the focus.
     fn covered(&self) -> bool {
-        self.options.is_some() || self.menu.is_some()
+        self.options.is_some()
+            || self.menu.is_some()
+            || self.side.is_some()
+            || self.search.letters.is_some()
     }
 
     /// Asks for the sound of what just happened.
@@ -236,158 +265,16 @@ impl FullScreen {
             menu.nav()
         } else if let Some(options) = &mut self.options {
             options
+        } else if let Some(side) = &mut self.side {
+            &mut side.nav
+        } else if let Some(letters) = &mut self.search.letters {
+            letters
         } else if let Some(game) = &mut self.game {
             &mut game.nav
         } else if let Some(card) = self.card.as_mut().filter(|card| card.is_open()) {
             &mut card.nav
         } else {
             &mut self.library.nav
-        }
-    }
-
-    fn on_key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        if Command::from_key(&event.keystroke).is_some() {
-            cx.stop_propagation();
-        }
-        if Command::from_key(&event.keystroke) == Some(Command::Confirm) {
-            self.keep_pressing();
-        }
-        let now = cx.background_executor().now();
-        match self.keys.command(event, now) {
-            Some(Command::Confirm) => self.press_confirm(cx),
-            Some(command) => self.run(command, cx),
-            None => {}
-        }
-    }
-
-    fn run(&mut self, command: Command, cx: &mut Context<Self>) {
-        if self.launching {
-            if command == Command::Back {
-                cx.emit(Event::CancelLaunch);
-                self.sound(Tone::Back, cx);
-            }
-            return;
-        }
-        self.cancel_press(cx);
-        match command {
-            Command::Move(direction) => {
-                self.library.pointer = None;
-                self.move_focus(cx, |nav| nav.step(direction));
-            }
-            Command::Cycle { backwards } => {
-                self.library.pointer = None;
-                self.move_focus(cx, |nav| nav.cycle(backwards));
-            }
-            Command::Confirm => {
-                if self.confirm(cx) {
-                    self.sound(Tone::Confirm, cx);
-                }
-            }
-            Command::Back => {
-                if !self.leave_menu()
-                    && self.options.take().is_none()
-                    && self.game.take().is_none()
-                    && !self.turn_back(cx)
-                {
-                    self.options = Some(FocusNav::default());
-                }
-                self.sound(Tone::Back, cx);
-            }
-            Command::Favorite => {
-                if !self.covered()
-                    && let Some(game) = self.chosen_game()
-                {
-                    cx.emit(Event::Favorite(game));
-                    self.sound(Tone::Confirm, cx);
-                }
-            }
-            Command::Menu => self.toggle_menu(cx),
-            Command::Leave => cx.emit(Event::Leave),
-        }
-        cx.notify();
-    }
-
-    fn move_focus(&mut self, cx: &mut Context<Self>, step: impl FnOnce(&mut FocusNav)) {
-        let before = self.nav().current().map(|target| target.id.clone());
-        step(self.nav());
-        if self.nav().current().map(|target| &target.id) != before.as_ref() {
-            self.sound(Tone::Move, cx);
-        }
-    }
-
-    /// Does what is in focus. Returns whether there was something to do.
-    fn confirm(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.nav().current().map(|target| target.id.clone()) else {
-            return false;
-        };
-        if self.menu.is_some() {
-            return self.confirm_in_menu(&id, cx);
-        }
-        match id.as_ref() {
-            options::SOUNDS => {
-                // At once, so that turning them on is already heard.
-                self.sounds = !self.sounds;
-                cx.emit(Event::ToggleSounds);
-            }
-            options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
-            bar::BRAND => {
-                // It has a sound of its own.
-                self.toggle_menu(cx);
-                return false;
-            }
-            library::ADD_GAMES => cx.emit(Event::Go(Route::Install.into())),
-            id => {
-                let Some(identity) = self.chosen_game() else {
-                    return false;
-                };
-                match id {
-                    // The page already says why the button does nothing.
-                    game::PLAY if self.play_hint(cx).is_none() => return false,
-                    game::PLAY => match self.card_source().filter(|_| self.game.is_none()) {
-                        Some(source) => cx.emit(Event::Launch(identity, source)),
-                        None => cx.emit(Event::Play(identity)),
-                    },
-                    game::DETAILS => self.open_game(identity, cx),
-                    game::FAVORITE => cx.emit(Event::Favorite(identity)),
-                    game::ADDONS => cx.emit(Event::OpenAddons(identity)),
-                    game::MORE => cx.emit(Event::OpenGame(identity)),
-                    id => self.turn_card(id.to_owned().into(), identity, cx),
-                }
-            }
-        }
-        true
-    }
-
-    /// The mouse went over `id`.
-    fn point(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if !self.nav().is(id) {
-            self.cancel_press(cx);
-            self.move_focus(cx, |nav| nav.focus(id));
-            self.library.pointed = true;
-            cx.notify();
-        }
-    }
-
-    /// Where the commands arrive from the keyboard.
-    fn receives_keys(&self, element: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        element
-            .track_focus(&self.focus)
-            .on_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| s.on_key_down(event, cx)))
-            .on_key_up(cx.listener(|s, event: &KeyUpEvent, _, cx| {
-                let now = cx.background_executor().now();
-                s.keys.released(&event.keystroke, now);
-                if Command::from_key(&event.keystroke) == Some(Command::Confirm) {
-                    s.release_key(cx);
-                }
-            }))
-    }
-
-    fn press(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        self.nav().focus(id);
-        if self.press.is_some() {
-            self.release_game(cx);
-        } else {
-            self.run(Command::Confirm, cx);
         }
     }
 }
@@ -404,20 +291,27 @@ impl Render for FullScreen {
         if self.visiting {
             return self.visit_layer(window, cx);
         }
+        let placeholder = self.text("search_games", cx);
+        self.search.settle(&metrics, placeholder, cx);
         let screen = match self.game_screen(&metrics, window, cx) {
             Some(game) => Some(game),
             None => self.library_screen(&metrics, window, cx),
         };
         let menu = self.menu_layer(px(0.), metrics.px(metrics::HINTS), &metrics, window, cx);
+        let side = self.side_layer(&metrics, window, cx);
+        let letters = self.letters_layer(&metrics, cx);
         let root = div().id("full-screen").debug_selector(|| "full-screen".into());
         self.receives_keys(root, cx)
             .relative()
             .size_full()
             .text_size(metrics.px(metrics::BODY))
             .line_height(relative(1.5))
+            .children(self.picture_layer(cx))
             .children(screen)
             .children(menu)
             .child(self.header(&metrics, cx))
+            .children(side)
+            .children(letters)
             .child(self.hints(&metrics, cx))
             .children(self.options_layer(&metrics, cx))
             .child(self.mouse_watch(cx))

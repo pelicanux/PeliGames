@@ -56,6 +56,11 @@ impl FocusNav {
         }
     }
 
+    /// Which target of its group receives the focus that comes from another group.
+    pub fn remember(&mut self, target: Target) {
+        self.remembered.insert(target.group, target.id);
+    }
+
     pub fn step(&mut self, direction: Direction) {
         let Some(current) = &self.current else {
             return;

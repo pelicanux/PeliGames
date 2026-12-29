@@ -1,4 +1,5 @@
 //! Drives the mode with the keyboard over a private profile.
+mod appearance;
 mod carousel;
 mod flip;
 mod game;
@@ -7,6 +8,7 @@ mod lift;
 mod menu;
 mod pad;
 mod sound;
+mod titles;
 mod visit;
 use super::metrics::Metrics;
 use crate::{

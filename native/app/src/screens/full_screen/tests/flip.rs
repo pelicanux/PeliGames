@@ -2,7 +2,7 @@
 use super::*;
 use crate::screens::{
     appimage::tests::click,
-    full_screen::game::{ADDONS, DETAILS, FAVORITE, MORE, PLAY},
+    full_screen::game::{DETAILS, FAVORITE, MORE, PLAY},
 };
 use gpui::{Modifiers, MouseButton};
 use peligames_desktop::{
@@ -46,7 +46,7 @@ fn the_card_turns_where_the_cover_is_and_gives_it_back(cx: &mut TestAppContext) 
     assert!((card.center() - cover.center()).magnitude() < 1., "{card:?} over {cover:?}");
     assert!(!mode.shows(COVER), "there is one picture of the game");
     assert_ring_around(&mut mode, PLAY);
-    for id in [DETAILS, ADDONS, FAVORITE] {
+    for id in [DETAILS, FAVORITE] {
         mode.press("down");
         assert_eq!(mode.focused(), id);
     }
@@ -62,7 +62,7 @@ fn the_card_turns_where_the_cover_is_and_gives_it_back(cx: &mut TestAppContext) 
 #[gpui::test]
 fn the_mouse_turns_the_card_that_it_presses(cx: &mut TestAppContext) {
     let mut mode = open("full-screen-card-mouse", 2, cx);
-    for cover in ["cover:PeliGames:/fixture/3", "recent:PeliGames:/fixture/1"] {
+    for cover in ["recent:PeliGames:/fixture/1", "cover:PeliGames:/fixture/3"] {
         click(mode.cx, cover);
         mode.settle();
         assert!(mode.shows(CARD), "{cover}");
