@@ -2,7 +2,7 @@
 //! exposes Linux texture composition; the cover scene and application stay intact.
 use crate::{
     state::Shell,
-    widgets::{neon, palette},
+    widgets::{neon, palette, pixel},
 };
 use gpui::*;
 use peligames_scene::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverPose, CoverRenderer};
@@ -151,6 +151,7 @@ impl Shell {
         let wave = surface == CoverSurface::Library && neon::active(cx);
         let corners = match surface {
             CoverSurface::Library if wave => neon::corners(0.),
+            CoverSurface::Library if pixel::active(cx) => pixel::CORNER.into(),
             CoverSurface::Library => (16. * self.preferences.scale).max(0.).into(),
             _ => {
                 crate::screens::details::cover::details_cover_radius(card_width).into()

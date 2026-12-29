@@ -86,8 +86,11 @@ fn edge(elapsed: Duration) -> f32 {
 fn notice(cx: &App) -> impl IntoElement + use<> {
     let colors = palette(cx);
     let hackerman = colors.theme == InterfaceTheme::Hackerman;
+    let pixel = colors.theme == InterfaceTheme::PixelValley;
     let (start, end) = if hackerman {
         (0x04100af5, 0x050c08f5)
+    } else if pixel {
+        (0x4b3120f5, 0x352216f5)
     } else if colors.light {
         (0xdce4eef5, 0xc6d3e4f5)
     } else {
@@ -121,7 +124,9 @@ fn notice(cx: &App) -> impl IntoElement + use<> {
                     .line_height(px(22.1))
             }
         })
-        .child(if hackerman {
+        .child(if pixel {
+            "PIXEL VALLEY / GOOD MORNING, FARMER!"
+        } else if hackerman {
             "HACKERMAN / SYSTEM THEME LOADING_"
         } else {
             "PELiGAMES / SYSTEM THEME LOADING_"

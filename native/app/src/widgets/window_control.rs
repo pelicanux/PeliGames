@@ -52,6 +52,20 @@ impl Finish {
                     press,
                 })
             }
+            InterfaceTheme::PixelValley => {
+                let hot = if id == "close" { 0xc4513a } else { 0xb9824a };
+                Some(Self {
+                    theme,
+                    ink: color(0xfff1d6),
+                    background: [mix(color(0x6b4529), color(hot)); 2],
+                    border: color(0x3b2418),
+                    top_edge: color(0x3b2418),
+                    glow: shadow(0., 0., transparent_black()),
+                    base: shadow(2., 0., color(0x1a0f08)),
+                    lift: 0.,
+                    press: press * 2.,
+                })
+            }
             InterfaceTheme::NeonWave => {
                 let ink = color(match id {
                     "maximize" => 0x88ded6,
@@ -83,7 +97,7 @@ impl Finish {
 
     pub fn apply(self, button: Stateful<Div>) -> Stateful<Div> {
         let [top, bottom] = self.background;
-        let (press, neon) = (self.press, self.theme == InterfaceTheme::NeonWave);
+        let (press, theme) = (self.press, self.theme);
         let (border, top_edge) = (self.border, self.top_edge);
         button
             .rounded(px(RADIUS))
@@ -101,10 +115,12 @@ impl Finish {
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, _| {
-                        if neon {
-                            paint_keycap(bounds, border, top_edge, window);
-                        } else {
-                            paint_terminal(bounds, window);
+                        match theme {
+                            InterfaceTheme::NeonWave => {
+                                paint_keycap(bounds, border, top_edge, window)
+                            }
+                            InterfaceTheme::Hackerman => paint_terminal(bounds, window),
+                            InterfaceTheme::Standard | InterfaceTheme::PixelValley => {}
                         }
                     },
                 )
@@ -181,7 +197,7 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn reduced_motion_keeps_the_buttons_in_place() {
-        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave] {
+        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
             let button = Finish::new(theme, "close", 1., true).unwrap();
             assert_eq!((button.lift, button.press), (0., 0.));
         }

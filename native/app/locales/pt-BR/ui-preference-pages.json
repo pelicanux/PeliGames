@@ -25,5 +25,7 @@
   "welcome_to_peligames": "Boas-vindas ao PeliGames",
   "revisit_the_launcher_s_features_and_shortcuts_whenever_you_like": "Reveja a apresentação dos recursos do launcher e seus atalhos, quando quiser.",
   "view_the_tour": "Rever apresentação",
-  "native_blur_pending": "O desfoque atrás dos painéis ainda está em migração no GPUI. O valor é salvo; 100% deixa os painéis opacos."
+  "native_blur_pending": "O desfoque atrás dos painéis ainda está em migração no GPUI. O valor é salvo; 100% deixa os painéis opacos.",
+  "pixel_valley": "Vale Pixel",
+  "a_little_farm_in_pixel_art_that_follows_the_time_of_day": "Uma fazendinha em pixel art que amanhece e anoitece junto com o seu dia."
 }

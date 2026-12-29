@@ -28,6 +28,9 @@ impl AccentTones {
                 foreground: 0xd8f4dd,
             };
         }
+        if theme == InterfaceTheme::PixelValley {
+            return Self { soft: 0xffdb94, button: 0xe39a35, foreground: 0x2b1a10 };
+        }
         let light = appearance == Appearance::Light;
         if let Some(led) = led {
             let button = display_rgb(led);

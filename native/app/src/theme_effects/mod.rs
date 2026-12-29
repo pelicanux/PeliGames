@@ -257,6 +257,7 @@ impl ThemeEffects {
                 tint: lights.map(interface::display_rgb),
             },
             glyphs: self.glyphs.clone(),
+            hour: crate::widgets::clock::hour(),
         };
         Some((frame, self.animation.take()))
     }
@@ -283,8 +284,9 @@ impl ThemeEffects {
 
     /// The animated image under the veil that keeps the interface legible.
     /// `None` when the theme has no background of its own.
-    pub fn background(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    pub fn background(&self, radius: f32, cx: &App) -> Option<impl IntoElement + use<>> {
         let veil = palette(cx).veil?;
+        let corners = Corners::all(cx.limit_corner(px(radius)));
         let image = self.background.clone();
         Some(
             div()
@@ -296,10 +298,9 @@ impl ThemeEffects {
                         |_, _, _| {},
                         move |bounds, _, window, _| {
                             if let Some(image) = image {
-                                let corners = Corners::all(px(16.));
                                 let _ = window.paint_image(bounds, corners, image, 0, false);
                             }
-                            window.paint_quad(fill(bounds, veil).corner_radii(px(16.)));
+                            window.paint_quad(fill(bounds, veil).corner_radii(corners));
                         },
                     )
                     .size_full(),

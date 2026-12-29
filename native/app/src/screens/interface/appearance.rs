@@ -11,7 +11,7 @@ impl Shell {
         let exclusive = theme != InterfaceTheme::Standard;
         let locked = exclusive || self.theme_transitioning(cx);
         let synced =
-            self.preferences.interface.openrgb.enabled && theme != InterfaceTheme::Hackerman;
+            self.preferences.interface.openrgb.enabled && !theme.has_fixed_colors();
         let single = width <= 560.;
         let available = width - 16.;
         let left = if single { width } else { available * 0.45 };

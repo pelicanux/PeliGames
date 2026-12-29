@@ -132,12 +132,19 @@ impl Shell {
                     ));
                 }
             }
-            if self.active_theme() == InterfaceTheme::Hackerman {
+            let fixed = match self.active_theme() {
+                InterfaceTheme::Hackerman => {
+                    Some("hackerman_keeps_its_green_palette_sync_applies_to_standard_and_neon_wave")
+                }
+                InterfaceTheme::PixelValley => {
+                    Some("pixel_valley_keeps_its_wood_colors_sync_applies_to_standard_and_neon_wave")
+                }
+                InterfaceTheme::Standard | InterfaceTheme::NeonWave => None,
+            };
+            if let Some(note) = fixed {
                 content = content.child(div().mt(px(12.)).child(copy(
                     cx,
-                    self.rgb_text(
-                        "hackerman_keeps_its_green_palette_sync_applies_to_standard_and_neon_wave",
-                    ),
+                    self.rgb_text(note),
                     13. * scale,
                 )));
             }

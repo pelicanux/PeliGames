@@ -16,10 +16,11 @@ const ACCENT: &str = "full-screen-accent-";
 const BACKGROUND: &str = "full-screen-background-";
 const PICK: &str = "full-screen-pick-picture";
 
-const THEMES: [(&str, InterfaceTheme); 3] = [
+const THEMES: [(&str, InterfaceTheme); 4] = [
     ("standard", InterfaceTheme::Standard),
     ("hackerman", InterfaceTheme::Hackerman),
     ("neon-wave", InterfaceTheme::NeonWave),
+    ("pixel-valley", InterfaceTheme::PixelValley),
 ];
 const BACKGROUNDS: [(&str, Background); 3] = [
     ("game", Background::Game),

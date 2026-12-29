@@ -127,6 +127,7 @@ fn play_fill(
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
+            let radius = window.limit_corner(px(radius));
             let draw = |window: &mut Window, amount| {
                 let [top, bottom] = mix_fill(left_color, right_color, amount);
                 window.paint_quad(
@@ -138,7 +139,7 @@ fn play_fill(
                             linear_color_stop(bottom, 1.),
                         ),
                     )
-                    .corner_radii(px(radius)),
+                    .corner_radii(radius),
                 );
             };
             if left_fraction == 0. || left_fraction == 1. {

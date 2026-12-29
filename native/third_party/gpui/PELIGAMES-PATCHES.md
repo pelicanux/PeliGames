@@ -147,3 +147,10 @@ compositor that compares it with the current selection ignored the copy.
 `DispatchEventResult` is public, as the public `Window::dispatch_event` returns it.
 Without that, an application cannot send mouse events to its own window, which is how
 a game controller moves a pointer over the interface.
+
+## Limit for the corners
+
+`App::set_corner_limit` makes the corners of every element in all windows at most as
+round as the given size, for a theme with square shapes. It applies to the background,
+border, shadow, blur, clip and images of an element. What is painted directly on the
+window, as in a `canvas`, keeps its own corners unless it asks `Window::limit_corner`.

@@ -5,7 +5,7 @@ impl Shell {
         let entitled = self.discord_entitled();
         let transitioning = self.theme_transitioning(cx);
         let active_theme = self.active_theme();
-        let columns = if width <= 560. { 1. } else { 3. };
+        let columns = if width <= 560. { 1. } else { 2. };
         let gap = if width <= 760. { 10. } else { 14. };
         let card_width = (width - gap * (columns - 1.)) / columns;
         div()
@@ -36,27 +36,27 @@ impl Shell {
                     [
                         (
                             "standard",
-                            "standard",
+                            InterfaceTheme::Standard,
                             "original_interface_with_your_preferred_colors_and_appearance",
                         ),
                         (
                             "hackerman",
-                            "Hackerman",
+                            InterfaceTheme::Hackerman,
                             "black_and_terminal_green_digital_rain_and_a_retro_screen",
                         ),
                         (
                             "neon-wave",
-                            "Neon Wave",
+                            InterfaceTheme::NeonWave,
                             "neon_lava_pulsing_with_music_and_game_audio",
                         ),
+                        (
+                            "pixel-valley",
+                            InterfaceTheme::PixelValley,
+                            "a_little_farm_in_pixel_art_that_follows_the_time_of_day",
+                        ),
                     ]
-                    .map(|(id, name, hint)| {
+                    .map(|(id, theme, hint)| {
                         let standard = id == "standard";
-                        let theme = match id {
-                            "hackerman" => InterfaceTheme::Hackerman,
-                            "neon-wave" => InterfaceTheme::NeonWave,
-                            _ => InterfaceTheme::Standard,
-                        };
                         let locked = theme != InterfaceTheme::Standard && !entitled;
                         let selected = active_theme == theme;
                         div()
@@ -139,6 +139,9 @@ impl Shell {
                                             .text_color(rgb(0x81b993))
                                             .child(typography::spaced(">_ HACKERMAN", spacing))
                                     })
+                                    .when(id == "pixel-valley", |s| {
+                                        s.child(self.interface_samples.layer("pixel-valley"))
+                                    })
                                     .when(id == "neon-wave", |s| {
                                         let (size, spacing, note) = if width <= 760. {
                                             (13., 0.08, 16.)
@@ -177,11 +180,7 @@ impl Shell {
                                             .gap(px(8.))
                                             .text_size(px(15. * scale))
                                             .font_weight(FontWeight::BOLD)
-                                            .child(if standard {
-                                                self.interface_text(name)
-                                            } else {
-                                                name.into()
-                                            })
+                                            .child(self.theme_name(theme))
                                             .when(locked, |s| {
                                                 s.child(icon(cx, "interface-lock").size(px(14.)))
                                             }),
@@ -223,6 +222,7 @@ impl Shell {
             InterfaceTheme::Standard => self.interface_text("standard"),
             InterfaceTheme::Hackerman => "Hackerman".into(),
             InterfaceTheme::NeonWave => "Neon Wave".into(),
+            InterfaceTheme::PixelValley => self.interface_text("pixel_valley"),
         }
     }
 

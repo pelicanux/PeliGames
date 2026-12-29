@@ -9,7 +9,7 @@ use peligames_desktop::interface::InterfaceTheme;
 
 pub const BODY: &str = "Inter Web";
 pub const CODE: &str = "Noto Sans Mono";
-/// The brand, and all text of the Hackerman theme.
+/// The brand, and all text of the Hackerman and Pixel Valley themes.
 pub const RETRO: &str = "Jersey 10";
 /// The titles of the Neon Wave theme.
 pub const WAVE: &str = "Oxanium";
@@ -25,7 +25,7 @@ pub fn follow(colors: &Palette, cx: &mut App) {
     let scale = colors.text_scale.max(0.1);
     let rule = match colors.theme {
         InterfaceTheme::Standard => None,
-        InterfaceTheme::Hackerman => Some(TypefaceOverride::new(move |requested, size| {
+        InterfaceTheme::Hackerman | InterfaceTheme::PixelValley => Some(TypefaceOverride::new(move |requested, size| {
             retro(requested, f32::from(size) / scale)
                 .map(|(font, size)| (font, px(size * scale)))
         })),

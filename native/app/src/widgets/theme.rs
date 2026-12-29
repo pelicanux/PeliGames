@@ -44,18 +44,20 @@ impl Palette {
         let mut accent = match p.theme {
             InterfaceTheme::Hackerman => 0x269b54,
             InterfaceTheme::NeonWave => Accent::Violet.color(),
+            InterfaceTheme::PixelValley => 0xf0b04a,
             InterfaceTheme::Standard => p.accent.color(),
         };
         if light {
             accent = channels(accent, |v| (v as f32 * 0.72).round() as u8);
         }
-        let led = led.filter(|_| p.openrgb.enabled && p.theme != InterfaceTheme::Hackerman);
+        let led = led.filter(|_| p.openrgb.enabled && !p.theme.has_fixed_colors());
         if let Some(led) = led {
             accent = readable_rgb(led, appearance);
         }
         let mut brand_hue = match p.theme {
             InterfaceTheme::Hackerman => 120.,
             InterfaceTheme::NeonWave => 275.,
+            InterfaceTheme::PixelValley => 35.,
             _ => match p.accent {
                 Accent::Red => 0.,
                 Accent::Orange => 35.,
@@ -123,6 +125,25 @@ impl Palette {
                     if opaque { rgb(0x0c0c1d) } else { rgba(0x0c0c1de0) },
                 )
             }
+            InterfaceTheme::PixelValley => {
+                let c_base = 0x3a2618;
+                let c_text = 0xfff1d6;
+                (
+                    c_text,
+                    0xf0d9b4,
+                    0x352216,
+                    0x8a5a33,
+                    0x1d130c,
+                    if opaque { rgb(c_base) } else { rgba(0x3a2618e0) },
+                    if opaque {
+                        rgb(mix_rgb(c_base, c_text, 0.08))
+                    } else {
+                        rgba(0x4b3120ec)
+                    },
+                    rgba(0xc79a5c66),
+                    if opaque { rgb(0x2a1a10) } else { rgba(0x2a1a10e6) },
+                )
+            }
             InterfaceTheme::Standard => (
                 if light { 0x141724 } else { 0xf2f3f8 },
                 if light { 0x5d6378 } else { 0x9aa1b8 },
@@ -172,6 +193,7 @@ impl Palette {
             veil: match p.theme {
                 InterfaceTheme::Hackerman => Some(rgba(0x030c07a3)),
                 InterfaceTheme::NeonWave => Some(rgba(0x08091838)),
+                InterfaceTheme::PixelValley => Some(rgba(0x1a100a85)),
                 InterfaceTheme::Standard => None,
             },
             tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
@@ -184,6 +206,7 @@ impl Palette {
         let (start, end) = match self.theme {
             InterfaceTheme::Hackerman => (0xc2ddc9, 0x61b87e),
             InterfaceTheme::NeonWave => (0xf9ddf6, 0x7fe5ed),
+            InterfaceTheme::PixelValley => (0xfff1d6, 0xffd27a),
             InterfaceTheme::Standard => {
                 if self.light {
                     (0x1e293b, 0x3e4e63)
@@ -226,6 +249,7 @@ pub fn apply(
         colors.panel_blur = 0.;
     }
     super::typography::follow(&colors, cx);
+    cx.set_corner_limit((theme == InterfaceTheme::PixelValley).then_some(super::pixel::CORNER));
     cx.set_global(Theme(colors));
     colors
 }

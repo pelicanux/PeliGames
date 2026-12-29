@@ -424,7 +424,7 @@ impl Render for Shell {
 impl Shell {
     /// What is behind every screen: the background of the theme.
     fn backdrop(&self, radius: f32, cx: &App) -> AnyElement {
-        match self.theme_effects.read(cx).background(cx) {
+        match self.theme_effects.read(cx).background(radius, cx) {
             Some(animated) => animated.into_any_element(),
             None => background::rounded_layer(self.workspace_background.clone(), radius)
                 .into_any_element(),

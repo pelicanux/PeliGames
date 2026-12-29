@@ -70,7 +70,7 @@ impl Shell {
             return;
         };
         let appearance = CoverAppearance {
-            corner_fractions: [cards::RADIUS / lift.width; 4],
+            corner_fractions: [f32::from(cx.limit_corner(px(cards::RADIUS))) / lift.width; 4],
             card_width: lift.width,
             accent: accent(cx),
             ..Default::default()

@@ -14,6 +14,7 @@ pub mod input;
 pub mod motion;
 pub mod nav_subtitle;
 pub mod neon;
+pub mod pixel;
 pub mod progress_outline;
 pub mod progress_ring;
 pub mod scrollbar;
@@ -48,6 +49,7 @@ pub fn button_frame(cx: &App, id: impl Into<ElementId>) -> Stateful<Div> {
         .text_color(rgb(palette(cx).text))
         .text_size(px(12.))
         .when(neon::active(cx), |b| b.font_family(typography::WAVE))
+        .when(pixel::active(cx), pixel::button)
         .cursor_pointer()
 }
 pub fn panel(cx: &App) -> Div {

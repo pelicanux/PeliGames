@@ -819,6 +819,8 @@ impl Frame {
 
 /// Holds the state for a specific window.
 pub struct Window {
+    /// From the application, for the frame that is being drawn.
+    pub(crate) corner_limit: Option<Pixels>,
     pub(crate) handle: AnyWindowHandle,
     pub(crate) invalidator: WindowInvalidator,
     pub(crate) removed: bool,
@@ -1208,6 +1210,7 @@ impl Window {
         platform_window.map_window().unwrap();
 
         Ok(Window {
+            corner_limit: cx.corner_limit,
             handle,
             invalidator,
             removed: false,
@@ -1837,6 +1840,12 @@ impl Window {
         self.platform_window.show_character_palette();
     }
 
+    /// `radius` within the limit from `App::set_corner_limit`, for what is painted without an
+    /// element.
+    pub fn limit_corner(&self, radius: Pixels) -> Pixels {
+        self.corner_limit.map_or(radius, |limit| radius.min(limit))
+    }
+
     /// The scale factor of the display associated with the window. For example, it could
     /// return 2.0 for a "retina" display, indicating that each logical pixel should actually
     /// be rendered as two pixels on screen.
@@ -1940,6 +1949,7 @@ impl Window {
     /// the contents of the new [`Scene`], use [`Self::present`].
     #[profiling::function]
     pub fn draw(&mut self, cx: &mut App) -> ArenaClearNeeded {
+        self.corner_limit = cx.corner_limit;
         self.invalidate_entities();
         cx.entities.clear_accessed();
         debug_assert!(self.rendered_entity_stack.is_empty());

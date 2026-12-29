@@ -544,7 +544,7 @@ impl Element for TextElement {
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), rgb(0x858da5).into())
+            (input.placeholder.clone(), rgb(if super::pixel::active(cx) { super::pixel::NOTE } else { 0x858da5 }).into())
         } else if input.masked {
             (
                 SharedString::from("•".repeat(content.chars().count())),

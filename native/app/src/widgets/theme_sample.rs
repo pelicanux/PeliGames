@@ -1,5 +1,6 @@
 //! Static theme-card CSS backgrounds, cached by their actual layout size.
 use gpui::{prelude::*, *};
+use peligames_scene::pixel_valley::PixelValley;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 type Key = (&'static str, u32, u32);
 #[derive(Clone, Default)]
@@ -14,6 +15,9 @@ fn ellipse(x: f32, y: f32, w: f32, h: f32, cx: f32, cy: f32) -> f32 {
 }
 fn render(key: Key) -> Arc<RenderImage> {
     let (theme, w, h) = key;
+    if theme == "pixel-valley" {
+        return valley(w as f32, h as f32);
+    }
     let mut pixels = image::RgbaImage::new(w, h);
     for (x, y, pixel) in pixels.enumerate_pixels_mut() {
         let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -46,6 +50,13 @@ fn render(key: Key) -> Arc<RenderImage> {
     Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(
         pixels
     )]))
+}
+/// The whole valley in the size of a card, in the middle of the morning.
+fn valley(width: f32, height: f32) -> Arc<RenderImage> {
+    let (width, height) = PixelValley::size_for(width * 2.5, height * 2.5);
+    let pixels = PixelValley::new(width, height, 10.).pixels().to_vec();
+    let frame = image::RgbaImage::from_raw(width, height, pixels).unwrap_or_default();
+    Arc::new(RenderImage::new([image::Frame::new(frame)]))
 }
 impl Samples {
     pub fn layer(&self, theme: &'static str) -> impl IntoElement {

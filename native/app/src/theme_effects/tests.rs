@@ -269,7 +269,7 @@ fn themes_change_the_finish_of_the_library_and_not_its_layout(cx: &mut TestAppCo
     });
     let targets = ["game-0", "game-1", "recent-0", "library-cover-0", "library-toolbar"];
     let mut standard = None;
-    for theme in [InterfaceTheme::Standard, InterfaceTheme::NeonWave] {
+    for theme in [InterfaceTheme::Standard, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
         view.update(cx, |shell, cx| {
             shell.preferences.interface.theme = theme;
             shell.apply_interface_palette(cx);
@@ -288,4 +288,35 @@ fn themes_change_the_finish_of_the_library_and_not_its_layout(cx: &mut TestAppCo
         let layout = targets.map(|target| cx.debug_bounds(target).unwrap());
         assert_eq!(*standard.get_or_insert(layout), layout, "{theme:?}");
     }
+}
+
+#[gpui::test]
+fn pixel_valley_squares_the_corners_and_shows_its_scenery_in_the_full_screen(
+    cx: &mut TestAppContext,
+) {
+    use peligames_desktop::full_screen::Background;
+    let profile = Profile::new("pixel-valley");
+    let services = profile.services();
+    let (view, cx) = profile.open(&services, cx);
+    cx.simulate_resize(size(px(1200.), px(1600.)));
+    grant(&view, cx);
+    let corner = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.limit_corner(px(16.)));
+    let background = || services.preferences().unwrap().full_screen.background;
+
+    click("interface-theme-pixel-valley", cx);
+    assert!(cx.debug_bounds("theme-background").is_some());
+    assert_eq!(corner(cx), crate::widgets::pixel::CORNER);
+    assert_eq!(background(), Background::Theme);
+
+    click("interface-theme-standard", cx);
+    assert!(cx.debug_bounds("theme-background").is_none());
+    assert_eq!(corner(cx), px(16.));
+    assert_eq!(background(), Background::Game);
+
+    // A picture of the person stays, whatever the theme.
+    view.update(cx, |shell, _| {
+        shell.preferences.full_screen.background = Background::Picture;
+    });
+    click("interface-theme-pixel-valley", cx);
+    assert_eq!(background(), Background::Picture);
 }

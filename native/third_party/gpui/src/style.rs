@@ -615,26 +615,32 @@ impl Style {
         f: impl FnOnce(&mut Window) -> R,
     ) -> R {
         let rem_size = window.rem_size();
-        window.with_corner_clip(self.corner_clip(bounds, rem_size), |window| {
+        window.with_corner_clip(self.corner_clip(bounds, window), |window| {
             window.with_content_mask(self.overflow_mask(bounds, rem_size), f)
         })
     }
 
+    /// The corners of an element that fills `bounds`, no rounder than the application allows.
+    pub(crate) fn corners(&self, bounds: Bounds<Pixels>, window: &Window) -> Corners<Pixels> {
+        let radii = self
+            .corner_radii
+            .to_pixels(window.rem_size())
+            .clamp_radii_for_quad_size(bounds.size);
+        radii.map(|radius| window.limit_corner(*radius))
+    }
+
     /// The rounded shape that cuts the children of an element with this style: the area inside
     /// its border, whose radii shrink by the border so both curves stay concentric.
-    fn corner_clip(&self, bounds: Bounds<Pixels>, rem_size: Pixels) -> Option<CornerClip<Pixels>> {
+    fn corner_clip(&self, bounds: Bounds<Pixels>, window: &Window) -> Option<CornerClip<Pixels>> {
         if !self.clip_corners {
             return None;
         }
         let border = if self.is_border_visible() {
-            self.border_widths.to_pixels(rem_size)
+            self.border_widths.to_pixels(window.rem_size())
         } else {
             Edges::default()
         };
-        let outer = self
-            .corner_radii
-            .to_pixels(rem_size)
-            .clamp_radii_for_quad_size(bounds.size);
+        let outer = self.corners(bounds, window);
         let inner = |radius: Pixels, a: Pixels, b: Pixels| (radius - a.max(b)).max(Pixels::ZERO);
         Some(CornerClip {
             bounds: Bounds::from_corners(
@@ -669,10 +675,7 @@ impl Style {
         }
 
         let rem_size = window.rem_size();
-        let corner_radii = self
-            .corner_radii
-            .to_pixels(rem_size)
-            .clamp_radii_for_quad_size(bounds.size);
+        let corner_radii = self.corners(bounds, window);
 
         window.paint_shadows(bounds, corner_radii, &self.box_shadow);
         window.paint_backdrop_blur(

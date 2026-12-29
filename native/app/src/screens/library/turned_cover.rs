@@ -47,7 +47,7 @@ pub(crate) fn paint_turned(
         Rgba { a: 1. - (1. - ink.a) * (1. - 0.45 * (1. - light)), ..ink }
     };
     if turn <= 0. || turn >= 1. {
-        let corners = Corners::all(px(radius));
+        let corners = Corners::all(window.limit_corner(px(radius)));
         match picture {
             Some(picture) => {
                 let _ = window.paint_image(area, corners, picture.clone(), 0, false);

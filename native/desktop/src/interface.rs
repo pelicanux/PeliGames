@@ -7,6 +7,13 @@ pub enum InterfaceTheme {
     Standard,
     Hackerman,
     NeonWave,
+    PixelValley,
+}
+impl InterfaceTheme {
+    /// Themes with their own colors, which the synced lights do not change.
+    pub fn has_fixed_colors(self) -> bool {
+        matches!(self, Self::Hackerman | Self::PixelValley)
+    }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

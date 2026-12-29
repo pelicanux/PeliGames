@@ -1035,7 +1035,7 @@ fn paint_cover_artwork(
     if opacity <= 0.01 {
         return;
     }
-    let corners = Corners::all(px(radius));
+    let corners = Corners::all(window.limit_corner(px(radius)));
     if let Some(img) = image {
         let plane = artwork_plane(rect, window.scale_factor());
         let _ = window.paint_image_unsnapped(plane, rect, corners, img.clone(), 0, false);

@@ -1,6 +1,7 @@
 //! Layout of dock entries and category separators.
 use super::reorder::Handle;
 use super::*;
+use crate::widgets::pixel;
 
 fn drop_marker(colors: crate::widgets::theme::Palette, horizontal: bool) -> Div {
     let accent = Hsla::from(rgb(colors.accent));
@@ -22,7 +23,7 @@ fn separator_dot(color: Hsla) -> Div {
     div().size(px(4.)).rounded_full().bg(color)
 }
 
-fn group(label: String, opacity: f32, first: bool, rail: bool, dot_color: Hsla) -> Div {
+fn group(label: String, opacity: f32, first: bool, rail: bool, dot_color: Hsla, ink: u32) -> Div {
     // ModernShell keeps h6 and its text mounted; opacity must not affect layout.
     div()
         .debug_selector(move || {
@@ -43,7 +44,7 @@ fn group(label: String, opacity: f32, first: bool, rail: bool, dot_color: Hsla) 
                 .text_size(px(11.))
                 .line_height(px(16.5))
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0x6b7088))
+                .text_color(rgb(ink))
                 .whitespace_nowrap()
                 .opacity(opacity)
                 .child(label.to_uppercase()),
@@ -176,6 +177,7 @@ impl Shell {
                                 position == 0,
                                 mode == Mode::Rail,
                                 dot_color,
+                                if pixel::active(cx) { pixel::NOTE } else { 0x6b7088 },
                             ))
                         })
                         .when(self.can_drag_dock(), |d| {

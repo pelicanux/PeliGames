@@ -4,12 +4,14 @@ use peligames_desktop::interface::InterfaceTheme;
 use peligames_scene::{
     digital_rain::{self, DigitalRain, Glyph},
     neon_wave::{self, NeonWave},
+    pixel_valley::{self, PixelValley},
 };
 use std::{sync::Arc, time::Duration};
 
 pub(super) enum Animation {
     Rain(DigitalRain),
     Wave(NeonWave),
+    Valley(PixelValley),
 }
 
 /// Everything one frame depends on besides the previous one.
@@ -21,6 +23,8 @@ pub(super) struct Frame {
     pub still: bool,
     pub wave: neon_wave::Input,
     pub glyphs: Arc<[Glyph]>,
+    /// Local time, from 0 to 24.
+    pub hour: f32,
 }
 
 impl Frame {
@@ -52,6 +56,15 @@ impl Frame {
                 }
                 Some(Animation::Wave(wave))
             }
+            InterfaceTheme::PixelValley => Some(Animation::Valley(match previous {
+                Some(Animation::Valley(mut valley)) if valley.size() == (width, height) => {
+                    if !self.still {
+                        valley.step(self.elapsed.as_secs_f32().min(1.), self.hour);
+                    }
+                    valley
+                }
+                _ => PixelValley::new(width, height, self.hour),
+            })),
         }
     }
 }
@@ -61,6 +74,7 @@ impl Animation {
         match self {
             Self::Rain(rain) => rain.size(),
             Self::Wave(wave) => wave.size(),
+            Self::Valley(valley) => valley.size(),
         }
     }
 
@@ -68,6 +82,7 @@ impl Animation {
         match self {
             Self::Rain(rain) => rain.pixels(),
             Self::Wave(wave) => wave.pixels(),
+            Self::Valley(valley) => valley.pixels(),
         }
     }
 }
@@ -77,12 +92,14 @@ pub(super) fn image_size(theme: InterfaceTheme, (width, height): (f32, f32)) -> 
         InterfaceTheme::Standard => None,
         InterfaceTheme::Hackerman => Some(DigitalRain::size_for(width, height)),
         InterfaceTheme::NeonWave => Some(NeonWave::size_for(width, height)),
+        InterfaceTheme::PixelValley => Some(PixelValley::size_for(width, height)),
     }
 }
 
 pub(super) fn interval(theme: InterfaceTheme) -> Duration {
     match theme {
         InterfaceTheme::NeonWave => neon_wave::FRAME,
+        InterfaceTheme::PixelValley => pixel_valley::FRAME,
         InterfaceTheme::Hackerman | InterfaceTheme::Standard => digital_rain::TICK,
     }
 }
@@ -121,7 +138,7 @@ mod tests {
             theme,
             viewport,
             still,
-            elapsed: Duration::from_millis(50),
+            elapsed: Duration::from_millis(300),
             wave: neon_wave::Input {
                 intensity: 0.55,
                 reaction: 0.4,
@@ -134,12 +151,13 @@ mod tests {
                 width: 8,
                 coverage: vec![255; 64],
             }]),
+            hour: 12.,
         }
     }
 
     #[core::prelude::v1::test]
     fn reduced_motion_repeats_the_same_image() {
-        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave] {
+        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
             let still = frame(theme, (300., 200.), true);
             let first = still.draw(None).unwrap();
             let pixels = first.pixels().to_vec();

@@ -539,6 +539,7 @@ pub struct App {
     pub(crate) this: Weak<AppCell>,
     pub(crate) platform: Rc<dyn Platform>,
     text_system: Arc<TextSystem>,
+    pub(crate) corner_limit: Option<Pixels>,
     flushing_effects: bool,
     pending_updates: usize,
     pub(crate) actions: Rc<ActionRegistry>,
@@ -615,6 +616,7 @@ impl App {
                 this: this.clone(),
                 platform: platform.clone(),
                 text_system,
+                corner_limit: None,
                 actions: Rc::new(ActionRegistry::default()),
                 flushing_effects: false,
                 pending_updates: 0,
@@ -1449,6 +1451,16 @@ impl App {
     /// Accessor for the application's asset source, which is provided when constructing the `App`.
     pub fn asset_source(&self) -> &Arc<dyn AssetSource> {
         &self.asset_source
+    }
+
+    /// Makes the corners of every element, in all windows, at most this round.
+    pub fn set_corner_limit(&mut self, limit: Option<Pixels>) {
+        self.corner_limit = limit;
+    }
+
+    /// `radius` within the limit from `set_corner_limit`, for what is painted without an element.
+    pub fn limit_corner(&self, radius: Pixels) -> Pixels {
+        self.corner_limit.map_or(radius, |limit| radius.min(limit))
     }
 
     /// Accessor for the text system.

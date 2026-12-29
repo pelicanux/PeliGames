@@ -1,6 +1,7 @@
 //! Typed preference writes and read-only OpenRGB polling, outside the UI thread.
 use super::*;
 use crate::{theme_effects::Reaction, widgets::input::TextInput};
+use peligames_desktop::full_screen::Background;
 use peligames_desktop::{
     interface::{
         Accent, Appearance, InterfaceTheme, LaunchEffect, Preferences as InterfacePreferences,
@@ -123,6 +124,14 @@ impl Shell {
         } else {
             window.capture()
         };
+        // A theme with a scenery of its own shows it in the full screen too.
+        let background = &mut self.preferences.full_screen.background;
+        if *background != Background::Picture {
+            *background = match theme {
+                InterfaceTheme::Standard => Background::Game,
+                _ => Background::Theme,
+            };
+        }
         self.update_interface(|p| p.theme = theme, cx);
         if let Some(previous) = previous.filter(|_| self.active_theme() == theme) {
             self.theme_effects
