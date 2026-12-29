@@ -82,9 +82,9 @@ fn installing_extracts_the_appimage_with_its_command_and_menu_entries() {
     assert_eq!(fs::read_link(layout.bin.join("peligames")).unwrap(), command);
     assert!(!source.exists() && !layout.bin.join("PeliGames.AppImage").exists());
     assert_eq!(read(layout.icon()), "<svg/>");
-    let menu = read(layout.applications().join("peligames-appimage.desktop"));
+    let menu = read(layout.applications().join("PeliGames.desktop"));
     assert!(menu.contains(&format!("Exec=\"{}\"\n", command.display())) && !menu.contains("MimeType"));
-    let installer = read(layout.applications().join("pelinstall-appimage.desktop"));
+    let installer = read(layout.applications().join("pelinstall.desktop"));
     assert!(installer.contains("--install %f\n") && installer.contains("application/x-msi;"));
     // The names the windows identify themselves by, or they would show no icon.
     for (entry, window) in [(&menu, "PeliGames"), (&installer, "pelinstall")] {
@@ -187,8 +187,8 @@ fn a_removal_lists_only_what_belongs_to_the_installation() {
     let mut expected = vec![
         layout.root(),
         layout.bin.join("peligames"),
-        layout.applications().join("peligames-appimage.desktop"),
-        layout.applications().join("pelinstall-appimage.desktop"),
+        layout.applications().join("PeliGames.desktop"),
+        layout.applications().join("pelinstall.desktop"),
         game,
     ];
     expected.sort();
@@ -247,7 +247,7 @@ fn the_old_icon_folder_leaves_once_the_menu_has_the_new_icon() {
     fill(&old);
     register(&layout, b"<svg/>").unwrap();
     assert!(!old.exists());
-    let menu = read(layout.applications().join("peligames-appimage.desktop"));
+    let menu = read(layout.applications().join("PeliGames.desktop"));
     assert!(menu.contains(&format!("Icon={}\n", layout.icon().display())) && layout.icon().is_file());
 
     // Files of the user's own stay, and a link may lead anywhere.
@@ -294,4 +294,19 @@ fn a_profile_inside_the_installation_refuses_to_install_and_to_remove() {
     };
     install(&image, &apart, b"", &opens).unwrap();
     assert!(Removal::installed(&apart).is_ok());
+}
+
+#[test]
+fn entries_take_the_name_of_their_window_and_replace_the_old_ones() {
+    let folder = Folder::new("names");
+    let layout = folder.layout();
+    let old = ["peligames-appimage.desktop", "pelinstall-appimage.desktop"];
+    for name in old {
+        shortcut(&layout.applications().join(name), &exec(&layout.command()));
+    }
+    register(&layout, b"<svg/>").unwrap();
+    let mut files: Vec<_> = fs::read_dir(layout.applications()).unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap()).collect();
+    files.sort();
+    assert_eq!(files, ["PeliGames.desktop", "pelinstall.desktop"]);
 }
