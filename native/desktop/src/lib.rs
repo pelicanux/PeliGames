@@ -91,6 +91,7 @@ impl DesktopServices {
         &self,
         sources: &library::Sources,
     ) -> Result<library::Snapshot, String> {
+        let started = std::time::Instant::now();
         let result = library::discover(sources, self.root());
         match &result {
             Ok(snapshot) => {
@@ -102,7 +103,8 @@ impl DesktopServices {
                 self.log_launcher(
                     "INFO",
                     &format!(
-                        "Biblioteca carregada: {} jogos ({missing_covers} sem capa)",
+                        "Biblioteca carregada em {:.1} s: {} jogos ({missing_covers} sem capa)",
+                        started.elapsed().as_secs_f64(),
                         snapshot.games.len()
                     ),
                 );
@@ -192,6 +194,8 @@ pub mod notifications;
 pub mod uninstall;
 
 mod banners;
+
+mod platform_memory;
 
 pub mod reports;
 

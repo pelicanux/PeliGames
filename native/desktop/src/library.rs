@@ -181,22 +181,16 @@ pub fn detect_game_platform(
         }
     }
 
-    // Check Steam appmanifest_{id}.acf for platform_override_dest if inside steamapps/common/<Game>
-    let steamapps_dir = path
-        .parent()
-        .filter(|p| p.file_name().and_then(|n| n.to_str()) == Some("common"))
-        .and_then(|p| p.parent());
-    if let (Some(steamapps), Some(id)) = (steamapps_dir, app_id) {
-        let manifest = steamapps.join(format!("appmanifest_{id}.acf"));
-        if let Ok(content) = fs::read_to_string(&manifest) {
-            let lower = content.to_ascii_lowercase();
-            if lower.contains("\"platform_override_dest\"") {
-                if lower.contains("\"windows\"") {
-                    return Some("proton".into());
-                }
-                if lower.contains("\"linux\"") {
-                    return Some("native".into());
-                }
+    // The manifest of a Steam game may name the platform that was chosen for it.
+    let manifest = app_id.and_then(|id| crate::platform_memory::steam_manifest(path, id));
+    if let Some(content) = manifest.as_ref().and_then(|file| fs::read_to_string(file).ok()) {
+        let lower = content.to_ascii_lowercase();
+        if lower.contains("\"platform_override_dest\"") {
+            if lower.contains("\"windows\"") {
+                return Some("proton".into());
+            }
+            if lower.contains("\"linux\"") {
+                return Some("native".into());
             }
         }
     }
@@ -281,7 +275,7 @@ pub fn detect_game_platform(
         }
     }
 
-    if let (Some(steamapps), Some(id)) = (steamapps_dir, app_id)
+    if let (Some(steamapps), Some(id)) = (manifest.as_deref().and_then(Path::parent), app_id)
         && steamapps.join("compatdata").join(id).is_dir()
     {
         return Some("proton".into());
@@ -325,11 +319,18 @@ fn same_installation(a: &LibraryGame, b: &LibraryGame) -> bool {
         if let (Some(left), Some(right)) = (
             a.info.app_id.as_deref().filter(|s| !s.is_empty()),
             b.info.app_id.as_deref().filter(|s| !s.is_empty()),
-        ) && left == right
-            && (is_flatpak_steam_path(&a.info.path) == is_flatpak_steam_path(&b.info.path)
-                || canonical_path(&a.info.path) == canonical_path(&b.info.path))
-        {
-            return true;
+        ) {
+            if left == right
+                && (is_flatpak_steam_path(&a.info.path) == is_flatpak_steam_path(&b.info.path)
+                    || canonical_path(&a.info.path) == canonical_path(&b.info.path))
+            {
+                return true;
+            }
+            // Different games in different folders: known without asking the disk, which may be
+            // slow, while the window waits for the saved library.
+            if left != right && Path::new(&a.info.path).file_name() != Path::new(&b.info.path).file_name() {
+                return false;
+            }
         }
         return canonical_path(&a.info.path) == canonical_path(&b.info.path);
     }
@@ -446,13 +447,13 @@ pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
     let mut games = read(root)?;
     let mut warnings = Vec::new();
     let mut discovered = Vec::new();
+    let mut platforms = crate::platform_memory::PlatformMemory::open(root);
     for flatpak in [false, true] {
         for info in peligames_core::steam::scan_steam_main(&sources.home, flatpak) {
-            let platform = detect_game_platform(
-                Path::new(&info.path),
-                info.app_id.as_deref(),
-                None,
-            );
+            let app_id = info.app_id.as_deref();
+            let platform = platforms.platform(&info.path, app_id, None, || {
+                detect_game_platform(Path::new(&info.path), app_id, None)
+            });
             let directory = Some(info.path.clone());
             let prefix = Path::new(&info.path)
                 .ancestors()
@@ -495,7 +496,10 @@ pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
         } else if ext.prefix.is_some() || ext.proton.is_some() {
             Some("proton".into())
         } else {
-            detect_game_platform(Path::new(&ext.path), None, ext.executable.as_deref())
+            let executable = ext.executable.as_deref();
+            platforms.platform(&ext.path, None, executable, || {
+                detect_game_platform(Path::new(&ext.path), None, executable)
+            })
         };
         let cover_url = ext.cover_url;
         merge(
@@ -525,6 +529,8 @@ pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
             },
         );
     }
+    // Without it the next opening only takes longer.
+    let _ = platforms.save();
     games.retain(|game| {
         !is_external_installation(game)
             || discovered.iter().any(|entry| same_installation(game, entry))
