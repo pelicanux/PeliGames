@@ -213,6 +213,9 @@ impl FullScreen {
             window.request_animation_frame();
         }
         let shown = menu.slide.value(now);
+        if shell.read(cx).nav_motion.borrow().moving(shell.read(cx).motion_time()) {
+            window.request_animation_frame();
+        }
         let exit = menu.shortcuts.is_none().then(|| Item {
             id: EXIT.into(),
             choice: Choice::Leave,
@@ -349,21 +352,29 @@ fn heading(name: String, area: Bounds<Pixels>, metrics: &Metrics, cx: &App) -> D
 impl Item {
     fn face(self, focused: bool, shell: &Shell, metrics: &Metrics, cx: &App) -> Div {
         let colors = palette(cx);
-        let accent = Hsla::from(rgb(colors.accent));
-        let emphasis = if focused { 1. } else { 0. };
-        let badge = shell.dock_badge(self.icon, self.selected, metrics.scale * 1.1, emphasis, cx);
+        // The motion and the line of the sidebar, with the focus in the place of the mouse.
+        let hover = shell.nav_motion.borrow_mut().sample(
+            &self.id,
+            focused,
+            shell.motion_time(),
+            shell.preferences.reduce_motion,
+        );
+        let (ink, underline) = shell.dock_highlight(&self.id, focused, self.selected, cx);
+        let scale = metrics.scale * 1.1 * hover.scale;
+        let badge = shell.dock_badge(self.icon, self.selected, scale, hover.background, cx);
         let text = |size: f32, value: String| {
             div().text_size(metrics.px(size)).line_height(relative(1.35)).truncate().child(value)
         };
         div()
+            .relative()
             .size_full()
             .px(metrics.px(12.))
             .flex()
             .items_center()
             .gap(metrics.px(14.))
             .rounded(metrics.px(RADIUS))
-            .when(self.selected, |d| d.bg(accent.opacity(0.12)))
-            .when(focused, |d| d.bg(accent.opacity(0.2)))
+            .text_color(ink)
+            .child(underline)
             .child(
                 div()
                     .size(metrics.px(38.))

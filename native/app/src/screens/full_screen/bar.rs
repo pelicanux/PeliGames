@@ -1,5 +1,5 @@
 //! The top of the screen: the name that opens the menu, the clock and, over a screen of the
-//! window, the way back.
+//! window, the way back. In the library the name is also reached by the directions.
 use super::{
     Event, FullScreen, hints,
     metrics::{BODY, HEADER, MARGIN, Metrics, SMALL},
@@ -8,9 +8,28 @@ use super::{
 };
 use crate::{
     screens::titlebar,
-    widgets::{clock::time_of_day, icons::icon_colored, palette, typography},
+    widgets::{
+        clock::time_of_day,
+        focus_nav::{Target, ring},
+        icons::icon_colored,
+        palette, typography,
+    },
 };
 use gpui::{prelude::*, *};
+
+pub(super) const BRAND: &str = "full-screen-brand";
+
+/// The name as something the focus goes to, over the first row of the library.
+pub(super) fn target(metrics: &Metrics) -> Target {
+    Target {
+        id: BRAND.into(),
+        group: "header",
+        area: Bounds::new(
+            point(metrics.px(MARGIN), -metrics.px(HEADER)),
+            size(metrics.px(HEADER * 2.), metrics.px(HEADER / 2.)),
+        ),
+    }
+}
 
 impl FullScreen {
     pub(super) fn header(&self, metrics: &Metrics, cx: &mut Context<Self>) -> Div {
@@ -34,9 +53,14 @@ impl FullScreen {
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let open = self.menu.is_some();
+        let focused = !self.covered()
+            && !self.visiting
+            && self.game.is_none()
+            && self.library.nav.is(BRAND);
         div()
-            .id("full-screen-brand")
-            .debug_selector(|| "full-screen-brand".into())
+            .id(BRAND)
+            .debug_selector(|| BRAND.into())
+            .relative()
             .px(metrics.px(12.))
             .flex()
             .items_center()
@@ -46,6 +70,10 @@ impl FullScreen {
             .hover(|d| d.bg(accent.opacity(0.14)))
             .active(|d| d.bg(accent.opacity(0.26)))
             .when(open, |d| d.bg(accent.opacity(0.14)))
+            .when(focused, |d| {
+                let ring = ring(metrics.of(RADIUS), metrics.scale, cx);
+                d.child(ring.debug_selector(|| "full-screen-ring".into()))
+            })
             .child(menu_mark(size * 0.62, metrics, rgb(colors.muted)))
             .child(
                 div()

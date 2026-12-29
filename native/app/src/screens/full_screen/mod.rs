@@ -283,6 +283,11 @@ impl FullScreen {
                 cx.emit(Event::ToggleSounds);
             }
             options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
+            bar::BRAND => {
+                // It has a sound of its own.
+                self.toggle_menu(cx);
+                return false;
+            }
             library::ADD_GAMES => cx.emit(Event::Go(Route::Install.into())),
             id => {
                 let Some(identity) = self.chosen_game() else {

@@ -159,3 +159,22 @@ fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppCo
     click(mode.cx, EXIT);
     assert!(!mode.active() && matches!(mode.route(), Route::Game(_)), "the page stays open");
 }
+
+#[gpui::test]
+fn the_directions_also_reach_the_name_that_opens_the_menu(cx: &mut TestAppContext) {
+    for (name, played) in [("full-screen-menu-up", 3), ("full-screen-menu-up-covers", 0)] {
+        let mut mode = Mode::open(name, games(8, played), cx);
+        assert_ne!(mode.focused(), BRAND, "the focus starts in the games");
+        mode.press("right");
+        let game = mode.focused();
+        mode.press("up");
+        assert_eq!(mode.focused(), BRAND);
+        assert_ring_around(&mut mode, BRAND);
+        mode.press("down");
+        assert_eq!(mode.focused(), game);
+        mode.press("up enter");
+        assert!(mode.shows(MENU));
+        mode.press("escape");
+        assert_eq!(mode.focused(), BRAND);
+    }
+}

@@ -1,6 +1,6 @@
 //! The library over the whole screen: what was played last and every game.
 use super::{
-    FullScreen,
+    FullScreen, bar,
     cards::banner_picture,
     carousel::{self, Carousel, Strip, TURN},
     layout::Layout,
@@ -138,8 +138,10 @@ impl FullScreen {
         targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| {
             Target { id: id(COVERS, game), group: COVERS, area }
         }));
+        // The last one, for the focus not to start there.
+        let places = targets.iter().cloned().chain([bar::target(metrics)]).collect();
         let before = library.nav.current().cloned();
-        library.nav.sync(targets.clone());
+        library.nav.sync(places);
         if library.nav.current() != before.as_ref() {
             // What the shell lifts is the focus of the last frame.
             window.request_animation_frame();
@@ -250,14 +252,16 @@ impl FullScreen {
             group: "empty",
             area,
         };
-        self.library.nav.sync(if searching { vec![] } else { vec![target] });
+        // While it looks, nothing takes the focus that the first game will have.
+        let targets = if searching { vec![] } else { vec![target, bar::target(metrics)] };
+        self.library.nav.sync(targets);
         let button = (!searching).then(|| {
             let button = Button {
                 id: ADD_GAMES,
                 label: self.text("add_games", cx),
                 icon: Some("plus"),
                 area,
-                focused: !self.covered(),
+                focused: !self.covered() && self.library.nav.is(ADD_GAMES),
             };
             self.button(button, metrics, cx)
         });

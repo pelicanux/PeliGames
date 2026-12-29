@@ -12,6 +12,11 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::{dock::Position, sidebar::Mode};
 impl Shell {
+    /// The time that `nav_motion` is asked with.
+    pub(super) fn motion_time(&self) -> f64 {
+        self.animation_epoch.elapsed().as_secs_f64()
+    }
+
     pub(super) fn dock_highlight(
         &self,
         id: &str,
@@ -20,7 +25,7 @@ impl Shell {
         cx: &App,
     ) -> (Hsla, Div) {
         let p = palette(cx);
-        let now = self.animation_epoch.elapsed().as_secs_f64();
+        let now = self.motion_time();
         let reduce_motion = self.preferences.reduce_motion;
         let mut motion = self.nav_motion.borrow_mut();
         let hover = motion.sample_color(
@@ -84,7 +89,7 @@ impl Shell {
         let hover = self.nav_motion.borrow_mut().sample(
             &format!("{target:?}"),
             self.nav_hover == Some(target),
-            self.animation_epoch.elapsed().as_secs_f64(),
+            self.motion_time(),
             self.preferences.reduce_motion,
         );
         let (ink, underline) =
@@ -206,7 +211,7 @@ impl Shell {
         let hover = self.nav_motion.borrow_mut().sample(
             "toggle",
             self.toggle_hover,
-            self.animation_epoch.elapsed().as_secs_f64(),
+            self.motion_time(),
             self.preferences.reduce_motion,
         );
         let toggle_label = self.i18n.modern(if mode == Mode::Rail {
