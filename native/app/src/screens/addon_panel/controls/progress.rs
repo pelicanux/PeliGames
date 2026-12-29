@@ -12,7 +12,7 @@ impl Panel {
         let empty = Report::default();
         let report = self.progress.as_ref().map_or(&empty, Transfer::report);
         let phase = transfer::phase(&report.phase, portuguese);
-        let size = |bytes| transfer::size(bytes, portuguese);
+        let size = |amount: u64| if report.counts_files() { amount.to_string() } else { transfer::size(amount, portuguese) };
         match report.total {
             Some(total) => format!("{phase} · {} / {}", size(report.done), size(total)),
             None if report.done > 0 => format!("{phase} · {}", size(report.done)),

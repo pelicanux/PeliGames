@@ -23,6 +23,11 @@ impl Report {
         let total = self.total.filter(|total| *total > 0)?;
         Some((self.done as f64 / total as f64).min(1.))
     }
+
+    /// These phases of a mod installation count files: their numbers are not bytes.
+    pub(super) fn counts_files(&self) -> bool {
+        matches!(self.phase.as_str(), "extract" | "copy" | "link")
+    }
 }
 
 #[derive(Default)]
@@ -84,8 +89,13 @@ impl Transfer {
         }
     }
 
-    /// The percentage and the speed. Without a known end, the phase and how much has arrived.
+    /// The percentage and the speed, or what is being done to the files. Without a known end, the
+    /// phase and how much has arrived.
     pub(super) fn text(&self, portuguese: bool) -> String {
+        if self.report.counts_files() {
+            let phase = phase(&self.report.phase, portuguese);
+            return self.percent().map_or(phase.into(), |percent| format!("{percent}% · {}", phase.trim_end_matches('…')));
+        }
         let speed = self.speed.map(|speed| format!("{}/s", size(speed, portuguese)));
         let first = match self.percent() {
             Some(percent) => format!("{percent}%"),
@@ -113,7 +123,8 @@ pub(super) fn phase(name: &str, portuguese: bool) -> &str {
         "connecting" => ["Conectando…", "Connecting…"],
         "downloading" => ["Baixando…", "Downloading…"],
         "verifying" => ["Conferindo os arquivos…", "Verifying the files…"],
-        "extracting" => ["Extraindo…", "Extracting…"],
+        "extracting" | "extract" => ["Extraindo…", "Extracting…"],
+        "copy" | "link" => ["Aplicando…", "Applying…"],
         "installing" => ["Instalando…", "Installing…"],
         "complete" => ["Concluindo…", "Finishing…"],
         text => return text,
@@ -171,6 +182,18 @@ mod tests {
         let unknown = Report { total: None, ..part(20_000_000) };
         transfer.update(unknown, start + Duration::from_secs(1));
         assert!(transfer.text(false).starts_with("20.0 MB · "));
+    }
+
+    #[test]
+    fn a_count_of_files_is_not_shown_as_bytes() {
+        let start = Instant::now();
+        let mut transfer = Transfer::default();
+        let part = |phase: &str, done| Report { phase: phase.into(), done, total: Some(68_000) };
+        transfer.update(part("extract", 0), start);
+        transfer.update(part("extract", 46_240), start + Duration::from_secs(2));
+        assert_eq!(transfer.text(true), "68% · Extraindo");
+        transfer.update(part("link", 34_000), start + Duration::from_secs(3));
+        assert_eq!(transfer.text(false), "50% · Applying");
     }
 
     #[test]
