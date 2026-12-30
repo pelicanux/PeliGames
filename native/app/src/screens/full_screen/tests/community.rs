@@ -324,6 +324,18 @@ fn the_letters_on_the_screen_have_capitals(cx: &mut TestAppContext) {
     write(&[case, case, a, a], "AaAaAA");
     write(&[case, a], "AaAaAAa");
     write(&["full-screen-hint-capitals", a], "AaAaAAaA");
+
+    // Closing them does not lose what was written, and the field is ready to open them again.
+    mode.connect(&["Pad"]);
+    for button in [Button::East, Button::South] {
+        mode.signal(Signal::Press(button));
+        mode.signal(Signal::Release(button));
+        mode.wait(400);
+        assert_eq!(mode.shows(LETTERS), button == Button::South);
+    }
+    let text =
+        mode.shell.read_with(mode.cx, |shell, cx| shell.full_screen.read(cx).search.query(cx));
+    assert_eq!(text, "AaAaAAaA");
 }
 
 #[gpui::test]

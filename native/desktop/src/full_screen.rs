@@ -57,11 +57,14 @@ pub enum Background {
 pub struct Preferences {
     titles: Vec<Title>,
     pub background: Background,
+    /// Whether the controller writes with the letters on the screen. Without them the person uses
+    /// another keyboard, such as the one of the Steam Deck.
+    pub letters: bool,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
-        Self { titles: Self::STANDARD.to_vec(), background: Background::default() }
+        Self { titles: Self::STANDARD.to_vec(), background: Background::default(), letters: true }
     }
 }
 

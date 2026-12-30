@@ -175,3 +175,78 @@ fn the_controller_writes_with_the_letters_on_the_screen(cx: &mut TestAppContext)
     assert!(!mode.shows(LETTERS));
     assert_eq!(mode.focused(), "cover:PeliGames:/fixture/0");
 }
+
+/// The mode with the search open by the controller.
+fn searching<'a>(name: &str, letters: bool, cx: &'a mut TestAppContext) -> Mode<'a> {
+    let mut mode = open(name, cx);
+    mode.change(|shell, _| shell.preferences.full_screen.letters = letters);
+    mode.connect(&["Pad"]);
+    mode.press("up");
+    tap(&mut mode, Button::South);
+    mode
+}
+
+fn tap(mode: &mut Mode, button: Button) {
+    mode.signal(Signal::Press(button));
+    mode.signal(Signal::Release(button));
+    mode.wait(100);
+}
+
+#[gpui::test]
+fn the_letters_open_again_after_they_were_closed(cx: &mut TestAppContext) {
+    let mut mode = searching("full-screen-again", true, cx);
+    click(mode.cx, "full-screen-letter-g");
+    tap(&mut mode, Button::East);
+    assert!(!mode.shows(LETTERS));
+    assert_eq!((mode.focused().as_str(), mode.query().as_str()), (SEARCH, "g"));
+    tap(&mut mode, Button::South);
+    assert!(mode.shows(LETTERS), "the field opens them");
+    tap(&mut mode, Button::East);
+
+    // The mouse asks for the keyboard, and the bar at the bottom for the letters.
+    mode.cx.simulate_mouse_move(gpui::point(px(9.), px(9.)), None, Default::default());
+    mode.cx.simulate_mouse_move(gpui::point(px(19.), px(9.)), None, Default::default());
+    click(mode.cx, SEARCH);
+    assert!(!mode.shows(LETTERS));
+    click(mode.cx, "full-screen-hint-screen_letters");
+    assert!(mode.shows(LETTERS));
+    assert_eq!(mode.query(), "g");
+}
+
+#[gpui::test]
+fn another_keyboard_takes_the_place_of_the_letters(cx: &mut TestAppContext) {
+    let mut mode = searching("full-screen-other-keyboard", true, cx);
+    // Both are commands while there is nothing to write.
+    for key in ["f", "q"] {
+        let keystroke =
+            gpui::Keystroke { key: key.into(), key_char: Some(key.into()), ..Default::default() };
+        mode.cx.simulate_event(gpui::KeyDownEvent { keystroke, is_held: false });
+        mode.cx.run_until_parked();
+        if key == "f" {
+            assert!(!mode.shows(LETTERS));
+            assert_eq!(mode.query(), "f");
+        }
+    }
+    assert!(!mode.shows(LETTERS), "a letter does not open them");
+}
+
+#[gpui::test]
+fn without_the_letters_the_controller_waits_for_another_keyboard(cx: &mut TestAppContext) {
+    let mut mode = searching("full-screen-no-letters", false, cx);
+    assert!(!mode.shows(LETTERS));
+    mode.cx.simulate_input("game");
+    assert_eq!(mode.query(), "game");
+    tap(&mut mode, Button::North);
+    assert!(mode.shows(LETTERS), "they can still be asked for");
+    tap(&mut mode, Button::East);
+    tap(&mut mode, Button::South);
+    tap(&mut mode, Button::South);
+    assert!(!mode.shows(LETTERS));
+    assert_eq!(mode.focused(), "cover:PeliGames:/fixture/0", "it ends what was written");
+
+    tap(&mut mode, Button::East);
+    tap(&mut mode, Button::East);
+    click(mode.cx, "full-screen-screen-letters");
+    let on = mode.shell.read_with(mode.cx, |shell, _| shell.preferences.full_screen.letters);
+    assert!(on);
+}

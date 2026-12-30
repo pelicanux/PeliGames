@@ -25,6 +25,13 @@ fn post(s: &Shell, id: &str) -> Option<Post> {
 }
 
 impl FullScreen {
+    /// Leaves the focus of the panel in the field of the comment.
+    pub(in super::super) fn focus_comment(&mut self) {
+        if let Some(side) = &mut self.side {
+            side.nav.focus(COMMENT);
+        }
+    }
+
     pub(super) fn open_post(&self) -> Option<String> {
         match self.side.as_ref().map(|side| &side.kind) {
             Some(Kind::Post(id)) => Some(id.clone()),

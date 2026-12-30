@@ -8,14 +8,20 @@ use std::time::{Duration, Instant};
 pub(super) enum Command {
     Move(Direction),
     /// Goes through everything in reading order.
-    Cycle { backwards: bool },
+    Cycle {
+        backwards: bool,
+    },
     Confirm,
     Back,
     Favorite,
     /// Goes to the title beside the current one.
-    Title { backwards: bool },
+    Title {
+        backwards: bool,
+    },
     Menu,
     Leave,
+    /// Shows or hides the letters on the screen.
+    Letters,
 }
 
 impl Command {
@@ -35,6 +41,7 @@ impl Command {
             "f" => Self::Favorite,
             "q" => Self::Title { backwards: true },
             "e" => Self::Title { backwards: false },
+            "f2" => Self::Letters,
             "f10" => Self::Menu,
             "f11" => Self::Leave,
             _ => return None,
@@ -100,10 +107,7 @@ mod tests {
     use super::*;
 
     fn press(key: &str, is_held: bool) -> KeyDownEvent {
-        KeyDownEvent {
-            keystroke: Keystroke::parse(key).unwrap(),
-            is_held,
-        }
+        KeyDownEvent { keystroke: Keystroke::parse(key).unwrap(), is_held }
     }
 
     #[test]

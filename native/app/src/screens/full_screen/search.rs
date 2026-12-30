@@ -1,7 +1,8 @@
 //! What is written in the mode: a field for the keyboard and, for the controller, letters on the
 //! screen. A search finds with each letter; the texts of the community wait for the end.
 use super::{
-    FullScreen, input::Command,
+    FullScreen,
+    input::Command,
     metrics::{CONTROL, HINTS, Metrics, SECTION, SMALL},
     tools,
 };
@@ -193,7 +194,11 @@ impl FullScreen {
             field.set_max_len(Some(if purpose.searches() { 80 } else { 500 }));
             field.set_content(text, cx);
         });
-        if self.pad.in_use {
+        let letters = self
+            .shell
+            .upgrade()
+            .is_some_and(|shell| shell.read(cx).preferences.full_screen.letters);
+        if self.pad.in_use && letters {
             search.letters = Some(FocusNav::default());
         } else {
             search.typing = true;
@@ -243,13 +248,74 @@ impl FullScreen {
         writing
     }
 
+    /// Stops writing because the person went back. What was written about a post waits in its
+    /// field, which is in focus to be opened again.
+    pub(super) fn close_writing(&mut self, cx: &mut Context<Self>) -> bool {
+        let waits = matches!(self.search.purpose, Purpose::Comment | Purpose::Caption);
+        if waits && self.search.writes(self.search.purpose) {
+            self.search.letters = None;
+            if self.search.purpose == Purpose::Comment {
+                self.focus_comment();
+            }
+            self.keep_text(cx);
+            return true;
+        }
+        self.stop_writing()
+    }
+
+    /// Changes between the letters on the screen and another keyboard, with the same text.
+    pub(super) fn turn_letters(&mut self, cx: &mut Context<Self>) {
+        let search = &mut self.search;
+        if search.letters.take().is_some() {
+            search.typing = true;
+        } else if std::mem::take(&mut search.typing) {
+            search.letters = Some(FocusNav::default());
+        } else {
+            return;
+        }
+        self.sound(Tone::Confirm, cx);
+        cx.notify();
+    }
+
+    /// Something written with another keyboard, which can be the one that Steam shows, while the
+    /// letters are open: they leave and it goes on from there.
+    pub(super) fn letter_of_keyboard(
+        &mut self,
+        event: &KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let stroke = &event.keystroke;
+        let held = &stroke.modifiers;
+        // The space confirms what is in focus.
+        let command = held.control || held.alt || held.platform || stroke.key == "space";
+        let letter = stroke.key_char.as_ref().filter(|text| !text.chars().any(char::is_control));
+        let Some(letter) = letter.filter(|_| !command && self.search.letters.is_some()) else {
+            return false;
+        };
+        let text = self.search.query(cx) + letter;
+        self.search.letters = None;
+        self.search.typing = true;
+        self.search.field.update(cx, |field, cx| field.set_content(text, cx));
+        cx.notify();
+        true
+    }
+
     /// A key while the field has the keyboard. Returns whether it was for the mode.
-    pub(super) fn key_while_typing(&mut self, command: Option<Command>, cx: &mut Context<Self>) -> bool {
+    pub(super) fn key_while_typing(
+        &mut self,
+        command: Option<Command>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let searches = self.search.purpose.searches();
         let query = searches && !self.search.query(cx).is_empty();
         match command {
             Some(Command::Back) if query => self.search.clear(),
-            Some(Command::Back) => drop(self.stop_writing()),
+            Some(Command::Back) => drop(self.close_writing(cx)),
+            Some(Command::Letters | Command::Favorite) => {
+                self.turn_letters(cx);
+                cx.stop_propagation();
+                return true;
+            }
             Some(Command::Confirm) => self.end_writing(cx),
             Some(Command::Move(Direction::Down)) if searches => self.end_writing(cx),
             Some(Command::Menu | Command::Leave) => {
@@ -368,7 +434,11 @@ impl FullScreen {
                     .border_1()
                     .border_color(rgb(colors.border))
                     .bg(rgb(colors.surface))
-                    .text_size(metrics.px(if label.chars().count() > 1 { SMALL + 1. } else { SECTION }))
+                    .text_size(metrics.px(if label.chars().count() > 1 {
+                        SMALL + 1.
+                    } else {
+                        SECTION
+                    }))
                     .font_weight(FontWeight::SEMIBOLD)
                     // Lit for the next letter and full while it stays.
                     .when(case == Case::Once, |d| {

@@ -32,6 +32,7 @@ fn command(key: &str) -> Option<Command> {
         "key_enter" => Command::Confirm,
         "key_escape" => Command::Back,
         "key_f" => Command::Favorite,
+        "key_f2" => Command::Letters,
         "key_q" => Command::Title { backwards: true },
         "key_f10" => Command::Menu,
         "key_f11" => Command::Leave,
@@ -84,7 +85,13 @@ impl FullScreen {
             return hints;
         }
         if self.search.typing {
-            return vec![("key_enter", self.search.purpose.end()), ("key_escape", "back")];
+            // The same button that erases with them.
+            let letters = if self.pad.in_use { "key_f" } else { "key_f2" };
+            return vec![
+                ("key_enter", self.search.purpose.end()),
+                (letters, "screen_letters"),
+                ("key_escape", "back"),
+            ];
         }
         let post = self.chosen_post().is_some();
         if self.side.is_some() && post {

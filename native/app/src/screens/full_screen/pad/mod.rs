@@ -203,8 +203,8 @@ impl FullScreen {
     fn press_button(&mut self, button: Button, window: &mut Window, cx: &mut Context<Self>) {
         if !self.over_page() {
             match Command::from_button(button) {
-                Command::Confirm => self.press_confirm(cx),
-                command => self.run(command, cx),
+                Command::Confirm if !self.search.typing => self.press_confirm(cx),
+                command => self.command(command, cx),
             }
             return;
         }
@@ -287,7 +287,7 @@ impl FullScreen {
             self.send_key(key, true, repeated, window, cx);
             self.send_key(key, false, false, window, cx);
         } else {
-            self.run(Command::Move(direction.into()), cx);
+            self.command(Command::Move(direction.into()), cx);
         }
         true
     }

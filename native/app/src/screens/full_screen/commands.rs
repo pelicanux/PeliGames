@@ -1,10 +1,6 @@
 //! What each command does where the focus is, and how the keys and the mouse give them.
 use super::{
-    Event, FullScreen, bar, game,
-    input::Command,
-    library, options,
-    search::Purpose,
-    side::Kind,
+    Event, FullScreen, bar, game, input::Command, library, options, search::Purpose, side::Kind,
     titles, tools,
 };
 use crate::{navigation::Route, widgets::focus_nav::FocusNav};
@@ -13,11 +9,15 @@ use peligames_desktop::navigation_sound::Tone;
 
 impl FullScreen {
     pub(super) fn on_key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if self.menu.is_none() && self.letter_of_keyboard(event, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.search.typing && self.menu.is_none() {
             // The letters that are commands elsewhere belong to the field.
             let key = event.keystroke.key.as_str();
             let command = Command::from_key(&event.keystroke)
-                .filter(|_| !matches!(key, "space" | "backspace"));
+                .filter(|_| key.len() > 1 && !matches!(key, "space" | "backspace"));
             if self.key_while_typing(command, cx) {
                 return;
             }
@@ -70,7 +70,7 @@ impl FullScreen {
             Command::Back => {
                 if !self.leave_menu()
                     && self.options.take().is_none()
-                    && !self.stop_writing()
+                    && !self.close_writing(cx)
                     && self.side.take().is_none()
                     && self.game.take().is_none()
                     && !self.turn_back(cx)
@@ -97,6 +97,7 @@ impl FullScreen {
             }
             Command::Menu => self.toggle_menu(cx),
             Command::Leave => cx.emit(Event::Leave),
+            Command::Letters => self.turn_letters(cx),
         }
         cx.notify();
     }
@@ -139,6 +140,7 @@ impl FullScreen {
                 self.sounds = !self.sounds;
                 cx.emit(Event::ToggleSounds);
             }
+            options::LETTERS => cx.emit(Event::ToggleLetters),
             options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
             bar::BRAND => {
                 // It has a sound of its own.
@@ -186,7 +188,11 @@ impl FullScreen {
     }
 
     /// Where the commands arrive from the keyboard.
-    pub(super) fn receives_keys(&self, element: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn receives_keys(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         element
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| s.on_key_down(event, cx)))

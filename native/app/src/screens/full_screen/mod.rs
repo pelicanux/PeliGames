@@ -48,18 +48,18 @@ use crate::{
     state::Shell,
     widgets::focus_nav::FocusNav,
 };
-use gpui::{prelude::*, *};
 use community::Community;
 use flip::Flip;
 use game::Game;
+use gpui::{prelude::*, *};
 use input::Keys;
 use library::Library;
 use menu::Menu;
 use metrics::Metrics;
 use pad::Pad;
+use peligames_desktop::navigation_sound::Tone;
 use search::Search;
 use side::Side;
-use peligames_desktop::navigation_sound::Tone;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// What the mode asks the shell for. Games go by `library::model::identity`.
@@ -90,6 +90,7 @@ pub(crate) enum Event {
     Community(community::Ask),
     Sound(Tone),
     ToggleSounds,
+    ToggleLetters,
     ToggleButtonStyle,
     /// Something the person should know, without having asked.
     Say(String),
@@ -258,9 +259,9 @@ impl FullScreen {
     }
 
     fn text(&self, key: &str, cx: &App) -> String {
-        self.shell.upgrade().map_or_else(String::new, |shell| {
-            shell.read(cx).i18n.section("full-screen", key)
-        })
+        self.shell
+            .upgrade()
+            .map_or_else(String::new, |shell| shell.read(cx).i18n.section("full-screen", key))
     }
 
     /// The focus of what receives the commands now.

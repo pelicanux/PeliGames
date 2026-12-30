@@ -120,6 +120,11 @@ impl Shell {
                 self.preferences.navigation_sounds = !self.preferences.navigation_sounds;
                 self.save_preferences(cx);
             }
+            Event::ToggleLetters => {
+                let chosen = &mut self.preferences.full_screen;
+                chosen.letters = !chosen.letters;
+                self.save_preferences(cx);
+            }
             Event::ToggleButtonStyle => {
                 self.preferences.button_style = self.preferences.button_style.other();
                 self.save_preferences(cx);
@@ -156,9 +161,7 @@ impl Shell {
     }
 
     pub(super) fn game_index(&self, identity: &str) -> Option<usize> {
-        self.games
-            .iter()
-            .position(|game| model::identity(game) == identity)
+        self.games.iter().position(|game| model::identity(game) == identity)
     }
 
     /// The whole window while the mode is on, except in a visit. The layers of the window are not
@@ -168,8 +171,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.full_screen
-            .update(cx, |screen, _| screen.window.settle(window));
+        self.full_screen.update(cx, |screen, _| screen.window.settle(window));
         self.settle_controller(window, cx);
         if !self.full_screen.read(cx).is_active() {
             return None;
@@ -188,15 +190,10 @@ impl Shell {
         }
         self.load_library(cx);
         let notice = self.standing_notice(cx).map(Into::into);
-        self.full_screen
-            .update(cx, |screen, _| screen.notice = notice);
+        self.full_screen.update(cx, |screen, _| screen.notice = notice);
         let metrics = Metrics::new(window.viewport_size());
-        let stage = Stage {
-            top: 0.,
-            bottom: metrics.of(HINTS),
-            zoom: metrics.scale,
-            text: metrics.scale,
-        };
+        let stage =
+            Stage { top: 0., bottom: metrics.of(HINTS), zoom: metrics.scale, text: metrics.scale };
         let effects = self.theme_effects.read(cx);
         let (scanlines, reveal) = (effects.screen(true), effects.reveal_layer(window, cx));
         Some(
