@@ -217,13 +217,18 @@ fn installed(versions: &[&str], local: bool) -> (Overview, peligames_addon_kit::
 }
 
 #[test]
-fn an_update_is_a_newer_downloadable_version_of_a_published_package() {
+fn an_update_is_a_newer_downloadable_version() {
     let (overview, entry) = installed(&["0.9.0"], false);
     let status = overview.status(&entry);
     assert_eq!(status.update.as_deref(), Some("0.10.0"), "versions are not text");
     assert!(status.enabled && !status.local && !status.configurable);
 
-    for (version, local) in [("0.10.0", false), ("0.11.0", false), ("0.9.0", true), ("0.11.0", true)] {
+    let (overview, entry) = installed(&["0.9.0"], true);
+    let status = overview.status(&entry);
+    assert_eq!(status.update.as_deref(), Some("0.10.0"), "an imported package has updates too");
+    assert!(status.local);
+
+    for (version, local) in [("0.10.0", false), ("0.11.0", false), ("0.10.0", true), ("0.11.0", true)] {
         let (overview, entry) = installed(&[version], local);
         let status = overview.status(&entry);
         assert_eq!(status.update, None, "{version}, local: {local}");

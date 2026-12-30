@@ -25,7 +25,7 @@ pub struct Status {
     /// The versions kept on disk that this interface can show, the newest first. Choosing another
     /// one would take the add-on out of reach.
     pub versions: Vec<String>,
-    /// The newer version that can be downloaded for this system.
+    /// The newer version that can be downloaded for this system, also over an imported package.
     pub update: Option<String>,
     /// Size of the package for this system; without one there is nothing to install.
     pub download_bytes: Option<u64>,
@@ -63,7 +63,7 @@ impl Overview {
             .is_some_and(|version| version.local);
         let update = installed
             .as_deref()
-            .filter(|_| !local && download_bytes.is_some())
+            .filter(|_| download_bytes.is_some())
             .filter(|installed| newer(&manifest.version, installed))
             .map(|_| manifest.version.clone());
         let configurable = self.contributions.iter().any(|item| {
