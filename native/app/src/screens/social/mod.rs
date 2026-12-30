@@ -399,7 +399,6 @@ impl Render for Social {
             .left_0()
             .right_0()
             .overflow_hidden()
-            .children(whole)
             .child(
                 div()
                     .id("social-panel")
@@ -463,5 +462,7 @@ impl Render for Social {
                             .children(bar),
                     ),
             )
+            // Over the panel too.
+            .children(whole)
     }
 }

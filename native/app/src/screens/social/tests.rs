@@ -179,6 +179,13 @@ fn the_picture_opens_whole_and_escape_leaves_only_it(cx: &mut TestAppContext) {
     assert!(window.shows("social-picture"));
     window.press("escape");
     assert!(!window.shows("social-picture") && window.shows(PANEL));
+
+    // It is over the panel: a click where the posts are closes it and reaches nothing under it.
+    window.click("social-open-$post0");
+    let asked = window.asked.borrow().len();
+    window.click("social-like-$post0");
+    assert!(!window.shows("social-picture") && window.shows(PANEL));
+    assert_eq!(window.asked.borrow().len(), asked);
 }
 
 #[gpui::test]
