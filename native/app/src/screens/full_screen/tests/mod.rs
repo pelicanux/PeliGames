@@ -1,6 +1,7 @@
 //! Drives the mode with the keyboard over a private profile.
 mod appearance;
 mod carousel;
+mod community;
 mod flip;
 mod game;
 mod library;

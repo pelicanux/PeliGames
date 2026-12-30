@@ -1,5 +1,5 @@
 //! The panel with the themes of the launcher, its colors and what is behind the games.
-use super::{Event, FullScreen, metrics::Metrics, side::Line};
+use super::{Event, FullScreen, metrics::Metrics, line::{Choice, Line}};
 use crate::{
     state::Shell,
     widgets::{icons::icon_colored, palette},
@@ -39,13 +39,14 @@ pub(crate) enum Change {
 
 pub(super) fn lines(shell: &Shell, picture: bool, metrics: &Metrics, cx: &App) -> Vec<Line> {
     let text = |key: &str| shell.i18n.section("full-screen", key);
-    let choice = |id: String, icon: &str, label, note, chosen| Line::Choice {
+    let choice = |id: String, icon: &str, label, note, chosen| Line::Choice(Choice {
         id: id.into(),
         icon: icon_colored(icon, rgb(palette(cx).text)).size(metrics.px(20.)).into_any_element(),
         label,
         note,
         chosen,
-    };
+        busy: None,
+    });
     let theme = shell.active_theme();
     let mut lines = vec![Line::Heading(text("theme"))];
     lines.extend(THEMES.map(|(id, value)| {

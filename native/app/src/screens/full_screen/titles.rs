@@ -46,7 +46,7 @@ impl Shell {
         match title {
             Title::Games => self.i18n.section("full-screen", "games"),
             Title::Favorites => self.i18n.section("full-screen", "favorites"),
-            Title::Friends => self.i18n.section("full-screen", "friends"),
+            Title::Community => self.i18n.section("full-screen", "community"),
             Title::Store(name) => name.clone(),
         }
     }
@@ -75,7 +75,7 @@ impl Shell {
                     model::matches_filter(game, filter, &self.preferences.custom_folders)
                 }
                 Title::Favorites => game.favorite,
-                Title::Friends => false,
+                Title::Community => false,
                 Title::Store(name) => self.origin(game) == *name,
             };
             shown
@@ -92,7 +92,7 @@ impl FullScreen {
     pub(super) fn choose_title(&mut self, title: Title) {
         let in_header = self.library.nav.current().is_some_and(|target| target.group == bar::GROUP);
         self.card = None;
-        self.search.clear();
+        self.search.reset();
         self.library.restart();
         if in_header {
             self.library.nav.focus(&id(&title));

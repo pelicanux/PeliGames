@@ -223,6 +223,8 @@ impl Shell {
                                 }
                                 let mentions = s.community.apply_sync_result(sync);
                                 s.clear_stale_own_call_memberships(cx);
+                                s.settle_friends(cx);
+                                s.settle_gallery();
                                 for (room_id, room_name, sender, event_id, body) in mentions {
                                     s.notify_matrix_mention(
                                         room_id, event_id, room_name, sender, body, cx,
@@ -333,22 +335,8 @@ impl Shell {
         body: String,
         cx: &mut Context<Self>,
     ) {
-        let id = format!("matrix:{event_id}");
-        if self.chrome_ui.store.seen.contains(&id)
-            || self.chrome_ui.store.items.iter().any(|notice| notice.id == id)
-        {
-            return;
-        }
-        let open = self.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell);
-        // "Do not disturb": the mention only waits in the bell, without a toast or sound.
-        let silent = self.matrix_presence_choice() == MatrixPresence::Dnd;
-        let seen = &mut self.chrome_ui.store.seen;
-        seen.push(id.clone());
-        if seen.len() > 100 {
-            seen.drain(..seen.len() - 100);
-        }
         let notice = peligames_desktop::notifications::Notice {
-            id,
+            id: format!("matrix:{event_id}"),
             target: "matrix".into(),
             source: Some(format!("{room_name} · {sender}")),
             message: Some(body),
@@ -356,8 +344,32 @@ impl Shell {
             room_id: Some(room_id),
             event_id: Some(event_id),
             action: None,
-            unread: !open,
+            unread: true,
         };
+        self.announce(notice, cx);
+    }
+
+    /// Shows something that arrived from Matrix, once for each id.
+    pub fn announce(
+        &mut self,
+        mut notice: peligames_desktop::notifications::Notice,
+        cx: &mut Context<Self>,
+    ) {
+        let id = notice.id.clone();
+        if self.chrome_ui.store.seen.contains(&id)
+            || self.chrome_ui.store.items.iter().any(|notice| notice.id == id)
+        {
+            return;
+        }
+        let open = self.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell);
+        // "Do not disturb": it only waits in the bell, without a toast or sound.
+        let silent = self.matrix_presence_choice() == MatrixPresence::Dnd;
+        let seen = &mut self.chrome_ui.store.seen;
+        seen.push(id);
+        if seen.len() > 100 {
+            seen.drain(..seen.len() - 100);
+        }
+        notice.unread = !open;
         self.chrome_ui.store.feedback(notice.clone());
         if !open && !silent {
             self.chrome_ui.toasts.push(notice);
@@ -453,6 +465,8 @@ impl Shell {
         }
         self.community.session.last_published_game = running_game.clone();
         let presence = self.matrix_presence_choice();
+        self.community.friends.book.status_changed();
+        self.tell_friends(cx);
         if cfg!(test) {
             self.community.session.presence.insert(me.clone(), presence);
             if let Some(name) = running_game

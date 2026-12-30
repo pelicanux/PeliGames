@@ -8,18 +8,12 @@ use crate::{
 use gpui::*;
 use peligames_desktop::{
     matrix::{
-        CallMemberEntry, ChannelChange, ChannelSettings, ChatMessage, PREMIUM_ROOM, ROOM, RoomInfo,
-        RoomSyncDelta, TimelineItem,
+        CallMemberEntry, ChannelChange, ChannelKind, ChannelSettings, ChatMessage, PREMIUM_ROOM,
+        ROOM, RoomInfo, RoomSyncDelta, TimelineItem,
     },
     preferences::Preferences,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CreateChannelKind {
-    Text,
-    Voice,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ChannelEditTab {
@@ -42,6 +36,90 @@ pub struct CommunityRoom {
     pub members: BTreeSet<String>,
     pub space_children: HashMap<String, Option<String>>,
     pub reactions_by_event: HashMap<String, (String, String, String)>, // reaction_event_id -> (target, key, sender)
+}
+
+impl CommunityRoom {
+    fn is_friendship(&self) -> bool {
+        self.info.joined
+            && self.info.room_type.as_deref()
+                == Some(peligames_desktop::matrix::FRIENDSHIP_ROOM_TYPE)
+    }
+
+    /// Applies what changes a message. A reaction is kept until its message is known.
+    fn apply(&mut self, item: TimelineItem) {
+        let message = |messages: &mut Vec<ChatMessage>, id: &str| {
+            messages.iter().position(|message| message.id == id)
+        };
+        match item {
+            TimelineItem::Message(_) => {}
+            TimelineItem::Edit { target, body } => {
+                if let Some(index) = message(&mut self.messages, &target) {
+                    self.messages[index].body = body;
+                    self.messages[index].edited = true;
+                }
+            }
+            TimelineItem::Redaction { target } => {
+                self.messages.retain(|message| message.id != target);
+                if let Some((reacted, key, _)) = self.reactions_by_event.remove(&target)
+                    && let Some(index) = message(&mut self.messages, &reacted)
+                    && let Some(list) = self.messages[index].reactions.get_mut(&key)
+                {
+                    list.retain(|(_, event)| *event != target);
+                    if list.is_empty() {
+                        self.messages[index].reactions.remove(&key);
+                    }
+                }
+            }
+            TimelineItem::Reaction {
+                event_id,
+                target,
+                key,
+                sender,
+            } => {
+                if let Some(index) = message(&mut self.messages, &target) {
+                    let list = self.messages[index]
+                        .reactions
+                        .entry(key.clone())
+                        .or_default();
+                    if !list.iter().any(|(_, event)| *event == event_id) {
+                        list.push((sender.clone(), event_id.clone()));
+                    }
+                }
+                self.reactions_by_event
+                    .insert(event_id, (target, key, sender));
+            }
+        }
+    }
+
+    /// Puts an older page of the history before what is known.
+    pub fn prepend(&mut self, page: Vec<TimelineItem>) {
+        let (messages, changes): (Vec<_>, Vec<_>) = page
+            .into_iter()
+            .partition(|item| matches!(item, TimelineItem::Message(_)));
+        let mut older: Vec<_> = messages
+            .into_iter()
+            .filter_map(|item| match item {
+                TimelineItem::Message(message) => Some(message),
+                _ => None,
+            })
+            .filter(|message| !self.messages.iter().any(|known| known.id == message.id))
+            .collect();
+        older.append(&mut self.messages);
+        self.messages = older;
+        let known =
+            self.reactions_by_event
+                .clone()
+                .into_iter()
+                .map(|(event_id, (target, key, sender))| TimelineItem::Reaction {
+                    event_id,
+                    target,
+                    key,
+                    sender,
+                });
+        for change in changes.into_iter().chain(known) {
+            self.apply(change);
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -107,7 +185,7 @@ pub struct ChannelsState {
     pub selected_room: String,
     pub refreshing_rooms: bool,
     pub busy: bool,
-    pub create_channel_kind: Option<CreateChannelKind>,
+    pub create_channel_kind: Option<ChannelKind>,
     pub create_channel_input: Entity<TextInput>,
     pub delete_channel_confirm: Option<String>,
     pub channel_menu: Option<ChannelMenuState>,
@@ -164,6 +242,12 @@ impl ChannelsState {
 
     pub fn current_room(&self) -> Option<&CommunityRoom> {
         self.rooms.get(&self.selected_room)
+    }
+
+    /// The room of a friendship is selected, which is in no list of the community.
+    fn with_friend(&self) -> bool {
+        self.current_room()
+            .is_some_and(CommunityRoom::is_friendship)
     }
 
     pub fn select_room(&mut self, room_id: &str) {
@@ -295,43 +379,7 @@ impl ChannelsState {
                             appended_new = true;
                         }
                     }
-                    TimelineItem::Edit { target, body } => {
-                        if let Some(m) = entry.messages.iter_mut().find(|m| m.id == target) {
-                            m.body = body;
-                            m.edited = true;
-                        }
-                    }
-                    TimelineItem::Redaction { target } => {
-                        entry.messages.retain(|m| m.id != target);
-                        if let Some((orig_target, key, sender)) =
-                            entry.reactions_by_event.remove(&target)
-                            && let Some(msg) =
-                                entry.messages.iter_mut().find(|m| m.id == orig_target)
-                            && let Some(list) = msg.reactions.get_mut(&key)
-                        {
-                            list.retain(|(u, eid)| eid != &target && u != &sender);
-                            if list.is_empty() {
-                                msg.reactions.remove(&key);
-                            }
-                        }
-                    }
-                    TimelineItem::Reaction {
-                        event_id,
-                        target,
-                        key,
-                        sender,
-                    } => {
-                        entry.reactions_by_event.insert(
-                            event_id.clone(),
-                            (target.clone(), key.clone(), sender.clone()),
-                        );
-                        if let Some(msg) = entry.messages.iter_mut().find(|m| m.id == target) {
-                            let list = msg.reactions.entry(key).or_default();
-                            if !list.iter().any(|(_, eid)| eid == &event_id) {
-                                list.push((sender, event_id));
-                            }
-                        }
-                    }
+                    change => entry.apply(change),
                 }
             }
             if appended_new && self.selected_room == room_id {
@@ -379,6 +427,7 @@ impl ChannelsState {
                 .collect();
             self.room_list = list;
             if !self.room_list.is_empty()
+                && !self.with_friend()
                 && !self
                     .room_list
                     .iter()
@@ -413,7 +462,11 @@ impl ChannelsState {
             .rooms
             .values()
             .filter(|r| {
-                if r.info.room_id.is_empty() || r.info.is_space() || r.info.name.is_empty() {
+                if r.info.room_id.is_empty()
+                    || r.info.is_space()
+                    || r.is_friendship()
+                    || r.info.name.is_empty()
+                {
                     return false;
                 }
                 if root_is_space {
@@ -454,6 +507,7 @@ impl ChannelsState {
         });
         self.room_list = list;
         if !self.room_list.is_empty()
+            && !self.with_friend()
             && !self
                 .room_list
                 .iter()
@@ -803,13 +857,12 @@ impl Shell {
             return;
         }
         self.community.channels.busy = true;
-        let voice = kind == CreateChannelKind::Voice;
         let host = self.services.clone();
         cx.notify();
         self.community.channels.op_task = Some(cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
-                .spawn(async move { host.matrix_create_channel(&name, voice) })
+                .spawn(async move { host.matrix_create_channel(&name, kind) })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 s.community.channels.busy = false;

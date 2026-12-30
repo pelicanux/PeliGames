@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum Title {
     Games,
     Favorites,
-    Friends,
+    Community,
     /// The games of one origin, by the name that the filter of the library gives it.
     Store(String),
 }
@@ -21,7 +21,8 @@ impl From<String> for Title {
         match name.as_str() {
             "games" => Self::Games,
             "favorites" => Self::Favorites,
-            "friends" => Self::Friends,
+            // It had only the friends before.
+            "community" | "friends" => Self::Community,
             _ => Self::Store(name.strip_prefix(STORE).unwrap_or(&name).to_owned()),
         }
     }
@@ -32,7 +33,7 @@ impl From<Title> for String {
         match title {
             Title::Games => "games".into(),
             Title::Favorites => "favorites".into(),
-            Title::Friends => "friends".into(),
+            Title::Community => "community".into(),
             Title::Store(name) => format!("{STORE}{name}"),
         }
     }
@@ -65,7 +66,7 @@ impl Default for Preferences {
 }
 
 impl Preferences {
-    pub const STANDARD: [Title; 3] = [Title::Games, Title::Favorites, Title::Friends];
+    pub const STANDARD: [Title; 3] = [Title::Games, Title::Favorites, Title::Community];
 
     /// Never empty: there is always something to show.
     pub fn titles(&self) -> &[Title] {
@@ -118,7 +119,7 @@ mod tests {
         chosen.add(steam.clone());
         chosen.add(steam.clone());
         chosen.advance(&steam);
-        chosen.remove(&Title::Friends);
+        chosen.remove(&Title::Community);
         assert_eq!(chosen.titles(), [Title::Games, Title::Favorites, steam.clone()]);
         let saved = serde_json::to_string(&chosen).unwrap();
         assert_eq!(serde_json::from_str::<Preferences>(&saved).unwrap(), chosen);
@@ -128,6 +129,9 @@ mod tests {
         assert_eq!(chosen.titles(), [steam], "there is always one");
         chosen.restore();
         assert!(chosen.is_standard());
+        let before: Preferences =
+            serde_json::from_str(r#"{"titles":["games","favorites","friends"]}"#).unwrap();
+        assert!(before.is_standard(), "the friends are now part of the community");
         let empty: Preferences = serde_json::from_str(r#"{"titles":[]}"#).unwrap();
         assert!(empty.is_standard());
     }

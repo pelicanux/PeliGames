@@ -309,6 +309,7 @@ fn conversation() -> SyncResult {
                 mimetype: None,
                 filename: None,
                 size: None,
+                game: None,
                 reactions: BTreeMap::new(),
             })
         })
@@ -330,6 +331,7 @@ fn conversation() -> SyncResult {
             room("!capturas:example.org", "Capturas de tela", "", false),
             room("!voz:example.org", "Voz geral", "", true),
         ],
+        friends: Default::default(),
         invited_rooms: vec![],
         left_rooms: vec![],
     }

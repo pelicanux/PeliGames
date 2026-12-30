@@ -54,7 +54,11 @@ impl FullScreen {
             ];
         }
         if self.search.typing {
-            return vec![("key_enter", "see_games"), ("key_escape", "back")];
+            return vec![("key_enter", self.search.purpose.end()), ("key_escape", "back")];
+        }
+        let post = self.chosen_post().is_some();
+        if self.side.is_some() && post {
+            return vec![("key_enter", "choose"), ("key_f", "like"), ("key_escape", "close")];
         }
         if self.options.is_some() || self.side.is_some() {
             return vec![("key_enter", "choose"), ("key_escape", "close")];
@@ -82,6 +86,8 @@ impl FullScreen {
                 ("key_enter", "hold_to_play"),
                 ("key_f", "favorite"),
             ]
+        } else if post {
+            vec![("key_arrows", "move"), ("key_enter", "open"), ("key_f", "like")]
         } else {
             vec![("key_enter", "choose")]
         };

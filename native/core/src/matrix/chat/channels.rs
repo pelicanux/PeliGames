@@ -329,7 +329,7 @@ mod hierarchy_tests {
     }
 }
 
-pub async fn create_channel(name: &str, voice: bool) -> Result<String, String> {
+pub async fn create_channel(name: &str, kind: ChannelKind) -> Result<String, String> {
     let name = channel_name(name)?;
     let data = session().await?;
     let http = client()?;
@@ -348,7 +348,7 @@ pub async fn create_channel(name: &str, voice: bool) -> Result<String, String> {
     let room_version = create_ev
         .and_then(|e| e["content"]["room_version"].as_str())
         .unwrap_or("11");
-    let body = channel_body(&name, voice, &community_users, &data.user_id, room_version);
+    let body = channel_body(&name, kind, &community_users, &data.user_id, room_version);
     let response = checked(
         http.post(format!("{API}/_matrix/client/v3/createRoom"))
             .bearer_auth(&data.access_token)

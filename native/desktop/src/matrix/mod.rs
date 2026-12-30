@@ -1,6 +1,9 @@
 //! Desktop-level coordinator and persistent preferences for Matrix chat, voice calls,
 //! screen sharing, audio routing, and XDG GlobalShortcuts.
 
+mod friends;
+pub mod gallery;
+
 use crate::{DesktopServices, proton::runtime};
 pub use peligames_core::matrix::{
     audio::{AudioDevice, AudioDevices, audio_devices, audio_route},
@@ -13,7 +16,7 @@ pub use peligames_core::matrix::{
         update_channel_settings,
     },
     chat::{
-        self, CallMemberEntry, ChatMessage, HistoryPage, MatrixPresence, PREMIUM_ROOM,
+        self, CallMemberEntry, ChannelKind, ChatMessage, HistoryPage, MatrixPresence, PREMIUM_ROOM,
         PremiumAccess, ROOM, RoomInfo, RoomStateSummary, RoomSyncDelta, SyncError, SyncResult,
         VOICE_ROOM_TYPES, community_rooms_from_state, create_channel, delete_channel, display_name,
         edit_message, fetch_community_rooms, fetch_media, fetch_profile_name, fetch_user_avatar,
@@ -24,6 +27,7 @@ pub use peligames_core::matrix::{
         sync_once, upload_file_message, TimelineItem,
     },
     choose_tls_backend,
+    friends::{ROOM_TYPE as FRIENDSHIP_ROOM_TYPE, Book, CallInvite, Friend, FriendNews, Membership, RoomNews, Signal, Stage},
     gifs::{GifMedia, fetch_external_media_bytes, gif_media},
     rtc::{
         RtcIdentity, clear_call_membership_state_key, current_identity, prepare_credentials,
@@ -342,8 +346,8 @@ impl DesktopServices {
         runtime()?.block_on(fetch_profile_name(user))
     }
 
-    pub fn matrix_create_channel(&self, name: &str, voice: bool) -> Result<String, String> {
-        runtime()?.block_on(create_channel(name, voice))
+    pub fn matrix_create_channel(&self, name: &str, kind: ChannelKind) -> Result<String, String> {
+        runtime()?.block_on(create_channel(name, kind))
     }
 
     pub fn matrix_delete_channel(&self, room_id: &str) -> Result<(), String> {

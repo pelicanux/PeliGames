@@ -2,7 +2,6 @@
 //! filter. It scrolls with the games.
 use super::{
     FullScreen, filter,
-    layout::TOOLS,
     metrics::{MARGIN, Metrics, SMALL, TITLE},
     parts::RADIUS,
 };
@@ -13,11 +12,13 @@ use peligames_desktop::full_screen::Title;
 pub(super) const SEARCH: &str = "full-screen-search";
 pub(super) const FILTER: &str = "full-screen-filter";
 const HEIGHT: f32 = 44.;
+/// Room for the ring, which the scroll would cut.
+pub(super) const TOP: f32 = 8.;
 
 fn areas(filter: bool, metrics: &Metrics) -> (Bounds<Pixels>, Option<Bounds<Pixels>>) {
     let place = |right: f32, width: f32| {
         Bounds::new(
-            point(px(metrics.width - metrics.of(MARGIN + right + width)), metrics.px(4.)),
+            point(px(metrics.width - metrics.of(MARGIN + right + width)), metrics.px(TOP)),
             size(metrics.px(width), metrics.px(HEIGHT)),
         )
     };
@@ -37,7 +38,7 @@ impl FullScreen {
     pub(super) fn tools(
         &self,
         name: String,
-        count: Option<usize>,
+        count: usize,
         metrics: &Metrics,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -45,23 +46,21 @@ impl FullScreen {
         let title = div()
             .absolute()
             .left(metrics.px(MARGIN))
-            .h(metrics.px(TOOLS - 8.))
+            .top(metrics.px(TOP))
+            .h(metrics.px(HEIGHT))
             .flex()
             .items_center()
             .gap(metrics.px(12.))
             .text_size(metrics.px(TITLE))
             .font_weight(FontWeight::BOLD)
             .child(name)
-            .children(count.map(|count| {
+            .child(
                 div()
                     .debug_selector(|| "full-screen-count".into())
                     .text_color(rgb(colors.muted))
-                    .child(count.to_string())
-            }));
+                    .child(count.to_string()),
+            );
         let row = div().absolute().top_0().left_0().w_full().child(title);
-        if count.is_none() {
-            return row;
-        }
         let (search, button) = areas(self.library.title == Title::Games, metrics);
         let focused = |id| !self.covered() && self.library.nav.is(id);
         let field = self.search_field(focused(SEARCH), metrics, cx);

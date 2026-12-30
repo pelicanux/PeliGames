@@ -1,8 +1,8 @@
-//! The search of the games: a field for the keyboard and, for the controller, letters on the
-//! screen. What is found changes with each letter.
+//! What is written in the mode: a field for the keyboard and, for the controller, letters on the
+//! screen. A search finds with each letter; the texts of the community wait for the end.
 use super::{
     FullScreen, input::Command,
-    metrics::{HINTS, Metrics, SECTION, SMALL},
+    metrics::{CONTROL, HINTS, Metrics, SECTION, SMALL},
     tools,
 };
 use crate::widgets::{
@@ -15,6 +15,8 @@ use gpui::{prelude::*, *};
 use peligames_desktop::navigation_sound::Tone;
 
 const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const ACCENTS: &str = "áãçéêíóõú";
+const SIGNS: &str = "@:._-,!?";
 const PREFIX: &str = "full-screen-letter-";
 const SPACE: &str = "full-screen-letter-space";
 const ERASE: &str = "full-screen-letter-erase";
@@ -23,7 +25,54 @@ const KEY: f32 = 52.;
 const GAP: f32 = 8.;
 const PADDING: f32 = 18.;
 
+/// What is being written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Purpose {
+    #[default]
+    Games,
+    /// Someone to be a friend.
+    People,
+    Caption,
+    Comment,
+}
+
+impl Purpose {
+    fn searches(self) -> bool {
+        matches!(self, Self::Games | Self::People)
+    }
+
+    /// The key of the text that the empty field shows.
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            Self::Games => "search_games",
+            Self::People => "search_people",
+            Self::Caption => "write_caption",
+            Self::Comment => "write_comment",
+        }
+    }
+
+    /// What ending does.
+    pub fn end(self) -> &'static str {
+        match self {
+            Self::Games => "see_games",
+            Self::People => "see_people",
+            Self::Caption => "done",
+            Self::Comment => "send",
+        }
+    }
+
+    fn rows(self) -> Vec<&'static str> {
+        let more: &[&str] = match self {
+            Self::Games => &[],
+            Self::People => &[SIGNS],
+            Self::Caption | Self::Comment => &[ACCENTS, SIGNS],
+        };
+        LETTERS.iter().chain(more).copied().collect()
+    }
+}
+
 pub(super) struct Search {
+    pub purpose: Purpose,
     field: Entity<TextInput>,
     /// The keyboard belongs to the field.
     pub typing: bool,
@@ -41,7 +90,7 @@ impl Search {
             field
         });
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
-        Self { field, typing: false, letters: None, cleared: false }
+        Self { purpose: Purpose::Games, field, typing: false, letters: None, cleared: false }
     }
 
     pub fn query(&self, cx: &App) -> String {
@@ -53,6 +102,17 @@ impl Search {
         self.cleared = true;
         self.typing = false;
         self.letters = None;
+    }
+
+    /// Goes back to be the search of the games, empty.
+    pub fn reset(&mut self) {
+        self.clear();
+        self.purpose = Purpose::Games;
+    }
+
+    /// Whether `purpose` is being written now.
+    pub fn writes(&self, purpose: Purpose) -> bool {
+        self.purpose == purpose && (self.typing || self.letters.is_some())
     }
 
     pub fn settle(&mut self, metrics: &Metrics, placeholder: String, cx: &mut App) {
@@ -74,27 +134,69 @@ impl Search {
 }
 
 impl FullScreen {
-    /// Starts a search from what was used to ask for it.
-    pub(super) fn begin_search(&mut self) {
+    /// Starts to write after `text`, with what was used to ask for it.
+    pub(super) fn begin_writing(&mut self, purpose: Purpose, text: String, cx: &mut Context<Self>) {
+        let search = &mut self.search;
+        search.cleared = false;
+        search.purpose = purpose;
+        search.field.update(cx, |field, cx| {
+            field.set_max_len(Some(if purpose.searches() { 80 } else { 500 }));
+            field.set_content(text, cx);
+        });
         if self.pad.in_use {
-            self.search.letters = Some(FocusNav::default());
+            search.letters = Some(FocusNav::default());
         } else {
-            self.search.typing = true;
+            search.typing = true;
         }
+    }
+
+    /// What is written is ready.
+    fn end_writing(&mut self, cx: &mut Context<Self>) {
+        self.search.typing = false;
+        self.search.letters = None;
+        match self.search.purpose {
+            Purpose::Games => self.library.focus_first(),
+            Purpose::People => self.library.nav = FocusNav::default(),
+            Purpose::Caption => self.keep_text(cx),
+            Purpose::Comment => {
+                self.keep_text(cx);
+                self.send_comment(cx);
+            }
+        }
+    }
+
+    /// Leaves the field for something else. What was being written for the community waits there.
+    pub(super) fn keep_text(&mut self, cx: &mut Context<Self>) {
+        let purpose = self.search.purpose;
+        if !purpose.searches() {
+            let text = self.search.query(cx).trim().to_owned();
+            self.community.keep(purpose, text);
+            self.search.reset();
+        }
+        self.search.typing = false;
+    }
+
+    /// Stops writing. Returns whether it was being done.
+    pub(super) fn stop_writing(&mut self) -> bool {
+        let writing = self.search.letters.take().is_some() || self.search.typing;
+        self.search.typing = false;
+        if writing && !self.search.purpose.searches() {
+            self.search.reset();
+        }
+        writing
     }
 
     /// A key while the field has the keyboard. Returns whether it was for the mode.
     pub(super) fn key_while_typing(&mut self, command: Option<Command>, cx: &mut Context<Self>) -> bool {
-        let query = !self.search.query(cx).is_empty();
+        let searches = self.search.purpose.searches();
+        let query = searches && !self.search.query(cx).is_empty();
         match command {
             Some(Command::Back) if query => self.search.clear(),
-            Some(Command::Back) => self.search.typing = false,
-            Some(Command::Confirm | Command::Move(Direction::Down)) => {
-                self.search.typing = false;
-                self.library.focus_first();
-            }
+            Some(Command::Back) => drop(self.stop_writing()),
+            Some(Command::Confirm) => self.end_writing(cx),
+            Some(Command::Move(Direction::Down)) if searches => self.end_writing(cx),
             Some(Command::Menu | Command::Leave) => {
-                self.search.typing = false;
+                self.keep_text(cx);
                 return false;
             }
             _ => return true,
@@ -107,8 +209,9 @@ impl FullScreen {
 
     pub(super) fn search_field(&self, focused: bool, metrics: &Metrics, cx: &App) -> Div {
         let muted = rgb(palette(cx).muted);
+        let icon = if self.search.purpose.searches() { "search" } else { "library-edit" };
         tools::plate(focused || self.search.typing, metrics, cx)
-            .child(icon_colored("search", muted).flex_shrink_0().size(metrics.px(18.)))
+            .child(icon_colored(icon, muted).flex_shrink_0().size(metrics.px(18.)))
             .child(div().flex_1().min_w_0().child(self.search.field.clone()))
     }
 
@@ -116,14 +219,18 @@ impl FullScreen {
     pub(super) fn press_letter(&mut self, id: &str, cx: &mut Context<Self>) {
         let mut query = self.search.query(cx);
         match id {
-            DONE => {
-                self.search.letters = None;
-                self.library.focus_first();
-                return;
-            }
+            DONE => return self.end_writing(cx),
             ERASE => drop(query.pop()),
             SPACE => query.push(' '),
-            id => query.push_str(id.strip_prefix(PREFIX).unwrap_or_default()),
+            id => {
+                let letter = id.strip_prefix(PREFIX).unwrap_or_default();
+                // A text begins as the person would write it.
+                if query.is_empty() && !self.search.purpose.searches() {
+                    query.push_str(&letter.to_uppercase());
+                } else {
+                    query.push_str(letter);
+                }
+            }
         }
         self.search.field.update(cx, |field, cx| field.set_content(query, cx));
     }
@@ -133,7 +240,7 @@ impl FullScreen {
         self.sound(Tone::Back, cx);
     }
 
-    /// The letters, under the games that are being found.
+    /// The letters, under what is being found or with the text that they write.
     pub(super) fn letters_layer(
         &mut self,
         metrics: &Metrics,
@@ -142,18 +249,20 @@ impl FullScreen {
         self.search.letters.as_ref()?;
         let width = 10. * KEY + 9. * GAP;
         let mut keys = vec![];
-        for (row, letters) in LETTERS.iter().enumerate() {
-            let left = (width - letters.len() as f32 * (KEY + GAP) + GAP) / 2.;
+        let purpose = self.search.purpose;
+        let rows = purpose.rows();
+        for (row, letters) in rows.iter().enumerate() {
+            let left = (width - letters.chars().count() as f32 * (KEY + GAP) + GAP) / 2.;
             keys.extend(letters.chars().enumerate().map(|(column, letter)| {
                 let left = left + column as f32 * (KEY + GAP);
                 (format!("{PREFIX}{letter}"), letter.to_uppercase().to_string(), (row, left, KEY))
             }));
         }
         let third = (width - 2. * GAP) / 3.;
-        let words = [(ERASE, "erase"), (SPACE, "space"), (DONE, "see_games")];
+        let words = [(ERASE, "erase"), (SPACE, "space"), (DONE, purpose.end())];
         keys.extend(words.into_iter().enumerate().map(|(index, (id, label))| {
             let left = index as f32 * (third + GAP);
-            (id.to_owned(), self.text(label, cx), (LETTERS.len(), left, third))
+            (id.to_owned(), self.text(label, cx), (rows.len(), left, third))
         }));
         let keys: Vec<_> = keys
             .into_iter()
@@ -187,13 +296,17 @@ impl FullScreen {
                     .border_1()
                     .border_color(rgb(colors.border))
                     .bg(rgb(colors.surface))
-                    .text_size(metrics.px(if label.len() > 1 { SMALL + 1. } else { SECTION }))
+                    .text_size(metrics.px(if label.chars().count() > 1 { SMALL + 1. } else { SECTION }))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label);
                 self.target(id, area, lit, 10., face, metrics, cx)
             })
             .collect();
-        let rows = LETTERS.len() as f32 + 1.;
+        let rows = rows.len() as f32 + 1.;
+        let text = (!purpose.searches()).then(|| {
+            let field = self.search_field(true, metrics, cx);
+            div().h(metrics.px(CONTROL)).pb(metrics.px(GAP)).child(field)
+        });
         Some(
             div()
                 .absolute()
@@ -212,6 +325,7 @@ impl FullScreen {
                         .border_1()
                         .border_color(rgb(colors.border))
                         .bg(rgb(colors.background))
+                        .children(text)
                         .child(
                             div()
                                 .relative()

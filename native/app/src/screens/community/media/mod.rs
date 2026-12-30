@@ -7,7 +7,7 @@ use gpui::{prelude::*, *};
 use std::sync::Arc;
 
 /// Renders a square rounded avatar tile with an optional decoded image or user initials fallback.
-pub(super) fn avatar_tile(
+pub(crate) fn avatar_tile(
     avatar: Option<Arc<RenderImage>>,
     name: &str,
     size: f32,

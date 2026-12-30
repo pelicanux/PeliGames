@@ -7,14 +7,19 @@ pub mod call;
 pub mod channels;
 pub mod chat;
 pub mod crt;
+pub mod friends;
+pub mod gallery;
+#[cfg(all(test, feature = "ui-tests"))]
+pub(crate) mod made_up;
 pub mod media;
 pub mod session;
 pub mod settings;
 pub mod sharing;
 
 use self::{
-    call::CallState, channels::ChannelsState, chat::ChatState, crt::*, media::MediaState,
-    session::SessionState, settings::SettingsState, sharing::SharingState,
+    call::CallState, channels::ChannelsState, chat::ChatState, crt::*, friends::FriendsState,
+    gallery::GalleryState, media::MediaState, session::SessionState, settings::SettingsState,
+    sharing::SharingState,
 };
 use crate::{
     i18n::Translations,
@@ -34,6 +39,8 @@ pub struct CommunityState {
     pub sharing: SharingState,
     pub settings: SettingsState,
     pub media: MediaState,
+    pub friends: FriendsState,
+    pub gallery: GalleryState,
     pub crt_focus: FocusHandle,
     pub overlay_focus: FocusHandle,
     pub power_on_started: Instant,
@@ -50,6 +57,8 @@ impl CommunityState {
             sharing: SharingState::new(prefs),
             settings: SettingsState::new(),
             media: MediaState::new(),
+            friends: FriendsState::default(),
+            gallery: GalleryState::default(),
             crt_focus: cx.focus_handle(),
             overlay_focus: cx.focus_handle(),
             power_on_started: Instant::now(),
@@ -104,6 +113,7 @@ impl CommunityState {
     ) -> Vec<(String, String, String, String, String)> {
         let initial = self.session.sync_since.is_none();
         let me = sync.me.clone();
+        self.friends.apply(sync.friends);
         self.session.apply_sync_metadata(
             &sync.me,
             sync.next_batch,
@@ -135,6 +145,8 @@ impl CommunityState {
         self.sharing.reset(retired_images);
         self.settings.reset();
         self.media.reset();
+        self.friends = FriendsState::default();
+        self.gallery = GalleryState::default();
     }
 
     /// Full shutdown cleanup including cancelling any in-flight call leave task.

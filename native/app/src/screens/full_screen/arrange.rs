@@ -1,5 +1,5 @@
 //! The panel where the person puts, takes away and orders the titles of the top.
-use super::{Event, FullScreen, side::Line};
+use super::{Event, FullScreen, line::{Choice, Line}};
 use crate::{state::Shell, widgets::{icons::icon_colored, palette}};
 use gpui::{prelude::*, *};
 use peligames_desktop::full_screen::{Preferences, Title};
@@ -62,13 +62,14 @@ pub(super) fn lines(shell: &Shell, cx: &App) -> Vec<Line> {
         .chain(stores)
         .filter(|title| !titles.contains(title))
         .collect();
-    let choice = |id, icon, label| Line::Choice {
+    let choice = |id, icon, label| Line::Choice(Choice {
         id,
         icon: icon_colored(icon, rgb(palette(cx).muted)).size(px(18.)).into_any_element(),
         label,
         note: String::new(),
         chosen: false,
-    };
+        busy: None,
+    });
     if !missing.is_empty() {
         lines.push(Line::Heading(shell.i18n.section("full-screen", "add")));
         lines.extend(

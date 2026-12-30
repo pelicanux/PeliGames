@@ -125,6 +125,41 @@ pub fn extract_gif_links(text: &str) -> Vec<String> {
         .collect()
 }
 
+const WHOLE: &str = "whole:";
+
+/// The name of a picture in the cache when it is the one that was sent, and not a small copy.
+pub fn whole_picture(mxc: &str) -> String {
+    format!("{WHOLE}{mxc}")
+}
+
+impl MediaState {
+    /// A posted picture, as good as it is now.
+    pub fn picture(&self, mxc: &str) -> Option<&Arc<RenderImage>> {
+        let kept = |key: &str| self.media_images.get(key).and_then(Option::as_ref);
+        kept(&whole_picture(mxc)).or_else(|| kept(mxc))
+    }
+}
+
+impl MediaState {
+    /// Lets go of the pictures as they were sent, which are big, except the one of `mxc`.
+    pub fn keep_whole(&mut self, mxc: Option<&str>, retired: &mut Vec<Arc<RenderImage>>) {
+        let kept = mxc.map(whole_picture);
+        let goes = |key: &String| key.starts_with(WHOLE) && Some(key) != kept.as_ref();
+        self.media_loading.retain(|key| !goes(key));
+        self.tasks.retain(|key, _| {
+            !key.strip_prefix("media:")
+                .is_some_and(|key| goes(&key.into()))
+        });
+        self.media_images.retain(|key, picture| {
+            let goes = goes(key);
+            if goes {
+                retired.extend(picture.take());
+            }
+            !goes
+        });
+    }
+}
+
 impl Shell {
     pub fn ensure_matrix_avatars_and_media(&mut self, cx: &mut Context<Self>) {
         if cfg!(test) {
@@ -173,33 +208,9 @@ impl Shell {
                 }
                 if msgtype == "m.image"
                     && let Some(mxc) = url
-                    && !self.community.media.media_images.contains_key(&mxc)
-                    && self.community.media.media_loading.insert(mxc.clone())
                 {
                     let animated = matches!(mimetype.as_deref(), Some("image/gif" | "image/webp"));
-                    let host = self.services.clone();
-                    let task_key = format!("media:{mxc}");
-                    let key_done = task_key.clone();
-                    let task = cx.spawn(async move |this, cx| {
-                        let rendered = cx
-                            .background_executor()
-                            .spawn(async move {
-                                let thumb = if animated { None } else { Some((800, 600)) };
-                                let fetched = host
-                                    .matrix_fetch_media(&mxc, thumb, 8 * 1024 * 1024)
-                                    .ok()??;
-                                decode_render_image(&fetched.1).map(|img| (mxc, img))
-                            })
-                            .await;
-                        let _ = this.update(cx, |s, cx| {
-                            s.community.media.tasks.remove(&key_done);
-                            if let Some((key, img)) = rendered {
-                                s.community.media.media_images.insert(key, Some(img));
-                                cx.notify();
-                            }
-                        });
-                    });
-                    self.community.media.tasks.insert(task_key, task);
+                    self.fetch_matrix_picture(mxc, animated, cx);
                 }
                 for link in extract_gif_links(&body) {
                     if !self.community.media.gifs.contains_key(&link)
@@ -240,27 +251,83 @@ impl Shell {
             }
         }
         for user in needed_avatars {
-            let host = self.services.clone();
-            let task_key = format!("avatar:{user}");
-            let key_done = task_key.clone();
-            let task = cx.spawn(async move |this, cx| {
-                let decoded = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let bytes = host.matrix_fetch_user_avatar(&user).ok()??.1;
-                        decode_render_image(&bytes).map(|img| (user, img))
-                    })
-                    .await;
-                let _ = this.update(cx, |s, cx| {
-                    s.community.media.tasks.remove(&key_done);
-                    if let Some((u, img)) = decoded {
-                        s.community.media.avatars.insert(u, Some(img));
-                        cx.notify();
-                    }
-                });
-            });
-            self.community.media.tasks.insert(task_key, task);
+            self.fetch_matrix_avatar(user, cx);
         }
+    }
+
+    /// Asks for a posted picture once: small, or `whole` as it was sent.
+    pub fn fetch_matrix_picture(&mut self, mxc: String, whole: bool, cx: &mut Context<Self>) {
+        let media = &mut self.community.media;
+        let key = if whole {
+            whole_picture(&mxc)
+        } else {
+            mxc.clone()
+        };
+        if cfg!(test)
+            || media.media_images.contains_key(&key)
+            || !media.media_loading.insert(key.clone())
+        {
+            return;
+        }
+        let host = self.services.clone();
+        let task_key = format!("media:{key}");
+        let key_done = task_key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let rendered = cx
+                .background_executor()
+                .spawn(async move {
+                    let thumb = if whole { None } else { Some((800, 600)) };
+                    let fetched = host
+                        .matrix_fetch_media(&mxc, thumb, 8 * 1024 * 1024)
+                        .ok()??;
+                    decode_render_image(&fetched.1).map(|img| (key, img))
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.community.media.tasks.remove(&key_done);
+                if let Some((key, img)) = rendered {
+                    s.community.media.media_images.insert(key, Some(img));
+                    cx.notify();
+                }
+            });
+        });
+        self.community.media.tasks.insert(task_key, task);
+    }
+
+    /// Asks once for the picture of each one of `users`.
+    pub fn fetch_matrix_avatars(&mut self, users: Vec<String>, cx: &mut Context<Self>) {
+        for user in users {
+            let media = &mut self.community.media;
+            if !cfg!(test)
+                && !media.avatars.contains_key(&user)
+                && media.avatar_loading.insert(user.clone())
+            {
+                self.fetch_matrix_avatar(user, cx);
+            }
+        }
+    }
+
+    fn fetch_matrix_avatar(&mut self, user: String, cx: &mut Context<Self>) {
+        let host = self.services.clone();
+        let task_key = format!("avatar:{user}");
+        let key_done = task_key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let decoded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = host.matrix_fetch_user_avatar(&user).ok()??.1;
+                    decode_render_image(&bytes).map(|img| (user, img))
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                s.community.media.tasks.remove(&key_done);
+                if let Some((u, img)) = decoded {
+                    s.community.media.avatars.insert(u, Some(img));
+                    cx.notify();
+                }
+            });
+        });
+        self.community.media.tasks.insert(task_key, task);
     }
 
     fn fetch_external_gif_image(&mut self, url: String, cx: &mut Context<Self>) {

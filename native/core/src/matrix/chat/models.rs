@@ -10,6 +10,10 @@ use std::{
 pub const ROOM: &str = "!pNHMqrnxSAmcVFqrgf:matrix.org";
 pub const PREMIUM_ROOM: &str = "!d6uopxWbqNBgbKYC8uTxjgvzIP4F955uQi3rerKKX2Q";
 pub const VOICE_ROOM_TYPE: &str = "org.matrix.msc3417.call";
+/// The type of the room where the community posts pictures of its games.
+pub const GALLERY_ROOM_TYPE: &str = "io.github.pelicanux.peligames.gallery";
+/// Where a picture says which game it is of.
+pub(super) const GAME_KEY: &str = "io.github.pelicanux.peligames.game";
 pub const VOICE_ROOM_TYPES: [&str; 2] = ["org.matrix.msc3417.call", "io.element.video"];
 pub(super) const UNLIMITED: i64 = 1_000_000;
 pub(super) const DND_MARKER: char = '\u{200b}';
@@ -60,6 +64,10 @@ impl RoomInfo {
             .is_some_and(|t| VOICE_ROOM_TYPES.contains(&t))
     }
 
+    pub fn is_gallery(&self) -> bool {
+        self.room_type.as_deref() == Some(GALLERY_ROOM_TYPE)
+    }
+
     pub fn is_space(&self) -> bool {
         self.room_type.as_deref() == Some("m.space")
     }
@@ -79,7 +87,17 @@ pub struct ChatMessage {
     pub mimetype: Option<String>,
     pub filename: Option<String>,
     pub size: Option<u64>,
+    /// The game that a picture says it is of.
+    pub game: Option<String>,
     pub reactions: BTreeMap<String, Vec<(String, String)>>, // key -> Vec<(user_id, event_id)>
+}
+
+impl ChatMessage {
+    /// What was written with a file, unless it is only the name of the file.
+    pub fn caption(&self) -> Option<&str> {
+        let body = self.body.trim();
+        (!body.is_empty() && self.filename.as_deref() != Some(body)).then_some(body)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,6 +151,7 @@ pub struct RoomSyncDelta {
 
 #[derive(Clone, Debug)]
 pub struct SyncResult {
+    pub friends: crate::matrix::friends::FriendNews,
     pub next_batch: String,
     pub filter_id: Option<String>,
     pub me: String,
@@ -304,9 +323,16 @@ pub fn channel_name(raw: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChannelKind {
+    Text,
+    Voice,
+    Gallery,
+}
+
 pub fn channel_body(
     name: &str,
-    voice: bool,
+    kind: ChannelKind,
     community_users: &serde_json::Map<String, Value>,
     creator: &str,
     room_version: &str,
@@ -321,7 +347,7 @@ pub fn channel_body(
         "m.room.avatar": 50,
         "m.room.power_levels": 100
     });
-    if voice {
+    if kind == ChannelKind::Voice {
         events["org.matrix.msc3401.call.member"] = json!(0);
         events["m.call.member"] = json!(0);
         events["org.matrix.msc4143.rtc.member"] = json!(0);
@@ -346,8 +372,13 @@ pub fn channel_body(
             "users": users
         }
     });
-    if voice {
-        body["creation_content"] = json!({ "type": VOICE_ROOM_TYPE });
+    let room_type = match kind {
+        ChannelKind::Text => None,
+        ChannelKind::Voice => Some(VOICE_ROOM_TYPE),
+        ChannelKind::Gallery => Some(GALLERY_ROOM_TYPE),
+    };
+    if let Some(room_type) = room_type {
+        body["creation_content"] = json!({ "type": room_type });
     }
     body
 }
@@ -440,6 +471,7 @@ pub fn chat_event(event: &Value) -> Option<TimelineItem> {
                 mimetype: content["info"]["mimetype"].as_str().map(str::to_string),
                 filename: None,
                 size: content["info"]["size"].as_u64(),
+                game: content[GAME_KEY].as_str().and_then(clean_activity),
                 reactions: BTreeMap::new(),
             }))
         }
@@ -485,6 +517,7 @@ pub fn chat_event(event: &Value) -> Option<TimelineItem> {
                     .or_else(|| content["body"].as_str())
                     .map(str::to_string),
                 size: content["info"]["size"].as_u64(),
+                game: content[GAME_KEY].as_str().and_then(clean_activity),
                 reactions: BTreeMap::new(),
             }))
         }
@@ -637,6 +670,14 @@ pub fn decode_presence(event: &Value) -> Option<(String, MatrixPresence, Option<
     };
     let status = (!clean_status.is_empty()).then(|| clean_status.to_string());
     Some((user, presence, status))
+}
+
+/// The name of a game as it may be shown to others, unless nothing is left of it.
+pub fn clean_activity(name: &str) -> Option<String> {
+    let name: String =
+        name.chars().take(180).map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_owned())
 }
 
 pub fn parse_game_activity_name(status_msg: &str) -> Option<String> {

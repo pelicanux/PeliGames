@@ -12,17 +12,17 @@ pub use channels::{
     fetch_community_rooms, join_room, joined_members, moderate_user, premium_access,
     room_state_summary,
 };
-pub use media::{fetch_media, fetch_user_avatar, upload_file_message};
+pub use media::{fetch_media, fetch_user_avatar, post_picture, upload_file_message, Picture};
 pub use messages::{
     edit_message, react_to_message, redact_event, report_event, room_history, send_message,
     send_read_receipt, send_typing,
 };
 pub use models::{
-    channel_body, channel_creation_error, channel_name, chat_event, decode_presence, display_name,
+    channel_body, channel_creation_error, channel_name, chat_event, clean_activity, decode_presence, display_name,
     display_names, event_path, list, mxc_parts, now_ms, parse_game_activity_name, power_levels,
     power_of_user, privileged_creators, room_path, user_valid, valid_id, CallMemberEntry,
     ChatMessage, HistoryPage, MatrixPresence, PremiumAccess, RoomInfo, RoomStateSummary,
-    RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, VOICE_ROOM_TYPE,
+    RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, ChannelKind, GALLERY_ROOM_TYPE, VOICE_ROOM_TYPE,
     VOICE_ROOM_TYPES,
 };
 pub use profile::{

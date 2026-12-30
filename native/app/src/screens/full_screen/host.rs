@@ -107,6 +107,7 @@ impl Shell {
             Event::Return => self.leave_visit(window, cx),
             Event::OpenGame(game) => self.visit_game(game, cx, Self::library_open),
             Event::OpenAddons(game) => self.visit_game(game, cx, Self::open_game_addons),
+            Event::Community(ask) => self.answer_community(ask.clone(), cx),
             Event::Dress(change) => self.dress_full_screen(*change, window, cx),
             Event::Arrange(change) => {
                 change.apply(&mut self.preferences.full_screen);

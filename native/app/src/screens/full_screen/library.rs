@@ -1,6 +1,6 @@
 //! The library over the whole screen: what was played last and every game.
 use super::{
-    FullScreen, bar, filter, friends,
+    FullScreen, bar, filter,
     cards::banner_picture,
     carousel::{self, Carousel, Strip, TURN},
     layout::{Layout, TOOLS},
@@ -128,6 +128,29 @@ impl Library {
         self.glide.is_some()
     }
 
+    /// Gives the focus the places of what is under the title, followed by the ones of the top.
+    pub fn settle(
+        &mut self,
+        places: Vec<Target>,
+        top: &[Title],
+        metrics: &Metrics,
+        window: &Window,
+    ) {
+        let titles = titles::targets(top, metrics);
+        let before = self.nav.current().cloned();
+        if before.as_ref().is_none_or(|target| target.group != bar::GROUP)
+            && let Some(open) = titles.iter().find(|target| target.id == titles::id(&self.title))
+        {
+            self.nav.remember(open.clone());
+        }
+        let around = titles.into_iter().chain([bar::target(metrics)]).chain(bar::end_targets(metrics));
+        self.nav.sync(places.into_iter().chain(around).collect());
+        if self.nav.current() != before.as_ref() {
+            // What the shell lifts is the focus of the last frame.
+            window.request_animation_frame();
+        }
+    }
+
     /// Chooses in the carousel what is in focus there or, with the focus somewhere else, keeps
     /// what was chosen before.
     fn turn_carousel(&mut self, strip: Strip, ids: &[SharedString], reduced: bool, now: Instant) {
@@ -151,13 +174,16 @@ impl FullScreen {
     ) -> Option<AnyElement> {
         let shell = self.shell.upgrade()?;
         let s = shell.read(cx);
+        let top = s.preferences.full_screen.titles().to_vec();
+        self.settle_title(&top);
+        let title = self.library.title.clone();
+        if title == Title::Community {
+            return self.community_screen(&top, metrics, window, cx);
+        }
         if s.games.is_empty() {
             let searching = s.library_scanning;
             return Some(self.empty_library(searching, metrics, cx));
         }
-        let top = s.preferences.full_screen.titles().to_vec();
-        self.settle_title(&top);
-        let title = self.library.title.clone();
         let query = self.search.query(cx);
         let games = s.games_under(&title, &self.library.filter, &query);
         let whole = title == Title::Games && self.library.filter == filter::ALL && query.is_empty();
@@ -187,27 +213,8 @@ impl FullScreen {
             Target { id: id(COVERS, game), group: COVERS, area }
         }));
         // The last ones, for the focus not to start there.
-        let social = title == Title::Friends;
-        let around = if social { vec![friends::target(metrics)] } else { tools::targets(&title, metrics) };
-        let places = targets
-            .iter()
-            .cloned()
-            .chain(around)
-            .chain(titles::targets(&top, metrics))
-            .chain([bar::target(metrics)])
-            .chain(bar::end_targets(metrics))
-            .collect();
-        let before = library.nav.current().cloned();
-        if before.as_ref().is_none_or(|target| target.group != bar::GROUP)
-            && let Some(target) = titles::targets(&top, metrics).into_iter().find(|target| target.id == titles::id(&title))
-        {
-            library.nav.remember(target);
-        }
-        library.nav.sync(places);
-        if library.nav.current() != before.as_ref() {
-            // What the shell lifts is the focus of the last frame.
-            window.request_animation_frame();
-        }
+        let places = targets.iter().cloned().chain(tools::targets(&title, metrics)).collect();
+        library.settle(places, &top, metrics, window);
         let banner = carousel::chosen_size(metrics);
         let from_game = s.preferences.full_screen.background == Background::Game;
         let identity = library.focused_game().filter(|_| from_game).map(SharedString::from);
@@ -263,9 +270,9 @@ impl FullScreen {
             .relative()
             .w_full()
             .h(px(layout.height))
-            .child(self.tools(name, (!social).then_some(games.len()), metrics, cx))
+            .child(self.tools(name, games.len(), metrics, cx))
             .children(headings.into_iter().flatten())
-            .children((games.is_empty() && !social).then(|| self.nothing_found(&title, &query, metrics, cx)))
+            .children(games.is_empty().then(|| self.nothing_found(&title, &query, metrics, cx)))
             .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)))
             .children(self.card_layer(metrics, window, cx).into_iter().flatten());
         let list = div()
@@ -293,7 +300,6 @@ impl FullScreen {
                 .size_full()
                 .child(spotlight)
                 .child(list)
-                .children(social.then(|| div().absolute().top(metrics.px(HEADER)).size_full().child(self.friends(metrics, cx))))
                 .into_any_element(),
         )
     }

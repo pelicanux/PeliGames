@@ -92,13 +92,16 @@ fn steam_records(text: &str) -> BTreeMap<String, Record> {
     result
 }
 
+/// Where the Steam may keep its data, from the home of the person.
+pub const STEAM_ROOTS: [&str; 4] = [
+    ".local/share/Steam",
+    ".steam/steam",
+    ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    ".var/app/com.valvesoftware.Steam/data/Steam",
+];
+
 fn steam(home: &Path, activity: &mut Activity) {
-    for root in [
-        ".local/share/Steam",
-        ".steam/steam",
-        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
-        ".var/app/com.valvesoftware.Steam/data/Steam",
-    ] {
+    for root in STEAM_ROOTS {
         let Ok(users) = fs::read_dir(home.join(root).join("userdata")) else {
             continue;
         };

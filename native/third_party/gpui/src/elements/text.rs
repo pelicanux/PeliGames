@@ -373,6 +373,9 @@ impl TextLayout {
                 if let Some(text_layout) = element_state.0.borrow().as_ref()
                     && text_layout.size.is_some()
                     && (wrap_width.is_none() || wrap_width == text_layout.wrap_width)
+                    && truncate_width.is_none_or(|width| {
+                        text_layout.size.is_some_and(|size| size.width <= width)
+                    })
                 {
                     return text_layout.size.unwrap();
                 }

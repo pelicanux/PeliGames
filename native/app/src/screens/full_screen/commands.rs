@@ -1,8 +1,9 @@
 //! What each command does where the focus is, and how the keys and the mouse give them.
 use super::{
-    Event, FullScreen, bar, friends, game,
+    Event, FullScreen, bar, game,
     input::Command,
     library, options,
+    search::Purpose,
     side::Kind,
     titles, tools,
 };
@@ -61,21 +62,22 @@ impl FullScreen {
             Command::Back => {
                 if !self.leave_menu()
                     && self.options.take().is_none()
+                    && !self.stop_writing()
                     && self.side.take().is_none()
-                    && self.search.letters.take().is_none()
                     && self.game.take().is_none()
                     && !self.turn_back(cx)
                 {
-                    if self.search.query(cx).is_empty() {
-                        self.options = Some(FocusNav::default());
-                    } else {
+                    if !self.search.query(cx).is_empty() {
                         self.search.clear();
+                    } else if !self.leave_step(cx) {
+                        self.options = Some(FocusNav::default());
                     }
                 }
                 self.sound(Tone::Back, cx);
             }
             Command::Title { backwards } => self.turn_title(backwards, cx),
             Command::Favorite if self.search.letters.is_some() => self.erase_letter(cx),
+            Command::Favorite if self.like_chosen_post(cx) => self.sound(Tone::Confirm, cx),
             Command::Favorite => {
                 if !self.covered()
                     && let Some(game) = self.chosen_game()
@@ -106,16 +108,21 @@ impl FullScreen {
         if self.menu.is_some() {
             return self.confirm_in_menu(&id, cx);
         }
-        if self.side.is_some() {
-            return self.confirm_in_side(&id, cx);
-        }
         if self.search.letters.is_some() {
             self.press_letter(&id, cx);
             return true;
         }
+        if self.side.is_some() {
+            return self.confirm_in_side(&id, cx);
+        }
         if let Some(title) = titles::of_id(&id) {
             self.choose_title(title);
             return true;
+        }
+        if self.in_community()
+            && let Some(done) = self.confirm_in_community(&id, cx)
+        {
+            return done;
         }
         match id.as_ref() {
             options::SOUNDS => {
@@ -132,8 +139,10 @@ impl FullScreen {
             bar::APPEARANCE => self.open_side(Kind::Appearance, cx),
             bar::ARRANGE => self.open_side(Kind::Arrange, cx),
             tools::FILTER => self.open_side(Kind::Filter, cx),
-            tools::SEARCH => self.begin_search(),
-            friends::MATRIX => cx.emit(Event::Go(Route::Community.into())),
+            tools::SEARCH => {
+                let text = self.search.query(cx);
+                self.begin_writing(Purpose::Games, text, cx);
+            }
             library::ADD_GAMES => cx.emit(Event::Go(Route::Install.into())),
             id => {
                 let Some(identity) = self.chosen_game() else {
@@ -182,7 +191,9 @@ impl FullScreen {
     }
 
     pub(super) fn press(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        self.search.typing = false;
+        if self.search.typing {
+            self.keep_text(cx);
+        }
         self.nav().focus(id);
         if self.press.is_some() {
             self.release_game(cx);

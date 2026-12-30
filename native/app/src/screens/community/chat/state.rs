@@ -270,6 +270,7 @@ impl Shell {
                     mimetype: None,
                     filename: None,
                     size: None,
+                    game: None,
                     reactions: Default::default(),
                 });
             }
@@ -302,8 +303,7 @@ impl Shell {
         }));
     }
 
-    pub fn load_older_matrix_messages(&mut self, cx: &mut Context<Self>) {
-        let room_id = self.community.channels.selected_room.clone();
+    pub fn load_older_matrix_messages(&mut self, room_id: String, cx: &mut Context<Self>) {
         let Some(room) = self.community.channels.rooms.get_mut(&room_id) else {
             return;
         };
@@ -331,17 +331,9 @@ impl Shell {
                         for (u, n) in page.names {
                             s.community.session.names.insert(u, n);
                         }
-                        let mut older = Vec::new();
-                        for item in page.items {
-                            if let peligames_desktop::matrix::TimelineItem::Message(msg) = item
-                                && !r.messages.iter().any(|m| m.id == msg.id)
-                            {
-                                older.push(msg);
-                            }
-                        }
-                        older.extend(std::mem::take(&mut r.messages));
-                        r.messages = older;
+                        r.prepend(page.items);
                         s.ensure_matrix_avatars_and_media(cx);
+                        s.fill_gallery(cx);
                     } else if let Err(e) = res {
                         s.message = Some(e);
                     }

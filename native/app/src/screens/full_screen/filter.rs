@@ -1,6 +1,10 @@
 //! The panel that keeps only the games of some origins, with the rules of the filter that the
 //! library has in the window.
-use super::{FullScreen, metrics::Metrics, side::Line};
+use super::{
+    FullScreen,
+    line::{Choice, Line},
+    metrics::Metrics,
+};
 use crate::{
     screens::library::{cards::library_launcher, model},
     state::Shell,
@@ -22,13 +26,14 @@ pub(super) fn lines(shell: &Shell, filter: &str, metrics: &Metrics, cx: &App) ->
             };
             icon_colored(drawing, rgb(palette(cx).text)).size(metrics.px(20.)).into_any_element()
         });
-        Line::Choice {
+        Line::Choice(Choice {
             id: format!("{PREFIX}{value}").into(),
             icon,
             label,
             note: count.to_string(),
             chosen: model::selected(filter, value),
-        }
+            busy: None,
+        })
     };
     let all = choice(ALL, shell.i18n.section("full-screen", "all"), shell.games.len());
     let origins = shell.origins();

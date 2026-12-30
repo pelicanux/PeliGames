@@ -142,15 +142,8 @@ pub async fn set_game_activity(
     presence: MatrixPresence,
 ) -> Result<(), String> {
     let data = session().await?;
-    let clean_name = game_name
-        .map(|s| {
-            s.chars()
-                .take(180)
-                .map(|c| if c.is_control() { ' ' } else { c })
-                .collect::<String>()
-        })
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && presence != MatrixPresence::Offline);
+    let clean_name =
+        game_name.and_then(clean_activity).filter(|_| presence != MatrixPresence::Offline);
 
     let text = match (presence, clean_name) {
         (MatrixPresence::Dnd, Some(name)) => {

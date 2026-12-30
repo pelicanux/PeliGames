@@ -3,6 +3,7 @@ pub mod audio;
 pub mod call;
 pub mod channel_settings;
 pub mod chat;
+pub mod friends;
 pub mod gifs;
 pub mod rtc;
 pub mod screen;

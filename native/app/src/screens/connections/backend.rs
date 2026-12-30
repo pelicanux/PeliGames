@@ -427,7 +427,7 @@ impl Shell {
         .detach();
         cx.notify();
     }
-    pub(super) fn set_connection_preference(&mut self, key: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn set_connection_preference(&mut self, key: &'static str, cx: &mut Context<Self>) {
         let mut next = self.preferences.clone();
         match key {
             "sharing" => next.connections.matrix_sharing = !next.connections.matrix_sharing,

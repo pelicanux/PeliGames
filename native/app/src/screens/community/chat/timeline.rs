@@ -99,7 +99,8 @@ impl Shell {
                             .hover(|h| h.text_color(rgb(CRT_MINT)))
                             .when(!loading_older, |d| {
                                 d.on_click(cx.listener(|s, _, _, cx| {
-                                    s.load_older_matrix_messages(cx);
+                                    let room = s.community.channels.selected_room.clone();
+                                    s.load_older_matrix_messages(room, cx);
                                 }))
                             })
                             .child(if loading_older {

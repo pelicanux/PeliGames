@@ -1,0 +1,405 @@
+//! The pictures of games that the community posts, with their likes and comments. They are the
+//! messages of one of its rooms: a like is a reaction and a comment is a reply.
+use super::{channels::CommunityRoom, media::decode_render_image};
+use crate::state::Shell;
+use gpui::*;
+use peligames_desktop::matrix::{
+    ChannelKind, ChatMessage, ROOM,
+    gallery::{Screenshot, screenshots, thumbnail},
+};
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
+
+const LIKE: &str = "❤️";
+
+#[derive(Default)]
+pub struct GalleryState {
+    /// The pictures of this computer, once they were looked for.
+    pub screenshots: Option<Vec<Screenshot>>,
+    looking: Option<Task<()>>,
+    /// Small copies of them, or `None` for a file that is not a picture.
+    thumbnails: HashMap<PathBuf, Option<Arc<RenderImage>>>,
+    /// The ones that are still to be read, one at a time.
+    waiting: Vec<PathBuf>,
+    reading: Option<Task<()>>,
+    /// How many posts the screen has room for.
+    wish: usize,
+    work: Option<(Work, Instant, Task<()>)>,
+    /// Likes given or taken back that the server has not said yet.
+    likes: HashMap<String, bool>,
+}
+
+/// What is being asked of the server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Work {
+    Open,
+    Post,
+    Comment,
+    Delete,
+    Report,
+}
+
+/// What happens to a post, asked for by the person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GalleryChange {
+    /// Creates the room of the posts, for who runs the community.
+    Create,
+    Join,
+    Post {
+        picture: PathBuf,
+        caption: String,
+        game: Option<String>,
+    },
+    Comment {
+        post: String,
+        text: String,
+    },
+    Delete {
+        post: String,
+    },
+    Report {
+        post: String,
+    },
+}
+
+impl GalleryChange {
+    fn work(&self) -> Work {
+        match self {
+            Self::Create | Self::Join => Work::Open,
+            Self::Post { .. } => Work::Post,
+            Self::Comment { .. } => Work::Comment,
+            Self::Delete { .. } => Work::Delete,
+            Self::Report { .. } => Work::Report,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Post {
+    pub id: String,
+    pub author: String,
+    pub sent_ms: i64,
+    pub picture: String,
+    pub caption: Option<String>,
+    pub game: Option<String>,
+    pub likes: usize,
+    pub liked: bool,
+    pub comments: usize,
+}
+
+/// How the room of the posts is for this account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gallery {
+    Disconnected,
+    Loading,
+    /// The community has none, and this account may create it.
+    Missing {
+        can_create: bool,
+    },
+    Outside,
+    Open,
+}
+
+impl GalleryState {
+    /// Whether the room is being created or entered.
+    pub fn opening(&self) -> bool {
+        self.working(&Work::Open).is_some()
+    }
+
+    pub fn thumbnail(&self, path: &Path) -> Option<Arc<RenderImage>> {
+        self.thumbnails.get(path).cloned().flatten()
+    }
+
+    /// Asks again for what failed before.
+    pub fn forget_wish(&mut self) {
+        self.wish = 0;
+    }
+
+    pub fn working(&self, work: &Work) -> Option<Instant> {
+        self.work.as_ref().filter(|(current, ..)| current == work).map(|(_, since, _)| *since)
+    }
+}
+
+fn hearts(message: &ChatMessage) -> impl Iterator<Item = &(String, String)> {
+    message.reactions.iter().filter(|(key, _)| key.starts_with('❤')).flat_map(|(_, by)| by)
+}
+
+fn is_post(message: &ChatMessage) -> bool {
+    message.msgtype == "m.image" && message.url.is_some() && message.reply_to.is_none()
+}
+
+impl Shell {
+    fn gallery_id(&self) -> Option<&String> {
+        let channels = &self.community.channels;
+        channels.room_list.iter().find(|room| room.is_gallery()).map(|room| &room.room_id)
+    }
+
+    fn gallery_room(&self) -> Option<&CommunityRoom> {
+        self.community.channels.rooms.get(self.gallery_id()?)
+    }
+
+    pub fn gallery(&self) -> Gallery {
+        let channels = &self.community.channels;
+        if self.community.session.user_id.is_none() {
+            return Gallery::Disconnected;
+        }
+        match self.gallery_id() {
+            Some(_) if self.gallery_room().is_some_and(|room| room.info.joined) => Gallery::Open,
+            Some(_) => Gallery::Outside,
+            None if !self.community.session.ready || channels.refreshing_rooms => Gallery::Loading,
+            None => Gallery::Missing { can_create: self.community.can_create_channels() },
+        }
+    }
+
+    /// The posts, the newest first.
+    pub fn posts(&self) -> Vec<Post> {
+        let Some(room) = self.gallery_room() else {
+            return vec![];
+        };
+        let session = &self.community.session;
+        let me = session.user_id.as_deref().unwrap_or_default();
+        let shown = |message: &&ChatMessage| !session.ignored.contains(&message.sender);
+        let mut comments: HashMap<&str, usize> = HashMap::new();
+        for post in room.messages.iter().filter(shown).filter_map(|m| m.reply_to.as_deref()) {
+            *comments.entry(post).or_default() += 1;
+        }
+        let post = |message: &ChatMessage| {
+            let mut fans: BTreeSet<_> = hearts(message).map(|(user, _)| user.as_str()).collect();
+            match self.community.gallery.likes.get(&message.id) {
+                Some(true) => drop(fans.insert(me)),
+                Some(false) => drop(fans.remove(me)),
+                None => {}
+            }
+            Some(Post {
+                id: message.id.clone(),
+                author: message.sender.clone(),
+                sent_ms: message.ts,
+                picture: message.url.clone()?,
+                caption: message.caption().map(str::to_owned),
+                game: message.game.clone(),
+                likes: fans.len(),
+                liked: fans.contains(me),
+                comments: comments.get(message.id.as_str()).copied().unwrap_or_default(),
+            })
+        };
+        let mut posts: Vec<_> =
+            room.messages.iter().filter(shown).filter(|m| is_post(m)).filter_map(post).collect();
+        posts.sort_by_key(|post| std::cmp::Reverse(post.sent_ms));
+        posts
+    }
+
+    /// The comments of a post, the oldest first.
+    pub fn comments(&self, post: &str) -> Vec<&ChatMessage> {
+        let ignored = &self.community.session.ignored;
+        let messages = self.gallery_room().into_iter().flat_map(|room| &room.messages);
+        messages
+            .filter(|m| m.reply_to.as_deref() == Some(post) && !ignored.contains(&m.sender))
+            .collect()
+    }
+
+    /// Asks for older posts until there are `count`.
+    pub fn wish_posts(&mut self, count: usize, cx: &mut Context<Self>) {
+        if count > self.community.gallery.wish {
+            self.community.gallery.wish = count;
+            self.fill_gallery(cx);
+        }
+    }
+
+    /// Asks for one more page of the history while there are fewer posts than wished.
+    pub fn fill_gallery(&mut self, cx: &mut Context<Self>) {
+        if !cfg!(test)
+            && self.gallery() == Gallery::Open
+            && self.posts().len() < self.community.gallery.wish
+            && let Some(room) = self.gallery_id().cloned()
+        {
+            self.load_older_matrix_messages(room, cx);
+        }
+    }
+
+    pub fn look_for_screenshots(&mut self, cx: &mut Context<Self>) {
+        let home = self.library_sources.home.clone();
+        self.community.gallery.looking = Some(cx.spawn(async move |this, cx| {
+            let found = cx.background_executor().spawn(async move { screenshots(&home) }).await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.community.gallery.looking = None;
+                shell.community.gallery.screenshots = Some(found);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Reads small copies of `files`, the ones on the screen, and forgets them all when there are
+    /// none.
+    pub fn show_thumbnails(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let gallery = &mut self.community.gallery;
+        if files.is_empty() {
+            gallery.reading = None;
+            let pictures = std::mem::take(&mut gallery.thumbnails).into_values().flatten();
+            self.retired_images.extend(pictures);
+        }
+        gallery.waiting = files;
+        self.read_thumbnail(cx);
+    }
+
+    fn read_thumbnail(&mut self, cx: &mut Context<Self>) {
+        let gallery = &mut self.community.gallery;
+        if gallery.reading.is_some() {
+            return;
+        }
+        gallery.waiting.retain(|path| !gallery.thumbnails.contains_key(path));
+        if gallery.waiting.is_empty() {
+            return;
+        }
+        let path = gallery.waiting.remove(0);
+        gallery.reading = Some(cx.spawn(async move |this, cx| {
+            let (path, picture) = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = thumbnail(&path).ok();
+                    (path, bytes.and_then(|bytes| decode_render_image(&bytes)))
+                })
+                .await;
+            let _ = this.update(cx, |shell, cx| {
+                let gallery = &mut shell.community.gallery;
+                gallery.reading = None;
+                gallery.thumbnails.insert(path, picture);
+                shell.read_thumbnail(cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn toggle_like(&mut self, post: String, cx: &mut Context<Self>) {
+        let Some(room) = self.gallery_id().cloned() else {
+            return;
+        };
+        // The last one is still on its way.
+        if self.community.gallery.likes.contains_key(&post) {
+            return;
+        }
+        let me = self.community.session.user_id.clone().unwrap_or_default();
+        let messages = self.gallery_room().map(|room| room.messages.as_slice()).unwrap_or_default();
+        let Some(message) = messages.iter().find(|message| message.id == post) else {
+            return;
+        };
+        let given: Vec<_> = hearts(message)
+            .filter(|(user, _)| *user == me)
+            .map(|(_, event)| event.clone())
+            .collect();
+        self.community.gallery.likes.insert(post.clone(), given.is_empty());
+        cx.notify();
+        if cfg!(test) {
+            return;
+        }
+        let host = self.services.clone();
+        cx.spawn(async move |this, cx| {
+            let target = post.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    if given.is_empty() {
+                        return host.matrix_react(&room, &target, LIKE).map(drop);
+                    }
+                    given.iter().try_for_each(|event| host.matrix_redact_event(&room, event, None))
+                })
+                .await;
+            if let Err(error) = result {
+                let _ = this.update(cx, |shell, cx| {
+                    shell.community.gallery.likes.remove(&post);
+                    shell.gallery_failed(error, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// Forgets the likes that the last sync already brought.
+    pub fn settle_gallery(&mut self) {
+        let me = self.community.session.user_id.clone().unwrap_or_default();
+        let mut likes = std::mem::take(&mut self.community.gallery.likes);
+        if let Some(room) = self.gallery_room() {
+            likes.retain(|post, liked| {
+                let message = room.messages.iter().find(|message| message.id == *post);
+                message.is_some_and(|m| hearts(m).any(|(user, _)| *user == me) != *liked)
+            });
+        }
+        self.community.gallery.likes = likes;
+    }
+
+    fn gallery_failed(&mut self, error: String, cx: &mut Context<Self>) {
+        let title = self.i18n.section("full-screen", "posts");
+        self.push_notice("error", Some(&title), error, None, cx);
+    }
+
+    /// Asks the server for `change` and calls `done` when it was accepted.
+    pub fn change_gallery(
+        &mut self,
+        change: GalleryChange,
+        done: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.community.gallery.work.is_some() {
+            return;
+        }
+        if cfg!(test) {
+            done(self, cx);
+            return;
+        }
+        let work = change.work();
+        let inside =
+            |id: &str| self.community.channels.rooms.get(id).is_some_and(|r| r.info.joined);
+        let (room, in_community) = (self.gallery_id().cloned(), inside(ROOM));
+        let name = self.i18n.section("full-screen", "gallery_name");
+        let host = self.services.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let opened = matches!(change, GalleryChange::Create | GalleryChange::Join);
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    if change == GalleryChange::Create {
+                        return host.matrix_create_channel(&name, ChannelKind::Gallery).map(drop);
+                    }
+                    let room = room.ok_or("A sala de posts não está mais na comunidade.")?;
+                    match change {
+                        GalleryChange::Create => Ok(()),
+                        GalleryChange::Join => {
+                            if !in_community {
+                                host.matrix_join_room(ROOM)?;
+                            }
+                            host.matrix_join_room(&room)
+                        }
+                        GalleryChange::Post { picture, caption, game } => host
+                            .matrix_post_picture(&room, &picture, &caption, game.as_deref())
+                            .map(drop),
+                        GalleryChange::Comment { post, text } => host
+                            .matrix_send_message(&room, &text, Some(post), false, false)
+                            .map(drop),
+                        GalleryChange::Delete { post } => {
+                            host.matrix_redact_event(&room, &post, None)
+                        }
+                        GalleryChange::Report { post } => {
+                            host.matrix_report_event(&room, &post, "Post impróprio na comunidade")
+                        }
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.community.gallery.work = None;
+                match result {
+                    Ok(()) => done(shell, cx),
+                    Err(error) => shell.gallery_failed(error, cx),
+                }
+                if opened {
+                    shell.refresh_matrix_rooms(cx);
+                }
+                cx.notify();
+            });
+        });
+        self.community.gallery.work = Some((work, Instant::now(), task));
+        cx.notify();
+    }
+}

@@ -76,6 +76,7 @@ impl FullScreen {
                 [(ARRANGE, "toolbar-list", "arrange"), (APPEARANCE, "interface-image", "appearance")]
                     .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx))
             }).into_iter().flatten())
+            .children(self.call_mark(metrics, cx))
             .child(clock(metrics, cx))
     }
 
@@ -227,6 +228,7 @@ impl FullScreen {
             .child(div().flex_1())
             .children(mouse_only)
             .child(self.hint_row(hints, metrics, cx).gap(metrics.px(18.)))
+            .children(self.call_mark(metrics, cx))
             .child(clock(metrics, cx))
     }
 }

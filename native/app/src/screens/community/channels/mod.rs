@@ -9,7 +9,7 @@ use super::crt::*;
 use super::sharing::ScreenSharePhase;
 use crate::{state::Shell, widgets::icons::icon_colored};
 use gpui::{prelude::*, *};
-use peligames_desktop::matrix::{PREMIUM_ROOM, ROOM};
+use peligames_desktop::matrix::{ChannelKind, PREMIUM_ROOM, ROOM};
 
 impl Shell {
     pub(super) fn matrix_channels_sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -145,9 +145,9 @@ impl Shell {
         // Section header helper
         let section_header = |cx: &mut Context<Self>,
                               title: String,
-                              kind: CreateChannelKind,
+                              kind: ChannelKind,
                               show_refresh: bool| {
-            let plus_id = if kind == CreateChannelKind::Text {
+            let plus_id = if kind == ChannelKind::Text {
                 "matrix-add-text-channel"
             } else {
                 "matrix-add-voice-channel"
@@ -300,10 +300,10 @@ impl Shell {
         scroll_content = scroll_content.child(section_header(
             cx,
             t_list("text_channels"),
-            CreateChannelKind::Text,
+            ChannelKind::Text,
             true,
         ));
-        if self.community.channels.create_channel_kind == Some(CreateChannelKind::Text) {
+        if self.community.channels.create_channel_kind == Some(ChannelKind::Text) {
             scroll_content = scroll_content.child(inline_create_form(self, cx));
         }
         for (idx, room) in text_rooms.into_iter().enumerate() {
@@ -396,10 +396,10 @@ impl Shell {
         scroll_content = scroll_content.child(section_header(
             cx,
             t_list("voice_channels"),
-            CreateChannelKind::Voice,
+            ChannelKind::Voice,
             false,
         ));
-        if self.community.channels.create_channel_kind == Some(CreateChannelKind::Voice) {
+        if self.community.channels.create_channel_kind == Some(ChannelKind::Voice) {
             scroll_content = scroll_content.child(inline_create_form(self, cx));
         }
         for (idx, room) in voice_rooms.into_iter().enumerate() {

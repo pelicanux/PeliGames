@@ -261,7 +261,7 @@ impl Shell {
 
         if msg.msgtype == "m.image"
             && let Some(mxc) = &msg.url
-            && let Some(Some(img_arc)) = self.community.media.media_images.get(mxc)
+            && let Some(img_arc) = self.community.media.picture(mxc)
         {
             body_col = body_col.child(contained_image_box(img_arc.clone(), 360.0, 260.0));
         }

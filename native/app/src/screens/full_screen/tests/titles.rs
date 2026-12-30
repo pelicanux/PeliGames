@@ -57,8 +57,8 @@ fn the_shoulders_go_through_the_titles_and_around_the_ends(cx: &mut TestAppConte
     assert!(mode.shows("full-screen-pad-lb") && mode.shows("full-screen-pad-rb"));
     assert_eq!(mode.focused(), "cover:PeliGames:/fixture/1");
     mode.press("e");
-    assert!(mode.title() == Title::Friends && mode.shows("full-screen-friends"));
-    assert_eq!(mode.focused(), "full-screen-friends-matrix");
+    assert!(mode.title() == Title::Community && mode.shows("full-screen-community"));
+    assert_eq!(mode.focused(), "full-screen-community-matrix");
     mode.press("e");
     assert_eq!(mode.title(), Title::Games);
     mode.press("q q");
@@ -106,13 +106,13 @@ fn the_person_arranges_the_titles_and_they_are_remembered(cx: &mut TestAppContex
     click(mode.cx, "full-screen-remove-games");
     assert_eq!(mode.title(), steam, "the title that was open left the top");
     assert_eq!(mode.found(), 2);
-    for title in ["full-screen-remove-favorites", "full-screen-remove-friends"] {
+    for title in ["full-screen-remove-favorites", "full-screen-remove-community"] {
         click(mode.cx, title);
     }
     assert_eq!(mode.titles(), [steam]);
     assert!(!mode.shows("full-screen-remove-store:Steam"), "the last one stays");
     click(mode.cx, "full-screen-restore");
-    assert_eq!(mode.titles(), [Title::Games, Title::Favorites, Title::Friends]);
+    assert_eq!(mode.titles(), [Title::Games, Title::Favorites, Title::Community]);
     mode.press("escape");
     assert!(!mode.shows(SIDE) && !mode.shows("full-screen-options") && mode.active());
 }

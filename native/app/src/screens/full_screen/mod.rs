@@ -9,9 +9,9 @@ mod card_back;
 mod cards;
 mod carousel;
 mod commands;
+mod community;
 mod filter;
 mod flip;
-mod friends;
 mod game;
 mod game_actions;
 mod hints;
@@ -21,6 +21,7 @@ mod input;
 mod layout;
 mod library;
 mod lift;
+mod line;
 mod menu;
 mod metrics;
 mod motion;
@@ -48,6 +49,7 @@ use crate::{
     widgets::focus_nav::FocusNav,
 };
 use gpui::{prelude::*, *};
+use community::Community;
 use flip::Flip;
 use game::Game;
 use input::Keys;
@@ -85,6 +87,7 @@ pub(crate) enum Event {
     /// The titles of the top.
     Arrange(arrange::Change),
     Dress(appearance::Change),
+    Community(community::Ask),
     Sound(Tone),
     ToggleSounds,
     ToggleButtonStyle,
@@ -115,6 +118,7 @@ pub(crate) struct FullScreen {
     pad: Pad,
     library: Library,
     search: Search,
+    community: Community,
     /// The panel on the right, while it is open.
     side: Option<Side>,
     /// The picture that the person keeps to put behind the games.
@@ -158,6 +162,7 @@ impl FullScreen {
             pad,
             library: Default::default(),
             search: Search::new(cx),
+            community: Default::default(),
             side: None,
             picture: None,
             metrics: None,
@@ -234,8 +239,7 @@ impl FullScreen {
         self.options = None;
         self.menu = None;
         self.side = None;
-        self.search.typing = false;
-        self.search.letters = None;
+        self.stop_writing();
     }
 
     /// Whether a layer is over the screen, whose targets then do not show the focus.
@@ -265,10 +269,10 @@ impl FullScreen {
             menu.nav()
         } else if let Some(options) = &mut self.options {
             options
-        } else if let Some(side) = &mut self.side {
-            &mut side.nav
         } else if let Some(letters) = &mut self.search.letters {
             letters
+        } else if let Some(side) = &mut self.side {
+            &mut side.nav
         } else if let Some(game) = &mut self.game {
             &mut game.nav
         } else if let Some(card) = self.card.as_mut().filter(|card| card.is_open()) {
@@ -291,7 +295,7 @@ impl Render for FullScreen {
         if self.visiting {
             return self.visit_layer(window, cx);
         }
-        let placeholder = self.text("search_games", cx);
+        let placeholder = self.text(self.search.purpose.placeholder(), cx);
         self.search.settle(&metrics, placeholder, cx);
         let screen = match self.game_screen(&metrics, window, cx) {
             Some(game) => Some(game),

@@ -38,13 +38,13 @@ impl Mode<'_> {
         self.signal(Signal::Controllers(names));
     }
 
-    fn tap(&mut self, button: Button) {
+    pub(super) fn tap(&mut self, button: Button) {
         self.signal(Signal::Press(button));
         self.signal(Signal::Release(button));
         self.wait(100);
     }
 
-    fn aim(&mut self, direction: Direction) {
+    pub(super) fn aim(&mut self, direction: Direction) {
         self.signal(Signal::Pad(Some(direction)));
         self.signal(Signal::Pad(None));
         self.wait(100);
