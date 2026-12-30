@@ -79,43 +79,63 @@ pub(crate) fn row(
     look: Look,
     cx: &App,
 ) -> Div {
-    let style = card.map(|card| card.style);
-    let backdrop = style.map_or(Backdrop::None, |style| style.backdrop);
-    let frame = style.map_or(Frame::None, |style| style.frame);
+    let selector = format!("social-member-{}", member.user);
+    dressed(look.row(13.), card, look.px(12.), None)
+        .debug_selector(move || selector)
+        .min_h(look.px(52.))
+        .px(look.px(10.))
+        .py(look.px(8.))
+        .child(who(s, member, card, look, cx))
+}
+
+fn backdrop_of(card: Option<MemberCard>) -> Backdrop {
+    card.map_or(Backdrop::None, |card| card.style.backdrop)
+}
+
+/// The backdrop of a member under `element`, with the letters that are read over it.
+fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<Pixels>) -> Div {
+    let backdrop = backdrop_of(card);
+    element
+        .relative()
+        .rounded(round)
+        .children(member_card::backdrop_beside(backdrop, Corners::all(round), taken))
+        .when_some(member_card::ink(backdrop), |d, [ink, _]| d.text_color(ink))
+}
+
+/// The picture of a member with its name and what it plays.
+fn who(s: &Shell, member: Member, card: Option<MemberCard>, look: Look, cx: &App) -> Div {
+    let backdrop = backdrop_of(card);
+    let frame = card.map_or(Frame::None, |card| card.style.frame);
     let quiet = member_card::ink(backdrop).map_or(look.accent, |[_, quiet]| quiet);
     let playing = member.game.as_ref();
     let doing = playing.map(|game| look.shared(s, "playing").replace("{name}", game));
     let picture = look.picture(s, &member.user, 34., frame);
-    let selector = format!("social-member-{}", member.user);
-    look.row(13.)
-        .debug_selector(move || selector)
-        .relative()
-        .min_h(look.px(52.))
-        .px(look.px(10.))
-        .py(look.px(8.))
-        .rounded(look.px(12.))
-        .children(member_card::backdrop(backdrop, Corners::all(look.px(12.))))
-        .when_some(member_card::ink(backdrop), |d, [ink, _]| d.text_color(ink))
-        .child(face(&member, picture, 34., look))
-        .child(
-            div().flex_1().min_w_0().flex().child(
-                member_card::label(backdrop, look.scale)
-                    .child(look.name(s, member.name, card, cx))
-                    .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
-            ),
-        )
+    look.row(13.).flex_1().min_w_0().child(face(&member, picture, 34., look)).child(
+        div().flex_1().min_w_0().flex().child(
+            member_card::label(backdrop, look.scale)
+                .child(look.name(s, member.name, card, cx))
+                .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
+        ),
+    )
 }
 
+/// What the buttons take of the end of the profile.
+const SIDE: f32 = 116.;
+
 impl Social {
-    /// How the person appears to the others, which leads to where it is changed.
+    /// The top of the panel: how the person appears to the others, which leads to where it is
+    /// changed, with the buttons that
+    /// `post` and `close` over it.
     pub(super) fn profile(
         &self,
         s: &Shell,
+        post: Option<Stateful<Div>>,
+        close: Stateful<Div>,
         look: Look,
         needs: &mut Needs,
         cx: &Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        let user = s.community.session.user_id.clone()?;
+    ) -> Div {
+        let user = s.community.session.user_id.clone().unwrap_or_default();
         needs.people.push(user.clone());
         let member = members(s).into_iter().find(|member| member.user == user);
         let member = member.unwrap_or_else(|| Member {
@@ -125,21 +145,34 @@ impl Social {
             user: user.clone(),
         });
         let card = s.member_card(&user);
-        let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
-        let edit =
-            look.icon_button("social-edit-profile", "library-edit", look.text(s, "edit_profile"));
-        let accent = look.accent;
-        Some(
-            row(s, member, card, look, cx)
-                .id("social-profile")
-                .debug_selector(|| "social-profile".into())
-                .border_1()
-                .border_color(look.border)
-                .cursor_pointer()
-                .hover(move |d| d.border_color(accent.opacity(0.6)))
-                .child(member_card::solid(backdrop, look.px(8.), cx).flex_shrink_0().child(edit))
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile))),
-        )
+        let solid = |button: Stateful<Div>| {
+            member_card::solid(backdrop_of(card), look.px(8.), cx).flex_shrink_0().child(button)
+        };
+        let edit = look
+            .icon_button("social-edit-profile", "library-edit", look.text(s, "edit_profile"))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
+        let profile = div()
+            .id("social-profile")
+            .debug_selector(|| "social-profile".into())
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .child(who(s, member, card, look, cx))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
+        let side = div()
+            .flex_shrink_0()
+            .h_full()
+            .py(look.px(11.))
+            .flex()
+            .flex_col()
+            .items_end()
+            .justify_between()
+            .child(look.row(8.).child(solid(edit)).child(solid(close)))
+            .children(post.map(solid));
+        dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(side)
     }
 
     /// The line over the posts with who is around, which opens the list.

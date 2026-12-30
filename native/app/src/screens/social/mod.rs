@@ -255,40 +255,43 @@ impl Social {
         cx.notify();
     }
 
-    fn header(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Div {
+    fn header(&self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
         let title = match self.view {
             View::Posts => "title",
             View::Members => "members",
             View::Compose => "new_post",
         };
         let inside = !matches!(self.view, View::Posts);
-        look.row(12.)
-            .flex_shrink_0()
-            .h(look.px(58.))
-            .px(look.px(16.))
-            .border_b_1()
-            .border_color(palette(cx).line)
-            .when(inside, |d| {
-                let back = look.icon_button("social-back", "installer-back", look.text(s, "back"));
-                d.child(back.on_click(cx.listener(|s, _, _, cx| s.show(View::Posts, cx))))
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(look.px(17.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(look.text(s, title)),
-            )
-            .when(!inside && s.gallery() == Gallery::Open, |d| {
-                let post = look.button("social-post", "library-edit", look.text(s, "post"), true);
-                d.child(post.on_click(cx.listener(|s, _, window, cx| s.compose(window, cx))))
-            })
-            .child(
-                look.icon_button("social-close", "close", look.text(s, "close"))
-                    .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
-            )
+        let post = (!inside && s.gallery() == Gallery::Open).then(|| {
+            look.button("social-post", "library-edit", look.text(s, "post"), true)
+                .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
+        });
+        let close = look
+            .icon_button("social-close", "close", look.text(s, "close"))
+            .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
+        let frame = |header: Div, high: f32| {
+            header
+                .flex_shrink_0()
+                .h(look.px(high))
+                .px(look.px(16.))
+                .border_b_1()
+                .border_color(palette(cx).line)
+        };
+        if !inside && s.community.session.user_id.is_some() {
+            return frame(self.profile(s, post, close, look, needs, cx), 94.);
+        }
+        let back = inside.then(|| {
+            look.icon_button("social-back", "installer-back", look.text(s, "back"))
+                .on_click(cx.listener(|s, _, _, cx| s.show(View::Posts, cx)))
+        });
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_size(look.px(17.))
+            .font_weight(FontWeight::BOLD)
+            .child(look.text(s, title));
+        frame(look.row(12.), 58.).children(back).child(title).children(post).child(close)
     }
 
     /// What moves the thumb of a scrollbar that `of` keeps.
@@ -389,11 +392,7 @@ impl Render for Social {
             div().flex().justify_center().child(content.w_full().max_w(look.px(WIDEST)))
         };
         let content = match &self.view {
-            View::Posts => {
-                let profile = self.profile(s, look, &mut needs, cx);
-                let posts = self.posts(s, &mut needs, look, cx);
-                div().flex().flex_col().gap(look.px(GAP)).children(profile).child(posts)
-            }
+            View::Posts => div().child(self.posts(s, &mut needs, look, cx)),
             View::Members => middle(self.members(s, &mut needs, narrow, cx)),
             View::Compose => middle(self.composer(s, &mut needs, games_bar, narrow, cx)),
         };
@@ -409,7 +408,7 @@ impl Render for Social {
             if on_left { layer.left_0() } else { layer.right_0() }
         };
         let colors = palette(cx);
-        let header = self.header(s, look, cx);
+        let header = self.header(s, &mut needs, look, cx);
         if self.needs != needs {
             self.needs = needs;
             // The shell looks at them before the next frame.

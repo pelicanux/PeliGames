@@ -5,6 +5,15 @@ use peligames_desktop::matrix::chat::Backdrop;
 
 /// The drawing, inside `corners`, to be the first child of the card.
 pub fn backdrop(backdrop: Backdrop, corners: Corners<Pixels>) -> Option<Div> {
+    backdrop_beside(backdrop, corners, None)
+}
+
+/// The same, with its moon or sun before what `taken` of its end has over it.
+pub fn backdrop_beside(
+    backdrop: Backdrop,
+    corners: Corners<Pixels>,
+    taken: Option<Pixels>,
+) -> Option<Div> {
     let paint = match backdrop {
         Backdrop::None => return None,
         Backdrop::Night => night,
@@ -17,7 +26,7 @@ pub fn backdrop(backdrop: Backdrop, corners: Corners<Pixels>) -> Option<Div> {
         move |bounds, _, window, _| {
             // The corners only cut what is round.
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                paint(&mut Canvas { bounds, window });
+                paint(&mut Canvas { bounds, taken, window });
                 // The name is always read.
                 let shade = |alpha: f32| black().opacity(alpha);
                 window.paint_quad(fill(bounds, gradient(90., shade(0.38), shade(0.))));
@@ -43,6 +52,7 @@ fn gradient(angle: f32, from: Hsla, to: Hsla) -> Background {
 
 struct Canvas<'a> {
     bounds: Bounds<Pixels>,
+    taken: Option<Pixels>,
     window: &'a mut Window,
 }
 
@@ -75,6 +85,9 @@ impl Canvas<'_> {
     /// Where the moon and the sun are: before the button that ends the wide cards.
     fn sky(&self) -> f32 {
         let (width, height) = self.size();
+        if let Some(taken) = self.taken {
+            return width - f32::from(taken) - height * 0.5;
+        }
         width - height * if width > height * 5.5 { 1.45 } else { 0.55 }
     }
 
@@ -166,7 +179,7 @@ fn valley(canvas: &mut Canvas) {
     };
     let count = (width / block).ceil() as i32;
     let rows = (height / block).ceil() as i32;
-    let sun = (count - 9) as f32;
+    let sun = (canvas.sky() / block).round() - 2.;
     let mut paint = |[x, y, width, height]: [f32; 4], color: u32| {
         canvas.rect(x, y, width, height, of(color));
     };

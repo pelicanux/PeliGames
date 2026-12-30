@@ -3,7 +3,7 @@
 mod backdrop;
 mod name;
 
-pub use backdrop::backdrop;
+pub use backdrop::{backdrop, backdrop_beside};
 pub use name::name;
 
 use super::supporter_badge::invader_canvas;
