@@ -6,6 +6,7 @@ use crate::screens::{
 };
 use gpui::{Modifiers, MouseButton};
 use peligames_desktop::{
+    full_screen::Title,
     gamepad::{Button, Signal},
     interface::LaunchEffect,
 };
@@ -166,4 +167,33 @@ fn what_does_not_let_the_game_start_is_solved_from_the_card(cx: &mut TestAppCont
     assert!(mode.shows(CARD) && !mode.visiting());
     mode.change(|shell, _| shell.games.retain(|game| game.id() != "/fixture/1"));
     assert!(!mode.shows(CARD) && mode.shows("full-screen-library"));
+}
+
+/// The top stays in reach of the mouse while something is open over the library.
+#[gpui::test]
+fn a_click_on_the_top_does_not_press_the_chosen_button(cx: &mut TestAppContext) {
+    let mut mode = open("full-screen-card-top", 0, cx);
+    let favorite =
+        |mode: &mut Mode| mode.shell.read_with(mode.cx, |shell, _| shell.games[1].favorite);
+    let title = |mode: &mut Mode| {
+        mode.shell.read_with(mode.cx, |shell, cx| shell.full_screen.read(cx).library.title.clone())
+    };
+    for steps in ["down", "down down"] {
+        click(mode.cx, "full-screen-title-games");
+        click(mode.cx, COVER);
+        mode.settle();
+        assert!(mode.shows(CARD));
+        mode.press(steps);
+        click(mode.cx, "full-screen-title-favorites");
+        assert_eq!(title(&mut mode), Title::Favorites, "{steps}");
+        assert!(!mode.visiting() && !mode.shows(CARD) && !favorite(&mut mode), "{steps}");
+    }
+    click(mode.cx, "full-screen-title-games");
+
+    click(mode.cx, "full-screen-arrange");
+    let before = mode.shell.read_with(mode.cx, |s, _| s.preferences.full_screen.titles().to_vec());
+    click(mode.cx, "full-screen-title-favorites");
+    assert!(!mode.shows("full-screen-side-arrange"));
+    let after = mode.shell.read_with(mode.cx, |s, _| s.preferences.full_screen.titles().to_vec());
+    assert_eq!(before, after, "no line of the panel is pressed");
 }

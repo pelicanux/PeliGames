@@ -50,6 +50,10 @@ impl FocusNav {
         self.current.as_ref().is_some_and(|current| current.id == id)
     }
 
+    pub fn has(&self, id: &str) -> bool {
+        self.position(id).is_some()
+    }
+
     pub fn focus(&mut self, id: &str) {
         if let Some(index) = self.position(id) {
             self.set(index);

@@ -204,9 +204,20 @@ impl FullScreen {
             }))
     }
 
+    /// The mouse clicked `id`.
     pub(super) fn press(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         if self.search.typing {
             self.keep_text(cx);
+        }
+        if !self.nav().has(id) {
+            // The top stays in reach of the mouse beside a turned card and the letters. What has
+            // the focus in them is not what was clicked.
+            self.close_writing(cx);
+            self.turn_back(cx);
+            cx.notify();
+            if !self.nav().has(id) {
+                return;
+            }
         }
         self.nav().focus(id);
         if self.press.is_some() {
