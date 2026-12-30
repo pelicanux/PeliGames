@@ -102,6 +102,14 @@ impl Animation {
         }
     }
 
+    /// Whether the last frame is another image than the one before it.
+    pub fn changed(&self) -> bool {
+        match self {
+            Self::Pad(pad) => pad.changed(),
+            _ => true,
+        }
+    }
+
     pub fn pixels(&self) -> &[u8] {
         match self {
             Self::Rain(rain) => rain.pixels(),

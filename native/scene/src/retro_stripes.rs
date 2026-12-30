@@ -1,6 +1,7 @@
 //! The back of the Cartridge theme: five bands of the colors of the old consoles, that bend over a
 //! dark plastic with the ridges where a cartridge is held. A light runs along each band.
 use crate::paint::{self, Color, mix};
+use std::ops::Range;
 
 pub const FRAME: std::time::Duration = std::time::Duration::from_millis(100);
 /// The colors of the bands, from the top.
@@ -16,10 +17,12 @@ const RIGHT_TOP: f32 = 16.;
 const BEND: f32 = 16.;
 const LIGHT: f32 = 9.;
 
+/// How far from its middle a light is still seen.
+const REACH: f32 = LIGHT * 2.7;
+
 /// A pixel of a band.
 struct Lit {
     at: usize,
-    band: usize,
     /// How far it is along the band.
     along: f32,
     cover: f32,
@@ -29,7 +32,10 @@ struct Lit {
 pub struct RetroStripes {
     size: (u32, u32),
     pixels: Vec<u8>,
-    lit: Vec<Lit>,
+    /// The pixels of each band, by how far they are along it.
+    lit: [Vec<Lit>; COLORS.len()],
+    /// The ones that the light of each band is over.
+    under: [Range<usize>; COLORS.len()],
     seconds: f32,
 }
 
@@ -62,7 +68,8 @@ impl RetroStripes {
         let mut stripes = Self {
             size: (width, height),
             pixels: Vec::with_capacity(width as usize * height as usize * 4),
-            lit: vec![],
+            lit: Default::default(),
+            under: Default::default(),
             seconds: 0.,
         };
         let (wide, high) = (width as f32, height as f32);
@@ -71,6 +78,9 @@ impl RetroStripes {
             let y = (index / width as usize) as f32 + 0.5;
             let color = stripes.paint(index, x, y, wide, high);
             stripes.pixels.extend(paint::pixel(color));
+        }
+        for band in &mut stripes.lit {
+            band.sort_unstable_by(|a, b| a.along.total_cmp(&b.along));
         }
         stripes.step(0.);
         stripes
@@ -95,7 +105,7 @@ impl RetroStripes {
                 let color = paint::color(color).map(|value| value * (1.06 - 0.2 * inside / band));
                 let along = (x - 0.5 * y) / unit;
                 let color = mix(below, color, cover);
-                self.lit.push(Lit { at, band: index, along, cover, color });
+                self.lit[index].push(Lit { at, along, cover, color });
                 return color;
             }
         }
@@ -114,15 +124,23 @@ impl RetroStripes {
     pub fn step(&mut self, elapsed: f32) {
         self.seconds += elapsed;
         let length = self.size.0 as f32 / self.size.1 as f32 * 100. + 160.;
-        let lights: [f32; COLORS.len()] = std::array::from_fn(|band| {
-            let band = band as f32;
-            (self.seconds * (9. + band * 1.3) + band * 37.).rem_euclid(length) - 80.
-        });
-        for lit in &self.lit {
-            let far = (lit.along - lights[lit.band]) / LIGHT;
-            let light = 0.5 * (-far * far).exp() * lit.cover;
-            let color = paint::pixel(mix(lit.color, [255.; 3], light));
-            self.pixels[lit.at * 4..lit.at * 4 + 4].copy_from_slice(&color);
+        for (index, band) in self.lit.iter().enumerate() {
+            let place = index as f32;
+            let light = (self.seconds * (9. + place * 1.3) + place * 37.).rem_euclid(length) - 80.;
+            let first = band.partition_point(|lit| lit.along < light - REACH);
+            let last = band.partition_point(|lit| lit.along <= light + REACH);
+            let before = std::mem::replace(&mut self.under[index], first..last);
+            // Where it was goes back to the color of the band.
+            for lit in &band[before] {
+                let pixel = paint::pixel(lit.color);
+                self.pixels[lit.at * 4..lit.at * 4 + 4].copy_from_slice(&pixel);
+            }
+            for lit in &band[first..last] {
+                let far = (lit.along - light) / LIGHT;
+                let light = 0.5 * (-far * far).exp() * lit.cover;
+                let pixel = paint::pixel(mix(lit.color, [255.; 3], light));
+                self.pixels[lit.at * 4..lit.at * 4 + 4].copy_from_slice(&pixel);
+            }
         }
     }
 }
@@ -147,8 +165,12 @@ mod tests {
     #[test]
     fn every_band_is_seen_in_its_order() {
         let stripes = RetroStripes::new(300, 200);
-        let column = stripes.lit.iter().filter(|lit| lit.at % 300 == 5);
-        let mut bands: Vec<_> = column.map(|lit| lit.band).collect();
+        let mut bands = vec![];
+        for (band, lit) in stripes.lit.iter().enumerate() {
+            bands.extend(lit.iter().filter(|lit| lit.at % 300 == 5).map(|lit| (lit.at, band)));
+        }
+        bands.sort_unstable();
+        let mut bands: Vec<_> = bands.into_iter().map(|(_, band)| band).collect();
         bands.dedup();
         assert_eq!(bands, [0, 1, 2, 3, 4]);
     }
@@ -161,5 +183,16 @@ mod tests {
         assert_eq!(stripes.pixels, before);
         stripes.step(1.);
         assert_ne!(stripes.pixels, before);
+    }
+
+    #[test]
+    fn a_light_leaves_nothing_where_it_was() {
+        let mut stripes = RetroStripes::new(300, 200);
+        for _ in 0..90 {
+            stripes.step(0.7);
+        }
+        let mut again = RetroStripes::new(300, 200);
+        again.step(stripes.seconds);
+        assert_eq!(stripes.pixels, again.pixels);
     }
 }

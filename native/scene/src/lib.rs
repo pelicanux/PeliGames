@@ -26,7 +26,7 @@ fn cover_cache() -> &'static Mutex<CoverCacheMap> {
 /// never has to re-open, decode, or resize the image from disk on the CPU.
 pub fn store_cached_cover(path: PathBuf, width: u32, height: u32, rgba: Vec<u8>) {
     if let Ok(mut cache) = cover_cache().lock() {
-        if cache.len() >= 128 && !cache.contains_key(&path) {
+        if cache.len() >= 64 && !cache.contains_key(&path) {
             cache.clear();
         }
         cache.insert(path, (width, height, Arc::new(rgba)));

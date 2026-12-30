@@ -40,6 +40,7 @@ pub struct GamePad {
     pixels: Vec<u8>,
     moving: Vec<Moving>,
     seconds: f32,
+    changed: bool,
 }
 
 /// Distance to a box with round corners, which is negative inside it.
@@ -170,7 +171,7 @@ impl GamePad {
             paint::pixel(up)
         });
         let pixels = pixels.collect();
-        Self { size: (width, height), pixels, moving, seconds: 0. }
+        Self { size: (width, height), pixels, moving, seconds: 0., changed: true }
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -182,12 +183,18 @@ impl GamePad {
         &self.pixels
     }
 
+    /// Whether the last step moved something.
+    pub fn changed(&self) -> bool {
+        self.changed
+    }
+
     pub fn step(&mut self, elapsed: f32) {
         let parts = |seconds| -> [f32; 8] { std::array::from_fn(|i| pressed(i as u8, seconds)) };
         let before = parts(self.seconds);
         self.seconds += elapsed;
         let now = parts(self.seconds);
-        if before == now {
+        self.changed = before != now;
+        if !self.changed {
             return;
         }
         for place in &self.moving {
@@ -224,7 +231,10 @@ mod tests {
         let still = pad.pixels.clone();
         pad.step(REST + 0.1);
         assert_ne!(pad.pixels, still);
+        assert!(pad.changed());
         pad.step(BEAT - 0.2);
         assert_eq!(pad.pixels, still);
+        pad.step(0.01);
+        assert!(!pad.changed());
     }
 }

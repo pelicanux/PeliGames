@@ -86,6 +86,18 @@ impl State {
         }
     }
 
+    /// What the clocks of the running games show, or nothing while a game starts or stops, which
+    /// changes more than a clock.
+    fn clocks(&self) -> Option<Vec<String>> {
+        let settled = self.pending_path.is_none() && self.cancelling_path.is_none();
+        let active = self.statuses.iter().filter(|status| status.active());
+        settled.then(|| active.map(|status| self.formatted_elapsed(&status.path)).collect())?
+    }
+
+    pub fn is_any_running(&self) -> bool {
+        self.statuses.iter().any(|status| status.active() && status.state == "running")
+    }
+
     pub fn formatted_elapsed(&self, path: &str) -> Option<String> {
         if !self.is_running(path) {
             return None;
@@ -307,6 +319,7 @@ impl Shell {
         let host = self.services.clone();
         let home = self.library_sources.home.clone();
         self.library_execution._poller = Some(cx.spawn(async move |this, cx| {
+            let mut shown = None;
             loop {
                 let fetched = cx
                     .background_executor()
@@ -324,7 +337,11 @@ impl Shell {
                         s.apply_execution_statuses(statuses, cx);
                         cx.notify();
                     } else if active {
-                        cx.notify();
+                        let clocks = s.library_execution.clocks();
+                        if clocks.is_none() || clocks != shown {
+                            cx.notify();
+                        }
+                        shown = clocks;
                     }
                     Duration::from_millis(if s.library_execution.any_active() {
                         250

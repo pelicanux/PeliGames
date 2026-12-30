@@ -4,12 +4,36 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::Cursor,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 #[derive(Default)]
 pub(crate) struct State {
     pub images: BTreeMap<String, Arc<RenderImage>>,
     pub pending: BTreeSet<String>,
+    /// When each one that could not be read was last tried.
+    failed: BTreeMap<String, Instant>,
+}
+
+/// How long after a failure a picture is asked again.
+const AGAIN: Duration = Duration::from_secs(60);
+
+impl State {
+    /// Whether it is time to ask for a picture, which is then taken as asked.
+    fn ask(&mut self, source: &str) -> bool {
+        let waits = self.failed.get(source).is_some_and(|last| last.elapsed() < AGAIN);
+        !waits && self.pending.insert(source.into())
+    }
+
+    fn receive(&mut self, source: String, image: Option<Arc<RenderImage>>) {
+        self.pending.remove(&source);
+        if let Some(image) = image {
+            self.failed.remove(&source);
+            self.images.insert(source, image);
+        } else {
+            self.failed.insert(source, Instant::now());
+        }
+    }
 }
 
 impl Shell {
@@ -103,51 +127,31 @@ impl Shell {
         source: &str,
         cx: &mut Context<Self>,
     ) -> Option<Arc<RenderImage>> {
-        if let Some(asset) = source.strip_prefix("asset:") {
-            if let Some(image) = self.hub.media.images.get(asset) {
-                return Some(image.clone());
-            }
-            let bytes = crate::widgets::artwork::bytes(asset)?;
-            let rendered = decode_bgra_image(bytes)?;
-            self.hub.media.images.insert(asset.into(), rendered.clone());
-            return Some(rendered);
-        }
-
-        if !source.starts_with("https://") {
-            return None;
-        }
         if let Some(image) = self.hub.media.images.get(source) {
             return Some(image.clone());
         }
-        if let Some(bytes) = self.services.addon_media_cached(source)
-            && let Some(rendered) = decode_bgra_image(&bytes)
-        {
-            self.hub
-                .media
-                .images
-                .insert(source.into(), rendered.clone());
-            return Some(rendered);
-        }
-        if !cfg!(test)
-            && peligames_addon_kit::storefront::url(source).is_ok()
-            && self.hub.media.pending.insert(source.into())
-        {
+        let known = match source.strip_prefix("asset:") {
+            Some(asset) => crate::widgets::artwork::bytes(asset).is_some(),
+            None => {
+                !cfg!(test)
+                    && source.starts_with("https://")
+                    && peligames_addon_kit::storefront::url(source).is_ok()
+            }
+        };
+        if known && self.hub.media.ask(source) {
             let key = source.to_owned();
             let services = self.services.clone();
             cx.spawn(async move |this, cx| {
-                let key_bg = key.clone();
-                let loaded = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let bytes = services.addon_media(&key_bg).ok()?;
-                        decode_bgra_image(&bytes)
-                    })
-                    .await;
-                let _ = this.update(cx, |s, cx| {
-                    s.hub.media.pending.remove(&key);
-                    if let Some(image) = loaded {
-                        s.hub.media.images.insert(key, image);
+                let source = key.clone();
+                let read = cx.background_executor().spawn(async move {
+                    match source.strip_prefix("asset:") {
+                        Some(asset) => decode_bgra_image(crate::widgets::artwork::bytes(asset)?),
+                        None => decode_bgra_image(&services.addon_media(&source).ok()?),
                     }
+                });
+                let image = read.await;
+                let _ = this.update(cx, |s, cx| {
+                    s.hub.media.receive(key, image);
                     cx.notify();
                 });
             })
@@ -262,4 +266,17 @@ fn fallback_picture(extent: f32, cx: &App) -> AnyElement {
                 .text_color(rgb(p.muted)),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[core::prelude::v1::test]
+    fn a_picture_that_failed_waits_before_it_is_asked_again() {
+        let mut media = State::default();
+        assert!(media.ask("a") && !media.ask("a"));
+        media.receive("a".into(), None);
+        assert!(!media.ask("a") && media.ask("b"));
+    }
 }

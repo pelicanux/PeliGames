@@ -64,6 +64,8 @@ pub struct ThemeEffects {
     animation: Option<Animation>,
     last_frame: Instant,
     glyphs: Arc<[Glyph]>,
+    /// The image stays as it is, for a game to have the computer for itself.
+    paused: bool,
     visibility: Visibility,
     task: Option<Task<()>>,
     session: Option<Session>,
@@ -117,6 +119,7 @@ impl ThemeEffects {
             animation: None,
             last_frame: Instant::now(),
             glyphs: Arc::from([]),
+            paused: false,
             visibility: Visibility::new(),
             task: None,
             session: None,
@@ -127,7 +130,14 @@ impl ThemeEffects {
     }
 
     /// Follows the active palette and the window size. Call it whenever the window renders.
-    pub fn sync(&mut self, reaction: Reaction, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn sync(
+        &mut self,
+        reaction: Reaction,
+        paused: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.paused = paused;
         self.finish_reveal(window);
         self.crt.prepare(window, cx);
         let colors = palette(cx);
@@ -228,7 +238,9 @@ impl ThemeEffects {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(Frame, Option<Animation>)> {
-        let visible = self.visibility.check(window);
+        // The first image is drawn even with a game open.
+        let paused = self.paused && self.background.is_some();
+        let visible = !paused && self.visibility.check(window);
         if self.follow_audio(visible) {
             cx.notify();
         }
@@ -269,7 +281,7 @@ impl ThemeEffects {
         let (width, height) = animation.size();
         let shown = self.background.as_ref().is_some_and(|image| {
             image.size(0) == size(width.into(), height.into())
-                && window.update_image(image, 0, animation.pixels())
+                && (!animation.changed() || window.update_image(image, 0, animation.pixels()))
         });
         if !shown {
             let image = image::RgbaImage::from_raw(width, height, animation.pixels().to_vec())
