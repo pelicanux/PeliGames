@@ -4,6 +4,7 @@ use super::{
     metrics::{BODY, CONTROL, Metrics, SMALL},
     parts::RADIUS,
     search::Purpose,
+    tile::{self, Tile},
     tools::plate,
 };
 use crate::widgets::{
@@ -34,6 +35,8 @@ pub(super) enum Line {
     },
     /// Colors in a row, and whether each one is chosen.
     Colors(Vec<(SharedString, u32, bool)>),
+    /// Choices that are pictures, in a row.
+    Tiles(Vec<Tile>),
     /// Something to read.
     Text(String),
     /// What someone said. It can be in focus, for the list to follow.
@@ -83,6 +86,7 @@ impl Line {
             Self::Text(text) => text_height(text) + 8.,
             Self::Said { text, .. } => text_height(text) + 44.,
             Self::Picture(_) => 198.,
+            Self::Tiles(_) => tile::HEIGHT,
             _ => CONTROL,
         }
     }
@@ -93,6 +97,10 @@ impl Line {
             Self::Heading(_) | Self::Text(_) | Self::Picture(_) => vec![],
             Self::Choice(Choice { id, .. }) | Self::Said { id, .. } | Self::Field { id, .. } => {
                 vec![(id.clone(), line)]
+            }
+            Self::Tiles(tiles) => {
+                let ids = tiles.iter().map(|tile| tile.id.clone());
+                ids.zip(tile::areas(line, tiles.len())).collect()
             }
             Self::Colors(colors) => {
                 let step = line.size.width / colors.len() as f32;
@@ -242,6 +250,13 @@ impl FullScreen {
                             .object_fit(ObjectFit::Cover)
                     }));
                 vec![frame.into_any_element()]
+            }
+            Line::Tiles(tiles) => {
+                let tiles = tiles.into_iter().zip(places).map(|(tile, (id, area))| {
+                    let lit = focused == Some(&id);
+                    self.tile(tile, area, lit, metrics, cx).into_any_element()
+                });
+                tiles.collect()
             }
             Line::Colors(colors) => {
                 let buttons =

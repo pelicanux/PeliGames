@@ -1,5 +1,6 @@
 //! The community in the mode: friends, their panel, the posts and what is written.
 use super::*;
+use gpui::{Modifiers, point, px};
 use crate::screens::{
     appimage::tests::click,
     community::{
@@ -97,12 +98,21 @@ fn a_request_is_accepted_and_a_friend_only_leaves_when_confirmed(cx: &mut TestAp
 #[gpui::test]
 fn someone_is_found_while_typing_and_invited(cx: &mut TestAppContext) {
     let (mut mode, asked) = friends("community-add", cx);
+    mode.change(|shell, _| {
+        let names = &mut shell.community.session.names;
+        names.insert("@_discord_1:t2bot.io".into(), "Fabiana".into());
+    });
     click(mode.cx, "full-screen-community-new");
     mode.cx.simulate_input("fab");
     mode.wait(50);
     assert!(mode.shows("full-screen-person-@fabio:example.org"));
+    assert!(!mode.shows("full-screen-person-@_discord_1:t2bot.io"), "nobody would answer");
     assert!(!mode.shows("full-screen-friend-@ana:example.org"));
     mode.press("enter");
+    let add = mode.cx.debug_bounds("full-screen-person-@fabio:example.org").unwrap();
+    let beside = point(add.left() - px(60.), add.center().y);
+    mode.cx.simulate_click(beside, Modifiers::default());
+    assert!(asked.borrow().is_empty(), "the card itself invites nobody");
     click(mode.cx, "full-screen-person-@fabio:example.org");
     assert_eq!(asked.borrow()[..], [Ask::Friend(user("fabio"), FriendChange::Add)]);
     assert_eq!(mode.stage("fabio"), Some(Stage::Asked));

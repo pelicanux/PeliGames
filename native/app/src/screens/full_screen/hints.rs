@@ -88,6 +88,8 @@ impl FullScreen {
             ]
         } else if post {
             vec![("key_arrows", "move"), ("key_enter", "open"), ("key_f", "like")]
+        } else if self.on_person_to_add() {
+            vec![("key_arrows", "move"), ("key_enter", "add_friend")]
         } else {
             vec![("key_enter", "choose")]
         };

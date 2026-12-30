@@ -1,7 +1,12 @@
-//! Static theme-card CSS backgrounds, cached by their actual layout size.
+//! The pictures of the themes: their backgrounds, cached by their actual layout size, and what
+//! is written over them.
+use super::{artwork::artwork, palette, typography};
 use gpui::{prelude::*, *};
+use peligames_desktop::interface::InterfaceTheme;
 use peligames_scene::pixel_valley::PixelValley;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
+/// How many sizes of a theme are kept, as it may be shown in more than one place.
+const SIZES: usize = 3;
 type Key = (&'static str, u32, u32);
 #[derive(Clone, Default)]
 pub struct Samples(Rc<RefCell<BTreeMap<Key, Arc<RenderImage>>>>);
@@ -58,8 +63,87 @@ fn valley(width: f32, height: f32) -> Arc<RenderImage> {
     let frame = image::RgbaImage::from_raw(width, height, pixels).unwrap_or_default();
     Arc::new(RenderImage::new([image::Frame::new(frame)]))
 }
+/// The sizes of what is written over the picture of a theme.
+#[derive(Clone, Copy)]
+pub struct Lettering {
+    /// For a small card.
+    pub small: bool,
+    pub scale: f32,
+    pub logo: f32,
+}
+
 impl Samples {
-    pub fn layer(&self, theme: &'static str) -> impl IntoElement {
+    /// The background of a theme, filling its parent.
+    pub fn scene(&self, theme: InterfaceTheme) -> AnyElement {
+        let id = match theme {
+            InterfaceTheme::Standard => {
+                return div()
+                    .absolute()
+                    .inset_0()
+                    .bg(linear_gradient(
+                        125.,
+                        linear_color_stop(rgb(0x0b101e), 0.),
+                        linear_color_stop(rgb(0x182b48), 1.),
+                    ))
+                    .into_any_element();
+            }
+            InterfaceTheme::Hackerman => "hackerman",
+            InterfaceTheme::NeonWave => "neon-wave",
+            InterfaceTheme::PixelValley => "pixel-valley",
+        };
+        self.layer(id).into_any_element()
+    }
+
+    /// The card of a theme: its background with its name written in its own way.
+    pub fn face(&self, theme: InterfaceTheme, lettering: Lettering, cx: &App) -> Div {
+        let Lettering { small, scale, logo } = lettering;
+        let face = div()
+            .relative()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(self.scene(theme));
+        match theme {
+            InterfaceTheme::Standard => face
+                .gap(px(8.))
+                .child(artwork("peligames.svg").size(px(logo)))
+                .child(
+                    div()
+                        .font_family(typography::RETRO)
+                        .flex()
+                        .text_size(px(if small { 24. } else { 30. } * scale))
+                        .text_color(rgb(0xffffff))
+                        .child("Peli")
+                        .child(div().text_color(rgb(palette(cx).accent)).child("Games")),
+                ),
+            InterfaceTheme::Hackerman => {
+                let (size, spacing) = if small { (20., 1.) } else { (24., 3.) };
+                face.font_family(typography::RETRO)
+                    .text_size(px(size * scale))
+                    .text_color(rgb(0x81b993))
+                    .child(typography::spaced(">_ HACKERMAN", spacing))
+            }
+            InterfaceTheme::NeonWave => {
+                let (size, spacing, note) =
+                    if small { (13., 0.08, 16.) } else { (17., 0.15, 24.) };
+                face.gap(px(size * 0.4 * scale))
+                    .text_color(rgb(0xf3dbff))
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(size * scale))
+                    .child(typography::spaced("NEON WAVE", size * spacing * scale))
+                    .child(
+                        div()
+                            .text_size(px(note * scale))
+                            .text_color(rgb(0x79d8e9))
+                            .child("♫"),
+                    )
+            }
+            InterfaceTheme::PixelValley => face,
+        }
+    }
+
+    fn layer(&self, theme: &'static str) -> impl IntoElement {
         let cache = self.0.clone();
         canvas(
             |_, _, _| (),
@@ -72,7 +156,8 @@ impl Samples {
                 let mut cache = cache.borrow_mut();
                 if !cache.contains_key(&key) {
                     let old: Vec<_> = cache.keys().filter(|key| key.0 == theme).copied().collect();
-                    for key in old {
+                    let crowded = old.len() >= SIZES;
+                    for key in old.into_iter().take_while(|_| crowded) {
                         if let Some(image) = cache.remove(&key) {
                             let _ = window.drop_image(image);
                         }

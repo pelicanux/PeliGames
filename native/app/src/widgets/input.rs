@@ -772,7 +772,12 @@ impl Render for TextInput {
             }))
             .child(
                 div()
-                    .h(px(if self.compact_chrome { 20. } else { 38. }))
+                    // The box grows with the line, for the text to stay in its middle.
+                    .h(px(if self.compact_chrome {
+                        self.compact_line_height.unwrap_or(20.)
+                    } else {
+                        38.
+                    }))
                     .w_full()
                     .when(!self.compact_chrome, |b| {
                         b.p(px(4.)).bg(rgb(super::palette(cx).surface))

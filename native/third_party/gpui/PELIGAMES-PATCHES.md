@@ -160,3 +160,8 @@ window, as in a `canvas`, keeps its own corners unless it asks `Window::limit_co
 A text with `truncate` was cut for the first width it was measured with, which may be
 none at all or almost zero. It is now cut again in `prepaint` for the width it got.
 Measuring, and so the size of the elements, stays as it was.
+
+## Image dropped before it is drawn
+
+`BladeAtlas::remove` forgets the uploads that wait for a texture it destroys. An image that
+was painted and dropped before the next frame reached the GPU made that frame panic.

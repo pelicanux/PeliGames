@@ -27,7 +27,7 @@ pub use peligames_core::matrix::{
         sync_once, upload_file_message, TimelineItem,
     },
     choose_tls_backend,
-    friends::{ROOM_TYPE as FRIENDSHIP_ROOM_TYPE, Book, CallInvite, Friend, FriendNews, Membership, RoomNews, Signal, Stage},
+    friends::{ROOM_TYPE as FRIENDSHIP_ROOM_TYPE, Book, CallInvite, Friend, FriendNews, Membership, RoomNews, Signal, Stage, is_person},
     gifs::{GifMedia, fetch_external_media_bytes, gif_media},
     rtc::{
         RtcIdentity, clear_call_membership_state_key, current_identity, prepare_credentials,

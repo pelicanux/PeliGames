@@ -16,6 +16,16 @@ use serde_json::Value;
 /// The type of the room of a friendship, which the invitation already shows.
 pub const ROOM_TYPE: &str = "io.github.pelicanux.peligames.friendship";
 
+/// Whether an account has someone behind it. The bridges to other networks make accounts for the
+/// people there, which never answer an invitation: their names begin with the sign that servers
+/// keep for that, and one server has nothing else.
+pub fn is_person(user: &str) -> bool {
+    let Some((name, server)) = user.trim_start_matches('@').split_once(':') else {
+        return false;
+    };
+    !name.starts_with('_') && server != "t2bot.io"
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Membership {
     Joined,
@@ -117,6 +127,14 @@ mod tests {
         assert_eq!(news.rooms.len(), 1);
         assert_eq!(news.rooms[0].friendship, Some(true));
         assert_eq!(news.rooms[0].inviter.as_deref(), Some(ANA));
+    }
+
+    #[test]
+    fn who_is_only_in_another_network_cannot_be_a_friend() {
+        assert!(is_person(ANA) && is_person("@ana_b:casa.example"));
+        for other in ["@_discord_123:t2bot.io", "@telegram_9:t2bot.io", "@_irc_ana:casa.example"] {
+            assert!(!is_person(other), "{other}");
+        }
     }
 
     #[test]

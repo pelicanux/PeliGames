@@ -2,7 +2,7 @@
 //! the appearance or something of the community.
 //! Each one says its lines; this gives them their places and the focus.
 use super::{
-    FullScreen, appearance, arrange, filter,
+    FullScreen, arrange, filter,
     metrics::{HEADER, HINTS, Metrics, SECTION},
     motion::Glide,
     roll::Roll,
@@ -17,6 +17,8 @@ use std::time::Duration;
 
 pub(super) const WIDTH: f32 = 400.;
 const PADDING: f32 = 24.;
+/// How wide a line is.
+pub(super) const LINE: f32 = WIDTH - 2. * PADDING;
 const GAP: f32 = 8.;
 const SLIDE: Duration = Duration::from_millis(180);
 
@@ -77,10 +79,7 @@ impl FullScreen {
         let s = shell.read(cx);
         let named = |name: &'static str, lines| Some((name, self.text(name, cx), lines));
         let content = match &kind {
-            Kind::Appearance => {
-                let picture = self.picture.is_some();
-                named("appearance", appearance::lines(s, picture, metrics, cx))
-            }
+            Kind::Appearance => named("appearance", self.appearance_lines(s, metrics, cx)),
             Kind::Arrange => named("arrange", arrange::lines(s, cx)),
             Kind::Filter => named("filter", filter::lines(s, &self.library.filter, metrics, cx)),
             Kind::Status => named("status", self.status_lines(s, cx)),
@@ -109,7 +108,7 @@ impl FullScreen {
         }
         let shown = side.slide.value(now);
 
-        let width = metrics.px(WIDTH - 2. * PADDING);
+        let width = metrics.px(LINE);
         let mut cursor = metrics.of(GAP);
         let areas: Vec<_> = lines
             .iter()
@@ -164,7 +163,9 @@ impl FullScreen {
                     .h(view)
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
-                    .child(div().relative().w_full().h(px(cursor + metrics.of(GAP))).children(content)),
+                    .child(
+                        div().relative().w_full().h(px(cursor + metrics.of(GAP))).children(content),
+                    ),
             );
         Some(
             div()

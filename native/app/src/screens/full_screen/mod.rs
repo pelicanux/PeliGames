@@ -35,6 +35,7 @@ mod side;
 mod spotlight;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
+mod tile;
 mod titles;
 mod tools;
 mod visit;

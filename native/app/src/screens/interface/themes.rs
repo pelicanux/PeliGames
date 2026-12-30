@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::theme_sample::Lettering;
 use peligames_desktop::interface::InterfaceTheme;
 impl Shell {
     pub(super) fn interface_themes(&self, width: f32, scale: f32, cx: &mut Context<Self>) -> Div {
@@ -56,7 +57,6 @@ impl Shell {
                         ),
                     ]
                     .map(|(id, theme, hint)| {
-                        let standard = id == "standard";
                         let locked = theme != InterfaceTheme::Standard && !entitled;
                         let selected = active_theme == theme;
                         div()
@@ -99,71 +99,15 @@ impl Shell {
                                     .h(px(if width <= 760. { 90. } else { 112. }))
                                     .rounded(px(10.))
                                     .overflow_hidden()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .when(standard, |s| {
-                                        s.bg(linear_gradient(
-                                            125.,
-                                            linear_color_stop(rgb(0x0b101e), 0.),
-                                            linear_color_stop(rgb(0x182b48), 1.),
-                                        ))
-                                        .gap(px(8.))
-                                        .child(
-                                            crate::widgets::artwork::artwork("peligames.svg")
-                                            .size(px(if width <= 760. { 26. } else { 34. })),
-                                        )
-                                        .child(
-                                            div()
-                                                .font_family("Jersey 10")
-                                                .flex()
-                                                .text_size(px(if width <= 760. {
-                                                    24. * scale
-                                                } else {
-                                                    30. * scale
-                                                }))
-                                                .child("Peli")
-                                                .child(
-                                                    div()
-                                                        .text_color(rgb(palette(cx).accent))
-                                                        .child("Games"),
-                                                ),
-                                        )
-                                    })
-                                    .when(id == "hackerman", |s| {
-                                        let (size, spacing) =
-                                            if width <= 760. { (20., 1.) } else { (24., 3.) };
-                                        s.child(self.interface_samples.layer("hackerman"))
-                                            .font_family(typography::RETRO)
-                                            .text_size(px(size * scale))
-                                            .text_color(rgb(0x81b993))
-                                            .child(typography::spaced(">_ HACKERMAN", spacing))
-                                    })
-                                    .when(id == "pixel-valley", |s| {
-                                        s.child(self.interface_samples.layer("pixel-valley"))
-                                    })
-                                    .when(id == "neon-wave", |s| {
-                                        let (size, spacing, note) = if width <= 760. {
-                                            (13., 0.08, 16.)
-                                        } else {
-                                            (17., 0.15, 24.)
-                                        };
-                                        s.child(self.interface_samples.layer("neon-wave"))
-                                            .gap(px(size * 0.4 * scale))
-                                            .text_color(rgb(0xf3dbff))
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_size(px(size * scale))
-                                            .child(typography::spaced(
-                                                "NEON WAVE",
-                                                size * spacing * scale,
-                                            ))
-                                            .child(
-                                                div()
-                                                    .text_size(px(note * scale))
-                                                    .text_color(rgb(0x79d8e9))
-                                                    .child("♫"),
-                                            )
-                                    }),
+                                    .child(self.interface_samples.face(
+                                        theme,
+                                        Lettering {
+                                            small: width <= 760.,
+                                            scale,
+                                            logo: if width <= 760. { 26. } else { 34. },
+                                        },
+                                        cx,
+                                    )),
                             )
                             .child(
                                 div()

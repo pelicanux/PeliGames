@@ -1,8 +1,14 @@
 //! The panel with the themes of the launcher, its colors and what is behind the games.
-use super::{Event, FullScreen, metrics::Metrics, line::{Choice, Line}};
+use super::{
+    Event, FullScreen,
+    cards::banner_picture,
+    line::{Line, choice},
+    metrics::Metrics,
+    tile::{self, Tile},
+};
 use crate::{
     state::Shell,
-    widgets::{icons::icon_colored, palette},
+    widgets::{icons::icon_colored, palette, theme_sample::Lettering},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
@@ -22,11 +28,8 @@ const THEMES: [(&str, InterfaceTheme); 4] = [
     ("neon-wave", InterfaceTheme::NeonWave),
     ("pixel-valley", InterfaceTheme::PixelValley),
 ];
-const BACKGROUNDS: [(&str, Background); 3] = [
-    ("game", Background::Game),
-    ("theme", Background::Theme),
-    ("picture", Background::Picture),
-];
+const BACKGROUNDS: [(&str, Background); 3] =
+    [("game", Background::Game), ("theme", Background::Theme), ("picture", Background::Picture)];
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Change {
@@ -37,49 +40,105 @@ pub(crate) enum Change {
     Pick,
 }
 
-pub(super) fn lines(shell: &Shell, picture: bool, metrics: &Metrics, cx: &App) -> Vec<Line> {
-    let text = |key: &str| shell.i18n.section("full-screen", key);
-    let choice = |id: String, icon: &str, label, note, chosen| Line::Choice(Choice {
-        id: id.into(),
-        icon: icon_colored(icon, rgb(palette(cx).text)).size(metrics.px(20.)).into_any_element(),
-        label,
-        note,
-        chosen,
-        busy: None,
-    });
-    let theme = shell.active_theme();
-    let mut lines = vec![Line::Heading(text("theme"))];
-    lines.extend(THEMES.map(|(id, value)| {
-        let locked = value != InterfaceTheme::Standard && !shell.discord_entitled();
-        let note = if locked { text("members") } else { String::new() };
-        choice(format!("{THEME}{id}"), "interface-image", shell.theme_name(value), note, value == theme)
-    }));
-    let chosen = &shell.preferences.interface;
-    if theme == InterfaceTheme::Standard && !chosen.openrgb.enabled {
-        lines.push(Line::Heading(text("color")));
-        lines.push(Line::Colors(
-            Accent::ALL
-                .map(|accent| {
-                    let id = format!("{ACCENT}{}", accent.id());
-                    (id.into(), accent.color(), accent == chosen.accent)
-                })
-                .to_vec(),
-        ));
+/// `lines` with the tiles, two in each. One that is left takes a line for itself.
+fn pairs(lines: &mut Vec<Line>, tiles: impl IntoIterator<Item = Tile>) {
+    let mut tiles = tiles.into_iter();
+    loop {
+        let row: Vec<_> = tiles.by_ref().take(2).collect();
+        if row.is_empty() {
+            return;
+        }
+        lines.push(Line::Tiles(row));
     }
-    lines.push(Line::Heading(text("background")));
-    let background = shell.preferences.full_screen.background;
-    lines.extend(BACKGROUNDS.map(|(id, value)| {
-        let label = text(&format!("background_{id}"));
-        let icon = if value == Background::Game { "menu-gamepad" } else { "interface-image" };
-        choice(format!("{BACKGROUND}{id}"), icon, label, String::new(), value == background)
-    }));
-    if picture {
-        lines.push(choice(PICK.into(), "folder", text("other_picture"), String::new(), false));
-    }
-    lines
 }
 
 impl FullScreen {
+    pub(super) fn appearance_lines(&self, s: &Shell, metrics: &Metrics, cx: &App) -> Vec<Line> {
+        let text = |key: &str| s.i18n.section("full-screen", key);
+        let theme = s.active_theme();
+        let mut lines = vec![Line::Heading(text("theme"))];
+        let lettering =
+            Lettering { small: true, scale: metrics.scale * 0.9, logo: metrics.of(24.) };
+        pairs(
+            &mut lines,
+            THEMES.map(|(id, value)| Tile {
+                id: format!("{THEME}{id}").into(),
+                picture: s.interface_samples.face(value, lettering, cx).into_any_element(),
+                label: s.theme_name(value),
+                chosen: value == theme,
+                locked: value != InterfaceTheme::Standard && !s.discord_entitled(),
+            }),
+        );
+        let chosen = &s.preferences.interface;
+        if theme == InterfaceTheme::Standard && !chosen.openrgb.enabled {
+            lines.push(Line::Heading(text("color")));
+            lines.push(Line::Colors(
+                Accent::ALL
+                    .map(|accent| {
+                        let id = format!("{ACCENT}{}", accent.id());
+                        (id.into(), accent.color(), accent == chosen.accent)
+                    })
+                    .to_vec(),
+            ));
+        }
+        lines.push(Line::Heading(text("background")));
+        let background = s.preferences.full_screen.background;
+        pairs(
+            &mut lines,
+            BACKGROUNDS.map(|(id, value)| Tile {
+                id: format!("{BACKGROUND}{id}").into(),
+                picture: self.background_sample(s, value, metrics, cx),
+                label: text(&format!("background_{id}")),
+                chosen: value == background,
+                locked: false,
+            }),
+        );
+        if self.picture.is_some() {
+            lines.push(Line::Choice(choice(PICK, "folder", text("other_picture"), cx)));
+        }
+        lines
+    }
+
+    /// How the background looks now with this choice.
+    fn background_sample(
+        &self,
+        s: &Shell,
+        background: Background,
+        metrics: &Metrics,
+        cx: &App,
+    ) -> AnyElement {
+        let colors = palette(cx);
+        // What stands for a picture that there is not.
+        let nothing = |icon| {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(colors.card2)
+                .child(icon_colored(icon, rgb(colors.muted)).size(metrics.px(30.)))
+                .into_any_element()
+        };
+        match background {
+            Background::Theme => s.interface_samples.scene(s.active_theme()),
+            Background::Game => self
+                .library
+                .focused_game()
+                .and_then(|identity| s.game_index(&identity))
+                .or_else(|| (!s.games.is_empty()).then_some(0))
+                .and_then(|index| {
+                    banner_picture(s, &s.games[index], px(0.), tile::picture_size(metrics))
+                })
+                .unwrap_or_else(|| nothing("menu-gamepad")),
+            Background::Picture => match &self.picture {
+                Some(path) => {
+                    img(path.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element()
+                }
+                None => nothing("plus-circle-outline"),
+            },
+        }
+    }
+
     pub(super) fn dress(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let named = |prefix| id.strip_prefix(prefix);
         let find = |name: &str, all: &[(&str, Background)]| {

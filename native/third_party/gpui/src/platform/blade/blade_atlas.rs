@@ -133,6 +133,9 @@ impl PlatformAtlas for BladeAtlas {
                     .free_list
                     .push(texture.id.index as usize);
                 texture.destroy(&lock.gpu);
+                // What was still to be sent to it has nowhere to go.
+                lock.uploads.retain(|upload| upload.id != id);
+                lock.initializations.retain(|waiting| *waiting != id);
             } else {
                 *texture_slot = Some(texture);
             }

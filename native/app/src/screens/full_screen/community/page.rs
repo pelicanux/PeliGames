@@ -86,6 +86,18 @@ impl Page {
         self.height += metrics.of(44.);
     }
 
+    /// A line of explanation under a heading.
+    pub fn text(&mut self, text: String, metrics: &Metrics, cx: &App) {
+        let line = div()
+            .absolute()
+            .left(metrics.px(MARGIN))
+            .top(px(self.height) - metrics.px(6.))
+            .w(px(metrics.content_width()))
+            .child(note(text, metrics, cx));
+        self.still(line);
+        self.height += metrics.of(28.);
+    }
+
     /// Says why there is nothing, with what can be done about it.
     pub fn message(
         &mut self,

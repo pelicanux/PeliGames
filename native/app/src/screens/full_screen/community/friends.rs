@@ -5,7 +5,7 @@ use crate::{
     widgets::progress_outline::{Progress, progress_outline},
 };
 use peligames_desktop::{
-    matrix::{Friend, MatrixPresence, Stage},
+    matrix::{Friend, MatrixPresence, Stage, is_person},
     monitoring::normalize_search,
 };
 use std::time::Instant;
@@ -15,6 +15,9 @@ const FRIEND: &str = "full-screen-friend-";
 const PERSON: &str = "full-screen-person-";
 const COLUMNS: usize = 3;
 const CARD: f32 = 88.;
+/// The button that invites someone, and the room at its sides.
+const ADD: f32 = 52.;
+const ADD_ROOM: f32 = 18.;
 /// People shown while looking for one.
 const MOST: usize = 30;
 
@@ -60,6 +63,11 @@ pub(super) fn doing(s: &Shell, friend: &Friend) -> (String, bool) {
 }
 
 impl FullScreen {
+    /// Whether the focus is where someone is invited.
+    pub(in super::super) fn on_person_to_add(&self) -> bool {
+        self.library.nav.current().is_some_and(|target| target.id.starts_with(PERSON))
+    }
+
     pub(super) fn press_person(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         if id == YOU {
             self.open_side(Kind::Status, cx);
@@ -162,50 +170,97 @@ impl FullScreen {
         let stage = |user: &str| friends.iter().find(|friend| friend.user == user).map(|f| f.stage);
         let query = normalize_search(written.trim());
         let names = &s.community.session.names;
+        let fits = |user: &str| {
+            user != me
+                && is_person(user)
+                && !s.community.session.ignored.iter().any(|ignored| ignored == user)
+                && matches!(stage(user), None | Some(Stage::Asked))
+        };
         let mut people: Vec<_> = names
             .iter()
             .filter(|(user, name)| {
                 normalize_search(name).contains(&query) || normalize_search(user).contains(&query)
             })
+            .filter(|(user, _)| fits(user))
             .map(|(user, _)| user.clone())
             .collect();
         people.sort_by_cached_key(|user| name_of(s, user).to_lowercase());
         people.truncate(MOST);
         if let Some(account) = account(&written)
             && !people.contains(&account)
+            && fits(&account)
         {
             people.insert(0, account);
         }
-        people.retain(|user| {
-            user != me
-                && !s.community.session.ignored.contains(user)
-                && matches!(stage(user), None | Some(Stage::Asked))
-        });
         if people.is_empty() {
             page.message("nobody_found", None, self, metrics, cx);
             return;
         }
-        let card = |user: String| {
-            let line = match stage(&user) {
-                Some(_) => self.text("invite_sent", cx),
-                None => user.clone(),
-            };
+        page.heading(self.text("invite_someone", cx), metrics);
+        page.text(self.text("only_matrix", cx), metrics, cx);
+        let areas = page.grid(people.len(), COLUMNS, |_| metrics.of(CARD), metrics);
+        for (user, area) in people.into_iter().zip(areas) {
+            needs.people.push(user.clone());
+            let invited = stage(&user).is_some();
             let face = Face {
                 name: name_of(s, &user),
-                line,
+                line: if invited { self.text("invite_sent", cx) } else { user.clone() },
                 presence: None,
                 calls: false,
-                since: s.community.friends.waiting_since(&user),
-                user,
+                since: None,
+                user: user.clone(),
             };
-            // Who was already invited opens as the others that wait.
-            let prefix = if stage(&face.user).is_some() { FRIEND } else { PERSON };
-            (format!("{prefix}{}", face.user).into(), face)
-        };
-        page.heading(self.text("invite_someone", cx), metrics);
-        self.cards(s, page, people.into_iter().map(card).collect(), needs, metrics, cx);
+            let card = self.person_card(s, face, metrics, cx);
+            if invited {
+                // It opens as the others that wait.
+                page.put(format!("{FRIEND}{user}"), "people", area, RADIUS, card);
+                continue;
+            }
+            // Only the button invites, for a press on the card not to do it by accident.
+            let place = |area: Bounds<Pixels>, element: Div| {
+                let place = div().absolute().left(area.left()).top(area.top());
+                place.w(area.size.width).h(area.size.height).child(element)
+            };
+            page.still(place(area, card.pr(metrics.px(ADD + 2. * ADD_ROOM))));
+            let side = metrics.px(ADD);
+            let button = Bounds::new(
+                point(
+                    area.right() - side - metrics.px(ADD_ROOM),
+                    area.top() + (area.size.height - side) / 2.,
+                ),
+                size(side, side),
+            );
+            let since = s.community.friends.waiting_since(&user);
+            page.put(
+                format!("{PERSON}{user}"),
+                "people",
+                button,
+                12.,
+                self.add_face(since, metrics, cx),
+            );
+        }
         // The letters of the controller cover the end of the list.
         page.height += metrics.of(420.);
+    }
+
+    /// The button that invites someone, with the wait around it.
+    fn add_face(&self, since: Option<Instant>, metrics: &Metrics, cx: &App) -> Div {
+        let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(metrics.px(12.))
+            .border_1()
+            .border_color(accent.opacity(0.6))
+            .bg(accent.opacity(0.16))
+            .child(icon_colored("community-add", accent).size(metrics.px(24.)))
+            .children(since.map(|since| {
+                progress_outline(Progress::Unknown { since }, metrics.px(12.), accent, self.reduced)
+            }))
     }
 
     fn cards(
