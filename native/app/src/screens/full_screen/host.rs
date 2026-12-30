@@ -115,6 +115,7 @@ impl Shell {
             Event::OpenAddons(game) => self.visit_game(game, cx, Self::open_game_addons),
             Event::Community(ask) => self.answer_community(ask.clone(), cx),
             Event::Dress(change) => self.dress_full_screen(*change, window, cx),
+            Event::Join => self.activate_navigation(crate::navigation::Route::Membership.into(), cx),
             Event::Arrange(change) => {
                 change.apply(&mut self.preferences.full_screen);
                 self.save_preferences(cx);

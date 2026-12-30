@@ -2,6 +2,7 @@
 mod accounts;
 pub(crate) mod backend;
 pub(crate) mod discord_panel;
+mod invitation;
 mod options;
 use crate::{
     state::Shell,

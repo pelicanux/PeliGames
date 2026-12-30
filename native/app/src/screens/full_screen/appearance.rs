@@ -20,6 +20,7 @@ use peligames_desktop::{
 const THEME: &str = "full-screen-theme-";
 const ACCENT: &str = "full-screen-accent-";
 const BACKGROUND: &str = "full-screen-background-";
+pub(super) const JOIN: &str = "full-screen-join";
 const PICK: &str = "full-screen-pick-picture";
 
 const THEMES: [(&str, InterfaceTheme); 6] = [
@@ -54,6 +55,12 @@ fn pairs(lines: &mut Vec<Line>, tiles: impl IntoIterator<Item = Tile>) {
     }
 }
 
+/// The way to become a member, for who sees what only members have.
+pub(super) fn invitation(s: &Shell, cx: &App) -> Option<Line> {
+    let label = || s.i18n.section("social", "card_join");
+    (!s.discord_entitled()).then(|| Line::Choice(choice(JOIN, "youtube", label(), cx)))
+}
+
 impl FullScreen {
     pub(super) fn appearance_lines(&self, s: &Shell, metrics: &Metrics, cx: &App) -> Vec<Line> {
         let text = |key: &str| s.i18n.section("full-screen", key);
@@ -71,6 +78,7 @@ impl FullScreen {
                 locked: value != InterfaceTheme::Standard && !s.discord_entitled(),
             }),
         );
+        lines.extend(invitation(s, cx));
         let chosen = &s.preferences.interface;
         if theme == InterfaceTheme::Standard && !chosen.openrgb.enabled {
             lines.push(Line::Heading(text("color")));

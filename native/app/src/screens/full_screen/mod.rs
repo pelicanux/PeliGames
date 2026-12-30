@@ -87,6 +87,8 @@ pub(crate) enum Event {
     /// The titles of the top.
     Arrange(arrange::Change),
     Dress(appearance::Change),
+    /// Opens the page where a membership is chosen.
+    Join,
     Community(community::Ask),
     Sound(Tone),
     ToggleSounds,

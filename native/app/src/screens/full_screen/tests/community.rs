@@ -167,7 +167,10 @@ fn a_member_turns_the_look_of_the_card_with_the_controller(cx: &mut TestAppConte
     let (mut mode, _) = friends("community-card", cx);
     click(mode.cx, "full-screen-you");
     assert!(!mode.shows("full-screen-card-name"), "only for the members");
+    click(mode.cx, "full-screen-join");
+    assert!(mode.cx.opened_url().is_some_and(|page| page.ends_with("/join")));
     mode.change(|shell, _| made_up::entitle(shell, "youtube"));
+    assert!(!mode.shows("full-screen-join"));
     for part in [
         "full-screen-card-name",
         "full-screen-card-frame",

@@ -15,6 +15,10 @@ impl Shell {
     .child(div().text_size(px(15.*scale)).font_weight(FontWeight::SEMIBOLD).child(self.connection_text("ui-discord-connection","benefit_verification")))
     .child(copy(cx,self.connection_text("ui-discord-connection","a_youtube_membership_role_or_a_server_boost_may_unlock_launcher_benefits"),13.*scale))
     .child(self.connection_info("connection-heart",self.connection_text("ui-discord-connection",if entitled{"eligibility_confirmed"}else if c.connected{"no_confirmed_benefit"}else{"connect_to_check"}),self.connection_text("ui-discord-connection",match c.benefit.as_deref(){_ if c.connected && !c.in_server=>"join_the_community_server_to_check_your_benefits",Some("owner") if entitled=>"community_owner",Some("youtube") if entitled=>"youtube_member",Some("booster") if entitled=>"server_booster",_=>if c.connected{"if_your_roles_have_changed_use_check_again_after_synchronization"}else{"sign_in_with_the_account_holding_your_server_roles"}}),cx))
+    .when(!entitled, |d| {
+        let look = crate::screens::social::Look::of(scale, cx);
+        d.child(div().flex().mt(px(10.)).child(self.member_join("connections", look, cx)))
+    })
     .when(entitled, |d| d.child(crate::widgets::supporter_badge::supporter_badge(cx, self.i18n.section("ui-matrix-supporter-badge", "supporter_channel_member_or_discord_server_booster"), scale)))
     .when(c.expires.is_some(),|d|d.child(self.connection_info("connection-calendar",self.connection_text("ui-discord-connection","verification_valid_until"),peligames_desktop::connections::verification_date(c.expires.unwrap(),&self.preferences.language),cx)))
     .when(c.offline,|s|s.child(copy(cx,self.connection_text("ui-discord-connection","online_validation_unavailable_showing_the_last_saved_verification"),13.*scale)))

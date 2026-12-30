@@ -2,7 +2,6 @@
 //! here.
 use super::{cards::Shown, crt};
 use crate::{
-    navigation::{NavDestination, Route, SettingsPage},
     screens::social::{Look, Member, member_row},
     state::Shell,
     widgets::{
@@ -144,23 +143,12 @@ impl Shell {
     fn card_state(&self, member: bool, look: Look, cx: &Context<Self>) -> Div {
         let s = self;
         if !member {
-            let join = look
-                .button("card-join", "youtube", look.text(s, "card_join"), true)
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.activate_navigation(Route::Membership.into(), cx);
-                }));
-            let connect = look
-                .button("card-discord", "discord", look.text(s, "card_connect"), false)
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.close_matrix_settings(cx);
-                    s.activate_navigation(NavDestination::Settings(SettingsPage::Connections), cx);
-                }));
             return div()
                 .flex()
                 .flex_col()
                 .gap(look.px(9.))
                 .child(look.note(look.text(s, "card_exclusive")))
-                .child(look.row(8.).child(join).child(connect));
+                .child(s.member_invitation("card", look, cx));
         }
         let line = |text: String| look.row(8.).relative().child(look.note(text).min_w_0());
         match &s.community.cards.shown {

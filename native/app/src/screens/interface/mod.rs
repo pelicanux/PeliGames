@@ -11,7 +11,7 @@ pub(crate) mod steam;
 pub(crate) mod tests;
 mod themes;
 use crate::{
-    navigation::{Route, SettingsPage},
+    screens::social::Look,
     state::Shell,
     widgets::{
         icons::{icon, icon_colored},
@@ -142,37 +142,20 @@ impl Shell {
                     .child(copy(cx, description, 13. * scale)),
             )
     }
-    fn exclusive_notice(&self, themes: bool, cx: &mut Context<Self>) -> Div {
+    /// What is only for the members, and how to become one.
+    fn exclusive_notice(&self, text: &str, place: &str, cx: &mut Context<Self>) -> Div {
+        let look = Look::of(self.preferences.scale, cx);
         div()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(4.))
+            .justify_between()
+            .gap(px(12.))
             .mb(px(16.))
             .text_size(px(13. * self.preferences.scale))
             .text_color(rgb(palette(cx).tones.soft))
-            .child(self.pref_text(if themes {
-                "exclusiveThemesBeforeLink"
-            } else {
-                "exclusiveEffectsBeforeLink"
-            }))
-            .child(
-                div()
-                    .id(if themes {
-                        "themes-connections"
-                    } else {
-                        "effects-connections"
-                    })
-                    .underline()
-                    .cursor_pointer()
-                    .child(self.pref_text("connections"))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.settings_page = SettingsPage::Connections;
-                        s.connections.tab = peligames_desktop::connections::Service::Discord;
-                        s.navigate(Route::Settings, cx);
-                    })),
-            )
-            .child(self.pref_text("exclusiveEffectsAfterLink"))
+            .child(self.pref_text(text))
+            .child(self.member_invitation(place, look, cx))
     }
     pub fn interface_screen(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let scale = self.preferences.scale;

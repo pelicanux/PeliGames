@@ -226,15 +226,12 @@ impl Shell {
                 self.hub.banner_since = Instant::now();
             }
             Action::Visit(index) => {
-                if index == 1 {
-                    self.navigate(Route::Community, cx);
-                } else {
-                    cx.open_url(match index {
-                        0 => "https://discord.gg/78XSB9bHst",
-                        2 => "https://livepix.gg/thepelicano",
-                        3 => "https://www.youtube.com/channel/UCFIlXC40NGGN1LTNtqXS_xw/join",
-                        _ => "https://github.com/pelicanux/PeliGames/issues",
-                    });
+                match index {
+                    0 => cx.open_url("https://discord.gg/78XSB9bHst"),
+                    1 => self.navigate(Route::Community, cx),
+                    2 => self.activate_navigation(Route::Donate.into(), cx),
+                    3 => self.activate_navigation(Route::Membership.into(), cx),
+                    _ => cx.open_url("https://github.com/pelicanux/PeliGames/issues"),
                 }
             }
             Action::Boost => cx.open_url("https://discord.gg/78XSB9bHst"),

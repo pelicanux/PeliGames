@@ -6,7 +6,7 @@ mod timeline;
 pub use state::*;
 
 use super::crt::*;
-use crate::{state::Shell, widgets::icons::icon};
+use crate::{screens::social::Look, state::Shell, widgets::icons::icon};
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::{PREMIUM_ROOM, ROOM};
 
@@ -200,6 +200,10 @@ impl Shell {
                                 .text_color(rgb(CRT_TEXT))
                                 .child(body_text),
                         )
+                        .when(!entitled && !checking, |d| {
+                            let look = Look::over_chat(scale, cx);
+                            d.child(self.member_invitation("matrix-premium", look, cx))
+                        })
                         .when(entitled && !checking, |d| {
                             d.child(
                                 div()

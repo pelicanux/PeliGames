@@ -1,7 +1,10 @@
 //! The panel of a friend, with what can be done together, and the one with the status of the
 //! person.
 use super::{
-    super::line::{Choice, Line, choice},
+    super::{
+        appearance,
+        line::{Choice, Line, choice},
+    },
     *,
 };
 use crate::screens::{
@@ -186,6 +189,7 @@ impl FullScreen {
             }));
         } else {
             lines.push(Line::Text(s.i18n.section("social", "card_only_members")));
+            lines.extend(appearance::invitation(s, cx));
         }
         lines
     }

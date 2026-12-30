@@ -31,7 +31,7 @@ impl Shell {
                         self.theme_name(active_theme),
                     )),
             )
-            .when(!entitled, |s| s.child(self.exclusive_notice(true, cx)))
+            .when(!entitled, |s| s.child(self.exclusive_notice("exclusiveThemes", "themes", cx)))
             .child(
                 div().flex().flex_wrap().gap(px(gap)).children(
                     [

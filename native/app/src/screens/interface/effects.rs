@@ -20,7 +20,7 @@ impl Shell {
                 self.pref_text("launchEffectHint"),
                 scale,
             ))
-            .when(!entitled, |s| s.child(self.exclusive_notice(false, cx)))
+            .when(!entitled, |s| s.child(self.exclusive_notice("exclusiveEffects", "effects", cx)))
             .child(
                 div().flex().flex_wrap().gap(px(12.)).children(
                     [

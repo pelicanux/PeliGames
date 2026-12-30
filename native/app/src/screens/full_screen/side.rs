@@ -56,6 +56,10 @@ impl FullScreen {
     }
 
     pub(super) fn confirm_in_side(&mut self, id: &SharedString, cx: &mut Context<Self>) -> bool {
+        if id == super::appearance::JOIN {
+            cx.emit(super::Event::Join);
+            return true;
+        }
         match self.side.as_ref().map(|side| side.kind.clone()) {
             Some(Kind::Arrange) => self.arrange(id, cx),
             Some(Kind::Filter) => self.filter(id),

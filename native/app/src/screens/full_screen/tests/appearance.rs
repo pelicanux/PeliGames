@@ -16,6 +16,8 @@ fn colors_and_background_change_at_once_and_are_remembered(cx: &mut TestAppConte
     let mut games = games(6, 2);
     games[0].banner_url = Some(banner.to_string_lossy().into_owned());
     let mut mode = Mode::open("full-screen-appearance", games, cx);
+    // Without the way to become a member, the backgrounds are seen at once.
+    mode.change(|shell, _| crate::screens::community::made_up::entitle(shell, "youtube"));
     assert!(mode.shows("spotlight-PeliGames:/fixture/0"));
     click(mode.cx, "full-screen-appearance");
     assert!(mode.shows(PANEL));
@@ -51,6 +53,7 @@ fn a_theme_of_the_members_says_so_and_stays_closed_to_the_others(cx: &mut TestAp
     click(mode.cx, "full-screen-appearance");
     click(mode.cx, "full-screen-theme-hackerman");
     assert!(mode.shows("full-screen-notice"));
+    assert!(mode.shows("full-screen-join"));
     let theme = mode.shell.read_with(mode.cx, |shell, _| shell.active_theme());
     assert_eq!(theme, InterfaceTheme::Standard);
 }
