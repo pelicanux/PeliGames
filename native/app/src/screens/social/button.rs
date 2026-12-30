@@ -1,6 +1,7 @@
 //! The round button that opens the community. It floats in the corner where the panel comes from,
-//! which is not the one of the dock.
+//! which is not the one of the dock. The library has it in its toolbar instead.
 use super::{parts::Name, *};
+use crate::navigation::Route;
 
 const SIDE: f32 = 52.;
 const INSET: f32 = 22.;
@@ -13,14 +14,15 @@ impl Shell {
     pub(crate) fn community_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let covered = self.community.settings.settings_modal.is_some()
             || self.community.channels.channel_settings_modal.is_some();
-        if self.social.read(cx).is_open() || covered {
+        let in_toolbar = matches!(self.route, Route::Library | Route::Install);
+        if self.social.read(cx).is_open() || covered || in_toolbar {
             return None;
         }
         let look = Look::of(self.preferences.scale, cx);
         let (accent, dock) = (look.accent, self.dock_position());
         let name = look.text(self, "title");
         let bottom = if dock == Position::Bottom { OVER_DOCK } else { INSET };
-        let chat = matches!(self.route, crate::navigation::Route::Community);
+        let chat = matches!(self.route, Route::Community);
         let bottom = bottom + if chat { OVER_CHAT } else { 0. };
         let glow = |strength: f32| {
             vec![BoxShadow {

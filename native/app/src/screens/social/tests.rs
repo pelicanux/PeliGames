@@ -374,10 +374,16 @@ fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_button_floats_on_the_side_without_the_dock(cx: &mut TestAppContext) {
+fn the_button_is_in_the_toolbar_or_on_the_side_without_the_dock(cx: &mut TestAppContext) {
     let mut window = window("social-button", cx);
     let button = window.cx.debug_bounds("social").unwrap();
-    assert!(button.left() > px(1100.) && button.top() > px(700.));
+    assert!(button.left() > px(1100.) && button.top() < px(150.), "in the toolbar");
+    window.shell.update(window.cx, |shell, cx| {
+        shell.navigate(crate::navigation::Route::Settings, cx);
+    });
+    window.cx.run_until_parked();
+    let button = window.cx.debug_bounds("social").unwrap();
+    assert!(button.left() > px(1100.) && button.top() > px(700.), "over the other pages");
     window.shell.update(window.cx, |shell, cx| {
         made_up::entitle(shell, "owner");
         shell.preferences.dock.position = Position::Right;

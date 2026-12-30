@@ -141,6 +141,7 @@ impl Shell {
             "locate-library" => self.open_library_recovery(window, cx),
             "rescan-library" => self.rescan_library(cx),
             "library-add" => self.navigate(Route::Install, cx),
+            "library-community" => self.toggle_social(window, cx),
             "library-grid" | "library-list" => {
                 self.preferences.library_list = id == "library-list";
                 self.clear_cover();
@@ -465,6 +466,18 @@ impl Shell {
                         .border_color(add_accent.opacity(0.3))
                         .when(neon::active(cx), neon::primary)
                         .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::Install, cx))),
+                    )
+                    .child(
+                        self.toolbar_control(
+                            "library-community",
+                            "matrix-people",
+                            None,
+                            self.i18n.section("social", "title"),
+                            small,
+                            cx,
+                        )
+                        .debug_selector(|| "social".into())
+                        .on_click(cx.listener(|s, _, window, cx| s.toggle_social(window, cx))),
                     ),
             )
     }
