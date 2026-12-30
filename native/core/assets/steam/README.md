@@ -7,6 +7,6 @@
 - `icon.png`: square icon of the list of games.
 
 The icon is the one of the program (`native/app/assets/shell/peligames-icon.svg`)
-at 256 × 256. The others are pixel art: the play with the pelican in the label of
-a cartridge, alone or in a shelf with others, and the name in the Jersey 10
-typeface. Enlarge them only by whole numbers and without smoothing.
+at 256 × 256. In the others a cartridge, alone or in a shelf with others, and the
+name in the Jersey 10 typeface are pixel art, already enlarged; the disc with the
+play and the pelican is smooth, so draw it again for another size.

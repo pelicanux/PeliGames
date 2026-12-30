@@ -62,7 +62,7 @@ mod tests {
     fn every_picture_is_read_in_its_size() {
         for art in ARTS {
             assert_eq!(GenericArt::from_source(art.source), Some(art));
-            assert_eq!(art.picture(false).unwrap().dimensions(), (320, 480));
+            assert_eq!(art.picture(false).unwrap().dimensions(), (640, 960));
             assert_eq!(art.picture(true).unwrap().dimensions(), (1280, 600));
         }
         assert_eq!(GenericArt::from_source("/home/jogador/capa.png"), None);
