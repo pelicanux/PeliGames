@@ -1,9 +1,7 @@
 //! The games played last, in a row that slides. The chosen one is bigger than its neighbours,
 //! which stand on the same line, and is always whole on the screen.
-use super::{
-    metrics::{MARGIN, Metrics},
-    motion::Glide,
-};
+use super::metrics::{MARGIN, Metrics};
+use crate::widgets::glide::Glide;
 use gpui::{Bounds, Pixels, SharedString, Size, point, px, size};
 use std::time::{Duration, Instant};
 
@@ -162,7 +160,10 @@ mod tests {
                 for chosen in 0..count {
                     let area = |index| strip.area(index, chosen as f32, strip.slide(chosen));
                     let big = area(chosen);
-                    assert_eq!(big.size, chosen_size(&Metrics::new(size(px(screen.0), px(screen.1)))));
+                    assert_eq!(
+                        big.size,
+                        chosen_size(&Metrics::new(size(px(screen.0), px(screen.1))))
+                    );
                     assert!(f32::from(big.left()) >= strip.left, "{screen:?} {chosen}/{count}");
                     assert!(f32::from(big.right()) <= strip.left + strip.view + 0.5);
                     for index in (0..count).filter(|index| *index != chosen) {

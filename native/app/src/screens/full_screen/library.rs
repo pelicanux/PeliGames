@@ -1,11 +1,11 @@
 //! The library over the whole screen: what was played last and every game.
 use super::{
-    FullScreen, bar, filter,
+    FullScreen, bar,
     cards::banner_picture,
     carousel::{self, Carousel, Strip, TURN},
+    filter,
     layout::{Layout, TOOLS},
     metrics::{CONTROL, HEADER, MARGIN, Metrics, SECTION},
-    motion::Glide,
     parts::Button,
     spotlight::Spotlight,
     titles, tools,
@@ -14,6 +14,7 @@ use crate::{
     screens::library::{artwork, model},
     widgets::{
         focus_nav::{FocusNav, Target},
+        glide::Glide,
         icons::loading_ring,
         palette,
     },
@@ -143,7 +144,8 @@ impl Library {
         {
             self.nav.remember(open.clone());
         }
-        let around = titles.into_iter().chain([bar::target(metrics)]).chain(bar::end_targets(metrics));
+        let around =
+            titles.into_iter().chain([bar::target(metrics)]).chain(bar::end_targets(metrics));
         self.nav.sync(places.into_iter().chain(around).collect());
         if self.nav.current() != before.as_ref() {
             // What the shell lifts is the focus of the last frame.
@@ -187,8 +189,7 @@ impl FullScreen {
         let query = self.search.query(cx);
         let games = s.games_under(&title, &self.library.filter, &query);
         let whole = title == Title::Games && self.library.filter == filter::ALL && query.is_empty();
-        let recents =
-            if whole { model::recent_from_filtered(&s.games, &games) } else { vec![] };
+        let recents = if whole { model::recent_from_filtered(&s.games, &games) } else { vec![] };
         let reduced = s.preferences.reduce_motion;
         let layout = Layout::new(metrics, recents.len(), games.len());
         let id = |group: &str, game: usize| {
@@ -209,8 +210,10 @@ impl FullScreen {
                 Some(Target { id: id.clone(), group: RECENTS, area })
             })
             .collect();
-        targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| {
-            Target { id: id(COVERS, game), group: COVERS, area }
+        targets.extend(games.iter().zip(&layout.covers).map(|(&game, &area)| Target {
+            id: id(COVERS, game),
+            group: COVERS,
+            area,
         }));
         // The last ones, for the focus not to start there.
         let places = targets.iter().cloned().chain(tools::targets(&title, metrics)).collect();
@@ -273,7 +276,9 @@ impl FullScreen {
             .child(self.tools(name, games.len(), metrics, cx))
             .children(headings.into_iter().flatten())
             .children(games.is_empty().then(|| self.nothing_found(&title, &query, metrics, cx)))
-            .children(cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)))
+            .children(
+                cards.into_iter().map(|card| self.game_card(card, layout.name_height, metrics, cx)),
+            )
             .children(self.card_layer(metrics, window, cx).into_iter().flatten());
         let list = div()
             .id("full-screen-library")
@@ -294,14 +299,7 @@ impl FullScreen {
                 cx.notify();
             }))
             .child(content);
-        Some(
-            div()
-                .absolute()
-                .size_full()
-                .child(spotlight)
-                .child(list)
-                .into_any_element(),
-        )
+        Some(div().absolute().size_full().child(spotlight).child(list).into_any_element())
     }
 
     /// Why there is no game under a title.
@@ -330,17 +328,10 @@ impl FullScreen {
     ) -> AnyElement {
         let width = 480_f32.min(metrics.content_width() / metrics.scale);
         let area = Bounds::new(
-            point(
-                px((metrics.width - metrics.of(width)) / 2.),
-                px(metrics.height / 2.),
-            ),
+            point(px((metrics.width - metrics.of(width)) / 2.), px(metrics.height / 2.)),
             size(metrics.px(width), metrics.px(CONTROL)),
         );
-        let target = Target {
-            id: ADD_GAMES.into(),
-            group: "empty",
-            area,
-        };
+        let target = Target { id: ADD_GAMES.into(), group: "empty", area };
         // While it looks, nothing takes the focus that the first game will have.
         let targets = if searching { vec![] } else { vec![target, bar::target(metrics)] };
         self.library.nav.sync(targets);
@@ -354,10 +345,8 @@ impl FullScreen {
             };
             self.button(button, metrics, cx)
         });
-        let reduced = self
-            .shell
-            .upgrade()
-            .is_some_and(|shell| shell.read(cx).preferences.reduce_motion);
+        let reduced =
+            self.shell.upgrade().is_some_and(|shell| shell.read(cx).preferences.reduce_motion);
         div()
             .debug_selector(move || {
                 let state = if searching { "searching" } else { "empty" };
@@ -375,9 +364,7 @@ impl FullScreen {
                     .items_center()
                     .gap(metrics.px(16.))
                     .text_size(metrics.px(SECTION))
-                    .when(searching, |d| {
-                        d.child(loading_ring(cx, metrics.px(40.), reduced))
-                    })
+                    .when(searching, |d| d.child(loading_ring(cx, metrics.px(40.), reduced)))
                     .child(self.text(if searching { "searching" } else { "empty" }, cx)),
             )
             .children(button)

@@ -7,7 +7,6 @@ use super::{
     library::{COVERS, RECENTS},
     lift::ROOM,
     metrics::Metrics,
-    motion::Glide,
 };
 use crate::{
     screens::library::{
@@ -17,6 +16,7 @@ use crate::{
     },
     widgets::{
         focus_nav::{FocusNav, Target},
+        glide::Glide,
         palette,
     },
 };
@@ -163,15 +163,14 @@ impl FullScreen {
             .bg(rgb(palette(cx).background))
             .opacity(0.55 * turn)
             .when(!leaving, |d| {
-                d.occlude().on_click(cx.listener(|s, _, _, cx| s.run(super::input::Command::Back, cx)))
+                d.occlude()
+                    .on_click(cx.listener(|s, _, _, cx| s.run(super::input::Command::Back, cx)))
             });
         let drawing = canvas(
             move |_, window, cx| {
                 cover.sharp(window, cx);
-                let loaded = Faces {
-                    front: picture.sharp(window, cx),
-                    back: picture.blurred(window, cx),
-                };
+                let loaded =
+                    Faces { front: picture.sharp(window, cx), back: picture.blurred(window, cx) };
                 *faces.borrow_mut() = loaded.clone();
                 loaded
             },

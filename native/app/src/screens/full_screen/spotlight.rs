@@ -1,5 +1,6 @@
 //! The picture of the game in focus behind the library.
-use super::{carousel::TURN, metrics::Metrics, motion::Glide};
+use super::{carousel::TURN, metrics::Metrics};
+use crate::widgets::glide::Glide;
 use gpui::{prelude::*, *};
 use std::time::Instant;
 
@@ -53,11 +54,8 @@ impl Spotlight {
         let (width, height) = (f32::from(shape.width), f32::from(shape.height));
         let scale = (metrics.width / width).max(metrics.height / height);
         let (width, height) = (width * scale, height * scale);
-        div()
-            .absolute()
-            .inset_0()
-            .overflow_hidden()
-            .children(self.layers.iter().filter_map(|(id, light)| {
+        div().absolute().inset_0().overflow_hidden().children(self.layers.iter().filter_map(
+            |(id, light)| {
                 let selector = format!("spotlight-{id}");
                 Some(
                     div()
@@ -70,7 +68,8 @@ impl Spotlight {
                         .opacity(light.value(now) * STRENGTH)
                         .child(picture(id)?),
                 )
-            }))
+            },
+        ))
     }
 }
 

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 /// frames were drawn, and slows down without a long tail: close to the end, a slow movement would
 /// advance in steps of a whole pixel.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Glide {
+pub(crate) struct Glide {
     from: f32,
     to: f32,
     start: Option<(Instant, Duration)>,

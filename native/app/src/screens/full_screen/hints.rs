@@ -5,7 +5,7 @@ use super::{
     metrics::{BODY, HINTS, MARGIN, Metrics, SMALL},
     pad::Glyph,
 };
-use crate::widgets::palette;
+use crate::widgets::{dialog::backdrop_blur, palette};
 use gpui::{prelude::*, *};
 
 /// A key and its action, as keys of the texts of the mode.
@@ -60,6 +60,9 @@ impl FullScreen {
             .w_full()
             .h(metrics.px(HINTS))
             .px(metrics.px(MARGIN - ROOM))
+            // What is behind does not mix with the texts.
+            .backdrop_blur(backdrop_blur(cx))
+            .bg(Hsla::from(rgb(palette(cx).background)).opacity(0.45))
             .border_t_1()
             .border_color(palette(cx).line)
     }

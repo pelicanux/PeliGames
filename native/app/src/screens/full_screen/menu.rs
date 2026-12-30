@@ -3,7 +3,6 @@
 use super::{
     Event, FullScreen,
     metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
-    motion::Glide,
     parts::RADIUS,
     roll::Roll,
 };
@@ -12,6 +11,7 @@ use crate::{
     state::Shell,
     widgets::{
         focus_nav::{FocusNav, Target},
+        glide::Glide,
         palette,
     },
 };
@@ -175,9 +175,8 @@ impl FullScreen {
             return true;
         }
         let shortcuts = self.menu.as_ref().is_some_and(|menu| menu.shortcuts.is_some());
-        let choice = rows(shell.read(cx), shortcuts, self.visiting)
-            .into_iter()
-            .find_map(|row| match row {
+        let choice =
+            rows(shell.read(cx), shortcuts, self.visiting).into_iter().find_map(|row| match row {
                 Row::Item(item) if item.id == id => Some(item.choice),
                 _ => None,
             });
@@ -241,7 +240,8 @@ impl FullScreen {
             point(metrics.px(PADDING), px(cursor)),
             size(px(width), metrics.px(CONTROL)),
         );
-        let last = exit.iter().map(|item| Target { id: item.id.clone(), group: "menu", area: after });
+        let last =
+            exit.iter().map(|item| Target { id: item.id.clone(), group: "menu", area: after });
         menu.nav().sync(targets.chain(last).collect());
         // In the mode the panel also goes under the name at the top.
         let header = (metrics.px(HEADER) - top).max(metrics.px(GAP * 2.));

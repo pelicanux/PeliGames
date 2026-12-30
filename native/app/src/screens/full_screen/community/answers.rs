@@ -52,29 +52,16 @@ impl Shell {
 
     fn load_community(&mut self, cx: &mut Context<Self>) {
         let needs = self.full_screen.read(cx).community.needs.clone();
-        self.fetch_matrix_avatars(needs.people, cx);
-        for picture in needs.pictures {
-            self.fetch_matrix_picture(picture, false, cx);
-        }
-        self.community.media.keep_whole(needs.whole.as_deref(), &mut self.retired_images);
-        if let Some(picture) = needs.whole {
-            self.fetch_matrix_picture(picture, true, cx);
-        }
-        self.show_thumbnails(needs.files, cx);
-        self.wish_posts(needs.posts, cx);
+        self.bring_community(needs, cx);
     }
 
     /// Ends the step of the screen that asked for `change`, now that it was done.
     fn gallery_changed(&mut self, change: GalleryChange, cx: &mut Context<Self>) {
-        let said = match change {
-            GalleryChange::Post { .. } => Some("posted"),
-            GalleryChange::Delete { .. } => Some("post_deleted"),
-            GalleryChange::Report { .. } => Some("post_reported"),
-            _ => None,
-        };
+        self.tell_gallery_change(&change, cx);
         self.full_screen.update(cx, |screen, cx| {
             match change {
                 GalleryChange::Comment { .. } => screen.community.comment.clear(),
+                GalleryChange::Edit { .. } => screen.community.edit = None,
                 GalleryChange::Post { .. } => {
                     screen.side = None;
                     screen.community.draft = None;
@@ -87,9 +74,5 @@ impl Shell {
             }
             cx.notify();
         });
-        if let Some(said) = said {
-            let message = self.i18n.section("full-screen", said);
-            self.push_notice("info", None, message, None, cx);
-        }
     }
 }

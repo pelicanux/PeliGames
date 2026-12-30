@@ -7,7 +7,7 @@ use super::{
     },
     *,
 };
-use crate::screens::{community::gallery::Work, library::model};
+use crate::screens::community::gallery::Work;
 
 const PICTURE: &str = "full-screen-picture-";
 const CAPTION: &str = "full-screen-caption";
@@ -130,42 +130,24 @@ impl FullScreen {
         let game = |id: String, icon, label: String, chosen| {
             Line::Choice(Choice { chosen, ..choice(id, icon, label, cx) })
         };
-        lines.extend(self.games_to_say(s).into_iter().enumerate().map(|(index, name)| {
-            let chosen = draft.game.as_ref() == Some(&name);
-            game(format!("{GAME}{index}"), "menu-gamepad", name, chosen)
-        }));
+        lines.extend(s.games_of_picture(&draft.picture).into_iter().enumerate().map(
+            |(index, name)| {
+                let chosen = draft.game.as_ref() == Some(&name);
+                game(format!("{GAME}{index}"), "menu-gamepad", name, chosen)
+            },
+        ));
         lines.push(game(NO_GAME.into(), "close", text("no_game"), draft.game.is_none()));
         Some(lines)
-    }
-
-    /// The game of the picture, when it is known, and the ones that were played last.
-    fn games_to_say(&self, s: &Shell) -> Vec<String> {
-        let shot = self.community.draft.as_ref().and_then(|draft| {
-            let shots = s.community.gallery.screenshots.as_ref()?;
-            let shot = shots.iter().find(|shot| shot.path == draft.picture)?;
-            let app = shot.steam_app.as_ref()?;
-            s.games.iter().find(|game| game.info.app_id.as_ref() == Some(app))
-        });
-        let all: Vec<_> = (0..s.games.len()).collect();
-        let recent = model::recent_from_filtered(&s.games, &all);
-        let recent = recent.into_iter().map(|index| &s.games[index]);
-        let mut names = vec![];
-        for game in shot.into_iter().chain(recent) {
-            if !names.contains(&game.info.name) {
-                names.push(game.info.name.clone());
-            }
-        }
-        names
     }
 
     pub(in super::super) fn confirm_compose(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let Some(shell) = self.shell.upgrade() else {
             return false;
         };
-        let games = self.games_to_say(shell.read(cx));
         let Some(draft) = &mut self.community.draft else {
             return false;
         };
+        let games = shell.read(cx).games_of_picture(&draft.picture);
         match id {
             CAPTION => {
                 let caption = draft.caption.clone();

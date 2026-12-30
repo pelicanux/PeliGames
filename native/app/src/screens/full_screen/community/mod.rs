@@ -24,12 +24,15 @@ use super::{
 };
 use crate::{
     navigation::Route,
-    screens::community::{gallery::GalleryChange, media::avatar_tile},
+    screens::community::{
+        gallery::{GalleryChange, Needs},
+        media::avatar_tile,
+    },
     state::Shell,
     widgets::{icons::icon_colored, palette},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::{full_screen::Title, matrix::chat::now_ms};
+use peligames_desktop::full_screen::Title;
 use std::path::PathBuf;
 
 pub(super) const MATRIX: &str = "full-screen-community-matrix";
@@ -72,19 +75,17 @@ pub(super) struct Community {
     /// What was pressed once and only happens when pressed again.
     sure: Option<SharedString>,
     needs: Needs,
+    /// The comment of the person whose choices are open, and what is written to replace it.
+    picked: Option<String>,
+    edit: Option<Edit>,
     /// A step was just opened, and its first thing takes the focus as soon as there is one.
     entering: bool,
 }
 
-/// What was drawn last and is not in memory yet, for the shell to look for.
-#[derive(Clone, Default, PartialEq)]
-struct Needs {
-    people: Vec<String>,
-    pictures: Vec<String>,
-    /// The picture of the open post, as it was sent.
-    whole: Option<String>,
-    files: Vec<PathBuf>,
-    posts: usize,
+/// A comment that is being written again.
+struct Edit {
+    comment: String,
+    text: String,
 }
 
 impl Community {
@@ -96,6 +97,11 @@ impl Community {
                 }
             }
             Purpose::Comment => self.comment = text,
+            Purpose::Edit => {
+                if let Some(edit) = &mut self.edit {
+                    edit.text = text;
+                }
+            }
             Purpose::Games | Purpose::People => {}
         }
     }
@@ -103,7 +109,14 @@ impl Community {
     /// Forgets what belongs to a panel that is about to open.
     pub fn open_panel(&mut self) {
         self.sure = None;
+        self.picked = None;
+        self.edit = None;
         self.comment.clear();
+    }
+
+    /// The comment stays as it was.
+    pub fn leave_edit(&mut self) {
+        self.edit = None;
     }
 
     /// Whether `id` was already pressed. The first time only asks for the second.
@@ -298,18 +311,6 @@ fn avatar(s: &Shell, user: &str, side: f32, metrics: &Metrics, cx: &App) -> Div 
     let side = metrics.of(side);
     let (border, ink) = (rgb(colors.border).into(), rgb(0xffffff).into());
     avatar_tile(picture, &name_of(s, user), side, side / 2., border, ink, side * 0.36)
-}
-
-/// How long ago something was sent, in few letters.
-fn age(s: &Shell, sent_ms: i64) -> String {
-    let minutes = (now_ms() - sent_ms).max(0) / 60_000;
-    let (key, count) = match minutes {
-        0 => ("just_now", 0),
-        1..60 => ("minutes_ago", minutes),
-        60..1440 => ("hours_ago", minutes / 60),
-        _ => ("days_ago", minutes / 1440),
-    };
-    s.i18n.section("full-screen", key).replace("{n}", &count.to_string())
 }
 
 /// A line of small and quiet text.

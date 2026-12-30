@@ -8,6 +8,7 @@ use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub(crate) const HEIGHT: f32 = 44.;
 const FULL_SCREEN: &str = "enter-full-screen";
+pub(crate) const SOCIAL: &str = "social";
 // Modern theme: modern.css 32–35, 235–239; dimensions from titlebarControls.css.
 fn chrome(
     shell: &Shell,
@@ -27,6 +28,7 @@ fn chrome(
     let update_tip = updater.tip(&shell.i18n, &shell.preferences.language);
     let labels = |s: &Shell| match id {
         "update" => update_tip.clone(),
+        SOCIAL => s.i18n.section("social", "title"),
         "credits" => s.i18n.section("credits", "button"),
         "quick-settings" => s.i18n.section("settings", "title"),
         "notifications" => s.i18n.section("ui-notification-center", "notifications"),
@@ -41,6 +43,7 @@ fn chrome(
         id == "update" && update_available && download.is_none()
     };
     let selected = match id {
+        SOCIAL => shell.social.read(cx).is_open(),
         "quick-settings" => shell.titlebar_settings_selected(),
         "notifications" => shell.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell),
         _ => false,
@@ -219,6 +222,7 @@ fn chrome(
                     "maximize" => w.zoom_window(),
                     "close" => w.remove_window(),
                     FULL_SCREEN => s.toggle_full_screen(w, cx),
+                    SOCIAL => s.toggle_social(w, cx),
                     _ => s.activate_chrome(id, w, cx),
                 }
                 cx.stop_propagation();
@@ -234,6 +238,7 @@ fn chrome(
                 "maximize" => window.zoom_window(),
                 "close" => window.remove_window(),
                 FULL_SCREEN => s.toggle_full_screen(window, cx),
+                SOCIAL => s.toggle_social(window, cx),
                 "update" | "credits" | "quick-settings" | "notifications" => {
                     s.activate_chrome(id, window, cx)
                 }
@@ -382,6 +387,14 @@ impl Shell {
                             .border_1()
                             .border_color(colors.line)
                             .bg(colors.card)
+                            .child(chrome(
+                                self,
+                                SOCIAL,
+                                "matrix-people",
+                                false,
+                                self.chrome_hover == Some(SOCIAL),
+                                cx,
+                            ))
                             .child(chrome(
                                 self,
                                 "update",

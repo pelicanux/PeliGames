@@ -3,7 +3,7 @@ use super::channels::CommunityRoom;
 use crate::state::Shell;
 use peligames_desktop::matrix::{
     CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
-    RoomInfo, RoomNews, Signal,
+    ROOM, RoomInfo, RoomNews, Signal,
     chat::{GALLERY_ROOM_TYPE, now_ms},
 };
 
@@ -99,7 +99,7 @@ fn message(id: &str, sender: &str, minutes: i64) -> ChatMessage {
 /// Opens the room of the posts, with one of each of `posts`: who, what and the game. The first is
 /// the newest and has a like of Ana and a comment of Bruno.
 pub fn open_gallery(shell: &mut Shell, posts: &[(&str, &str, Option<&str>)]) {
-    add_room(shell, GALLERY, "Prints dos jogos", Some(GALLERY_ROOM_TYPE));
+    add_room(shell, GALLERY, "Social Post", Some(GALLERY_ROOM_TYPE));
     let room = shell.community.channels.rooms.get_mut(GALLERY).unwrap();
     for (index, (sender, caption, game)) in posts.iter().enumerate() {
         let mut post = message(&format!("$post{index}"), sender, 5 + index as i64 * 95);
@@ -112,10 +112,24 @@ pub fn open_gallery(shell: &mut Shell, posts: &[(&str, &str, Option<&str>)]) {
         }
         room.messages.push(post);
     }
-    let mut comment = message("$comment", "bruno", 2);
-    comment.body = "Que lugar lindo!".into();
+    comment(shell, "bruno", "Que lugar lindo!");
+}
+
+/// `sender` says something about the first post.
+pub fn comment(shell: &mut Shell, sender: &str, text: &str) {
+    let id = if sender == "bruno" { "$comment".into() } else { format!("$comment-{sender}") };
+    let mut comment = message(&id, sender, 2);
+    comment.body = text.into();
     comment.reply_to = Some("$post0".into());
-    room.messages.push(comment);
+    shell.community.channels.rooms.get_mut(GALLERY).unwrap().messages.push(comment);
+}
+
+/// Everyone is in the main room of the community, with an account of the bridge to Discord.
+pub fn gather(shell: &mut Shell) {
+    add_room(shell, ROOM, "PeliGames", None);
+    let room = shell.community.channels.rooms.get_mut(ROOM).unwrap();
+    let names = ["jogador", "ana", "bruno", "clara", "davi", "elisa", "fabio", "_discord_42"];
+    room.members.extend(names.map(user));
 }
 
 /// `name` is in the call of the friendship.

@@ -4,11 +4,11 @@
 use super::{
     FullScreen, arrange, filter,
     metrics::{HEADER, HINTS, Metrics, SECTION},
-    motion::Glide,
     roll::Roll,
 };
 use crate::widgets::{
     focus_nav::{FocusNav, Target},
+    glide::Glide,
     palette,
 };
 use gpui::{prelude::*, *};

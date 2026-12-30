@@ -298,3 +298,30 @@ fn the_letters_on_the_screen_have_capitals(cx: &mut TestAppContext) {
     write(&[case, a], "AaAaAAa");
     write(&["full-screen-hint-capitals", a], "AaAaAAaA");
 }
+
+#[gpui::test]
+fn an_own_comment_is_written_again_and_deleted(cx: &mut TestAppContext) {
+    let (mut mode, asked) = open("community-edit", cx);
+    mode.change(|shell, _| {
+        made_up::open_gallery(shell, &[("ana", "Bela vista", None)]);
+        made_up::comment(shell, "jogador", "Onde");
+    });
+    mode.press("down enter");
+    click(mode.cx, "full-screen-said-$comment-jogador");
+    click(mode.cx, "full-screen-comment-edit");
+    mode.cx.simulate_input("?");
+    mode.press("enter");
+    let comment = String::from("$comment-jogador");
+    let edit = GalleryChange::Edit { comment: comment.clone(), text: "Onde?".into() };
+    assert_eq!(asked.borrow().last(), Some(&Ask::Change(edit)));
+
+    let before = asked.borrow().len();
+    if !mode.shows("full-screen-comment-delete") {
+        click(mode.cx, "full-screen-said-$comment-jogador");
+    }
+    click(mode.cx, "full-screen-comment-delete");
+    assert_eq!(asked.borrow().len(), before, "the first time only asks");
+    click(mode.cx, "full-screen-comment-delete");
+    let delete = GalleryChange::Delete { post: comment };
+    assert_eq!(asked.borrow().last(), Some(&Ask::Change(delete)));
+}

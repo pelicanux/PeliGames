@@ -1,0 +1,59 @@
+//! What the shell does for the panel of the community.
+use super::*;
+use crate::navigation::Route;
+use peligames_desktop::matrix::ROOM;
+
+pub(crate) fn attach(cx: &mut Context<Shell>) -> Entity<Social> {
+    let shell = cx.weak_entity();
+    let social = cx.new(|cx| Social::new(shell, cx));
+    cx.subscribe(&social, |shell, _, event, cx| shell.answer_social(event.clone(), cx)).detach();
+    social
+}
+
+impl Shell {
+    pub(crate) fn toggle_social(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reduced = self.preferences.reduce_motion;
+        self.hints.close();
+        self.social.update(cx, |social, cx| {
+            let open = !social.is_open();
+            social.still = reduced;
+            social.turn(open, cx);
+            if open {
+                window.focus(&social.focus);
+            }
+        });
+        cx.notify();
+    }
+
+    fn answer_social(&mut self, event: Event, cx: &mut Context<Self>) {
+        match event {
+            Event::Opened => {
+                self.ensure_matrix_active(cx);
+                self.community.gallery.forget_wish();
+                if self.community.channels.rooms.get(ROOM).is_some_and(|room| room.info.joined) {
+                    self.refresh_room_members(ROOM.into(), cx);
+                }
+                self.bring_social(cx);
+            }
+            Event::Load => self.bring_social(cx),
+            Event::Like(post) => self.toggle_like(post, cx),
+            Event::Change(change) => {
+                let asked = change.clone();
+                let done = move |shell: &mut Self, cx: &mut Context<Self>| {
+                    shell.tell_gallery_change(&asked, cx);
+                    shell.social.update(cx, |social, cx| social.changed(&asked, cx));
+                };
+                self.change_gallery(change, done, cx);
+            }
+            Event::Connect => {
+                self.social.update(cx, |social, cx| social.close(cx));
+                self.navigate(Route::Community, cx);
+            }
+        }
+    }
+
+    fn bring_social(&mut self, cx: &mut Context<Self>) {
+        let needs = self.social.read(cx).needs.clone();
+        self.bring_community(needs, cx);
+    }
+}

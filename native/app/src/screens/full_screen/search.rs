@@ -35,6 +35,8 @@ pub(super) enum Purpose {
     People,
     Caption,
     Comment,
+    /// A comment that was already sent.
+    Edit,
 }
 
 impl Purpose {
@@ -53,7 +55,7 @@ impl Purpose {
             Self::Games => "search_games",
             Self::People => "search_people",
             Self::Caption => "write_caption",
-            Self::Comment => "write_comment",
+            Self::Comment | Self::Edit => "write_comment",
         }
     }
 
@@ -64,6 +66,7 @@ impl Purpose {
             Self::People => "see_people",
             Self::Caption => "done",
             Self::Comment => "send",
+            Self::Edit => "save",
         }
     }
 
@@ -71,7 +74,7 @@ impl Purpose {
         let more: &[&str] = match self {
             Self::Games => &[],
             Self::People => &[SIGNS],
-            Self::Caption | Self::Comment => &[ACCENTS, SIGNS],
+            Self::Caption | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
         };
         LETTERS.iter().chain(more).copied().collect()
     }
@@ -209,6 +212,10 @@ impl FullScreen {
                 self.keep_text(cx);
                 self.send_comment(cx);
             }
+            Purpose::Edit => {
+                self.keep_text(cx);
+                self.send_edit(cx);
+            }
         }
     }
 
@@ -227,6 +234,9 @@ impl FullScreen {
     pub(super) fn stop_writing(&mut self) -> bool {
         let writing = self.search.letters.take().is_some() || self.search.typing;
         self.search.typing = false;
+        if writing && self.search.purpose == Purpose::Edit {
+            self.community.leave_edit();
+        }
         if writing && !self.search.purpose.searches() {
             self.search.reset();
         }

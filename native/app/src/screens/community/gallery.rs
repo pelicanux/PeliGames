@@ -1,10 +1,11 @@
 //! The pictures of games that the community posts, with their likes and comments. They are the
 //! messages of one of its rooms: a like is a reaction and a comment is a reply.
 use super::{channels::CommunityRoom, media::decode_render_image};
-use crate::state::Shell;
+use crate::{screens::library::model, state::Shell};
 use gpui::*;
 use peligames_desktop::matrix::{
     ChannelKind, ChatMessage, ROOM,
+    chat::now_ms,
     gallery::{Screenshot, screenshots, thumbnail},
 };
 use std::{
@@ -58,6 +59,11 @@ pub enum GalleryChange {
         post: String,
         text: String,
     },
+    /// Writes a comment of the person again.
+    Edit {
+        comment: String,
+        text: String,
+    },
     Delete {
         post: String,
     },
@@ -71,11 +77,22 @@ impl GalleryChange {
         match self {
             Self::Create | Self::Join => Work::Open,
             Self::Post { .. } => Work::Post,
-            Self::Comment { .. } => Work::Comment,
+            Self::Comment { .. } | Self::Edit { .. } => Work::Comment,
             Self::Delete { .. } => Work::Delete,
             Self::Report { .. } => Work::Report,
         }
     }
+}
+
+/// What a screen shows of the community and may not be in memory yet.
+#[derive(Clone, Default, PartialEq)]
+pub struct Needs {
+    pub people: Vec<String>,
+    pub pictures: Vec<String>,
+    /// The picture of the open post, as it was sent.
+    pub whole: Option<String>,
+    pub files: Vec<PathBuf>,
+    pub posts: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -199,6 +216,52 @@ impl Shell {
         messages
             .filter(|m| m.reply_to.as_deref() == Some(post) && !ignored.contains(&m.sender))
             .collect()
+    }
+
+    /// Looks for what a screen of the community needs.
+    pub fn bring_community(&mut self, needs: Needs, cx: &mut Context<Self>) {
+        self.fetch_matrix_avatars(needs.people, cx);
+        for picture in needs.pictures {
+            self.fetch_matrix_picture(picture, false, cx);
+        }
+        self.community.media.keep_whole(needs.whole.as_deref(), &mut self.retired_images);
+        if let Some(picture) = needs.whole {
+            self.fetch_matrix_picture(picture, true, cx);
+        }
+        self.show_thumbnails(needs.files, cx);
+        self.wish_posts(needs.posts, cx);
+    }
+
+    /// The names of the games that `picture` may be of: its own, when it is known, and then the
+    /// ones that were played last.
+    pub fn games_of_picture(&self, picture: &Path) -> Vec<String> {
+        let shots = self.community.gallery.screenshots.iter().flatten();
+        let app = shots.filter(|shot| shot.path == picture).find_map(|s| s.steam_app.as_ref());
+        let own = app.and_then(|app| {
+            self.games.iter().find(|game| game.info.app_id.as_ref() == Some(app))
+        });
+        let all: Vec<_> = (0..self.games.len()).collect();
+        let recent = model::recent_from_filtered(&self.games, &all);
+        let recent = recent.into_iter().map(|index| &self.games[index]);
+        let mut names = vec![];
+        for game in own.into_iter().chain(recent) {
+            if !names.contains(&game.info.name) {
+                names.push(game.info.name.clone());
+            }
+        }
+        names
+    }
+
+    /// How long ago something was sent, in few letters.
+    pub fn time_since(&self, sent_ms: i64) -> String {
+        let minutes = (now_ms() - sent_ms).max(0) / 60_000;
+        let (key, count) = match minutes {
+            0 => ("just_now", 0),
+            1..60 => ("minutes_ago", minutes),
+            60..1440 => ("hours_ago", minutes / 60),
+            _ => ("days_ago", minutes / 1440),
+        };
+        self.i18n.section("full-screen", key).replace("{n}", &count.to_string())
     }
 
     /// Asks for older posts until there are `count`.
@@ -330,6 +393,18 @@ impl Shell {
         self.community.gallery.likes = likes;
     }
 
+    /// Says what was done when the screen does not show it by itself.
+    pub fn tell_gallery_change(&mut self, change: &GalleryChange, cx: &mut Context<Self>) {
+        let said = match change {
+            GalleryChange::Post { .. } => "posted",
+            GalleryChange::Delete { .. } => "post_deleted",
+            GalleryChange::Report { .. } => "post_reported",
+            _ => return,
+        };
+        let message = self.i18n.section("full-screen", said);
+        self.push_notice("info", None, message, None, cx);
+    }
+
     fn gallery_failed(&mut self, error: String, cx: &mut Context<Self>) {
         let title = self.i18n.section("full-screen", "posts");
         self.push_notice("error", Some(&title), error, None, cx);
@@ -378,6 +453,9 @@ impl Shell {
                         GalleryChange::Comment { post, text } => host
                             .matrix_send_message(&room, &text, Some(post), false, false)
                             .map(drop),
+                        GalleryChange::Edit { comment, text } => {
+                            host.matrix_edit_message(&room, &comment, &text, false).map(drop)
+                        }
                         GalleryChange::Delete { post } => {
                             host.matrix_redact_event(&room, &post, None)
                         }

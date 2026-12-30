@@ -24,7 +24,6 @@ mod lift;
 mod line;
 mod menu;
 mod metrics;
-mod motion;
 mod notice;
 mod options;
 mod pad;

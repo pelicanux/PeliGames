@@ -8,6 +8,7 @@ pub(crate) mod details;
 pub(crate) mod disks;
 pub(crate) mod dock;
 pub(crate) mod full_screen;
+pub(crate) mod social;
 pub(crate) mod hub;
 mod install;
 pub(crate) mod installation;
@@ -182,6 +183,10 @@ impl Render for Shell {
                         }
                     }
                     if s.cancel_launch_teleport(cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if s.social.update(cx, |social, cx| social.step_back(cx)) {
                         cx.stop_propagation();
                         return;
                     }
@@ -409,6 +414,7 @@ impl Render for Shell {
             .children(self.disks_editor_layer(window, cx))
             .children(self.disks_confirm_layer(window, cx))
             .children(self.disks_result_layer(window, cx))
+            .children((!visiting).then(|| self.social.clone()))
             .children(self.discord_panel_layer(window, cx))
             .children(self.matrix_stream_dock_layer(window, cx))
             .children(self.launch_teleport_layer(library::launch_message::Stage::window(self.preferences.scale), window, cx))

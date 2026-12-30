@@ -15,6 +15,8 @@ use crate::{
 const LIKE: &str = "full-screen-like";
 const COMMENT: &str = "full-screen-comment";
 const SAID: &str = "full-screen-said-";
+const EDIT: &str = "full-screen-comment-edit";
+const ERASE: &str = "full-screen-comment-delete";
 const DELETE: &str = "full-screen-post-delete";
 const REPORT: &str = "full-screen-post-report";
 
@@ -48,7 +50,7 @@ impl FullScreen {
     ) -> Option<(String, Vec<Line>)> {
         let post = post(s, id)?;
         let text = |key: &str| self.text(key, cx);
-        let about = [post.game.clone(), Some(age(s, post.sent_ms))];
+        let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let mut lines = vec![Line::Heading(about.join(" · "))];
         lines.extend(post.caption.clone().map(Line::Text));
@@ -69,20 +71,39 @@ impl FullScreen {
         if !comments.is_empty() {
             lines.push(Line::Heading(format!("{} · {}", text("comments"), comments.len())));
         }
-        lines.extend(comments.into_iter().map(|comment| Line::Said {
-            id: format!("{SAID}{}", comment.id).into(),
-            who: format!("{} · {}", name_of(s, &comment.sender), age(s, comment.ts)),
-            text: comment.body.clone(),
-        }));
+        let sure = |id: &str| self.community.sure.as_ref().is_some_and(|sure| sure == id);
+        for comment in comments {
+            let id = SharedString::from(format!("{SAID}{}", comment.id));
+            if let Some(edit) = self.community.edit.as_ref().filter(|e| e.comment == comment.id) {
+                lines.push(Line::Field {
+                    id: EDIT.into(),
+                    purpose: Purpose::Edit,
+                    text: edit.text.clone(),
+                    busy: gallery.working(&Work::Comment),
+                });
+                continue;
+            }
+            let who = [name_of(s, &comment.sender), s.time_since(comment.ts)];
+            let edited = comment.edited.then(|| text("edited"));
+            let who: Vec<_> = who.into_iter().chain(edited).collect();
+            lines.push(Line::Said { id, who: who.join(" · "), text: comment.body.clone() });
+            if self.community.picked.as_ref() == Some(&comment.id) {
+                let label = if sure(ERASE) { "sure_delete_comment" } else { "delete_comment" };
+                lines.push(Line::Choice(choice(EDIT, "library-edit", text("edit_comment"), cx)));
+                lines.push(Line::Choice(Choice {
+                    busy: gallery.working(&Work::Delete),
+                    ..choice(ERASE, "library-trash", text(label), cx)
+                }));
+            }
+        }
         lines.push(Line::Heading(String::new()));
         let mine = s.community.session.user_id.as_deref() == Some(&post.author);
-        let (id, icon, label, sure, work) = if mine {
+        let (id, icon, label, asked, work) = if mine {
             (DELETE, "library-trash", "delete_post", "sure_delete_post", Work::Delete)
         } else {
             (REPORT, "runner-warning", "report_post", "sure_report_post", Work::Report)
         };
-        let label =
-            if self.community.sure.as_ref().is_some_and(|sure| sure == id) { sure } else { label };
+        let label = if sure(id) { asked } else { label };
         let line = choice(id, icon, text(label), cx);
         lines.push(Line::Choice(Choice { busy: gallery.working(&work), ..line }));
         Some((name_of(s, &post.author), lines))
@@ -101,13 +122,61 @@ impl FullScreen {
                 self.begin_writing(Purpose::Comment, text, cx);
                 return true;
             }
-            DELETE | REPORT if !self.community.is_sure(id) => return true,
+            EDIT => {
+                self.edit_comment(cx);
+                return true;
+            }
+            DELETE | REPORT | ERASE if !self.community.is_sure(id) => return true,
+            ERASE => match self.community.picked.take() {
+                Some(post) => GalleryChange::Delete { post },
+                None => return false,
+            },
             DELETE => GalleryChange::Delete { post },
             REPORT => GalleryChange::Report { post },
-            _ => return false,
+            id => return self.pick_comment(id, cx),
         };
         cx.emit(Event::Community(Ask::Change(change)));
         true
+    }
+
+    /// Opens or closes the choices of a comment of the person.
+    fn pick_comment(&mut self, id: &str, cx: &App) -> bool {
+        let Some((id, shell)) = id.strip_prefix(SAID).zip(self.shell.upgrade()) else {
+            return false;
+        };
+        let post = self.open_post().unwrap_or_default();
+        let s = shell.read(cx);
+        let me = s.community.session.user_id.as_deref();
+        let mine = s.comments(&post).iter().any(|c| c.id == id && Some(c.sender.as_str()) == me);
+        if mine {
+            let open = self.community.picked.as_deref() == Some(id);
+            self.community.picked = (!open).then(|| id.to_owned());
+            self.community.sure = None;
+        }
+        mine
+    }
+
+    fn edit_comment(&mut self, cx: &mut Context<Self>) {
+        let post = self.open_post().unwrap_or_default();
+        let picked = self.community.picked.take();
+        if let Some((comment, shell)) = picked.zip(self.shell.upgrade()) {
+            let comments = shell.read(cx).comments(&post);
+            let body = comments.iter().find(|c| c.id == comment).map(|c| c.body.clone());
+            self.community.edit = body.map(|text| Edit { comment, text });
+        }
+        if let Some(edit) = &self.community.edit {
+            let text = edit.text.clone();
+            self.begin_writing(Purpose::Edit, text, cx);
+        }
+    }
+
+    pub(in super::super) fn send_edit(&mut self, cx: &mut Context<Self>) {
+        if let Some(Edit { comment, text }) = self.community.edit.as_ref()
+            && !text.is_empty()
+        {
+            let change = GalleryChange::Edit { comment: comment.clone(), text: text.clone() };
+            cx.emit(Event::Community(Ask::Change(change)));
+        }
     }
 
     pub(in super::super) fn send_comment(&mut self, cx: &mut Context<Self>) {

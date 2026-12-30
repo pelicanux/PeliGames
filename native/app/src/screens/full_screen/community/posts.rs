@@ -145,7 +145,7 @@ impl FullScreen {
         let colors = palette(cx);
         let picture = near.then(|| s.community.media.picture(&post.picture).cloned()).flatten();
         let muted = Hsla::from(rgb(colors.muted));
-        let about = [post.game.clone(), Some(age(s, post.sent_ms))];
+        let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let [caption, comment] = lines;
         let line = |text: String| {
