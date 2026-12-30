@@ -1,6 +1,7 @@
 //! The titles at the top, which the person chooses, and the games that each one shows.
 use super::{
     FullScreen, bar,
+    input::Command,
     metrics::{HEADER, MARGIN, Metrics, SECTION},
     parts::RADIUS,
 };
@@ -153,8 +154,22 @@ impl FullScreen {
                 self.title(id(&title), name, lit, chosen, metrics, cx)
             })
             .collect();
-        let side = |key| several.then(|| self.mark(key, metrics, cx)).flatten();
-        row.children(side("key_q"))
+        let mut side = |key: &'static str, backwards| {
+            let mark = several.then(|| self.mark(key, metrics, cx)).flatten()?;
+            let turn = Command::Title { backwards };
+            Some(
+                div()
+                    .id(key)
+                    .flex_shrink_0()
+                    .debug_selector(move || format!("full-screen-{key}"))
+                    .cursor_pointer()
+                    .hover(|d| d.opacity(0.7))
+                    .child(mark)
+                    .on_click(cx.listener(move |s, _, _, cx| s.command(turn, cx))),
+            )
+        };
+        let (before, after) = (side("key_q", true), side("key_e", false));
+        row.children(before)
             .child(
                 div()
                     .id("full-screen-titles")
@@ -169,7 +184,7 @@ impl FullScreen {
                     .track_scroll(&self.library.titles)
                     .children(names),
             )
-            .children(side("key_e"))
+            .children(after)
     }
 
     fn title(

@@ -36,6 +36,14 @@ impl FullScreen {
         }
     }
 
+    /// A command that came from something that is pressed on the screen.
+    pub(super) fn command(&mut self, command: Command, cx: &mut Context<Self>) {
+        let writing = self.search.typing && self.menu.is_none();
+        if !(writing && self.key_while_typing(Some(command), cx)) {
+            self.run(command, cx);
+        }
+    }
+
     pub(super) fn run(&mut self, command: Command, cx: &mut Context<Self>) {
         if self.launching {
             if command == Command::Back {
@@ -75,6 +83,7 @@ impl FullScreen {
                 }
                 self.sound(Tone::Back, cx);
             }
+            Command::Title { .. } if self.search.letters.is_some() => self.turn_case(cx),
             Command::Title { backwards } => self.turn_title(backwards, cx),
             Command::Favorite if self.search.letters.is_some() => self.erase_letter(cx),
             Command::Favorite if self.like_chosen_post(cx) => self.sound(Tone::Confirm, cx),

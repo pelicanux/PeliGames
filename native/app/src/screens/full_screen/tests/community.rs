@@ -1,6 +1,5 @@
 //! The community in the mode: friends, their panel, the posts and what is written.
 use super::*;
-use gpui::{Modifiers, point, px};
 use crate::screens::{
     appimage::tests::click,
     community::{
@@ -10,8 +9,9 @@ use crate::screens::{
     },
     full_screen::{Event, community::Ask},
 };
+use gpui::{Modifiers, point, px};
 use peligames_desktop::{
-    gamepad::{Button, Direction},
+    gamepad::{Button, Direction, Signal},
     matrix::Stage,
 };
 use std::{cell::RefCell, rc::Rc};
@@ -210,7 +210,7 @@ fn posts_are_liked_and_commented(cx: &mut TestAppContext) {
     assert_eq!(asked.borrow()[..], [Ask::Change(sent)]);
     assert!(mode.shows("full-screen-side-post"), "the panel stays");
     mode.press("escape");
-    mode.press("right enter");
+    mode.press("down enter");
     assert!(mode.shows("full-screen-post-delete"), "the post is of the person");
 }
 
@@ -236,4 +236,65 @@ fn a_picture_is_chosen_described_and_posted(cx: &mut TestAppContext) {
     assert_eq!(asked.borrow()[..], [Ask::Change(post)]);
     mode.settle();
     assert!(!mode.shows("full-screen-side-new_post") && !mode.shows("full-screen-picture-0"));
+}
+
+#[gpui::test]
+fn the_mouse_likes_comments_and_presses_the_hints(cx: &mut TestAppContext) {
+    let (mut mode, asked) = open("community-mouse", cx);
+    mode.change(|shell, _| {
+        made_up::open_gallery(shell, &[("ana", "Vista", None), ("jogador", "Outra", None)]);
+    });
+    let area = |mode: &mut Mode, id| mode.cx.debug_bounds(id).unwrap();
+    let first = area(&mut mode, "full-screen-post-$post0");
+    let second = area(&mut mode, "full-screen-post-$post1");
+    assert!(second.top() > first.bottom() && second.left() == first.left(), "one under the other");
+
+    asked.borrow_mut().clear();
+    click(mode.cx, "full-screen-like-$post0");
+    assert_eq!(asked.borrow()[..], [Ask::Like("$post0".into())]);
+    assert!(!mode.shows("full-screen-side-post"), "the card under it is not pressed too");
+    click(mode.cx, "full-screen-comment-$post0");
+    assert!(mode.shows("full-screen-side-post"));
+    mode.cx.simulate_input("lindo");
+    asked.borrow_mut().clear();
+    click(mode.cx, "full-screen-hint-send");
+    let sent = GalleryChange::Comment { post: "$post0".into(), text: "lindo".into() };
+    assert_eq!(asked.borrow()[..], [Ask::Change(sent)]);
+    click(mode.cx, "full-screen-hint-close");
+    assert!(!mode.shows("full-screen-side-post"));
+
+    click(mode.cx, "full-screen-hint-options");
+    assert!(mode.shows("full-screen-options"));
+    click(mode.cx, "full-screen-hint-close");
+    assert!(!mode.shows("full-screen-options"));
+    click(mode.cx, "full-screen-key_q");
+    assert!(!mode.shows("full-screen-community"), "it went to the title before");
+    click(mode.cx, "full-screen-key_e");
+    assert!(mode.shows("full-screen-community"));
+}
+
+#[gpui::test]
+fn the_letters_on_the_screen_have_capitals(cx: &mut TestAppContext) {
+    let (mut mode, _) = open("community-capitals", cx);
+    mode.change(|shell, _| made_up::open_gallery(shell, &[("ana", "Vista", None)]));
+    mode.press("down");
+    mode.connect(&["Pad"]);
+    mode.signal(Signal::Press(Button::South));
+    mode.signal(Signal::Release(Button::South));
+    mode.wait(400);
+    click(mode.cx, "full-screen-comment");
+    let mut write = |keys: &[&'static str], written: &str| {
+        for key in keys {
+            click(mode.cx, key);
+        }
+        let text =
+            mode.shell.read_with(mode.cx, |shell, cx| shell.full_screen.read(cx).search.query(cx));
+        assert_eq!(text, written);
+    };
+    let (a, case) = ("full-screen-letter-a", "full-screen-letter-case");
+    write(&[a, a], "Aa");
+    write(&[case, a, a], "AaAa");
+    write(&[case, case, a, a], "AaAaAA");
+    write(&[case, a], "AaAaAAa");
+    write(&["full-screen-hint-capitals", a], "AaAaAAaA");
 }

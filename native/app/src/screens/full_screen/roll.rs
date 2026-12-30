@@ -16,7 +16,9 @@ impl Roll {
             return;
         };
         let (top, bottom) = (f32::from(target.area.top()), f32::from(target.area.bottom()));
-        let margin = f32::from(target.area.size.height) / 2.;
+        let height = f32::from(target.area.size.height);
+        // Part of what is beside it, as long as all of it fits.
+        let margin = (height / 2.).min((view - height) / 2.).max(0.);
         let offset = -f32::from(self.scroll.offset().y);
         let offset = offset.min(top - margin).max(bottom + margin - view).max(0.);
         self.scroll.set_offset(point(px(0.), px(-offset)));

@@ -16,14 +16,17 @@ pub(super) struct Page {
     pieces: Vec<Piece>,
     /// What cannot be in focus.
     still: Vec<AnyElement>,
+    /// What the mouse can press inside a piece, which the focus does not go to.
+    spots: Vec<(SharedString, Bounds<Pixels>, AnyElement)>,
     pub height: f32,
 }
 
 const GAP: f32 = 16.;
+const COLUMN_GAP: f32 = 24.;
 
 impl Page {
     pub fn new(metrics: &Metrics) -> Self {
-        Self { pieces: vec![], still: vec![], height: metrics.of(TOOLS) }
+        Self { pieces: vec![], still: vec![], spots: vec![], height: metrics.of(TOOLS) }
     }
 
     pub fn put(
@@ -36,6 +39,10 @@ impl Page {
     ) {
         let target = Target { id: id.into(), group, area };
         self.pieces.push(Piece { target, radius, face: face.into_any_element() });
+    }
+
+    pub fn spot(&mut self, id: String, area: Bounds<Pixels>, face: impl IntoElement) {
+        self.spots.push((id.into(), area, face.into_any_element()));
     }
 
     /// Something that is only seen, already in its place.
@@ -72,6 +79,17 @@ impl Page {
             Bounds::new(point(px(left), px(top)), size(px(width), px(height)))
         };
         (0..count).map(place).collect()
+    }
+
+    /// The place of something in the column in the middle, under what is already there.
+    pub fn column(&mut self, width: f32, height: f32, metrics: &Metrics) -> Bounds<Pixels> {
+        let width = metrics.of(width).min(metrics.content_width());
+        let place = Bounds::new(
+            point(px((metrics.width - width) / 2.), px(self.height)),
+            size(px(width), metrics.px(height)),
+        );
+        self.height += metrics.of(height + COLUMN_GAP);
+        place
     }
 
     pub fn heading(&mut self, label: String, metrics: &Metrics) {
@@ -141,11 +159,32 @@ impl Page {
         metrics: &Metrics,
         cx: &mut Context<FullScreen>,
     ) -> Vec<AnyElement> {
+        let accent = Hsla::from(rgb(palette(cx).accent));
         let pieces = self.pieces.into_iter().map(|Piece { target, radius, face }| {
             let lit = !screen.covered() && screen.library.nav.is(&target.id);
             let piece = screen.target(target.id, target.area, lit, radius, face, metrics, cx);
             piece.into_any_element()
         });
-        self.still.into_iter().chain(pieces).collect()
+        let mut drawn: Vec<_> = self.still.into_iter().chain(pieces).collect();
+        drawn.extend(self.spots.into_iter().map(|(id, area, face)| {
+            let (pressed, selector) = (id.clone(), id.to_string());
+            div()
+                .id(id)
+                .debug_selector(move || selector)
+                .occlude()
+                .absolute()
+                .left(area.left())
+                .top(area.top())
+                .w(area.size.width)
+                .h(area.size.height)
+                .rounded(metrics.px(8.))
+                .cursor_pointer()
+                .hover(|d| d.bg(accent.opacity(0.14)))
+                .active(|d| d.bg(accent.opacity(0.26)))
+                .child(face)
+                .on_click(cx.listener(move |s, _, _, cx| s.press_spot(&pressed, cx)))
+                .into_any_element()
+        }));
+        drawn
     }
 }

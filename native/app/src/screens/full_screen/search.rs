@@ -20,6 +20,7 @@ const SIGNS: &str = "@:._-,!?";
 const PREFIX: &str = "full-screen-letter-";
 const SPACE: &str = "full-screen-letter-space";
 const ERASE: &str = "full-screen-letter-erase";
+const CASE: &str = "full-screen-letter-case";
 const DONE: &str = "full-screen-letter-done";
 const KEY: f32 = 52.;
 const GAP: f32 = 8.;
@@ -39,6 +40,11 @@ pub(super) enum Purpose {
 impl Purpose {
     fn searches(self) -> bool {
         matches!(self, Self::Games | Self::People)
+    }
+
+    /// A search finds the same with small and capital letters.
+    pub fn has_capitals(self) -> bool {
+        !self.searches()
     }
 
     /// The key of the text that the empty field shows.
@@ -71,6 +77,30 @@ impl Purpose {
     }
 }
 
+/// How the letters on the screen are written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Case {
+    #[default]
+    Small,
+    /// Only the next one is a capital.
+    Once,
+    Capitals,
+}
+
+impl Case {
+    fn next(self) -> Self {
+        match self {
+            Self::Small => Self::Once,
+            Self::Once => Self::Capitals,
+            Self::Capitals => Self::Small,
+        }
+    }
+
+    fn write(self, letter: &str) -> String {
+        if self == Self::Small { letter.to_owned() } else { letter.to_uppercase() }
+    }
+}
+
 pub(super) struct Search {
     pub purpose: Purpose,
     field: Entity<TextInput>,
@@ -78,6 +108,7 @@ pub(super) struct Search {
     pub typing: bool,
     /// The letters on the screen, while they are open.
     pub letters: Option<FocusNav>,
+    case: Case,
     cleared: bool,
 }
 
@@ -90,7 +121,14 @@ impl Search {
             field
         });
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
-        Self { purpose: Purpose::Games, field, typing: false, letters: None, cleared: false }
+        Self {
+            purpose: Purpose::Games,
+            field,
+            typing: false,
+            letters: None,
+            case: Case::Small,
+            cleared: false,
+        }
     }
 
     pub fn query(&self, cx: &App) -> String {
@@ -113,6 +151,13 @@ impl Search {
     /// Whether `purpose` is being written now.
     pub fn writes(&self, purpose: Purpose) -> bool {
         self.purpose == purpose && (self.typing || self.letters.is_some())
+    }
+
+    /// A text begins with a capital, as the person would write it.
+    fn begin_case(&mut self, empty: bool) {
+        if self.purpose.has_capitals() && empty && self.case == Case::Small {
+            self.case = Case::Once;
+        }
     }
 
     pub fn settle(&mut self, metrics: &Metrics, placeholder: String, cx: &mut App) {
@@ -139,6 +184,8 @@ impl FullScreen {
         let search = &mut self.search;
         search.cleared = false;
         search.purpose = purpose;
+        search.case = Case::Small;
+        search.begin_case(text.is_empty());
         search.field.update(cx, |field, cx| {
             field.set_max_len(Some(if purpose.searches() { 80 } else { 500 }));
             field.set_content(text, cx);
@@ -220,19 +267,29 @@ impl FullScreen {
         let mut query = self.search.query(cx);
         match id {
             DONE => return self.end_writing(cx),
-            ERASE => drop(query.pop()),
+            CASE => return self.search.case = self.search.case.next(),
+            ERASE => {
+                query.pop();
+                self.search.begin_case(query.is_empty());
+            }
             SPACE => query.push(' '),
             id => {
                 let letter = id.strip_prefix(PREFIX).unwrap_or_default();
-                // A text begins as the person would write it.
-                if query.is_empty() && !self.search.purpose.searches() {
-                    query.push_str(&letter.to_uppercase());
-                } else {
-                    query.push_str(letter);
+                query.push_str(&self.search.case.write(letter));
+                if self.search.case == Case::Once {
+                    self.search.case = Case::Small;
                 }
             }
         }
         self.search.field.update(cx, |field, cx| field.set_content(query, cx));
+    }
+
+    /// Between small letters, one capital and all capitals.
+    pub(super) fn turn_case(&mut self, cx: &mut Context<Self>) {
+        if self.search.purpose.has_capitals() {
+            self.press_letter(CASE, cx);
+            self.sound(Tone::Move, cx);
+        }
     }
 
     pub(super) fn erase_letter(&mut self, cx: &mut Context<Self>) {
@@ -249,20 +306,23 @@ impl FullScreen {
         self.search.letters.as_ref()?;
         let width = 10. * KEY + 9. * GAP;
         let mut keys = vec![];
-        let purpose = self.search.purpose;
+        let (purpose, case) = (self.search.purpose, self.search.case);
         let rows = purpose.rows();
         for (row, letters) in rows.iter().enumerate() {
             let left = (width - letters.chars().count() as f32 * (KEY + GAP) + GAP) / 2.;
             keys.extend(letters.chars().enumerate().map(|(column, letter)| {
                 let left = left + column as f32 * (KEY + GAP);
-                (format!("{PREFIX}{letter}"), letter.to_uppercase().to_string(), (row, left, KEY))
+                (format!("{PREFIX}{letter}"), case.write(&letter.to_string()), (row, left, KEY))
             }));
         }
-        let third = (width - 2. * GAP) / 3.;
         let words = [(ERASE, "erase"), (SPACE, "space"), (DONE, purpose.end())];
+        let words = purpose.has_capitals().then_some((CASE, "capitals")).into_iter().chain(words);
+        let words: Vec<_> = words.collect();
+        let count = words.len() as f32;
+        let wide = (width - (count - 1.) * GAP) / count;
         keys.extend(words.into_iter().enumerate().map(|(index, (id, label))| {
-            let left = index as f32 * (third + GAP);
-            (id.to_owned(), self.text(label, cx), (rows.len(), left, third))
+            let left = index as f32 * (wide + GAP);
+            (id.to_owned(), self.text(label, cx), (rows.len(), left, wide))
         }));
         let keys: Vec<_> = keys
             .into_iter()
@@ -283,10 +343,12 @@ impl FullScreen {
         let focused = nav.current().map(|target| target.id.clone());
         let covered = self.menu.is_some();
         let colors = palette(cx);
+        let accent = Hsla::from(rgb(colors.accent));
         let keys: Vec<_> = keys
             .into_iter()
             .map(|(Target { id, area, .. }, label)| {
                 let lit = !covered && focused.as_ref() == Some(&id);
+                let case = if id == CASE { case } else { Case::Small };
                 let face = div()
                     .size_full()
                     .flex()
@@ -298,6 +360,13 @@ impl FullScreen {
                     .bg(rgb(colors.surface))
                     .text_size(metrics.px(if label.chars().count() > 1 { SMALL + 1. } else { SECTION }))
                     .font_weight(FontWeight::SEMIBOLD)
+                    // Lit for the next letter and full while it stays.
+                    .when(case == Case::Once, |d| {
+                        d.border_color(accent).text_color(accent).bg(accent.opacity(0.14))
+                    })
+                    .when(case == Case::Capitals, |d| {
+                        d.border_color(accent).text_color(rgb(colors.background)).bg(accent)
+                    })
                     .child(label);
                 self.target(id, area, lit, 10., face, metrics, cx)
             })

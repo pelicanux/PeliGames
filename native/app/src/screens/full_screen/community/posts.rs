@@ -1,13 +1,26 @@
-//! The pictures that the community posted, in rows.
+//! The pictures that the community posted, one under the other.
 use super::*;
 use crate::screens::{
     community::gallery::{Gallery, Post},
     full_screen::side::Kind,
 };
+use peligames_desktop::navigation_sound::Tone;
 
 const POST: &str = "full-screen-post-";
-const COLUMNS: usize = 3;
-const FOOTER: f32 = 72.;
+/// The like and the comments of a post, pressed in its card.
+const LIKE: &str = "full-screen-like-";
+const COMMENT: &str = "full-screen-comment-";
+/// With it a whole post fits in the screen, under the buttons.
+const WIDTH: f32 = 560.;
+/// The parts of a card, from its top.
+const AUTHOR: f32 = 66.;
+const PICTURE: f32 = WIDTH * 9. / 16.;
+const ACTIONS: f32 = 48.;
+const LINE: f32 = 26.;
+const END: f32 = 8.;
+/// Each thing to press in the row of the actions, which begins at `SIDE`.
+const ACTION: f32 = 84.;
+const SIDE: f32 = 10.;
 /// How many posts are asked for at a time.
 const PAGE: usize = 12;
 
@@ -70,25 +83,54 @@ impl FullScreen {
             let button = (NEW, "interface-image", self.text("post_picture", cx));
             return message(page, "no_posts", Some(button));
         }
-        let picture = |width: f32| width * 9. / 16.;
-        let footer = metrics.of(FOOTER);
-        let areas = page.grid(posts.len(), COLUMNS, |width| picture(width) + footer, metrics);
         let scroll = -f32::from(self.community.roll.scroll.offset().y);
         let view = metrics.body_height();
-        for (index, (post, area)) in posts.iter().zip(areas).enumerate() {
+        for (index, post) in posts.iter().enumerate() {
+            let comment = s.comments(&post.id).pop().map(|comment| {
+                format!("{}: {}", name_of(s, &comment.sender), comment.body.replace('\n', " "))
+            });
+            let lines = [post.caption.clone(), comment];
+            let written = lines.iter().flatten().count() as f32 * LINE;
+            let area = page.column(WIDTH, AUTHOR + PICTURE + ACTIONS + written + END, metrics);
             let (top, bottom) = (f32::from(area.top()), f32::from(area.bottom()));
-            // One row before and after, to be ready before it is seen.
-            let room = bottom - top;
-            let near = bottom > scroll - room && top < scroll + view + room;
+            // One before and after, to be ready before it is seen.
+            let near = bottom > scroll - view && top < scroll + 2. * view;
             if near {
                 needs.pictures.push(post.picture.clone());
                 needs.people.push(post.author.clone());
                 needs.posts = needs.posts.max((index / PAGE + 2) * PAGE);
             }
-            let face = self.post_card(s, post, near, area.size, metrics, cx);
+            let face = self.post_card(s, post, near, lines, metrics, cx);
             page.put(format!("{POST}{}", post.id), "posts", area, RADIUS, face);
+            let muted = rgb(palette(cx).muted).into();
+            let (icon, ink) = heart(post, cx);
+            let actions = [
+                (LIKE, icon, ink, post.likes),
+                (COMMENT, "community-comment", muted, post.comments),
+            ];
+            for (index, (id, icon, ink, count)) in actions.into_iter().enumerate() {
+                let left = metrics.px(SIDE + index as f32 * (ACTION + 4.));
+                let top = metrics.px(AUTHOR + PICTURE + 5.);
+                let place = Bounds::new(
+                    area.origin + point(left, top),
+                    size(metrics.px(ACTION), metrics.px(ACTIONS - 10.)),
+                );
+                page.spot(format!("{id}{}", post.id), place, action(icon, ink, count, metrics));
+            }
         }
         Some(("interface-image", "post_picture"))
+    }
+
+    /// The mouse pressed something inside a card.
+    pub(super) fn press_spot(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(post) = id.strip_prefix(LIKE) {
+            cx.emit(Event::Community(Ask::Like(post.to_owned())));
+        } else if let Some(post) = id.strip_prefix(COMMENT) {
+            self.open_side(Kind::Post(post.to_owned()), cx);
+            self.begin_writing(Purpose::Comment, String::new(), cx);
+        }
+        self.sound(Tone::Confirm, cx);
+        cx.notify();
     }
 
     fn post_card(
@@ -96,25 +138,24 @@ impl FullScreen {
         s: &Shell,
         post: &Post,
         near: bool,
-        area: Size<Pixels>,
+        lines: [Option<String>; 2],
         metrics: &Metrics,
         cx: &App,
     ) -> Div {
         let colors = palette(cx);
-        let radius = metrics.px(RADIUS - 1.);
         let picture = near.then(|| s.community.media.picture(&post.picture).cloned()).flatten();
-        let count = |icon: &str, ink: Hsla, count: usize| {
-            div()
-                .flex()
-                .items_center()
-                .gap(metrics.px(5.))
-                .child(icon_colored(icon, ink).size(metrics.px(18.)))
-                .child(count.to_string())
-        };
         let muted = Hsla::from(rgb(colors.muted));
-        let (heart, ink) = heart(post, cx);
-        let line = post.caption.clone().or_else(|| post.game.clone());
-        let line = line.unwrap_or_else(|| age(s, post.sent_ms));
+        let about = [post.game.clone(), Some(age(s, post.sent_ms))];
+        let about: Vec<_> = about.into_iter().flatten().collect();
+        let [caption, comment] = lines;
+        let line = |text: String| {
+            div()
+                .flex_shrink_0()
+                .h(metrics.px(LINE))
+                .px(metrics.px(SIDE + 8.))
+                .text_size(metrics.px(SMALL + 1.))
+                .child(div().w_full().truncate().child(text))
+        };
         div()
             .size_full()
             .flex()
@@ -125,33 +166,13 @@ impl FullScreen {
             .bg(rgb(colors.surface))
             .child(
                 div()
-                    .w_full()
-                    .h(area.height - metrics.px(FOOTER))
+                    .flex_shrink_0()
+                    .h(metrics.px(AUTHOR))
+                    .px(metrics.px(SIDE + 8.))
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .rounded_t(radius)
-                    .overflow_hidden()
-                    .bg(colors.card2)
-                    .map(|d| match picture {
-                        Some(picture) => d.child(
-                            img(picture).size_full().rounded_t(radius).object_fit(ObjectFit::Cover),
-                        ),
-                        None => d.child(
-                            icon_colored("interface-image", muted.opacity(0.5))
-                                .size(metrics.px(36.)),
-                        ),
-                    }),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(metrics.px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(metrics.px(10.))
-                    .child(avatar(s, &post.author, 38., metrics, cx))
+                    .gap(metrics.px(12.))
+                    .child(avatar(s, &post.author, 42., metrics, cx))
                     .child(
                         div()
                             .flex_1()
@@ -159,24 +180,51 @@ impl FullScreen {
                             .child(
                                 div()
                                     .truncate()
-                                    .text_size(metrics.px(SMALL + 1.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(name_of(s, &post.author)),
                             )
-                            .child(note(line, metrics, cx)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_shrink_0()
-                            .gap(metrics.px(12.))
-                            .text_size(metrics.px(SMALL))
-                            .text_color(muted)
-                            .child(count(heart, ink, post.likes))
-                            .child(count("community-comment", muted, post.comments)),
+                            .child(note(about.join(" · "), metrics, cx)),
                     ),
             )
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .w_full()
+                    .h(metrics.px(PICTURE))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .overflow_hidden()
+                    .bg(colors.card2)
+                    .map(|d| match picture {
+                        Some(picture) => {
+                            d.child(img(picture).size_full().object_fit(ObjectFit::Cover))
+                        }
+                        None => d.child(
+                            icon_colored("interface-image", muted.opacity(0.5))
+                                .size(metrics.px(44.)),
+                        ),
+                    }),
+            )
+            // What can be pressed is drawn over it.
+            .child(div().flex_shrink_0().h(metrics.px(ACTIONS)))
+            .children(caption.map(&line))
+            .children(comment.map(|text| line(text).text_color(muted)))
     }
+}
+
+/// An icon with how many there are of it.
+fn action(icon: &str, ink: Hsla, count: usize, metrics: &Metrics) -> Div {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(metrics.px(8.))
+        .text_size(metrics.px(SMALL + 2.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(icon_colored(icon, ink).size(metrics.px(24.)))
+        .child(count.to_string())
 }
 
 /// The heart of a post, full for who liked it.
