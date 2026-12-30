@@ -322,7 +322,7 @@ impl Shell {
                 .when(!horizontal, |d| {
                     d.top(line)
                         .left(px(super::layout::LIGHT_ROOM + 4.))
-                        .right(px(4.))
+                        .right(px(super::layout::LIGHT_ROOM + 4.))
                         .h(px(2.))
                 }),
         )

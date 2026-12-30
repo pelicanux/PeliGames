@@ -99,7 +99,7 @@ impl Shell {
                 .gap(px(4.))
                 .when(horizontal, |d| d.items_center().overflow_x_scroll())
                 .when(!horizontal, |d| {
-                    d.flex_col().overflow_y_scroll().pl(px(LIGHT_ROOM))
+                    d.flex_col().overflow_y_scroll().px(px(LIGHT_ROOM))
                 }),
             |list, (position, index)| match &entries[index] {
                 Entry::App(app) => {
@@ -233,7 +233,7 @@ impl Shell {
             crate::widgets::scrollbar::vertical_scrollbar(
                 "dock-scrollbar",
                 &self.dock.scrollbar,
-                -8.,
+                LIGHT_ROOM - 8.,
                 |s, over, _| s.dock.scrollbar.hover = over,
                 |s, y, _| s.dock.scrollbar.start_thumb_drag(y),
                 self.preferences.reduce_motion,
@@ -243,7 +243,7 @@ impl Shell {
         div()
             .id("dock-track")
             .relative()
-            .when(!horizontal, |d| d.ml(px(-LIGHT_ROOM)))
+            .when(!horizontal, |d| d.mx(px(-LIGHT_ROOM)))
             .flex_1()
             .min_h_0()
             .min_w_0()
