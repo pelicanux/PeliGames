@@ -1,7 +1,7 @@
 //! Crop before rounding: GPUI's ObjectFit::Cover rounds the oversized image,
 //! not its viewport, so a cropped image can otherwise retain square corners.
 use super::*;
-use crate::widgets::neon::rounded;
+use crate::widgets::{neon::rounded, picture_cache::PictureCache};
 use image::DynamicImage;
 use peligames_scene::GenericArt;
 use std::{
@@ -23,25 +23,26 @@ impl Source {
         Some(Self { path, banner, width, height })
     }
 
-    /// The picture, or nothing while it is loaded. Only the last size of each one is kept.
+    /// The picture, or nothing while it is loaded.
     pub(super) fn load(
         &self,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
-        let crops = &mut cx.default_global::<Crops>().0;
-        let key = (self.path.clone(), self.banner);
-        if crops.get(&key) != Some(self)
-            && let Some(old) = crops.insert(key, self.clone())
-        {
-            cx.remove_asset::<CroppedArtwork>(&old);
+        if let Some(ready) = self.ready() {
+            return Some(Ok(ready));
         }
         window.use_asset::<CroppedArtwork>(self, cx)
     }
+
+    /// The picture when it is already in memory, which is never in the tests.
+    fn ready(&self) -> Option<Arc<RenderImage>> {
+        if cfg!(test) {
+            return None;
+        }
+        ready_images().lock().ok()?.get(self).cloned()
+    }
 }
-#[derive(Default)]
-struct Crops(HashMap<(PathBuf, bool), Source>);
-impl Global for Crops {}
 struct CroppedArtwork;
 
 static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -50,9 +51,18 @@ pub(crate) fn set_cache_dir(dir: PathBuf) {
     let _ = CACHE_DIR.set(dir);
 }
 
-fn ready_images() -> &'static Mutex<HashMap<Source, Arc<RenderImage>>> {
-    static READY: OnceLock<Mutex<HashMap<Source, Arc<RenderImage>>>> = OnceLock::new();
-    READY.get_or_init(|| Mutex::new(HashMap::new()))
+fn ready_images() -> &'static Mutex<PictureCache<Source>> {
+    static READY: OnceLock<Mutex<PictureCache<Source>>> = OnceLock::new();
+    READY.get_or_init(Default::default)
+}
+
+/// Lets go of the pictures past `limit` bytes that were not in the last drawing.
+pub(crate) fn trim(limit: usize, window: &mut Window, cx: &mut App) {
+    let gone = ready_images().lock().map(|mut ready| ready.trim(limit)).unwrap_or_default();
+    for (source, picture) in gone {
+        cx.remove_asset::<CroppedArtwork>(&source);
+        cx.drop_image(picture, Some(window));
+    }
 }
 
 pub(crate) use peligames_desktop::artwork_thumbnails::target_dimensions;
@@ -107,11 +117,8 @@ fn cache_file_for(source: &Source) -> Option<PathBuf> {
 }
 
 pub(super) fn load_source_image(source: &Source) -> Result<Arc<RenderImage>, ImageCacheError> {
-    if !cfg!(test)
-        && let Ok(guard) = ready_images().lock()
-        && let Some(existing) = guard.get(source)
-    {
-        return Ok(existing.clone());
+    if let Some(existing) = source.ready() {
+        return Ok(existing);
     }
     let expected_len = (source.width as usize)
         .saturating_mul(source.height as usize)
@@ -122,6 +129,7 @@ pub(super) fn load_source_image(source: &Source) -> Result<Arc<RenderImage>, Ima
         && let Ok(bytes) = std::fs::read(cpath)
         && bytes.len() == expected_len
     {
+        peligames_desktop::artwork_thumbnails::mark_used(cpath);
         rgba_bytes = Some(bytes);
     }
     let mut pixels = if let Some(bytes) = rgba_bytes {
@@ -267,18 +275,9 @@ fn crop(image: image::DynamicImage, width: u32, height: u32) -> image::RgbaImage
     }
 }
 fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
-    if cfg!(test) {
-        return None;
-    }
     let path = source.and_then(cached_local_artwork_path)?;
     let (width, height) = target_dimensions(0., 0., false);
-    let key = Source {
-        path,
-        banner: false,
-        width,
-        height,
-    };
-    ready_images().lock().ok()?.get(&key).cloned()
+    Source { path, banner: false, width, height }.ready()
 }
 
 /// The cover of a game, or the one of those that have none, when it was already read.
@@ -293,7 +292,7 @@ pub(crate) fn is_ready(source: &str, width: f32, height: f32, banner: bool) -> b
     };
     let (width, height) = target_dimensions(width, height, banner);
     let source = Source { path, banner, width, height };
-    ready_images().lock().is_ok_and(|ready| ready.contains_key(&source))
+    ready_images().lock().is_ok_and(|ready| ready.contains(&source))
 }
 
 /// What stands for the address of the picture of a game that has none.
@@ -340,10 +339,7 @@ pub(crate) fn artwork_styled(
 ) -> Option<AnyElement> {
     let radius = radius.into();
     let source = Source::new(source, width, height, banner)?;
-    if !cfg!(test)
-        && let Ok(guard) = ready_images().lock()
-        && let Some(ready) = guard.get(&source).cloned()
-    {
+    if let Some(ready) = source.ready() {
         return Some(
             rounded(img(ready), radius)
                 .grayscale(grayscale)

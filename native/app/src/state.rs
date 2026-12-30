@@ -126,6 +126,8 @@ impl Shell {
             preferences.scale,
         );
         crate::screens::library::artwork::prewarm(&games, &preferences.language, recent_w, recent_h);
+        let host = services.clone();
+        cx.background_executor().spawn(async move { host.prune_artwork_thumbnails() }).detach();
         let query = cx.new(|cx| {
             let mut input = TextInput::new(
                 Translations::new(&preferences.language).modern("searchLibrary"),

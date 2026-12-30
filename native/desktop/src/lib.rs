@@ -70,6 +70,13 @@ impl DesktopServices {
     pub fn artwork_thumbnail_cache_dir(&self) -> PathBuf {
         artwork_thumbnails::directory(self.root())
     }
+    /// Keeps the copies of the artwork, which are made again when needed, within a size.
+    pub fn prune_artwork_thumbnails(&self) {
+        const LIMIT: u64 = 96 * 1024 * 1024;
+        if let Err(error) = artwork_thumbnails::prune(&self.artwork_thumbnail_cache_dir(), LIMIT) {
+            self.log_launcher("ERROR", &format!("Cópias das capas não limpas: {error}"));
+        }
+    }
     pub fn preferences(&self) -> Result<preferences::Preferences, String> {
         preferences::read(self.root())
     }

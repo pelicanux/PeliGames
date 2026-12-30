@@ -22,6 +22,7 @@ pub mod motion;
 pub mod nav_subtitle;
 pub mod neon;
 pub mod pixel;
+pub mod picture_cache;
 pub mod plastic;
 pub mod progress_outline;
 pub mod progress_ring;

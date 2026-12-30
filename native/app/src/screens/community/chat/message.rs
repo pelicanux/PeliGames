@@ -268,7 +268,7 @@ impl Shell {
 
         for glink in gif_links {
             if let Some(Some(gif_media)) = self.community.media.gifs.get(&glink)
-                && let Some(Some(img_arc)) = self.community.media.gif_images.get(&gif_media.src)
+                && let Some(img_arc) = self.community.media.image(&gif_media.src)
             {
                 body_col = body_col.child(contained_image_box(img_arc.clone(), 320.0, 240.0));
             }

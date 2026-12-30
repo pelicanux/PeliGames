@@ -1,9 +1,10 @@
 //! Media domain state, image/GIF decoding caches, and bounded async fetch tasks.
-use crate::state::Shell;
+use crate::{state::Shell, widgets::picture_cache::PictureCache};
 use gpui::*;
 use image::AnimationDecoder;
 use peligames_desktop::matrix::{GifMedia, chat::AvatarNews};
 use std::{
+    cell::RefCell,
     collections::{HashMap, HashSet},
     sync::Arc,
 };
@@ -12,12 +13,14 @@ pub struct MediaState {
     pub avatars: HashMap<String, Option<Arc<RenderImage>>>,
     pub avatar_loading: HashSet<String>,
     pub avatar_version: u64,
-    pub media_images: HashMap<String, Option<Arc<RenderImage>>>,
+    /// By the address of each one: small, whole or of an external GIF.
+    media_images: PictureCache<String>,
     pub media_loading: HashSet<String>,
     pub gifs: HashMap<String, Option<GifMedia>>,
     pub gif_loading: HashSet<String>,
-    pub gif_images: HashMap<String, Option<Arc<RenderImage>>>,
-    pub gif_image_loading: HashSet<String>,
+    /// The ones that went away to make room, which only come back when they are drawn.
+    let_go: HashSet<String>,
+    missed: RefCell<HashSet<String>>,
     pub tasks: HashMap<String, Task<()>>,
 }
 
@@ -27,12 +30,12 @@ impl MediaState {
             avatars: HashMap::new(),
             avatar_loading: HashSet::new(),
             avatar_version: 0,
-            media_images: HashMap::new(),
+            media_images: PictureCache::default(),
             media_loading: HashSet::new(),
             gifs: HashMap::new(),
             gif_loading: HashSet::new(),
-            gif_images: HashMap::new(),
-            gif_image_loading: HashSet::new(),
+            let_go: HashSet::new(),
+            missed: RefCell::default(),
             tasks: HashMap::new(),
         }
     }
@@ -44,16 +47,37 @@ impl MediaState {
         self.avatar_version += 1;
     }
 
-    pub fn reset(&mut self) {
-        self.tasks.clear();
-        self.avatars.clear();
-        self.avatar_loading.clear();
-        self.media_images.clear();
-        self.media_loading.clear();
-        self.gifs.clear();
-        self.gif_loading.clear();
-        self.gif_images.clear();
-        self.gif_image_loading.clear();
+    pub fn reset(&mut self, retired: &mut Vec<Arc<RenderImage>>) {
+        let before = std::mem::replace(self, Self::new());
+        retired.extend(before.avatars.into_values().flatten());
+        let mut pictures = before.media_images;
+        retired.extend(pictures.take(|_| true));
+        self.avatar_version = before.avatar_version;
+    }
+
+    /// Makes room for the pictures in `limit` bytes.
+    pub fn trim(&mut self, limit: usize) -> Vec<Arc<RenderImage>> {
+        let gone = self.media_images.trim(limit).into_iter();
+        // They stay as asked for, not to be brought again by who only looks for what is new.
+        gone.map(|(key, picture)| {
+            self.let_go.insert(key);
+            picture
+        })
+        .collect()
+    }
+
+    pub fn let_go_any(&self) -> bool {
+        !self.let_go.is_empty()
+    }
+
+    /// The picture of an address, which is asked again when it had gone away.
+    pub fn image(&self, key: &str) -> Option<&Arc<RenderImage>> {
+        let key = key.to_owned();
+        let known = self.media_images.get(&key);
+        if known.is_none() && self.let_go.contains(&key) {
+            self.missed.borrow_mut().insert(key);
+        }
+        known
     }
 }
 
@@ -64,7 +88,7 @@ pub fn decode_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
             for frame_res in decoder.into_frames().take(120) {
                 if let Ok(frame) = frame_res {
                     let delay = frame.delay();
-                    let mut buf = smaller(frame.into_buffer());
+                    let mut buf = smaller(frame.into_buffer(), FRAME_POINTS);
                     for pixel in buf.pixels_mut() {
                         pixel.0.swap(0, 2);
                     }
@@ -72,6 +96,7 @@ pub fn decode_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
                 }
             }
             if !frames.is_empty() {
+                fit_together(&mut frames);
                 return Some(Arc::new(RenderImage::new(frames)));
             }
         }
@@ -86,16 +111,28 @@ pub fn decode_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
     ])))
 }
 
-/// All the frames of a GIF stay in memory, so each one has a limit of points.
-fn smaller(frame: image::RgbaImage) -> image::RgbaImage {
-    const POINTS: f32 = 640. * 420.;
+/// The most points of one frame of a GIF, and of all of them together: they all stay in memory.
+const FRAME_POINTS: f32 = 640. * 420.;
+const GIF_POINTS: f32 = 12. * 1024. * 1024.;
+
+fn smaller(frame: image::RgbaImage, points: f32) -> image::RgbaImage {
     let (width, height) = frame.dimensions();
-    let ratio = (POINTS / (width as f32 * height as f32)).sqrt();
+    let ratio = (points / (width as f32 * height as f32)).sqrt();
     if ratio >= 1. {
         return frame;
     }
     let side = |side: u32| ((side as f32 * ratio) as u32).max(1);
     image::imageops::thumbnail(&frame, side(width), side(height))
+}
+
+/// Makes the frames of a long GIF smaller, all of them alike.
+fn fit_together(frames: &mut [image::Frame]) {
+    let each = GIF_POINTS / frames.len() as f32;
+    for frame in frames {
+        let delay = frame.delay();
+        let buffer = std::mem::take(frame.buffer_mut());
+        *frame = image::Frame::from_parts(smaller(buffer, each), 0, 0, delay);
+    }
 }
 
 pub fn user_of_identity(identity: &str) -> &str {
@@ -147,8 +184,7 @@ pub fn whole_picture(mxc: &str) -> String {
 impl MediaState {
     /// A posted picture, as good as it is now.
     pub fn picture(&self, mxc: &str) -> Option<&Arc<RenderImage>> {
-        let kept = |key: &str| self.media_images.get(key).and_then(Option::as_ref);
-        kept(&whole_picture(mxc)).or_else(|| kept(mxc))
+        self.image(&whole_picture(mxc)).or_else(|| self.image(mxc))
     }
 }
 
@@ -162,13 +198,8 @@ impl MediaState {
             !key.strip_prefix("media:")
                 .is_some_and(|key| goes(&key.into()))
         });
-        self.media_images.retain(|key, picture| {
-            let goes = goes(key);
-            if goes {
-                retired.extend(picture.take());
-            }
-            !goes
-        });
+        self.let_go.retain(|key| !goes(key));
+        retired.extend(self.media_images.take(goes));
     }
 }
 
@@ -245,11 +276,7 @@ impl Shell {
                                 if let Some((orig, gif)) = media {
                                     s.community.media.gifs.insert(orig, Some(gif.clone()));
                                     if !gif.video
-                                        && !s.community.media.gif_images.contains_key(&gif.src)
-                                        && s.community
-                                            .media
-                                            .gif_image_loading
-                                            .insert(gif.src.clone())
+                                        && s.community.media.media_loading.insert(gif.src.clone())
                                     {
                                         s.fetch_external_gif_image(gif.src, cx);
                                     }
@@ -276,7 +303,7 @@ impl Shell {
             mxc.clone()
         };
         if cfg!(test)
-            || media.media_images.contains_key(&key)
+            || media.media_images.contains(&key)
             || !media.media_loading.insert(key.clone())
         {
             return;
@@ -298,12 +325,28 @@ impl Shell {
             let _ = this.update(cx, |s, cx| {
                 s.community.media.tasks.remove(&key_done);
                 if let Some((key, img)) = rendered {
-                    s.community.media.media_images.insert(key, Some(img));
+                    s.community.media.media_images.insert(key, img);
                     cx.notify();
                 }
             });
         });
         self.community.media.tasks.insert(task_key, task);
+    }
+
+    /// Asks again for the pictures that had gone away and that the last drawing missed.
+    pub(crate) fn bring_back_pictures(&mut self, cx: &mut Context<Self>) {
+        for key in self.community.media.missed.take() {
+            let media = &mut self.community.media;
+            media.let_go.remove(&key);
+            media.media_loading.remove(&key);
+            if let Some(mxc) = key.strip_prefix(WHOLE) {
+                self.fetch_matrix_picture(mxc.into(), true, cx);
+            } else if key.starts_with("mxc:") {
+                self.fetch_matrix_picture(key, false, cx);
+            } else if media.media_loading.insert(key.clone()) {
+                self.fetch_external_gif_image(key, cx);
+            }
+        }
     }
 
     /// Asks once for the picture of each one of `users`.
@@ -386,11 +429,50 @@ impl Shell {
             let _ = this.update(cx, |s, cx| {
                 s.community.media.tasks.remove(&key_done);
                 if let Some((u, img)) = decoded {
-                    s.community.media.gif_images.insert(u, Some(img));
+                    s.community.media.media_images.insert(u, img);
                     cx.notify();
                 }
             });
         });
         self.community.media.tasks.insert(task_key, task);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture() -> Arc<RenderImage> {
+        let frame = image::Frame::new(image::RgbaImage::new(10, 10));
+        Arc::new(RenderImage::new(smallvec::smallvec![frame]))
+    }
+
+    #[core::prelude::v1::test]
+    fn a_picture_that_went_away_is_missed_only_when_it_is_drawn() {
+        let mut media = MediaState::new();
+        for key in ["mxc://a", "whole:mxc://a", "mxc://b"] {
+            media.media_images.insert(key.into(), picture());
+        }
+        assert!(media.trim(0).is_empty() && !media.let_go_any());
+        assert_eq!(media.trim(0).len(), 3);
+        assert!(media.let_go_any() && media.missed.borrow().is_empty());
+        assert!(media.picture("mxc://a").is_none() && media.picture("mxc://c").is_none());
+        let missed = ["whole:mxc://a", "mxc://a"].map(String::from);
+        assert_eq!(media.missed.take(), HashSet::from(missed));
+        // Who closed the picture does not want it whole again.
+        media.keep_whole(&[], &mut vec![]);
+        assert!(!media.let_go.contains("whole:mxc://a") && media.let_go.contains("mxc://a"));
+    }
+
+    #[core::prelude::v1::test]
+    fn the_frames_of_a_long_gif_fit_together() {
+        let frame = || image::Frame::new(image::RgbaImage::new(640, 420));
+        let mut short: Vec<_> = (0..4).map(|_| frame()).collect();
+        fit_together(&mut short);
+        assert_eq!(short[0].buffer().dimensions(), (640, 420));
+        let mut long: Vec<_> = (0..120).map(|_| frame()).collect();
+        fit_together(&mut long);
+        let points: u32 = long.iter().map(|f| f.buffer().width() * f.buffer().height()).sum();
+        assert!(points as f32 <= GIF_POINTS && points as f32 > GIF_POINTS * 0.9);
     }
 }

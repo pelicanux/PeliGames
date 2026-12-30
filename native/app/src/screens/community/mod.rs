@@ -165,7 +165,7 @@ impl CommunityState {
         self.call.reset(true);
         self.sharing.reset(retired_images);
         self.settings.reset();
-        self.media.reset();
+        self.media.reset(retired_images);
         self.friends = FriendsState::default();
         self.direct = DirectState::default();
         self.gallery = GalleryState::default();

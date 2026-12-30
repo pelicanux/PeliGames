@@ -1,5 +1,6 @@
 mod addon_nav;
 mod i18n;
+mod memory;
 mod navigation;
 mod open_requests;
 mod pelinstall;
@@ -12,6 +13,7 @@ mod widgets;
 mod window_identity;
 
 fn main() {
+    memory::return_large_blocks();
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = peligames_desktop::monitoring::run_helper(&args) {
         std::process::exit(code);

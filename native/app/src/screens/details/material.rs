@@ -9,9 +9,30 @@ struct Source {
     height: u32,
     sharp: bool,
 }
+/// The last ones that were seen, from the oldest. One can fade while the next one appears.
 #[derive(Default)]
-struct Cache(std::collections::HashMap<(PathBuf, bool), Source>);
-impl Global for Cache {}
+struct Seen(Vec<Source>);
+impl Global for Seen {}
+const KEPT: usize = 3;
+
+impl Source {
+    fn load(&self, window: &mut Window, cx: &mut App) -> Option<<Backdrop as Asset>::Output> {
+        let seen = &mut cx.default_global::<Seen>().0;
+        if seen.last() != Some(self) {
+            seen.retain(|other| other != self);
+            seen.push(self.clone());
+            if seen.len() > KEPT {
+                let old = seen.remove(0);
+                let picture = window.use_asset::<Backdrop>(&old, cx);
+                cx.remove_asset::<Backdrop>(&old);
+                if let Some(Ok(picture)) = picture {
+                    cx.drop_image(picture, Some(window));
+                }
+            }
+        }
+        window.use_asset::<Backdrop>(self, cx)
+    }
+}
 struct Backdrop;
 impl Asset for Backdrop {
     type Source = Source;
@@ -133,15 +154,7 @@ fn background_with_height(
                 let height = artwork_height(f32::from(bounds.size.height), window);
                 // Image identity and raster dimensions do not depend on the animated
                 // height: keep its GPU texture instead of decoding/blur per frame.
-                let key = (source.path.clone(), source.sharp);
-                let old = cx.default_global::<Cache>().0.insert(key, source.clone());
-                if let Some(old) = old.filter(|old| old != &source) {
-                    cx.remove_asset::<Backdrop>(&old);
-                }
-                (
-                    height,
-                    window.use_asset::<Backdrop>(&source, cx),
-                )
+                (height, source.load(window, cx))
             },
             move |bounds, (height, image), window, _| {
                 // Crop overflow while preserving the image aspect ratio.

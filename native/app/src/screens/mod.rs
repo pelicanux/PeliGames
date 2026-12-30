@@ -37,15 +37,11 @@ impl Render for Shell {
         self.advance_launch_effects(window);
         self.sync_chrome_feedback(cx);
         let reaction = self.neon_wave_reaction();
+        let playing = self.library_execution.is_any_running();
         self.theme_effects
-            .update(cx, |effects, cx| effects.sync(reaction, window, cx));
+            .update(cx, |effects, cx| effects.sync(reaction, playing, window, cx));
         self.refresh_discord_benefits_on_focus(window.is_window_active(), cx);
-        for image in self.retired_images.drain(..) {
-            let _ = window.drop_image(image);
-        }
-        for image in self.scene.retired.drain(..) {
-            let _ = window.drop_image(image);
-        }
+        self.release_pictures(window, cx);
         if let Some(full_screen) = self.full_screen_root(window, cx) {
             return full_screen;
         }
