@@ -278,6 +278,9 @@ pub async fn disconnect_discord_account() -> Result<(), String> {
     Ok(())
 }
 
+/// The service asks the Matrix several things, one after the other, and each may take 15 seconds.
+const PREMIUM_WAIT: std::time::Duration = std::time::Duration::from_secs(110);
+
 /// Only the native Matrix bridge uses these fixed routes. Session secrets never
 /// reach the webview; the Worker independently checks Discord membership.
 pub async fn matrix_premium_request(
@@ -299,9 +302,16 @@ pub async fn matrix_premium_request(
         .header("X-Session-Id", &stored.id)
         .bearer_auth(&stored.secret)
         .json(body)
+        .timeout(PREMIUM_WAIT)
         .send()
         .await
-        .map_err(|_| "Sem conexão com o serviço premium. Tente novamente.")?;
+        .map_err(|error| {
+            if error.is_timeout() {
+                "O Matrix está demorando para responder ao serviço premium. Tente de novo em alguns minutos."
+            } else {
+                "Sem conexão com o serviço premium. Tente novamente."
+            }
+        })?;
     match response.status() {
         reqwest::StatusCode::UNAUTHORIZED => return Err("A conexão Discord expirou. Entre novamente em Conexões.".into()),
         reqwest::StatusCode::FORBIDDEN => return Err("O Discord não confirmou acesso premium ou a confirmação Matrix expirou. Verifique sua conta em Conexões e tente novamente.".into()),

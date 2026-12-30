@@ -119,7 +119,7 @@ impl Shell {
             .gap(look.px(10.))
             // As the others see it, and not with the letters of the chat.
             .font_family(typography::BODY)
-            .text_size(look.px(13.))
+            .text_size(look.px(14.5))
             .line_height(look.px(19.))
             .child(member_row(s, preview, Some(card), look, cx))
             .child(self.card_state(member, look, cx).mb(look.px(6.)))
