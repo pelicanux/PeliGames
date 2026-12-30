@@ -66,10 +66,12 @@ impl Shell {
     /// How the person appears with `style`, or nothing when it is not a member.
     pub fn own_card(&self, style: CardStyle) -> Option<MemberCard> {
         let account = &self.connections.cards[Service::Discord.index()];
-        let (kind, cartridge) = if account.benefit.as_deref() == Some("owner") {
-            (MemberKind::Creator, Some(Cartridge::LAST))
-        } else {
-            (MemberKind::Member, account.member_days.map(Cartridge::after))
+        let (kind, cartridge) = match account.benefit.as_deref() {
+            Some("owner") => (MemberKind::Creator, Some(Cartridge::OLDEST)),
+            Some("youtube") => {
+                (MemberKind::Member, account.channel_level.and_then(Cartridge::of_channel))
+            }
+            _ => (MemberKind::Member, account.member_days.map(Cartridge::after)),
         };
         let card = MemberCard { style, kind, cartridge, until_ms: u64::MAX };
         self.discord_entitled().then_some(card)

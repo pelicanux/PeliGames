@@ -1,4 +1,4 @@
-//! The cartridge that the time as a member gives, in points that stay sharp in any scale.
+//! The cartridge that a member gets, in points that stay sharp in any scale.
 use gpui::{prelude::*, *};
 use image::imageops::{FilterType, resize};
 use peligames_desktop::matrix::chat::Cartridge;
@@ -19,8 +19,23 @@ macro_rules! drawings {
 
 /// In the order of the cartridges.
 const DRAWINGS: [&[u8]; Cartridge::COUNT] = drawings![
-    "new", "1-month", "2-months", "6-months", "1-year", "2-years", "3-years", "4-years", "5-years",
-    "6-years", "7-years", "8-years", "9-years", "10-years",
+    "new",
+    "1-month",
+    "2-months",
+    "6-months",
+    "1-year",
+    "2-years",
+    "3-years",
+    "4-years",
+    "5-years",
+    "6-years",
+    "7-years",
+    "8-years",
+    "9-years",
+    "10-years",
+    "channel-1",
+    "channel-2",
+    "channel-3",
 ];
 
 thread_local! {

@@ -36,8 +36,10 @@ pub struct AccountView {
     pub in_server: bool,
     pub benefit: Option<String>,
     dock_customization: bool,
-    /// How long the person has been a member, when the service says it.
+    /// How long the person has boosted the server.
     pub member_days: Option<u32>,
+    /// The level in the channel, from one.
+    pub channel_level: Option<u32>,
     pub expires: Option<u64>,
     pub pending_since: Option<Instant>,
 }
@@ -98,6 +100,7 @@ impl Shell {
                 card.benefit = None;
                 card.dock_customization = false;
                 card.member_days = None;
+                card.channel_level = None;
                 card.expires = None;
                 changed = true;
             }
@@ -250,6 +253,7 @@ impl Shell {
         card.benefit = None;
         card.dock_customization = false;
         card.member_days = None;
+        card.channel_level = None;
         card.expires = None;
         card.offline = false;
         match summary.status {
@@ -258,6 +262,7 @@ impl Shell {
                     card.expires = Some(c.exp);
                     card.dock_customization = c.dock_customization;
                     card.member_days = c.member_days;
+                    card.channel_level = c.channel_level;
                     c.benefit
                 });
                 card.pending = status.pending;

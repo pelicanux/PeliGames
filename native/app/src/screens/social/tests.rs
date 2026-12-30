@@ -688,27 +688,36 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_cartridge_follows_the_time_that_the_service_tells(cx: &mut TestAppContext) {
+fn the_cartridge_follows_what_the_service_tells(cx: &mut TestAppContext) {
     let mut window = window("social-cartridge", cx);
     window.click("social");
     window.click("social-profile");
-    let selectors = ["own-cartridge-new", "own-cartridge-6-months", "own-cartridge-10-years"];
-    for (benefit, days, expected) in [
-        ("youtube", None, None),
-        ("youtube", Some(0), Some(0)),
-        ("youtube", Some(30), None),
+    let selectors = [
+        "own-cartridge-new",
+        "own-cartridge-6-months",
+        "own-cartridge-10-years",
+        "own-cartridge-channel-2",
+    ];
+    for (benefit, told, expected) in [
+        ("booster", None, None),
+        ("booster", Some(0), Some(0)),
+        ("booster", Some(30), None),
         ("booster", Some(200), Some(1)),
+        ("youtube", None, None),
+        ("youtube", Some(2), Some(3)),
         ("owner", None, Some(2)),
     ] {
         window.shell.update(window.cx, |shell, cx| {
             made_up::entitle(shell, benefit);
             let discord = peligames_desktop::connections::Service::Discord.index();
-            shell.connections.cards[discord].member_days = days;
+            let account = &mut shell.connections.cards[discord];
+            account.member_days = told.filter(|_| benefit == "booster");
+            account.channel_level = told.filter(|_| benefit == "youtube");
             cx.notify();
         });
         window.cx.run_until_parked();
         for (index, selector) in selectors.into_iter().enumerate() {
-            assert_eq!(window.shows(selector), expected == Some(index), "{benefit} {days:?}");
+            assert_eq!(window.shows(selector), expected == Some(index), "{benefit} {told:?}");
         }
     }
 }

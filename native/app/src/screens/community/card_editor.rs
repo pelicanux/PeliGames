@@ -1,13 +1,13 @@
 //! Where a member chooses how to appear, in the profile. Who is not one can try everything, only
 //! here.
-use super::cards::Shown;
+use super::{cards::Shown, crt};
 use crate::{
     navigation::{NavDestination, Route, SettingsPage},
     screens::social::{Look, Member, member_row},
     state::Shell,
     widgets::{
         member_card::{self, cartridge},
-        typography,
+        palette, typography,
     },
 };
 use gpui::{prelude::*, *};
@@ -55,7 +55,7 @@ impl Shell {
     }
 
     pub(super) fn card_editor(&self, cx: &Context<Self>) -> Div {
-        let (s, look) = (self, Look::of(self.preferences.scale, cx));
+        let (s, look) = (self, Look::over_chat(self.preferences.scale, cx));
         let me = s.community.session.user_id.clone().unwrap_or_default();
         let style = self.tried_card();
         let member = s.discord_entitled();
@@ -122,6 +122,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(look.px(10.))
+            .when(palette(cx).light, |d| d.text_color(rgb(crt::CRT_TEXT)))
             // As the others see it, and not with the letters of the chat.
             .font_family(typography::BODY)
             .text_size(look.px(14.5))
@@ -136,7 +137,7 @@ impl Shell {
             .child(options().children(backdrops))
             .child(title("card_cartridge"))
             .child(options().child(seal))
-            .child(self.cartridges(card.cartridge, look))
+            .child(self.cartridges(card, look))
     }
 
     /// Whether the others see the card, with what to do when they do not.

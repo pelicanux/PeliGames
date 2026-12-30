@@ -18,9 +18,12 @@ pub struct Claims {
     pub benefit: String,
     #[serde(default)]
     pub dock_customization: bool,
-    /// How long the person has been a member, when the service counts it.
+    /// How long the person has boosted the server.
     #[serde(default)]
     pub member_days: Option<u32>,
+    /// The level in the channel, from one.
+    #[serde(default)]
+    pub channel_level: Option<u32>,
     pub iat: u64,
     pub exp: u64,
 }

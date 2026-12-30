@@ -125,13 +125,13 @@ pub enum MemberKind {
     Member,
 }
 
-/// What the time as a member gives, from the first to the last. They come at the same times as the
-/// badges of the members of the channel on YouTube.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// What a member gets: one for the time boosting the server, or one for the level in the channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cartridge(usize);
 
-/// The name of each one and the days it asks for, which are the same ones in the service.
-const CARTRIDGES: [(&str, u32); 14] = [
+/// The ones of time, from the first to the last, with the days that each asks for. The service has
+/// the same ones.
+const TIMES: [(&str, u32); 14] = [
     ("new", 0),
     ("1-month", 30),
     ("2-months", 60),
@@ -147,36 +147,59 @@ const CARTRIDGES: [(&str, u32); 14] = [
     ("9-years", 3285),
     ("10-years", 3650),
 ];
+/// The ones of the levels of the channel, which come after them.
+const LEVELS: [&str; 3] = ["channel-1", "channel-2", "channel-3"];
 
 impl Cartridge {
-    pub const COUNT: usize = CARTRIDGES.len();
-    pub const LAST: Self = Self(Self::COUNT - 1);
+    pub const COUNT: usize = TIMES.len() + LEVELS.len();
+    /// The last one of time.
+    pub const OLDEST: Self = Self(TIMES.len() - 1);
 
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..Self::COUNT).map(Self)
+    pub fn times() -> impl Iterator<Item = Self> {
+        (0..TIMES.len()).map(Self)
     }
 
-    /// Its place, from zero.
+    pub fn levels() -> impl Iterator<Item = Self> {
+        (TIMES.len()..Self::COUNT).map(Self)
+    }
+
+    /// Its place among all, from zero.
     pub fn index(self) -> usize {
         self.0
     }
 
-    pub fn days(self) -> u32 {
-        CARTRIDGES[self.0].1
+    /// The days that it asks for, when it is one of time.
+    pub fn days(self) -> Option<u32> {
+        TIMES.get(self.0).map(|(_, days)| *days)
+    }
+
+    /// The level in the channel, from one, when it is one of them.
+    pub fn level(self) -> Option<usize> {
+        (self.0 + 1).checked_sub(TIMES.len()).filter(|level| *level > 0)
     }
 
     pub fn key(self) -> &'static str {
-        CARTRIDGES[self.0].0
+        TIMES.get(self.0).map_or_else(|| LEVELS[self.0 - TIMES.len()], |(key, _)| key)
     }
 
-    /// The one of who has been a member for `days`.
+    /// The one of who has boosted the server for `days`.
     pub fn after(days: u32) -> Self {
-        Self(CARTRIDGES.iter().filter(|(_, least)| *least <= days).count() - 1)
+        Self(TIMES.iter().filter(|(_, least)| *least <= days).count() - 1)
     }
 
-    /// The one that the service tells by its place, from one. Zero is when the time is not known.
-    fn of_level(level: u32) -> Option<Self> {
-        (level as usize).min(Self::COUNT).checked_sub(1).map(Self)
+    /// The one of a level in the channel, from one.
+    pub fn of_channel(level: u32) -> Option<Self> {
+        Self::levels().nth((level as usize).checked_sub(1)?)
+    }
+
+    /// Whether who has this one has already passed by `other`.
+    pub fn includes(self, other: Self) -> bool {
+        self.level().is_some() == other.level().is_some() && self.0 >= other.0
+    }
+
+    /// The one that the service tells by its place, from one. Zero is when it does not know.
+    fn at_place(place: u32) -> Option<Self> {
+        (place as usize).checked_sub(1).filter(|index| *index < Self::COUNT).map(Self)
     }
 }
 
@@ -215,7 +238,7 @@ fn read_card(profile: &Value, user: &str, now: u64) -> Option<MemberCard> {
     let field = &profile[FIELD];
     let proof = read_proof(field["proof"].as_str()?, user, now)?;
     let style = read_style(field)?;
-    let cartridge = Cartridge::of_level(proof.level);
+    let cartridge = Cartridge::at_place(proof.level);
     Some(MemberCard { style, kind: proof.kind, cartridge, until_ms: proof.exp })
 }
 
@@ -292,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn the_time_as_a_member_gives_a_cartridge() {
+    fn the_time_or_the_level_gives_a_cartridge() {
         for (days, expected) in [
             (0, "new"),
             (29, "new"),
@@ -303,11 +326,23 @@ mod tests {
         ] {
             assert_eq!(Cartridge::after(days).key(), expected, "{days}");
         }
-        assert!(Cartridge::all().is_sorted_by_key(Cartridge::days));
-        // Zero is when the time is not known, and a newer one is read as the last.
-        let levels = [0, 1, 14, 20].map(Cartridge::of_level);
-        let last = Some(Cartridge::LAST);
-        assert_eq!(levels, [None, Some(Cartridge::after(0)), last, last]);
+        assert!(Cartridge::times().is_sorted_by_key(Cartridge::days));
+        let of = |level| Cartridge::of_channel(level).map(Cartridge::key);
+        assert_eq!([0, 1, 3, 4].map(of), [None, Some("channel-1"), Some("channel-3"), None]);
+        // Zero is when it is not known, and one of a newer launcher is not known here.
+        let places = [0, 1, 14, 15, 17, 18].map(|at| Cartridge::at_place(at).map(Cartridge::key));
+        let expected = ["new", "10-years", "channel-1", "channel-3"].map(Some);
+        assert_eq!(places[1..5], expected);
+        assert_eq!([places[0], places[5]], [None, None]);
+    }
+
+    #[test]
+    fn a_cartridge_only_includes_the_ones_before_it_of_the_same_kind() {
+        let [first, second] = [1, 2].map(|level| Cartridge::of_channel(level).unwrap());
+        assert!(second.includes(first) && second.includes(second) && !first.includes(second));
+        assert!(!first.includes(Cartridge::after(0)) && !Cartridge::OLDEST.includes(first));
+        assert_eq!([first.level(), second.level()], [Some(1), Some(2)]);
+        assert_eq!([Cartridge::OLDEST.level(), first.days().map(|_| 0)], [None, None]);
     }
 
     #[test]
