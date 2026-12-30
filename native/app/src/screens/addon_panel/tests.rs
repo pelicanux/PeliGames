@@ -663,17 +663,24 @@ fn mods_layout_stacked_tiles_item_cards_and_fullscreen_catalog_render_bounds(cx:
         );
     });
 
-    // Clicking Catálogo Nexus tile dispatches `mods.tile.catalog` through Panel::load.
+    // Clicking Catálogo Nexus tile dispatches `mods.tile.catalog` through Panel::load. No
+    // add-on is installed here, so the refusal of the action reaches the host as a notice.
+    let failures = std::rc::Rc::new(std::cell::Cell::new(0));
+    let failed = failures.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event, _| {
+            if let super::Event::ActionFailed(_) = event {
+                failed.set(failed.get() + 1);
+            }
+        })
+        .detach();
+    });
     cx.simulate_click(cat_tile.center(), Modifiers::default());
     cx.run_until_parked();
+    assert_eq!(failures.get(), 1, "clicking Catálogo Nexus must call the add-on once");
     view.update(cx, |p, _| {
-        assert!(
-            p.error.is_some(),
-            "clicking Catálogo Nexus must invoke native_addon_session (got error=None, busy={}, view_subpage={:?})",
-            p.busy,
-            p.view.as_ref().and_then(|v| v.subpage.as_ref()).map(|s| &s.title)
-        );
-        p.error = None;
+        assert!(!p.busy() && p.request.is_none());
+        assert!(p.error.is_none(), "a refused action keeps the page: {:?}", p.error);
     });
 
     // Simulate switching to full-screen catalog subpage

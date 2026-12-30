@@ -53,20 +53,26 @@ pub(crate) fn shortcut_launcher() -> Result<std::path::PathBuf, String> {
     std::env::current_exe().map_err(|e| e.to_string())
 }
 
+/// This launcher, opened to own one game session.
+pub fn monitor_command() -> Result<Command, String> {
+    #[cfg(target_os = "linux")]
+    let executable = Path::new("/proc/self/exe");
+    #[cfg(not(target_os = "linux"))]
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut command = Command::new(executable);
+    command.arg(MONITOR_ARG);
+    Ok(command)
+}
+
 pub fn start_monitor(
+    mut command: Command,
     game: &LibraryGame,
 ) -> Result<Option<(ExecutionStatus, ExecutionMonitor)>, String> {
     #[cfg(unix)]
     use std::os::unix::process::CommandExt;
 
-    #[cfg(target_os = "linux")]
-    let executable = Path::new("/proc/self/exe");
-    #[cfg(not(target_os = "linux"))]
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let payload = serde_json::to_vec(game).map_err(|e| e.to_string())?;
-    let mut command = Command::new(executable);
     command
-        .arg(MONITOR_ARG)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -119,7 +125,7 @@ fn wait_for_session(
 }
 
 /// Owns one game session for the launcher that started this process.
-pub(crate) fn run_monitor(services: &DesktopServices, home: &Path) {
+pub fn run_monitor(services: &DesktopServices, home: &Path) {
     let initial = serde_json::from_reader::<_, LibraryGame>(std::io::stdin().lock())
         .map_err(|e| e.to_string())
         .and_then(|game| services.start_game(home, &game));

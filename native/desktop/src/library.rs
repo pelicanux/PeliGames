@@ -1078,14 +1078,19 @@ mod tests {
     fn steam_activity_and_favorite_survive_rescan_in_a_private_profile() {
         let root =
             std::env::temp_dir().join(format!("peligames-library-records-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
         let home = root.join("home");
         let config = home.join(".config/PeliGames");
         let userdata = home.join(".local/share/Steam/userdata/test/config");
         fs::create_dir_all(&userdata).unwrap();
         fs::write(userdata.join("localconfig.vdf"),r#""UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "480" { "LastPlayed" "12345678" "Playtime" "599" } } } } } }"#).unwrap();
+        let steam = home.join(".local/share/Steam/steamapps");
+        let directory = steam.join("common/Example");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(steam.join("appmanifest_480.acf"),"\"AppState\"\n{\n\"appid\" \"480\"\n\"name\" \"Example\"\n\"installdir\" \"Example\"\n}").unwrap();
         let info = GameInfo {
             name: "Example".into(),
-            path: root.join("Example").to_string_lossy().into_owned(),
+            path: directory.to_string_lossy().into_owned(),
             app_id: Some("480".into()),
             cover_url: None,
             launcher: "Steam".into(),
@@ -1094,6 +1099,7 @@ mod tests {
         add(&config, game.clone()).unwrap();
         favorite(&config, game.id()).unwrap();
         let games = scan(&home, &config).unwrap();
+        assert_eq!(games.len(), 1);
         assert!(games[0].favorite);
         assert_eq!(games[0].minutes, 599);
         assert_eq!(games[0].last_played, 12345678);
@@ -1256,16 +1262,25 @@ mod discovery_tests {
         );
         assert_eq!(snapshot(&source), source_before);
         assert_eq!(snapshot(&steam), steam_before);
-        let empty = experimental
+        let steam_game = saved.iter().find(|g| g.info.launcher == "Steam").unwrap();
+        favorite(&target, steam_game.id()).unwrap();
+        let unavailable = experimental
             .discover_library(&Sources {
                 home: root.join("experiment/home"),
                 peligames_config: target,
             })
             .unwrap();
+        let names: Vec<_> = unavailable.games.iter().map(|g| g.info.name.as_str()).collect();
         assert_eq!(
-            empty.games.len(),
-            2,
-            "Cached games must survive an unavailable discovery source"
+            names,
+            ["Registered game"],
+            "Only external games leave the list with their source"
+        );
+        let restored = experimental.discover_library(&sources).unwrap();
+        assert_eq!(restored.games.len(), 2);
+        assert!(
+            restored.games.iter().any(|g| g.info.launcher == "Steam" && g.favorite),
+            "The choices of the user return with the source"
         );
         fs::remove_dir_all(root).unwrap();
     }

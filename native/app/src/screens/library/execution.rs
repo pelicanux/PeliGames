@@ -1,6 +1,6 @@
 //! Runtime controller for starting, polling, timing, and stopping game executions.
 use super::*;
-use peligames_desktop::execution::ExecutionStatus;
+use peligames_desktop::{execution::ExecutionStatus, launch_request};
 use std::{
     collections::{HashMap, HashSet},
     time::{Duration, Instant},
@@ -18,6 +18,9 @@ pub struct State {
     /// Why the last run of each game failed, until it starts again.
     failures: HashMap<String, String>,
     _poller: Option<Task<()>>,
+    /// Opens the monitor of the next start on the profile of a test.
+    #[cfg(test)]
+    pub(crate) test_monitor: Option<std::process::Command>,
 }
 
 impl State {
@@ -141,11 +144,14 @@ impl Shell {
         self.message = None;
         self.ensure_execution_poller(cx);
         cx.notify();
+        let command = launch_request::monitor_command();
+        #[cfg(test)]
+        let command = self.library_execution.test_monitor.take().map_or(command, Ok);
 
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { peligames_desktop::launch_request::start_monitor(&game) })
+                .spawn(async move { launch_request::start_monitor(command?, &game) })
                 .await;
             let mut monitor = None;
             let _ = this.update(cx, |s, cx| {
