@@ -1,10 +1,12 @@
 //! What the mode knows of the chosen game and what can be asked for it.
 use super::FullScreen;
-use crate::screens::library::play_state::PlayState;
+use crate::screens::library::{cover_mods::Button, play_state::PlayState};
 use gpui::App;
 use peligames_desktop::{game_details::Metadata, library::LibraryGame};
 
 pub(super) const PLAY: &str = "full-screen-play";
+/// Plays with the mods of an add-on, in the games that have them.
+pub(super) const MODS: &str = "full-screen-mods";
 pub(super) const FAVORITE: &str = "full-screen-favorite";
 /// Takes the place of `PLAY` when something has to be solved first.
 pub(super) const MORE: &str = "full-screen-more";
@@ -15,6 +17,7 @@ pub(super) struct Page {
     pub game: LibraryGame,
     pub state: PlayState,
     pub label: String,
+    pub mods: Option<Button>,
     pub elapsed: Option<String>,
     pub played: String,
     pub failure: Option<String>,
@@ -53,6 +56,7 @@ impl FullScreen {
         let history = history.unwrap_or_else(|| s.i18n.modern("neverPlayed"));
         Some(Page {
             label: state.label(&s.i18n),
+            mods: s.cover_mods(&game),
             elapsed: s.library_execution.formatted_elapsed(game.id()),
             played: history,
             failure: s.library_execution.failure(game.id()).map(str::to_owned),
@@ -61,6 +65,13 @@ impl FullScreen {
             state,
             game,
         })
+    }
+
+    /// What Enter does on the button of the mods now, for the hints.
+    pub(super) fn mods_hint(&self, cx: &App) -> Option<&'static str> {
+        let card = self.card()?;
+        let button = self.page_of(&card.identity, card.metadata.as_ref(), cx)?.mods?;
+        button.enabled.then_some(if button.running { "stop" } else { "play" })
     }
 
     /// What Enter does on the play button now, for the hints.

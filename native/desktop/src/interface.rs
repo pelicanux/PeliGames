@@ -156,6 +156,8 @@ pub struct Preferences {
     pub windows: u8,
     pub backdrop: u8,
     pub launch_effect: LaunchEffect,
+    /// Covers have the buttons of the add-ons that start the game with mods.
+    pub cover_mods: bool,
     pub openrgb: OpenRGB,
     pub neon_wave: NeonWave,
 }
@@ -168,6 +170,7 @@ impl Default for Preferences {
             windows: 50,
             backdrop: 50,
             launch_effect: LaunchEffect::Smooth,
+            cover_mods: true,
             openrgb: OpenRGB::default(),
             neon_wave: NeonWave::default(),
         }

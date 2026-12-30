@@ -11,8 +11,20 @@ impl Shell {
             3.
         };
         let card_width = (width - 12. * (columns - 1.)) / columns;
+        let mods = toggle::row(
+            cx,
+            "interface-cover-mods",
+            self.pref_text("coverMods"),
+            self.pref_text("coverModsHint"),
+            self.preferences.interface.cover_mods,
+        );
         div()
             .debug_selector(|| "interface-effects".into())
+            .child(
+                div()
+                    .mb(px(16.))
+                    .child(mods.on_click(cx.listener(|s, _, _, cx| s.toggle_cover_mods(cx)))),
+            )
             .child(self.section_heading(
                 cx,
                 "interface-bolt",

@@ -101,8 +101,13 @@ impl FullScreen {
             return vec![("key_enter", "choose"), ("key_escape", "close")];
         }
         if let Some(card) = self.card() {
-            let playing = card.nav.is(game::PLAY);
-            let enter = if playing { self.play_hint(cx) } else { Some("choose") };
+            let enter = if card.nav.is(game::PLAY) {
+                self.play_hint(cx)
+            } else if card.nav.is(game::MODS) {
+                self.mods_hint(cx)
+            } else {
+                Some("choose")
+            };
             return enter
                 .map(|action| ("key_enter", action))
                 .into_iter()

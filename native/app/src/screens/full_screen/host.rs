@@ -91,6 +91,11 @@ impl Shell {
                     self.launch_from(self.games[index].clone(), source.clone(), cx);
                 }
             }
+            Event::Mods(game) => {
+                if let Some(index) = self.game_index(game) {
+                    self.press_cover_mods(index, cx);
+                }
+            }
             Event::CancelLaunch => {
                 self.cancel_launch_teleport(cx);
             }

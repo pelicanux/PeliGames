@@ -197,6 +197,8 @@ impl Shell {
         } else {
             self.details_runtime = State::default();
             self.route = background;
+            // The page may have turned mods on or off.
+            self.refresh_cover_mods(cx);
         }
         cx.notify();
     }

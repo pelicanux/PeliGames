@@ -22,6 +22,8 @@ PeliGames.
 - `jobs::Jobs::start_stoppable` makes tasks that the person can
   [stop](../docs/protocol.md#stopping-a-task): `job.inspect` answers with `cancel` while it is
   possible. Older versions of PeliGames ignore it.
+- `native.covers` puts a [button on the covers](../docs/protocol.md#a-button-on-the-covers) of
+  the library to start a game with the add-on. Older versions of PeliGames never call it.
 
 ## 0.1.0
 

@@ -167,6 +167,8 @@ impl FullScreen {
                             cx.emit(Event::Launch(identity, source));
                         }
                     }
+                    game::MODS if self.mods_hint(cx).is_none() => return false,
+                    game::MODS => cx.emit(Event::Mods(identity)),
                     game::DETAILS | game::MORE => cx.emit(Event::OpenGame(identity)),
                     game::FAVORITE => cx.emit(Event::Favorite(identity)),
                     id => self.turn_card(id.to_owned().into(), identity, cx),

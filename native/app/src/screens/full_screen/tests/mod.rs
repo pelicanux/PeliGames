@@ -26,14 +26,14 @@ use std::time::Duration;
 
 const RING: &str = "full-screen-ring";
 
-pub(super) struct Mode<'a> {
+pub(crate) struct Mode<'a> {
     pub shell: Entity<Shell>,
     pub cx: &'a mut VisualTestContext,
     _profile: Profile,
 }
 
 /// `Game 00`, `Game 01`…; the first `played` were played, the first one last.
-pub(super) fn games(count: usize, played: usize) -> Vec<LibraryGame> {
+pub(crate) fn games(count: usize, played: usize) -> Vec<LibraryGame> {
     (0..count)
         .map(|index| LibraryGame {
             minutes: 90,

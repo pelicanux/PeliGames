@@ -82,6 +82,7 @@ impl Shell {
                 match result {
                     Ok(snapshot) => {
                         s.set_library_games(snapshot.games);
+                        s.refresh_cover_mods(cx);
                         if !snapshot.warnings.is_empty() {
                             s.message = Some(snapshot.warnings.join("\n"));
                         }

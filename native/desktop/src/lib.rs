@@ -7,6 +7,7 @@ pub mod addons;
 pub mod background;
 pub mod chosen_image;
 pub mod copies;
+pub mod cover_actions;
 pub mod details_workspace;
 pub mod execution;
 mod external_settings;

@@ -1,10 +1,12 @@
 //! Versioned native view contract. Integrations own their categories, controls and operations.
 //! The GPUI host renders these data models; packages contain no web frontend for this entrypoint.
 mod controls;
+mod covers;
 mod launch;
 mod validate;
 
 pub use controls::{ActionTile, CalloutItem, ChoiceFile, Comparison, ComparisonMetric, Control, DisclosureCard, MediaCard, PaletteChoice, PreviewFrame, PreviewLine, PreviewStyle, RadioChoice, RangePreview, RangeUnit, ReorderItem, StatusTone};
+pub use covers::{COVERS_METHOD, CoverAction, CoverGame, Covers, CoversRequest};
 pub use launch::{Executable, GraphicsDevice, Launch, Selection};
 pub use validate::{embedded_image, validate, LOG_TEXT_BYTES};
 

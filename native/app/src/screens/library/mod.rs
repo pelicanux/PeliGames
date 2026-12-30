@@ -8,6 +8,7 @@ mod context_menu;
 mod context_model;
 pub(crate) mod copy_dialog;
 pub(crate) mod cover_launch;
+pub(crate) mod cover_mods;
 pub(crate) mod drop_import;
 mod empty;
 pub(crate) mod execution;
@@ -40,6 +41,7 @@ pub struct CardFocus {
 pub struct State {
     pub toolbar_focus: super::library_toolbar::FocusState,
     recovery: recovery::State,
+    pub(crate) mods: cover_mods::State,
     context: Option<context_model::Menu>,
     remove_target: Option<LibraryGame>,
     remove_focus: Option<FocusHandle>,
@@ -84,6 +86,7 @@ impl Default for State {
         let scrollbar = crate::widgets::scrollbar::ScrollbarState::new();
         Self {
             recovery: Default::default(),
+            mods: Default::default(),
             toolbar_focus: Default::default(),
             context: None,
             remove_target: None,

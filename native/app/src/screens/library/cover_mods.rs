@@ -1,0 +1,318 @@
+//! The button that add-ons give to the covers of the games that have mods, to play with them.
+use super::*;
+use crate::widgets::icons::icon_colored;
+use peligames_desktop::cover_actions::Offer;
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+/// Between two questions while a game started this way is open.
+const WATCH: Duration = Duration::from_secs(4);
+/// How long a game may take to appear as open after it was started.
+const OPENING: Duration = Duration::from_secs(20);
+
+#[derive(Default)]
+pub(crate) struct State {
+    /// By the id of the game.
+    offers: HashMap<String, Offer>,
+    /// The game whose button was pressed, until its add-on answers.
+    working: Option<String>,
+    watch_until: Option<Instant>,
+    reader: Option<Task<()>>,
+}
+
+impl State {
+    fn receive(&mut self, offers: HashMap<String, Offer>) -> bool {
+        let changed = offers.len() != self.offers.len()
+            || offers.iter().any(|(id, offer)| {
+                self.offers.get(id).is_none_or(|known| known.action != offer.action)
+            });
+        self.offers = offers;
+        changed
+    }
+
+    fn watching(&self) -> bool {
+        self.watch_until.is_some_and(|end| Instant::now() < end)
+            || self.offers.values().any(|offer| offer.action.running)
+    }
+}
+
+/// What the button of a game shows now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Button {
+    pub label: String,
+    pub running: bool,
+    pub working: bool,
+    pub enabled: bool,
+}
+
+impl Button {
+    pub fn icon(&self) -> &'static str {
+        if self.running { "library-stop" } else { "mods" }
+    }
+}
+
+impl Shell {
+    /// `None` when no add-on has mods turned on for the game.
+    pub(crate) fn cover_mods(&self, game: &LibraryGame) -> Option<Button> {
+        if !self.preferences.interface.cover_mods {
+            return None;
+        }
+        let state = &self.library_runtime.mods;
+        let action = &state.offers.get(game.id())?.action;
+        let working = state.working.as_deref() == Some(game.id());
+        let free = !self.library_execution.is_active(game.id())
+            && !self.installation_busy
+            && !self.library_mutation_busy();
+        Some(Button {
+            label: match (working, action.running) {
+                (false, _) => action.label.clone(),
+                (true, false) => self.i18n.section("gameExecution", "loading"),
+                (true, true) => self.i18n.section("gameExecution", "stopping"),
+            },
+            running: action.running,
+            working,
+            enabled: state.working.is_none() && (action.running || free),
+        })
+    }
+
+    /// Asks the add-ons again, and goes on asking while one of the games is open.
+    pub(crate) fn refresh_cover_mods(&mut self, cx: &mut Context<Self>) {
+        if !self.preferences.interface.cover_mods {
+            self.library_runtime.mods.reader = None;
+            return;
+        }
+        self.library_runtime.mods.reader = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let Ok((services, language, games)) = this.update(cx, |s, _| {
+                    (s.services.clone(), s.preferences.language.clone(), s.games.clone())
+                }) else {
+                    return;
+                };
+                let offers = cx
+                    .background_executor()
+                    .spawn(async move { services.cover_actions(&language, &games) })
+                    .await;
+                let watching = this.update(cx, |s, cx| {
+                    let state = &mut s.library_runtime.mods;
+                    // The answer of a button that was pressed meanwhile is newer than this one.
+                    if state.working.is_none() && state.receive(offers) {
+                        cx.notify();
+                    }
+                    s.library_runtime.mods.watching()
+                });
+                if !watching.unwrap_or(false) {
+                    return;
+                }
+                cx.background_executor().timer(WATCH).await;
+            }
+        }));
+    }
+
+    /// Starts the game with its mods or, while it is open, closes it.
+    pub(crate) fn press_cover_mods(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(game) = self.games.get(index).cloned() else {
+            return;
+        };
+        if !self.cover_mods(&game).is_some_and(|button| button.enabled) {
+            return;
+        }
+        let state = &mut self.library_runtime.mods;
+        let Some(offer) = state.offers.get(game.id()).cloned() else {
+            return;
+        };
+        state.working = Some(game.id().to_owned());
+        cx.notify();
+        let (services, sources) = (self.services.clone(), self.library_sources.clone());
+        let (language, games) = (self.preferences.language.clone(), self.games.clone());
+        cx.spawn(async move |this, cx| {
+            let name = game.info.name.clone();
+            let (result, offers) = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = services.run_cover_action(&offer, &language, &sources, &game);
+                    (result, services.cover_actions(&language, &games))
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                let state = &mut s.library_runtime.mods;
+                state.working = None;
+                state.receive(offers);
+                match result {
+                    Ok(()) => state.watch_until = Some(Instant::now() + OPENING),
+                    Err(error) => s.push_notice("error", Some(&name), error, None, cx),
+                }
+                s.refresh_cover_mods(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_cover_mods(&mut self, cx: &mut Context<Self>) {
+        let shown = &mut self.preferences.interface.cover_mods;
+        *shown = !*shown;
+        self.save_preferences(cx);
+        self.refresh_cover_mods(cx);
+    }
+
+    /// The button over the cover of `index`, for whoever is pointing at it. `lift` is how far
+    /// the bottom of the cover is from its place while it is tilted.
+    pub(super) fn cover_mods_button(
+        &self,
+        index: usize,
+        pointed: bool,
+        lift: (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let game = &self.games[index];
+        let button = self.cover_mods(game)?;
+        let ready = pointed && !self.library_execution.is_active(game.id());
+        if !button.running && !button.working && !ready {
+            return None;
+        }
+        let scale = self.preferences.scale;
+        let list = self.preferences.library_list;
+        let accent = Hsla::from(rgb(if button.running { 0xef4444 } else { palette(cx).accent }));
+        let picture = if button.working {
+            icons::loading_ring(cx, px(15. * scale), self.preferences.reduce_motion)
+        } else {
+            icon_colored(button.icon(), white()).size(px(15. * scale)).into_any_element()
+        };
+        let ink = Hsla::from(rgb(0x0a0e18));
+        let plate = div()
+            .id(SharedString::from(format!("library-mods-{index}")))
+            .debug_selector(move || format!("library-mods-{index}"))
+            .focusable()
+            .h(px(30. * scale))
+            .px(px(9. * scale))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6. * scale))
+            .rounded(px(9. * scale))
+            .border_1()
+            .border_color(accent.opacity(0.75))
+            .bg(ink.blend(accent.opacity(0.22)).opacity(0.94))
+            .text_color(white())
+            .text_size(px(12. * scale))
+            .line_height(px(16. * scale))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(picture)
+            .child(div().min_w_0().truncate().child(button.label.clone()))
+            .when(button.enabled, |d| {
+                d.cursor_pointer().hover(move |d| d.bg(ink.blend(accent.opacity(0.55))))
+            })
+            .when(!button.enabled && !button.working, |d| d.opacity(0.5))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |s, event: &ClickEvent, _, cx| {
+                // The keyboard already answered when the key went down.
+                if matches!(event, ClickEvent::Mouse(_)) {
+                    s.press_cover_mods(index, cx);
+                }
+                cx.stop_propagation();
+            }))
+            .on_key_down(cx.listener(move |s, event: &KeyDownEvent, _, cx| {
+                if ["enter", "space"].contains(&event.keystroke.key.as_str()) {
+                    s.press_cover_mods(index, cx);
+                    cx.stop_propagation();
+                }
+            }));
+        let place = div().absolute().flex();
+        Some(if list {
+            // Beside the button that plays.
+            place.right(px(60. * scale)).bottom(px(12. * scale)).child(plate)
+        } else {
+            let (dx, dy) = lift;
+            place
+                .left(px(8. * scale + dx))
+                .right(px(8. * scale - dx))
+                .bottom(px(ABOVE_PLAY * scale - dy))
+                .child(plate.w_full())
+        }
+        .into_any_element())
+    }
+}
+
+/// Over the store and the button that plays, at the bottom of the cover.
+const ABOVE_PLAY: f32 = 56.;
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::Offer;
+    use crate::{
+        navigation::Route,
+        screens::{
+            appimage::tests::click,
+            full_screen::tests::{Mode, games},
+        },
+        state::Shell,
+    };
+    use gpui::TestAppContext;
+
+    pub(crate) fn offer(game: &str, label: &str, running: bool) -> Offer {
+        serde_json::from_value::<peligames_addon_kit::native_ui::CoverAction>(serde_json::json!({
+            "game": game, "action": "play", "label": label, "running": running
+        }))
+        .map(|action| Offer {
+            action,
+            session: peligames_addon_kit::native_ui::Session {
+                id: "missing".into(),
+                route: "game".into(),
+                target: peligames_addon_kit::manifest::Target::GameMods,
+                selection: Default::default(),
+            },
+        })
+        .unwrap()
+    }
+
+    pub(crate) fn give(shell: &mut Shell, game: &str, running: bool) {
+        let label = if running { "Parar" } else { "Com mods" };
+        let state = &mut shell.library_runtime.mods;
+        state.offers.insert(game.into(), offer(game, label, running));
+    }
+
+    fn point_at(mode: &mut Mode, cover: &'static str) {
+        let place = mode.cx.debug_bounds(cover).unwrap().center();
+        mode.cx.simulate_mouse_move(place, None, gpui::Modifiers::none());
+        mode.cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn only_the_cover_with_mods_has_the_button_and_the_option_hides_it(cx: &mut TestAppContext) {
+        let mut mode = Mode::window("cover-mods", games(3, 0), cx);
+        mode.change(|shell, _| give(shell, "/fixture/1", false));
+        assert!(!mode.shows("library-mods-1"), "only for whoever points at the cover");
+        point_at(&mut mode, "library-cover-0");
+        assert!(!mode.shows("library-mods-0"));
+        point_at(&mut mode, "library-cover-1");
+        let (button, cover) = (
+            mode.cx.debug_bounds("library-mods-1").unwrap(),
+            mode.cx.debug_bounds("library-cover-1").unwrap(),
+        );
+        assert!(cover.contains(&button.origin) && cover.contains(&button.bottom_right()));
+        assert!(!button.intersects(&mode.cx.debug_bounds("library-play-1").unwrap()));
+
+        mode.change(|shell, cx| shell.toggle_cover_mods(cx));
+        assert!(!mode.shows("library-mods-1"));
+        let saved = mode.shell.read_with(mode.cx, |shell, _| shell.services.preferences());
+        assert!(!saved.unwrap().interface.cover_mods);
+    }
+
+    #[gpui::test]
+    fn an_open_game_shows_how_to_close_it_and_a_failure_is_said(cx: &mut TestAppContext) {
+        let mut mode = Mode::window("cover-mods-running", games(3, 0), cx);
+        mode.change(|shell, _| give(shell, "/fixture/1", true));
+        assert!(mode.shows("library-mods-1"), "also without pointing at it");
+        mode.cx.executor().allow_parking();
+        click(mode.cx, "library-mods-1");
+        mode.cx.run_until_parked();
+        let (route, errors) = mode.shell.read_with(mode.cx, |shell, _| {
+            let notices = shell.chrome_ui.store.items.iter();
+            (shell.route, notices.filter(|notice| notice.target == "error").count())
+        });
+        assert_eq!(errors, 1, "the add-on is not there to answer");
+        assert_eq!(route, Route::Library, "the button does not open the game");
+    }
+}

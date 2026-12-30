@@ -2,7 +2,7 @@
 use super::*;
 use peligames_addon_kit::{
     manifest::{Capability, Target},
-    native_ui::{Descriptor, Session},
+    native_ui::{COVERS_METHOD, Descriptor, Session},
     registry,
 };
 use serde_json::Value;
@@ -69,7 +69,7 @@ impl Manager {
         method: &str,
         request: Value,
     ) -> Result<Value, String> {
-        if !["native.view", "native.action", "job.inspect"].contains(&method) {
+        if !["native.view", "native.action", "job.inspect", COVERS_METHOD].contains(&method) {
             return Err("Unsupported native UI method".into());
         }
         let pending = {

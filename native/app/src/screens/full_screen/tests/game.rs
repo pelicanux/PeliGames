@@ -2,7 +2,7 @@
 use super::*;
 use crate::screens::{
     appimage::tests::click,
-    full_screen::game::{DETAILS, MORE, PLAY},
+    full_screen::game::{DETAILS, FAVORITE, MODS, MORE, PLAY},
 };
 use peligames_desktop::{
     execution::ExecutionStatus,
@@ -163,4 +163,30 @@ fn what_the_window_solves_takes_the_place_of_the_button(cx: &mut TestAppContext)
     assert!(mode.shows(PLAY));
     mode.press("up enter");
     assert!(!mode.shell.read_with(mode.cx, |shell, _| shell.library_execution.any_active()));
+}
+
+#[gpui::test]
+fn the_button_of_the_mods_is_only_in_the_games_that_have_them(cx: &mut TestAppContext) {
+    use crate::screens::library::cover_mods::tests::give;
+    let mut mode = card("full-screen-mods", cx);
+    assert!(!mode.shows(MODS));
+    mode.change(|shell, _| give(shell, PATH, false));
+    assert_eq!(mode.focused(), PLAY, "the button that appears does not take the focus");
+    mode.press("down");
+    assert_eq!(mode.focused(), MODS);
+    mode.press("down");
+    assert_eq!(mode.focused(), DETAILS);
+    mode.press("right");
+    assert_eq!(mode.focused(), FAVORITE);
+
+    mode.press("up");
+    assert_eq!(mode.focused(), MODS);
+    mode.cx.executor().allow_parking();
+    mode.press("enter");
+    let errors = mode.shell.read_with(mode.cx, |shell, _| {
+        let notices = shell.chrome_ui.store.items.iter();
+        notices.filter(|notice| notice.target == "error").count()
+    });
+    assert_eq!(errors, 1, "the add-on is not there to answer");
+    assert!(mode.shows(CARD) && mode.shows("full-screen-play-ready"), "nothing else started");
 }

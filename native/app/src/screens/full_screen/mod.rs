@@ -33,7 +33,7 @@ mod search;
 mod side;
 mod spotlight;
 #[cfg(all(test, feature = "ui-tests"))]
-mod tests;
+pub(crate) mod tests;
 mod tile;
 mod titles;
 mod tools;
@@ -74,6 +74,8 @@ pub(crate) enum Event {
     /// Starts the game or, when it is open, stops it, bringing its cover from there to the middle of the screen.
     Launch(String, Source),
     CancelLaunch,
+    /// Plays with the mods of an add-on or, while the game is open, closes it.
+    Mods(String),
     /// The cover of a game is held, and starts it if it is held for long enough.
     Hold(String, Source),
     LetGo,

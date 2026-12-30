@@ -392,6 +392,11 @@ impl Shell {
                 cx,
             ));
         }
+        if !is_away {
+            let lift = has_3d.then(|| pose.project_offset(0., portrait_h * 0.5));
+            let mods = self.cover_mods_button(index, hovered, lift.unwrap_or_default(), cx);
+            cover = cover.children(mods);
+        }
         if let Some(key) = status.filter(|_| !is_away) {
             let badge = super::actions::status_badge(key, caption.clone(), scale, cx);
             cover = cover.child(

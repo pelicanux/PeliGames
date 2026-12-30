@@ -46,6 +46,8 @@
   "lockedTheme": "Tema exclusivo bloqueado",
   "exclusiveThemesHint": "Tema exclusivo para membros do YouTube e impulsionadores do servidor no Discord. Entre com Discord em Conexões para liberar.",
   "exclusiveThemes": "Temas exclusivos para membros do YouTube e impulsionadores do servidor no Discord.",
+  "coverMods": "Jogar com mods nas capas",
+  "coverModsHint": "Mostra o botão nos jogos que têm mods ligados.",
   "launchEffect": "Efeito ao iniciar pela capa",
   "launchEffectHint": "Escolha a animação usada ao iniciar jogos pelas capas da biblioteca.",
   "freezeEffect": "Congelar",

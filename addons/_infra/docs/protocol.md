@@ -123,6 +123,31 @@ Usually `null`. These answers ask PeliGames for something:
 | `{"job": 1, "refresh": true}` | The same, and asks for the screen again as soon as the task starts, so that it can say what is happening. Older versions of PeliGames only follow the task |
 | `{"launch": …}` | Changes [how the game opens](launch.md#choosing-whether-a-game-uses-the-add-on) |
 
+### A button on the covers
+
+An add-on for `game-mods` that also declares `background-service` can put a button on the
+covers of the library, to start a game its own way. PeliGames calls `native.covers` when the
+library opens or changes, and every few seconds while a game started this way is open:
+
+```json
+{"host": {"component_directory": "…"}, "request": {"language": "en", "games": [{"id": "game-1", "directory": "/games/one"}]}}
+```
+
+Answer with the games that have the button now:
+
+```json
+{"actions": [{"game": "game-1", "action": "mods.play", "label": "With mods", "running": false}]}
+```
+
+Pressing it sends `native.action` with that `action` and the context of the game, which can
+answer with a [long task](#long-tasks) or an error to show. While the game is open, answer
+with `running` true and the action that closes it. `label` has up to 40 characters.
+
+Answer from what is already known, without waiting for other work: the library does not wait
+for it, and a service that takes too long is closed. An error means that there is no button.
+In Rust, these are `native_ui::CoversRequest` and `native_ui::Covers`. Older versions of
+PeliGames never call it.
+
 ### Long tasks
 
 An answer has 15 seconds, and while it does not come the screen waits. For downloads and

@@ -46,6 +46,8 @@
   "lockedTheme": "Exclusive theme locked",
   "exclusiveThemesHint": "Exclusive theme for YouTube members and server boosters on Discord. Sign in with Discord in Connections to unlock.",
   "exclusiveThemes": "Exclusive themes for YouTube members and server boosters on Discord.",
+  "coverMods": "Play with mods on the covers",
+  "coverModsHint": "Shows the button on games with mods turned on.",
   "launchEffect": "Effect when launching from a cover",
   "launchEffectHint": "Choose the animation used when launching games from library covers.",
   "freezeEffect": "Freeze",
