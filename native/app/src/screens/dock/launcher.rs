@@ -29,7 +29,7 @@ impl Shell {
         let term = query.read(cx).content.trim().to_lowercase();
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
-        let mut tiles = div().grid().grid_cols(4).gap(px(10.)).p(px(4.));
+        let mut tiles = div().grid().grid_cols(5).gap_y(px(4.));
         let mut count = 0;
         for app in self.dock_unpinned() {
             let info = self.dock_app_info(app);
@@ -65,11 +65,11 @@ impl Shell {
                 .debug_selector(move || id)
                 .relative()
                 .min_w_0()
-                .h(px(78.))
+                .min_h(px(76.))
+                .py(px(2.))
                 .flex()
                 .flex_col()
                 .items_center()
-                .justify_center()
                 .gap(px(5.))
                 .rounded(px(13.))
                 .border_1()
@@ -81,13 +81,13 @@ impl Shell {
                 .text_color(ink)
                 .child(icon)
                 .child(
+                    // Two words go in two lines, and a long one uses a little of the room beside it.
                     div()
-                        .max_w_full()
-                        .px(px(4.))
-                        .truncate()
+                        .w(relative(if info.name.contains(' ') { 0.92 } else { 1.2 }))
+                        .line_clamp(2)
                         .text_center()
-                        .line_height(px(18.))
-                        .text_size(px(12.))
+                        .line_height(px(15.))
+                        .text_size(px(11.5))
                         .child(info.name),
                 )
                 .on_hover(cx.listener(move |s, over, _, cx| {

@@ -170,7 +170,7 @@ impl Shell {
         let (id, width) = match panel {
             Panel::Context => ("dock-context-panel", editor::CONTEXT_WIDTH),
             Panel::Settings => ("dock-settings-panel", 412.),
-            Panel::Launcher => ("dock-launcher-panel", 388.),
+            Panel::Launcher => ("dock-launcher-panel", 400.),
         };
         let accent = Hsla::from(rgb(p.accent));
         let context_anchor = (panel == Panel::Context)
