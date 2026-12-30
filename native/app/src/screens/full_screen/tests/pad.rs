@@ -221,11 +221,15 @@ fn the_hints_follow_what_was_used_last_and_the_style(cx: &mut TestAppContext) {
     for _ in 0..2 {
         mode.aim(Direction::Down);
     }
+    assert_eq!(mode.focused(), "full-screen-at-start");
+    mode.tap(South);
+    mode.aim(Direction::Down);
     assert_eq!(mode.focused(), "full-screen-button-style");
     mode.tap(South);
     assert!(mode.shows("full-screen-pad-cross") && !mode.shows("full-screen-pad-a"), "at once");
     let saved = mode.shell.read_with(mode.cx, |shell, _| shell.services.preferences().unwrap());
     assert_eq!(saved.button_style, ButtonStyle::PlayStation);
+    assert!(saved.full_screen.at_start);
     mode.tap(South);
     assert!(mode.shows("full-screen-pad-a"));
 

@@ -30,6 +30,7 @@ pub mod proton;
 pub mod sidebar;
 pub mod sidebar_motion;
 pub mod startup;
+pub mod steam_shortcut;
 pub mod tooltip;
 
 pub use peligames_core::{

@@ -141,6 +141,7 @@ impl FullScreen {
                 cx.emit(Event::ToggleSounds);
             }
             options::LETTERS => cx.emit(Event::ToggleLetters),
+            options::AT_START => cx.emit(Event::ToggleAtStart),
             options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
             bar::BRAND => {
                 // It has a sound of its own.

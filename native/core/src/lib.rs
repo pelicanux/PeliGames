@@ -11,6 +11,7 @@ pub mod playtime;
 pub mod steam;
 #[path = "steam_installation.rs"]
 pub mod steam_installation;
+pub mod steam_shortcut;
 
 pub mod installation_paths;
 pub mod installation_records;

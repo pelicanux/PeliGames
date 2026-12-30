@@ -91,6 +91,7 @@ pub(crate) enum Event {
     Sound(Tone),
     ToggleSounds,
     ToggleLetters,
+    ToggleAtStart,
     ToggleButtonStyle,
     /// Something the person should know, without having asked.
     Say(String),

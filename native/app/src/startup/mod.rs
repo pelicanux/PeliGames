@@ -116,7 +116,13 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
                     },
                 ));
                 shell.show_startup_notes(notes, window, cx);
-                shell.greet(requests.starts_with_game(), cx);
+                let full_screen = shell.preferences.welcome_completed
+                    && (requests.starts_full_screen()
+                        || shell.preferences.full_screen.at_start && !requests.starts_with_game());
+                shell.greet(full_screen || requests.starts_with_game(), cx);
+                if full_screen {
+                    cx.defer_in(window, Shell::enter_full_screen);
+                }
                 shell.serve_open_requests(requests, window, cx);
                 shell
             })

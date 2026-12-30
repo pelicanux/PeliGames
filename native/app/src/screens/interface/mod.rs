@@ -1,10 +1,14 @@
 //! Theme preferences.
 mod appearance;
 pub(crate) mod backend;
+mod console;
 mod effects;
 mod neon_wave;
 mod openrgb;
 mod slider;
+pub(crate) mod steam;
+#[cfg(all(test, feature = "ui-tests"))]
+pub(crate) mod tests;
 mod themes;
 use crate::{
     navigation::{Route, SettingsPage},
@@ -21,6 +25,23 @@ pub enum InterfaceTab {
     Themes,
     Appearance,
     Effects,
+    Console,
+}
+impl InterfaceTab {
+    pub const ALL: [Self; 4] = [Self::Themes, Self::Appearance, Self::Effects, Self::Console];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Themes => "themes",
+            Self::Appearance => "appearance",
+            Self::Effects => "effects",
+            Self::Console => "console",
+        }
+    }
+    /// The tab beside this one, around the ends.
+    fn beside(self, step: usize) -> Self {
+        Self::ALL[(self as usize + step) % Self::ALL.len()]
+    }
 }
 fn copy(cx: &App, text: String, size: f32) -> Div {
     div()
@@ -156,11 +177,6 @@ impl Shell {
         let scale = self.preferences.scale;
         let width =
             (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
-        let tabs = [
-            (InterfaceTab::Themes, "themes"),
-            (InterfaceTab::Appearance, "appearance"),
-            (InterfaceTab::Effects, "effects"),
-        ];
         let toolbar = div()
             .flex()
             .items_center()
@@ -176,7 +192,8 @@ impl Shell {
                     .border_color(rgba(0xffffff17))
                     .rounded(px(12.))
                     .bg(rgb(palette(cx).surface))
-                    .children(tabs.map(|(tab, key)| {
+                    .children(InterfaceTab::ALL.map(|tab| {
+                        let key = tab.key();
                         div()
                             .id(SharedString::from(format!("interface-tab-{key}")))
                             .debug_selector(move || format!("interface-tab-{key}"))
@@ -208,31 +225,21 @@ impl Shell {
                             .hover(|s| s.bg(Hsla::from(rgb(palette(cx).accent)).opacity(0.07)))
                             .child(self.interface_text(key))
                             .on_click(cx.listener(move |s, _, _, cx| {
-                                s.interface_tab = tab;
-                                cx.notify();
+                                s.show_interface_tab(tab, cx);
                             }))
                             .on_key_down(cx.listener(move |s, event: &KeyDownEvent, window, cx| {
                                 let next = match event.keystroke.key.as_str() {
-                                    "left" => Some(match tab {
-                                        InterfaceTab::Themes => InterfaceTab::Effects,
-                                        InterfaceTab::Appearance => InterfaceTab::Themes,
-                                        InterfaceTab::Effects => InterfaceTab::Appearance,
-                                    }),
-                                    "right" => Some(match tab {
-                                        InterfaceTab::Themes => InterfaceTab::Appearance,
-                                        InterfaceTab::Appearance => InterfaceTab::Effects,
-                                        InterfaceTab::Effects => InterfaceTab::Themes,
-                                    }),
+                                    "left" => Some(tab.beside(InterfaceTab::ALL.len() - 1)),
+                                    "right" => Some(tab.beside(1)),
                                     "enter" | "space" => Some(tab),
                                     "home" => Some(InterfaceTab::Themes),
-                                    "end" => Some(InterfaceTab::Effects),
+                                    "end" => Some(InterfaceTab::Console),
                                     _ => None,
                                 };
                                 if let Some(next) = next {
-                                    s.interface_tab = next;
+                                    s.show_interface_tab(next, cx);
                                     s.interface_focus[next as usize].focus(window);
                                     cx.stop_propagation();
-                                    cx.notify();
                                 }
                             }))
                     })),
@@ -268,6 +275,7 @@ impl Shell {
             InterfaceTab::Themes => self.interface_themes(width, scale, cx),
             InterfaceTab::Appearance => self.interface_appearance(width, scale, cx),
             InterfaceTab::Effects => self.interface_effects(width, scale, cx),
+            InterfaceTab::Console => self.interface_console(scale, cx),
         };
         div().id("interface-scroll").flex_1().min_h_0().overflow_y_scroll().px(px(24.)).pt(px(18.)).pb(px(32.)).font_family(crate::widgets::typography::BODY).text_color(rgb(palette(cx).text))
    .child(div().w_full().max_w(px(1440.)).mx_auto().px(px(8.)).pt(px(10.)).pb(px(24.))

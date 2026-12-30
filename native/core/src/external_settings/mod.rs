@@ -2,9 +2,9 @@
 mod epic;
 mod runner;
 pub mod steam;
-mod steam_accounts;
+pub(crate) mod steam_accounts;
 mod steam_options;
-mod steam_processes;
+pub(crate) mod steam_processes;
 mod steam_proton;
 mod steam_selection;
 pub mod steam_setup;

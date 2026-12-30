@@ -60,7 +60,7 @@ fn login_account(users: &serde_json::Value) -> Result<u32, String> {
     }
     Err("A Steam não identificou uma única conta recente. Faça login na conta desejada e tente novamente.".into())
 }
-pub(super) fn manual_account_configs(
+pub(crate) fn manual_account_configs(
     roots: impl IntoIterator<Item = PathBuf>,
 ) -> Result<Vec<PathBuf>, String> {
     let mut configs = Vec::new();

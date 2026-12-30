@@ -45,23 +45,34 @@ impl Shell {
         let handle = window.window_handle();
         self.open_requests.receiving = Some(cx.spawn(async move |this, cx| {
             while let Some(request) = requests.next().await {
-                let _ = handle.update(cx, |_, window, cx| {
+                let answered = handle.update(cx, |_, window, cx| {
                     cx.activate(true);
                     window.activate_window();
+                    this.update(cx, |shell, cx| shell.answer_open_request(request, window, cx))
                 });
-                if this
-                    .update(cx, |shell, cx| shell.handle_open_request(request, cx))
-                    .is_err()
-                {
+                if !matches!(answered, Ok(Ok(()))) {
                     break;
                 }
             }
         }));
     }
 
+    pub(crate) fn answer_open_request(
+        &mut self,
+        request: OpenRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            OpenRequest::FullScreen => self.enter_full_screen(window, cx),
+            request => self.handle_open_request(request, cx),
+        }
+    }
+
     pub(crate) fn handle_open_request(&mut self, request: OpenRequest, cx: &mut Context<Self>) {
         match request {
-            OpenRequest::Focus => {}
+            // The whole screen belongs to the window.
+            OpenRequest::Focus | OpenRequest::FullScreen => {}
             OpenRequest::ShowGame(id) => self.show_requested_game(id, cx),
             OpenRequest::AddonLink { addon_id, link } => self.pass_addon_link(addon_id, link, cx),
             OpenRequest::Unsupported(value) => {

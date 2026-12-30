@@ -34,6 +34,7 @@ pub struct Shell {
     pub covers: crate::screens::covers::State,
     pub disks: crate::screens::disks::State,
     pub protons: Entity<crate::screens::protons::Manager>,
+    pub(crate) steam_library: Entity<crate::screens::interface::steam::SteamLibrary>,
     pub(crate) appimage: Entity<crate::screens::appimage::Integration>,
     pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
     pub(crate) full_screen: Entity<crate::screens::full_screen::FullScreen>,
@@ -42,7 +43,7 @@ pub struct Shell {
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
     pub interface_tab: crate::screens::interface::InterfaceTab,
-    pub interface_focus: [FocusHandle; 3],
+    pub interface_focus: [FocusHandle; crate::screens::interface::InterfaceTab::ALL.len()],
     pub query: Entity<TextInput>,
     pub game_name: Entity<TextInput>,
     pub game_path: Entity<TextInput>,
@@ -220,6 +221,7 @@ impl Shell {
         let i18n = Translations::new(&preferences.language);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
         let protons = crate::screens::protons::attach(&services, cx);
+        let steam_library = crate::screens::interface::steam::attach(&services, &isolated_home, cx);
         let appimage = crate::screens::appimage::attach(&services, &isolated_home, window, cx);
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
@@ -254,6 +256,7 @@ impl Shell {
             community,
             covers,
             protons,
+            steam_library,
             appimage,
             welcome,
             full_screen,

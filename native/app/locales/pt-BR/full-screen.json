@@ -179,5 +179,6 @@
   "add_file": "Imagem, GIF ou vídeo",
   "change_file": "Trocar",
   "remove_file": "Remover",
-  "new_post_button": "Novo post"
+  "new_post_button": "Novo post",
+  "at_start": "Abrir em tela cheia"
 }

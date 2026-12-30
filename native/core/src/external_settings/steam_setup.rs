@@ -218,32 +218,44 @@ pub fn restart(
     if !pending(home, profiles, game, &settings) {
         return Ok(());
     }
+    let was_open =
+        while_closed(game.flatpak, || steam::before_launch(home, profiles, game, &settings))?;
+    if was_open { Ok(()) } else { reopen(game.flatpak, Path::new("/proc")).map_err(applied_but) }
+}
+
+/// Applies a change that Steam only sees when it starts: closes it, if it is open and has no
+/// game running, and opens it again. Returns whether it was open.
+pub(crate) fn while_closed(
+    flatpak: bool,
+    apply: impl FnOnce() -> Result<(), String>,
+) -> Result<bool, String> {
     let proc = Path::new("/proc");
-    let clients = steam_processes::clients(proc, game.flatpak)?;
+    let clients = steam_processes::clients(proc, flatpak)?;
     let was_running = !clients.is_empty();
     if was_running {
-        if steam_processes::games_running(proc, game.flatpak, &clients)? {
-            return Err("Feche os jogos da Steam antes de reiniciar o cliente. A configuração continua pendente.".into());
+        if steam_processes::games_running(proc, flatpak, &clients)? {
+            return Err("Feche os jogos da Steam antes de reiniciar o cliente. Nada foi alterado.".into());
         }
-        let mut shutdown = client_command(game.flatpak);
+        let mut shutdown = client_command(flatpak);
         shutdown.arg("-shutdown");
         run_client_command(shutdown)?;
         let deadline = Instant::now() + Duration::from_secs(12);
-        while !steam_processes::clients(proc, game.flatpak)?.is_empty() {
+        while !steam_processes::clients(proc, flatpak)?.is_empty() {
             if Instant::now() >= deadline {
                 return Err("A Steam ainda está aberta. Feche o cliente e tente novamente.".into());
             }
             std::thread::sleep(Duration::from_millis(250));
         }
     }
-    let applied = steam::before_launch(home, profiles, game, &settings);
-    let reopened = if was_running || applied.is_ok() {
-        reopen(game.flatpak, proc)
-    } else {
-        Ok(())
-    };
+    let applied = apply();
+    let reopened = if was_running { reopen(flatpak, proc) } else { Ok(()) };
     applied?;
-    reopened.map_err(|error| format!("Configuração aplicada. {error}"))
+    reopened.map_err(applied_but)?;
+    Ok(was_running)
+}
+
+fn applied_but(error: String) -> String {
+    format!("Configuração aplicada. {error}")
 }
 
 #[cfg(test)]

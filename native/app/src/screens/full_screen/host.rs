@@ -58,6 +58,12 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn enter_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.full_screen.read(cx).is_active() {
+            self.toggle_full_screen(window, cx);
+        }
+    }
+
     /// F11 in the window enters the mode, which then receives the keys and leaves by itself. In a
     /// visit the keys belong to the window again.
     fn full_screen_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -125,6 +131,7 @@ impl Shell {
                 chosen.letters = !chosen.letters;
                 self.save_preferences(cx);
             }
+            Event::ToggleAtStart => self.toggle_full_screen_at_start(cx),
             Event::ToggleButtonStyle => {
                 self.preferences.button_style = self.preferences.button_style.other();
                 self.save_preferences(cx);

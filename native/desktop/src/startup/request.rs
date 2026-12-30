@@ -1,4 +1,5 @@
 //! What another program asked the launcher to do, on the command line or through the open instance.
+use peligames_core::steam_shortcut::FULL_SCREEN;
 use serde::{Deserialize, Serialize};
 
 const LINK_LIMIT: usize = 8192;
@@ -9,6 +10,7 @@ const SHOWN_LIMIT: usize = 200;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenRequest {
     Focus,
+    FullScreen,
     ShowGame(String),
     AddonLink { addon_id: String, link: String },
     Unsupported(String),
@@ -28,6 +30,7 @@ pub enum Invocation {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 enum Envelope {
+    FullScreen,
     AddonLink { addon_id: String, link: String },
     Unsupported(String),
 }
@@ -76,6 +79,7 @@ impl OpenRequest {
         let envelope = match self {
             Self::Focus => return None,
             Self::ShowGame(id) => return Some(id.clone()),
+            Self::FullScreen => Envelope::FullScreen,
             Self::AddonLink { addon_id, link } => Envelope::AddonLink {
                 addon_id: addon_id.clone(),
                 link: link.clone(),
@@ -92,6 +96,7 @@ impl OpenRequest {
         match serde_json::from_str(&entry) {
             Ok(Envelope::AddonLink { addon_id, link }) => addon_link(&addon_id, &link),
             Ok(Envelope::Unsupported(value)) => unsupported(&value),
+            Ok(Envelope::FullScreen) => Self::FullScreen,
             Err(_) if entry.contains("://") => unsupported(&entry),
             Err(_) => Self::ShowGame(entry),
         }
@@ -102,6 +107,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
     let args: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     Ok(match args.as_slice() {
         [] | ["--launcher"] => Invocation::Launcher(OpenRequest::Focus),
+        [FULL_SCREEN] => Invocation::Launcher(OpenRequest::FullScreen),
         [crate::launch_request::MONITOR_ARG] => Invocation::Monitor,
         ["--launch-game", id] if !id.is_empty() => Invocation::Shortcut((*id).into()),
         ["--launch-game", ..] => {
@@ -153,6 +159,10 @@ mod tests {
             );
         }
         assert_eq!(
+            invocation(&["--full-screen"]).unwrap(),
+            Invocation::Launcher(OpenRequest::FullScreen)
+        );
+        assert_eq!(
             invocation(&["--show-game", "/games/a b.exe"]).unwrap(),
             Invocation::Launcher(OpenRequest::ShowGame("/games/a b.exe".into()))
         );
@@ -203,6 +213,7 @@ mod tests {
     fn requests_survive_the_trip_to_the_open_launcher() {
         for request in [
             OpenRequest::Focus,
+            OpenRequest::FullScreen,
             OpenRequest::ShowGame("external:Steam:native:42".into()),
             OpenRequest::AddonLink {
                 addon_id: "example".into(),

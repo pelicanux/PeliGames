@@ -11,6 +11,7 @@ use peligames_desktop::gamepad::ButtonStyle;
 
 pub(super) const SOUNDS: &str = "full-screen-sounds";
 pub(super) const LETTERS: &str = "full-screen-screen-letters";
+pub(super) const AT_START: &str = "full-screen-at-start";
 pub(super) const BUTTON_STYLE: &str = "full-screen-button-style";
 const WIDTH: f32 = 520.;
 const PADDING: f32 = 32.;
@@ -32,24 +33,33 @@ impl FullScreen {
                 size(metrics.px(WIDTH - 2. * PADDING), metrics.px(CONTROL)),
             )
         };
-        let rows = [(SOUNDS, area(0.)), (LETTERS, area(1.)), (BUTTON_STYLE, area(2.))];
+        let rows = [
+            (SOUNDS, area(0.)),
+            (LETTERS, area(1.)),
+            (AT_START, area(2.)),
+            (BUTTON_STYLE, area(3.)),
+        ];
         let target =
             |(id, area): (&'static str, _)| Target { id: id.into(), group: "options", area };
         nav.sync(rows.map(target).to_vec());
-        let [sounds_focused, letters_focused, style_focused] = rows.map(|(id, _)| nav.is(id));
+        let [sounds_focused, letters_focused, start_focused, style_focused] =
+            rows.map(|(id, _)| nav.is(id));
         let sounds = self.switch_row("sounds", self.sounds, metrics, cx);
         let sounds =
             self.target(SOUNDS.into(), rows[0].1, sounds_focused, RADIUS, sounds, metrics, cx);
-        let on = self
-            .shell
-            .upgrade()
-            .is_some_and(|shell| shell.read(cx).preferences.full_screen.letters);
-        let letters = self.switch_row("screen_letters", on, metrics, cx);
+        let (shows_letters, at_start) = self.shell.upgrade().map_or((true, false), |shell| {
+            let chosen = &shell.read(cx).preferences.full_screen;
+            (chosen.letters, chosen.at_start)
+        });
+        let letters = self.switch_row("screen_letters", shows_letters, metrics, cx);
         let letters =
             self.target(LETTERS.into(), rows[1].1, letters_focused, RADIUS, letters, metrics, cx);
+        let start = self.switch_row("at_start", at_start, metrics, cx);
+        let start =
+            self.target(AT_START.into(), rows[2].1, start_focused, RADIUS, start, metrics, cx);
         let style = self.style_row(metrics, cx);
         let style =
-            self.target(BUTTON_STYLE.into(), rows[2].1, style_focused, RADIUS, style, metrics, cx);
+            self.target(BUTTON_STYLE.into(), rows[3].1, style_focused, RADIUS, style, metrics, cx);
         let colors = palette(cx);
         let (controller, ink) = match self.pad.recognized() {
             Some(name) => (format!("{}: {name}", self.text("controller", cx)), colors.text),
@@ -58,7 +68,7 @@ impl FullScreen {
         let controller = div()
             .debug_selector(|| "full-screen-controller".into())
             .absolute()
-            .top(rows[2].1.bottom() + metrics.px(GAP))
+            .top(rows[3].1.bottom() + metrics.px(GAP))
             .left(metrics.px(PADDING))
             .right(metrics.px(PADDING))
             .h(metrics.px(STATUS))
@@ -69,7 +79,7 @@ impl FullScreen {
             .debug_selector(|| "full-screen-options".into())
             .relative()
             .w(metrics.px(WIDTH))
-            .h(rows[2].1.bottom() + metrics.px(GAP + STATUS + PADDING))
+            .h(rows[3].1.bottom() + metrics.px(GAP + STATUS + PADDING))
             .rounded(metrics.px(24.))
             .border_1()
             .border_color(rgb(colors.border))
@@ -85,6 +95,7 @@ impl FullScreen {
             )
             .child(sounds)
             .child(letters)
+            .child(start)
             .child(style)
             .child(controller);
         Some(

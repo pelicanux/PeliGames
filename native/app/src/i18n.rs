@@ -214,6 +214,11 @@ impl Translations {
                 include_str!("../locales/en/updater.json"),
             ),
             (
+                "console",
+                include_str!("../locales/pt-BR/console.json"),
+                include_str!("../locales/en/console.json"),
+            ),
+            (
                 "ui-preference-pages",
                 include_str!("../locales/pt-BR/ui-preference-pages.json"),
                 include_str!("../locales/en/ui-preference-pages.json"),

@@ -60,11 +60,13 @@ pub struct Preferences {
     /// Whether the controller writes with the letters on the screen. Without them the person uses
     /// another keyboard, such as the one of the Steam Deck.
     pub letters: bool,
+    /// Whether the launcher opens in the mode.
+    pub at_start: bool,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
-        Self { titles: Self::STANDARD.to_vec(), background: Background::default(), letters: true }
+        Self { titles: Self::STANDARD.to_vec(), background: Background::default(), letters: true, at_start: false }
     }
 }
 

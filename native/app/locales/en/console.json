@@ -1,0 +1,19 @@
+{
+  "full_screen": "Full screen",
+  "full_screen_hint": "The mode for the couch, with a controller. F11 enters and leaves it.",
+  "at_start": "Open PeliGames in full screen",
+  "at_start_hint": "Ideal for a console or a computer connected to the TV.",
+  "steam": "PeliGames in Steam",
+  "steam_hint": "It appears in your Steam library, with a cover and an icon, and opens straight in full screen.",
+  "checking": "Looking for Steam…",
+  "no_steam": "Steam was not found, or nobody has signed in to it yet.",
+  "only_flatpak": "Steam as a Flatpak cannot open programs from outside it.",
+  "absent": "Not in Steam yet",
+  "added": "It is in your Steam library",
+  "outdated": "The shortcut opens a PeliGames from somewhere else",
+  "add": "Add to Steam",
+  "update": "Update shortcut",
+  "remove": "Remove from Steam",
+  "working": "Just a moment…",
+  "restarts": "Steam closes and opens again when it is added or removed."
+}

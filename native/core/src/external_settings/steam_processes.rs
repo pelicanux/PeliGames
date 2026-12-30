@@ -37,7 +37,7 @@ fn scope(path: &Path) -> Option<bool> {
     }
 }
 
-pub(super) fn clients(proc: &Path, flatpak: bool) -> Result<Vec<i32>, String> {
+pub(crate) fn clients(proc: &Path, flatpak: bool) -> Result<Vec<i32>, String> {
     let mut result = Vec::new();
     for entry in fs::read_dir(proc).map_err(|e| e.to_string())?.flatten() {
         let path = entry.path();

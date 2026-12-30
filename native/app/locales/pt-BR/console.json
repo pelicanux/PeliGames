@@ -1,0 +1,19 @@
+{
+  "full_screen": "Tela cheia",
+  "full_screen_hint": "O modo para usar no sofá, com o controle. F11 entra e sai dele.",
+  "at_start": "Abrir o PeliGames em tela cheia",
+  "at_start_hint": "Ideal para um console ou um computador ligado na TV.",
+  "steam": "PeliGames na Steam",
+  "steam_hint": "Aparece na sua biblioteca da Steam, com capa e ícone, e abre direto em tela cheia.",
+  "checking": "Procurando a Steam…",
+  "no_steam": "A Steam não foi encontrada, ou ninguém entrou nela ainda.",
+  "only_flatpak": "A Steam em Flatpak não consegue abrir programas de fora dela.",
+  "absent": "Ainda não está na Steam",
+  "added": "Está na sua biblioteca da Steam",
+  "outdated": "O atalho abre um PeliGames de outro lugar",
+  "add": "Adicionar à Steam",
+  "update": "Atualizar atalho",
+  "remove": "Remover da Steam",
+  "working": "Só um instante…",
+  "restarts": "Ao adicionar ou remover, a Steam fecha e abre de novo."
+}

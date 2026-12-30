@@ -56,6 +56,9 @@ impl OpenRequests {
     pub fn starts_with_game(&self) -> bool {
         matches!(self.waiting.front(), Some(OpenRequest::ShowGame(_)))
     }
+    pub fn starts_full_screen(&self) -> bool {
+        matches!(self.waiting.front(), Some(OpenRequest::FullScreen))
+    }
     /// Whether requests arrived since the last call. They stay waiting.
     pub fn received(&mut self) -> bool {
         let before = self.waiting.len();

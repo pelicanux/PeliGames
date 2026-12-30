@@ -179,5 +179,6 @@
   "add_file": "Picture, GIF or video",
   "change_file": "Change",
   "remove_file": "Remove",
-  "new_post_button": "New post"
+  "new_post_button": "New post",
+  "at_start": "Open in full screen"
 }
