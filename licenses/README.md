@@ -11,6 +11,7 @@ O código do PeliGames usa a [GNU GPL 3.0](../LICENSE) (`GPL-3.0-only`). Os comp
 | musl libc, no auxiliar estático do PeliRun | [Copyright](Musl-COPYRIGHT.txt) |
 | Bibliotecas nativas do AppImage | [Avisos dos pacotes](AppImage-Native-Notices.txt) |
 | Fontes Jersey 10, Inter e Oxanium | SIL OFL 1.1: [Jersey 10](../native/app/assets/fonts/jersey-10/OFL.txt), [Inter](../native/app/assets/fonts/inter/OFL.txt) e [Oxanium](../native/app/assets/fonts/oxanium/OFL.txt) |
+| Emojis: fonte Twemoji Mozilla, da Mozilla, com os desenhos do [Twemoji](https://github.com/twitter/twemoji), sem modificações | [Apache 2.0 (código) e CC BY 4.0 (desenhos)](../native/app/assets/fonts/twemoji/LICENSE.md) |
 | Ícone do Nexus Mods, do Vortex | [GPL-3.0](upstream/Vortex-Nexus-Icon/LICENSE.md) |
 | Ícones do Lutris e do Faugus Launcher | [Lutris](upstream/Lutris/LICENSE) e [Faugus](upstream/Faugus-Assets/LICENSE) |
 

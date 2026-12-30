@@ -20,6 +20,7 @@
   "loading": "Loading the community…",
   "end": "You have seen every post.",
   "my_card": "My card",
+  "edit_profile": "Edit profile",
   "card_name": "Name",
   "card_frame": "Picture frame",
   "card_backdrop": "Card background",
@@ -62,5 +63,10 @@
   "choose_gif": "Choose a GIF",
   "choose_video": "Choose a video",
   "remove": "Remove",
-  "discard": "Discard"
+  "discard": "Discard",
+  "emoji": "Emoji",
+  "tag_game": "Tag a game",
+  "search_game": "Search your games",
+  "no_game_found": "No game with that name.",
+  "untag_game": "Remove the game"
 }

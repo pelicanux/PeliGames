@@ -116,6 +116,7 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
     assert!(window.social(|social, cx| social.comment.read(cx).content.is_empty()));
 
     assert!(!window.shows("social-rewrite-$comment"), "it is of someone else");
+    window.social(|social, _| social.scroll.scroll.scroll_to_bottom());
     window.click("social-rewrite-$comment-jogador");
     window.cx.simulate_input("!");
     window.press("enter");
@@ -164,9 +165,8 @@ fn a_file_goes_with_the_post_and_can_be_taken_out(cx: &mut TestAppContext) {
     window.click("social-post");
     let file = PathBuf::from("/fixture/clip.mp4");
     window.social(|social, cx| social.attach(Some(file.clone()), cx));
-    assert!(!window.shows("social-add-video"));
     window.click("social-remove-file");
-    assert!(window.shows("social-add-video"));
+    assert!(!window.shows("social-remove-file"));
     window.social(|social, cx| {
         social.draft.game = Some("Game 01".into());
         social.attach(Some(file.clone()), cx);
@@ -233,6 +233,108 @@ fn the_panel_grows_little_by_little_and_keeps_the_post_while_it_goes_back(cx: &m
     }
     assert!(!window.shows("social-opened"));
     assert_eq!(later(&mut window), widths[0]);
+}
+
+#[gpui::test]
+fn any_game_is_found_by_its_name_and_tagged(cx: &mut TestAppContext) {
+    let mut window = window("social-games", cx);
+    window.shell.update(window.cx, |shell, cx| {
+        shell.games = ["Zebra Racing", "Aurora"].map(made_up::game).into();
+        cx.notify();
+    });
+    window.click("social");
+    window.click("social-post");
+    assert!(!window.shows("social-search-game"));
+    window.click("social-tag-game");
+    assert!(window.shows("social-game-1"), "all of them at first");
+    window.cx.simulate_input("zEB");
+    window.cx.run_until_parked();
+    assert!(window.shows("social-game-0") && !window.shows("social-game-1"));
+    window.press("enter");
+    assert!(!window.shows("social-search-game") && window.shows("social-tagged"));
+    let game = |window: &mut Window| window.social(|social, _| social.draft.game.clone());
+    assert_eq!(game(&mut window).as_deref(), Some("Zebra Racing"));
+    window.cx.simulate_input("oi");
+    assert!(window.social(|social, cx| social.text.read(cx).content == "oi"), "back to the text");
+    window.click("social-untag-game");
+    assert_eq!(game(&mut window), None);
+}
+
+#[gpui::test]
+fn emojis_go_where_the_caret_is(cx: &mut TestAppContext) {
+    let mut window = window("social-emojis", cx);
+    window.click("social");
+    window.click("social-post");
+    window.cx.simulate_input("ab");
+    window.press("left");
+    window.click("social-emoji");
+    window.click("emoji-0");
+    window.click("emoji-kind-3");
+    window.click("emoji-0");
+    window.cx.simulate_input("!");
+    let text = window.social(|social, cx| social.text.read(cx).content.to_string());
+    assert_eq!(text, "a😀🎮!b");
+
+    window.click("social-back");
+    window.click("social-comment-$post0");
+    assert!(!window.shows("emoji-picker"));
+    window.click("social-comment-emoji");
+    window.click("emoji-0");
+    window.press("enter");
+    let said = GalleryChange::Comment { post: "$post0".into(), text: "🎮".into() };
+    assert_eq!(window.last(), Some(Event::Change(said)));
+}
+
+#[gpui::test]
+fn a_long_text_scrolls_inside_its_field(cx: &mut TestAppContext) {
+    let mut window = window("social-long-text", cx);
+    window.click("social");
+    window.click("social-post");
+    let height = |window: &mut Window| window.cx.debug_bounds("social-text").unwrap().size.height;
+    let mut heights = vec![height(&mut window)];
+    for _ in 0..3 {
+        for _ in 0..12 {
+            window.cx.simulate_input("a");
+            window.press("enter");
+        }
+        heights.push(height(&mut window));
+    }
+    assert!(heights[0] < heights[1], "it grows a little");
+    assert!(heights[1] == heights[2] && heights[2] == heights[3], "{heights:?}");
+    let offset = |window: &mut Window| {
+        window.social(|social, cx| social.text.read(cx).roll.scroll.offset().y)
+    };
+    let end = offset(&mut window);
+    assert!(end < px(-300.), "what is being written is seen: {end:?}");
+    for _ in 0..36 {
+        window.press("up");
+    }
+    assert_eq!(offset(&mut window), px(0.), "and so is where the caret goes");
+    assert!(window.shows("social-publish"));
+}
+
+#[gpui::test]
+fn a_click_outside_closes_the_panel_and_presses_nothing(cx: &mut TestAppContext) {
+    let mut window = window("social-outside", cx);
+    let route = |window: &mut Window| {
+        window.shell.read_with(window.cx, |shell, _| format!("{:?}", shell.route))
+    };
+    let before = route(&mut window);
+    for open_post in [false, true] {
+        window.click("social");
+        if open_post {
+            window.click("social-comment-$post0");
+            let opened = window.cx.debug_bounds("social-opened").unwrap();
+            let back = window.cx.debug_bounds("social-close-post").unwrap();
+            assert!(back.left() - opened.left() < px(30.) && back.top() - opened.top() < px(30.));
+        }
+        // Over the first destination of the dock.
+        let beside = gpui::point(px(40.), px(240.));
+        window.cx.simulate_click(beside, Default::default());
+        window.cx.run_until_parked();
+        assert!(!window.shows(PANEL) && !window.shows("social-opened"));
+        assert_eq!(route(&mut window), before);
+    }
 }
 
 #[gpui::test]
@@ -306,7 +408,7 @@ fn the_members_who_are_around_come_first(cx: &mut TestAppContext) {
 fn a_post_opens_over_the_panel_and_goes_back_to_it(cx: &mut TestAppContext) {
     let mut window = window("social-opened", cx);
     window.click("social");
-    for leave in ["back", "escape", "outside"] {
+    for leave in ["back", "escape"] {
         window.click("social-open-$post0");
         let post = window.cx.debug_bounds("social-opened").expect("opened");
         let panel = window.cx.debug_bounds(PANEL).unwrap();
@@ -314,14 +416,7 @@ fn a_post_opens_over_the_panel_and_goes_back_to_it(cx: &mut TestAppContext) {
         assert!(post.size.height > panel.size.height - px(4.), "as high as the panel");
         match leave {
             "back" => window.click("social-close-post"),
-            "escape" => window.press("escape"),
-            _ => {
-                let asked = window.asked.borrow().len();
-                let beside = gpui::point(panel.left() - px(8.), panel.center().y);
-                window.cx.simulate_click(beside, Default::default());
-                window.cx.run_until_parked();
-                assert_eq!(window.asked.borrow().len(), asked);
-            }
+            _ => window.press("escape"),
         }
         assert!(!window.shows("social-opened") && window.shows(PANEL), "{leave}");
     }
@@ -368,16 +463,28 @@ fn without_an_account_the_panel_leads_to_where_it_is_connected(cx: &mut TestAppC
     assert!(matches!(route, crate::navigation::Route::Community));
 }
 
+/// The card is at the end of the profile.
+fn to_the_card(window: &mut Window) {
+    window.shell.update(window.cx, |shell, cx| {
+        let modal = shell.community.settings.settings_modal.as_ref().unwrap();
+        modal.scroll.scroll.scroll_to_bottom();
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+}
+
 #[gpui::test]
 fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContext) {
     let mut window = window("social-card", cx);
     let me = made_up::user("jogador");
     window.click("social");
-    window.click("social-my-card");
-    window.click("social-name-gold");
+    // The panel only shows the profile, which is changed in one place.
+    window.click("social-profile");
+    assert!(!window.shows(PANEL) && window.shows("ms-my-card"));
+    to_the_card(&mut window);
+    window.click("card-name-gold");
     let gold = CardStyle { name: NameStyle::Gold, ..Default::default() };
-    assert_eq!(window.last(), Some(Event::Card(gold)));
-    assert!(window.shows("social-join") && window.shows("social-discord"));
+    assert!(window.shows("card-join") && window.shows("card-discord"));
     window.shell.read_with(window.cx, |shell, _| {
         assert_eq!(shell.preferences.matrix.card, None, "a try is not kept");
         assert_eq!(shell.member_card(&me), None);
@@ -388,10 +495,11 @@ fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContex
         cx.notify();
     });
     window.cx.run_until_parked();
-    assert!(!window.shows("social-join"));
-    window.click("social-frame-coin");
-    window.click("social-backdrop-valley");
-    window.click("social-seal");
+    assert!(!window.shows("card-join"));
+    to_the_card(&mut window);
+    window.click("card-frame-coin");
+    window.click("card-backdrop-valley");
+    window.click("card-seal");
     let chosen = CardStyle { frame: Frame::Coin, backdrop: Backdrop::Valley, seal: false, ..gold };
     window.shell.read_with(window.cx, |shell, _| {
         assert_eq!(shell.preferences.matrix.card, Some(chosen));
@@ -400,7 +508,7 @@ fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContex
     });
 
     window.press("escape");
-    assert!(window.shows("social-post") && !window.shows("social-seal"));
+    assert!(!window.shows("card-seal"));
 
     // Without the benefit it is not seen, and it is still kept.
     window.shell.update(window.cx, |shell, _| {

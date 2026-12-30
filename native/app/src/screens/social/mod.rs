@@ -5,7 +5,6 @@ mod button;
 mod card;
 mod comments;
 mod compose;
-mod editor;
 mod feed;
 mod host;
 mod members;
@@ -14,6 +13,7 @@ mod post;
 mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
+mod tray;
 
 pub(crate) use host::attach;
 
@@ -28,6 +28,7 @@ use crate::{
     state::Shell,
     widgets::{
         dialog::backdrop_blur,
+        emoji::EmojiPicker,
         glide::Glide,
         icons::{icon_colored, loading_ring},
         input::TextInput,
@@ -37,16 +38,16 @@ use crate::{
 };
 use compose::Draft;
 use gpui::{prelude::*, *};
-use parts::Look;
-use peligames_desktop::{
-    dock::Position,
-    matrix::chat::{CardStyle, POST_LETTERS},
-};
+pub(crate) use members::{Member, row as member_row};
+pub(crate) use parts::Look;
+use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
 use stretch::{WIDTH, Widths};
+use tray::Tray;
 
 const SLIDE: Duration = Duration::from_millis(260);
 const PADDING: f32 = 14.;
+const GAP: f32 = 16.;
 /// What has no columns does not get wider than this.
 const WIDEST: f32 = 640.;
 /// How many posts are shown at first, and how many more when the last ones are near.
@@ -68,13 +69,8 @@ pub(crate) enum Event {
     Connect,
     /// How wide the person wants the panel, or `None` for as it was.
     Width(Option<f32>),
-    /// The look that was chosen. Only a member keeps it.
-    Card(CardStyle),
-    /// Shows the look to the others again, after a failure.
-    SendCard,
-    /// Goes to where someone becomes a member, and to where one is recognized.
-    Join,
-    Discord,
+    /// Goes to the profile, where it is changed.
+    Profile,
 }
 
 #[derive(Default)]
@@ -83,7 +79,6 @@ enum View {
     Posts,
     Members,
     Compose,
-    Card,
 }
 
 pub(crate) struct Social {
@@ -114,9 +109,13 @@ pub(crate) struct Social {
     /// What a new post says.
     text: Entity<TextInput>,
     draft: Draft,
+    /// What is open under the text that is being written.
+    tray: Option<Tray>,
+    emojis: Entity<EmojiPicker>,
+    /// The name of the game that is being looked for.
+    game: Entity<TextInput>,
+    games: ScrollbarState,
     picking: Option<Task<()>>,
-    /// The look that is being tried by who cannot keep one.
-    trial: Option<CardStyle>,
     /// The GIFs that are in sight, which are the ones that move.
     seen: Rc<RefCell<BTreeSet<String>>>,
     needs: Needs,
@@ -136,10 +135,10 @@ impl Social {
             cx.observe(&field, |_, _, cx| cx.notify()).detach();
             field
         };
-        let (comment, edit, text) = (field(), field(), field());
+        let (comment, edit, text, game) = (field(), field(), field(), field());
         text.update(cx, |field, _| {
             field.set_max_len(Some(POST_LETTERS));
-            field.rows = 4;
+            (field.rows, field.most_rows) = (3, 10);
         });
         Self {
             shell,
@@ -161,8 +160,11 @@ impl Social {
             edit,
             text,
             draft: Draft::default(),
+            tray: None,
+            emojis: tray::emojis(cx),
+            game,
+            games: ScrollbarState::new(),
             picking: None,
-            trial: None,
             seen: Rc::default(),
             needs: Needs::default(),
         }
@@ -196,7 +198,7 @@ impl Social {
         if self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
                 View::Posts => self.close(cx),
-                View::Members | View::Compose | View::Card => self.show(View::Posts, cx),
+                View::Members | View::Compose => self.show(View::Posts, cx),
             }
         }
         cx.notify();
@@ -207,6 +209,7 @@ impl Social {
     fn leave_post(&mut self, cx: &App) -> bool {
         self.editing = None;
         self.sure = None;
+        self.tray = None;
         let open = self.opened.is_some();
         if open {
             self.closing = self.opened.take();
@@ -216,6 +219,7 @@ impl Social {
     }
 
     fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        self.tray = None;
         self.view = view;
         self.sure = None;
         self.scroll.scroll.set_offset(Point::default());
@@ -256,7 +260,6 @@ impl Social {
             View::Posts => "title",
             View::Members => "members",
             View::Compose => "new_post",
-            View::Card => "my_card",
         };
         let inside = !matches!(self.view, View::Posts);
         look.row(12.)
@@ -278,11 +281,6 @@ impl Social {
                     .font_weight(FontWeight::BOLD)
                     .child(look.text(s, title)),
             )
-            .when(!inside && s.community.session.user_id.is_some(), |d| {
-                let card =
-                    look.button("social-my-card", "interface", look.text(s, "my_card"), false);
-                d.child(card.on_click(cx.listener(|s, _, _, cx| s.show(View::Card, cx))))
-            })
             .when(!inside && s.gallery() == Gallery::Open, |d| {
                 let post = look.button("social-post", "library-edit", look.text(s, "post"), true);
                 d.child(post.on_click(cx.listener(|s, _, window, cx| s.compose(window, cx))))
@@ -337,6 +335,9 @@ impl Render for Social {
         ];
         let placeholders =
             placeholders.map(|(field, key, letters)| (field.clone(), look.shared(s, key), letters));
+        let game = (self.game.clone(), look.text(s, "search_game"), 13.);
+        let placeholders = placeholders.into_iter().chain([game]);
+        self.emojis.update(cx, |emojis, _| emojis.scale = look.scale);
         for (field, placeholder, letters) in placeholders {
             look.settle(&field, placeholder, letters, cx);
         }
@@ -346,6 +347,15 @@ impl Render for Social {
             2.,
             |s: &mut Self, hover, _| s.scroll.hover = hover,
             |s, y, _| s.scroll.start_thumb_drag(y),
+            self.still,
+            cx,
+        );
+        let games_bar = vertical_scrollbar(
+            "social-games-scroll",
+            &self.games,
+            0.,
+            |s: &mut Self, hover, _| s.games.hover = hover,
+            |s, y, _| s.games.start_thumb_drag(y),
             self.still,
             cx,
         );
@@ -379,10 +389,13 @@ impl Render for Social {
             div().flex().justify_center().child(content.w_full().max_w(look.px(WIDEST)))
         };
         let content = match &self.view {
-            View::Posts => self.posts(s, &mut needs, look, cx),
+            View::Posts => {
+                let profile = self.profile(s, look, &mut needs, cx);
+                let posts = self.posts(s, &mut needs, look, cx);
+                div().flex().flex_col().gap(look.px(GAP)).children(profile).child(posts)
+            }
             View::Members => middle(self.members(s, &mut needs, narrow, cx)),
-            View::Compose => middle(self.composer(s, &mut needs, narrow, cx)),
-            View::Card => middle(self.card_editor(s, &mut needs, narrow, cx)),
+            View::Compose => middle(self.composer(s, &mut needs, games_bar, narrow, cx)),
         };
         let opened = seen.map(|post| {
             let high = f32::from(window.viewport_size().height) - titlebar::HEIGHT;
@@ -409,16 +422,17 @@ impl Render for Social {
             .left_0()
             .right_0()
             .overflow_hidden()
-            .when(spread > 0., |d| {
+            .when(self.is_open() || spread > 0., |d| {
                 d.child(
                     div()
-                        .id("social-around-post")
-                        .debug_selector(|| "social-around-post".into())
-                        .occlude()
+                        .id("social-outside")
+                        .debug_selector(|| "social-outside".into())
+                        // What is under it can still be scrolled, and is not pressed by mistake.
+                        .block_mouse_except_scroll()
                         .absolute()
                         .inset_0()
                         .bg(black().opacity(0.55 * spread))
-                        .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx))),
+                        .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
                 )
             })
             .child(

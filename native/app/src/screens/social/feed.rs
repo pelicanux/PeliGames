@@ -1,7 +1,6 @@
 //! The list of the posts or, without one, why there is none and what to do about it.
 use super::*;
 
-const GAP: f32 = 16.;
 /// A list as wide as two of these has two columns.
 const COLUMN: f32 = 380.;
 

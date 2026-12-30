@@ -15,6 +15,7 @@ const TEXT: &str = "full-screen-post-text";
 const ADD: &str = "full-screen-post-file";
 const REMOVE: &str = "full-screen-post-file-remove";
 const GAME: &str = "full-screen-post-game-";
+const SEARCH: &str = "full-screen-post-search";
 const NO_GAME: &str = "full-screen-post-game-none";
 const PUBLISH: &str = "full-screen-publish";
 const COLUMNS: usize = 4;
@@ -26,6 +27,8 @@ pub(super) struct Draft {
     pub file: Option<PathBuf>,
     /// The name of the game, when the person says which one it is.
     pub game: Option<String>,
+    /// What is looked for among the names of the games.
+    pub search: String,
 }
 
 impl Draft {
@@ -166,10 +169,20 @@ impl FullScreen {
         let game = |id: String, icon, label: String, chosen| {
             Line::Choice(Choice { chosen, ..choice(id, icon, label, cx) })
         };
+        let searching = self.search.writes(Purpose::Tag);
+        let search = if searching { self.search.query(cx) } else { draft.search.clone() };
+        let words = search.trim().to_lowercase();
+        lines.push(Line::Field {
+            id: SEARCH.into(),
+            purpose: Purpose::Tag,
+            text: search,
+            busy: None,
+        });
         let games = s.games_of_post(draft.file.as_deref());
-        lines.extend(games.into_iter().enumerate().map(|(index, name)| {
+        lines.extend(games.into_iter().enumerate().filter_map(|(index, name)| {
             let chosen = draft.game.as_ref() == Some(&name);
-            game(format!("{GAME}{index}"), "menu-gamepad", name, chosen)
+            let found = chosen || name.to_lowercase().contains(&words);
+            found.then(|| game(format!("{GAME}{index}"), "menu-gamepad", name, chosen))
         }));
         lines.push(game(NO_GAME.into(), "close", text("no_game"), draft.game.is_none()));
         lines
@@ -185,6 +198,10 @@ impl FullScreen {
                 let text = draft.text.clone();
                 self.begin_writing(Purpose::Post, text, cx);
             }
+            SEARCH => {
+                let search = draft.search.clone();
+                self.begin_writing(Purpose::Tag, search, cx);
+            }
             ADD => {
                 self.side = None;
                 self.show_view(View::Picking, cx);
@@ -198,7 +215,7 @@ impl FullScreen {
                 self.begin_writing(Purpose::Post, String::new(), cx);
             }
             PUBLISH => {
-                let Draft { text, file, game } = draft.clone();
+                let Draft { text, file, game, .. } = draft.clone();
                 let change = GalleryChange::Post { text, file, game };
                 cx.emit(Event::Community(Ask::Change(change)));
             }

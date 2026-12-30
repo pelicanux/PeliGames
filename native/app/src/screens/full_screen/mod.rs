@@ -313,8 +313,10 @@ impl Render for FullScreen {
             .line_height(relative(1.5))
             .children(self.picture_layer(cx))
             .children(screen)
-            .children(menu)
+            // The menu is over the titles; only the name that closes it stays.
             .child(self.header(&metrics, cx))
+            .children(menu)
+            .children(self.brand_over_menu(&metrics, cx))
             .children(side)
             .children(letters)
             .child(self.hints(&metrics, cx))

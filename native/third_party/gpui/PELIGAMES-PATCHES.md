@@ -171,3 +171,11 @@ was painted and dropped before the next frame reached the GPU made that frame pa
 The window stays exported as the parent of a file dialog for a moment after the answer. It was
 dropped with the answer, sometimes before the dialog closed, and KWin then left the window as
 dark as it makes the parent of a modal dialog.
+
+## Emojis with a font of the application on Linux
+
+The text system draws color fonts in the COLRv0, CBDT and sbix formats. A system
+whose emoji font is COLRv1 only has blank emojis. When the application loads the
+"Twemoji Mozilla" font, `src/platform/linux/emoji.rs` finds the emojis of each line
+and shapes them with it, whatever the font of the text is. Without that font, the
+fallback of the system is used as before.

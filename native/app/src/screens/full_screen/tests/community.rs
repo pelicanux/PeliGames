@@ -279,6 +279,29 @@ fn a_post_is_written_and_a_picture_is_only_for_who_wants_it(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn the_game_of_a_post_is_found_by_its_name(cx: &mut TestAppContext) {
+    let (mut mode, asked) = open("community-tag", cx);
+    mode.change(|shell, _| {
+        made_up::open_gallery(shell, &[]);
+        shell.games = ["Aurora", "Zebra Racing"].map(made_up::game).into();
+    });
+    click(mode.cx, "full-screen-community-new");
+    click(mode.cx, "full-screen-post-text");
+    mode.cx.simulate_input("oi");
+    click(mode.cx, "full-screen-post-search");
+    mode.cx.simulate_input("zEb");
+    mode.settle();
+    assert!(!mode.shows("full-screen-post-game-0"), "as it is written");
+    click(mode.cx, "full-screen-post-game-1");
+    mode.settle();
+    assert!(!mode.shows("full-screen-post-game-0"), "and after it");
+    click(mode.cx, "full-screen-publish");
+    let game = Some("Zebra Racing".into());
+    let post = GalleryChange::Post { text: "oi".into(), file: None, game };
+    assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
+}
+
+#[gpui::test]
 fn texts_and_videos_are_opened(cx: &mut TestAppContext) {
     let (mut mode, asked) = open("community-kinds", cx);
     mode.change(|shell, _| {

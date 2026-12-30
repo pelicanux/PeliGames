@@ -36,6 +36,8 @@ pub(super) enum Purpose {
     People,
     /// What a new post says.
     Post,
+    /// The game of a new post.
+    Tag,
     Comment,
     /// A comment that was already sent.
     Edit,
@@ -49,7 +51,7 @@ impl Purpose {
     /// How many letters it may have.
     fn longest(self) -> usize {
         match self {
-            Self::Games | Self::People => 80,
+            Self::Games | Self::People | Self::Tag => 80,
             Self::Post => POST_LETTERS,
             Self::Comment | Self::Edit => 500,
         }
@@ -57,13 +59,13 @@ impl Purpose {
 
     /// A search finds the same with small and capital letters.
     pub fn has_capitals(self) -> bool {
-        !self.searches()
+        !self.searches() && self != Self::Tag
     }
 
     /// The key of the text that the empty field shows.
     pub fn placeholder(self) -> &'static str {
         match self {
-            Self::Games => "search_games",
+            Self::Games | Self::Tag => "search_games",
             Self::People => "search_people",
             Self::Post => "write_post",
             Self::Comment | Self::Edit => "write_comment",
@@ -75,7 +77,7 @@ impl Purpose {
         match self {
             Self::Games => "see_games",
             Self::People => "see_people",
-            Self::Post => "done",
+            Self::Post | Self::Tag => "done",
             Self::Comment => "send",
             Self::Edit => "save",
         }
@@ -83,7 +85,7 @@ impl Purpose {
 
     fn rows(self) -> Vec<&'static str> {
         let more: &[&str] = match self {
-            Self::Games => &[],
+            Self::Games | Self::Tag => &[],
             Self::People => &[SIGNS],
             Self::Post | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
         };
@@ -222,7 +224,7 @@ impl FullScreen {
         match self.search.purpose {
             Purpose::Games => self.library.focus_first(),
             Purpose::People => self.library.nav = FocusNav::default(),
-            Purpose::Post => self.keep_text(cx),
+            Purpose::Post | Purpose::Tag => self.keep_text(cx),
             Purpose::Comment => {
                 self.keep_text(cx);
                 self.send_comment(cx);
@@ -261,7 +263,7 @@ impl FullScreen {
     /// Stops writing because the person went back. What was written about a post waits in its
     /// field, which is in focus to be opened again.
     pub(super) fn close_writing(&mut self, cx: &mut Context<Self>) -> bool {
-        let waits = matches!(self.search.purpose, Purpose::Comment | Purpose::Post);
+        let waits = matches!(self.search.purpose, Purpose::Comment | Purpose::Post | Purpose::Tag);
         if waits && self.search.writes(self.search.purpose) {
             self.search.letters = None;
             if self.search.purpose == Purpose::Comment {
@@ -342,7 +344,7 @@ impl FullScreen {
 
     pub(super) fn search_field(&self, focused: bool, metrics: &Metrics, cx: &App) -> Div {
         let muted = rgb(palette(cx).muted);
-        let icon = if self.search.purpose.searches() { "search" } else { "library-edit" };
+        let icon = if !self.search.purpose.has_capitals() { "search" } else { "library-edit" };
         tools::plate(focused || self.search.typing, metrics, cx)
             .child(icon_colored(icon, muted).flex_shrink_0().size(metrics.px(18.)))
             .child(div().flex_1().min_w_0().child(self.search.field.clone()))

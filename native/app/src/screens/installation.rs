@@ -484,7 +484,7 @@ impl Shell {
                                 .min_h(px(46.))
                                 .px(px(18.))
                                 .rounded(px(13.))
-                                .child(self.i18n.modern("cancel"))
+                                .child(self.i18n.section("confirm", "cancel"))
                                 .on_click(cx.listener(|s, _, _, cx| s.cancel_installation(cx))),
                         )
                     }),

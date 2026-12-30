@@ -7,9 +7,8 @@ use peligames_desktop::matrix::{
 };
 use std::path::PathBuf;
 
-/// How many games are offered.
-const GAMES: usize = 6;
-
+/// With fewer letters left than this, the person is told how many.
+const FEW: usize = 200;
 /// What is besides the text. It waits here while the person looks at something else.
 #[derive(Default)]
 pub(super) struct Draft {
@@ -91,50 +90,75 @@ impl Social {
         &self,
         s: &Shell,
         needs: &mut Needs,
+        bar: Option<AnyElement>,
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        let empty = self.draft.file.is_none() && self.text.read(cx).content.trim().is_empty();
-        let focus = self.text.focus_handle(cx);
-        let accent = look.accent;
+        let written = self.text.read(cx).content.clone();
+        let empty = self.draft.file.is_none() && written.trim().is_empty();
+        let (focus, accent) = (self.text.focus_handle(cx), look.accent);
+        let me = s.community.session.user_id.clone().unwrap_or_default();
+        needs.people.push(me.clone());
         let field = div()
             .id("social-text")
             .debug_selector(|| "social-text".into())
             .w_full()
-            .p(look.px(14.))
-            .rounded(look.px(14.))
-            .border_1()
-            .border_color(look.border)
-            .hover(move |d| d.border_color(accent.opacity(0.6)))
-            .bg(look.surface)
+            .pt(look.px(8.))
             .cursor_text()
             .on_click(move |_, window, _| window.focus(&focus))
             .child(self.text.clone());
-        let notice = if empty { "empty_post" } else { "publish_notice" };
+        let left = POST_LETTERS.saturating_sub(written.chars().count());
+        let left = (left < FEW).then(|| look.note(left.to_string()).flex_shrink_0());
+        let file = self.draft.file.as_ref();
+        let discard = look
+            .icon_button("social-cancel", "library-trash", look.text(s, "discard"))
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.forget_draft(cx);
+                s.show(View::Posts, cx);
+            }));
+        let line = look
+            .row(2.)
+            .p(look.px(8.))
+            .border_t_1()
+            .border_color(look.border)
+            .children(self.tools(s, look, cx))
+            .child(div().flex_1())
+            .children(left)
+            .when(!empty, |d| d.child(discard))
+            .child(div().w(look.px(6.)))
+            .child(self.publisher(s, empty, look, cx));
+        let card = div()
+            .rounded(look.px(16.))
+            .border_1()
+            .border_color(look.border)
+            .hover(move |d| d.border_color(accent.opacity(0.45)))
+            .bg(look.surface)
+            .child(
+                div()
+                    .flex()
+                    .gap(look.px(12.))
+                    .p(look.px(14.))
+                    .child(div().flex_shrink_0().child(look.avatar(s, &me, 38.)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(look.px(12.))
+                            .child(field)
+                            .children(file.map(|file| self.attached(s, file, needs, look, cx)))
+                            .children(self.tagged(s, look, cx)),
+                    ),
+            )
+            .child(line)
+            .children(self.tray(s, bar, look, cx));
         div()
             .flex()
             .flex_col()
-            .gap(look.px(14.))
-            .child(field)
-            .child(match &self.draft.file {
-                Some(file) => self.attached(s, file, needs, look, cx),
-                None => self.adders(s, look, cx),
-            })
-            .child(look.note(look.shared(s, "which_game")))
-            .child(self.games(s, look, cx))
-            .child(look.note(look.shared(s, notice)))
-            .child(
-                look.row(9.)
-                    .justify_end()
-                    .child(
-                        look.button("social-cancel", "close", look.text(s, "discard"), false)
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.forget_draft(cx);
-                                s.show(View::Posts, cx);
-                            })),
-                    )
-                    .child(self.publisher(s, empty, look, cx)),
-            )
+            .gap(look.px(10.))
+            .child(card)
+            .child(look.note(look.shared(s, "publish_notice")).px(look.px(4.)))
     }
 
     /// The button that posts. While the post goes, it says how much already went and cancels.
@@ -156,13 +180,21 @@ impl Social {
         }
     }
 
-    fn adders(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Div {
-        look.row(9.).children(KINDS.map(|(kind, name, icon, title)| {
-            look.button(format!("social-add-{name}"), icon, look.text(s, name), false)
-                .flex_1()
-                .justify_center()
+    /// What can be added to the text, one drawing for each.
+    fn tools(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Vec<Stateful<Div>> {
+        let files = KINDS.map(|(kind, name, icon, title)| {
+            look.tool(format!("social-add-{name}"), icon, look.text(s, name), false)
                 .on_click(cx.listener(move |s, _, _, cx| s.pick(kind, name, title, cx)))
-        }))
+        });
+        let trays = [
+            (Tray::Emojis, "social-emoji", "matrix-emoji", "emoji"),
+            (Tray::Games, "social-tag-game", "menu-gamepad", "tag_game"),
+        ];
+        let trays = trays.map(|(tray, id, icon, name)| {
+            look.tool(id, icon, look.text(s, name), self.tray == Some(tray))
+                .on_click(cx.listener(move |s, _, window, cx| s.turn_tray(tray, window, cx)))
+        });
+        files.into_iter().chain(trays).collect()
     }
 
     /// The chosen file, which can be taken out.
@@ -181,7 +213,7 @@ impl Social {
         let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
         div()
             .relative()
-            .h(look.px(look.wide * 9. / 16.))
+            .h(look.px((look.wide - 78.) * 9. / 16.))
             .w_full()
             .flex()
             .items_center()
@@ -215,34 +247,5 @@ impl Social {
                             .on_click(cx.listener(|s, _, _, cx| s.attach(None, cx))),
                     ),
             )
-    }
-
-    fn games(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Div {
-        let mut games = s.games_of_post(self.draft.file.as_deref());
-        games.truncate(GAMES);
-        let games = games.into_iter().enumerate().map(|(index, game)| {
-            let chosen = self.draft.game.as_ref() == Some(&game);
-            let label = game.clone();
-            let id = SharedString::from(format!("social-game-{index}"));
-            let selector = id.to_string();
-            div()
-                .id(id)
-                .debug_selector(move || selector)
-                .max_w_full()
-                .px(look.px(11.))
-                .py(look.px(5.))
-                .rounded_full()
-                .border_1()
-                .border_color(if chosen { look.accent } else { look.border })
-                .bg(if chosen { look.accent.opacity(0.2) } else { look.surface })
-                .cursor_pointer()
-                .hover(move |d| d.border_color(look.accent))
-                .child(div().truncate().child(label))
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.draft.game = (!chosen).then(|| game.clone());
-                    cx.notify();
-                }))
-        });
-        div().flex().flex_wrap().gap(look.px(7.)).children(games)
     }
 }

@@ -178,3 +178,14 @@ pub fn becomes(shell: &mut Shell, index: usize, file: Option<(&str, &str)>) {
         }
     }
 }
+
+/// A game of the library, which was never played.
+pub fn game(name: &str) -> peligames_desktop::library::LibraryGame {
+    peligames_desktop::library::LibraryGame::from_info(peligames_desktop::GameInfo {
+        name: name.into(),
+        path: format!("/fixture/{name}"),
+        app_id: None,
+        cover_url: None,
+        launcher: "PeliGames".into(),
+    })
+}

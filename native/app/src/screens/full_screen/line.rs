@@ -242,11 +242,12 @@ impl FullScreen {
                     self.search_field(true, metrics, cx)
                 } else {
                     let empty = text.is_empty();
+                    let icon = if purpose.has_capitals() { "library-edit" } else { "search" };
                     let shown = if empty { self.text(purpose.placeholder(), cx) } else { text };
                     let ink = rgb(if empty { colors.muted } else { colors.text });
                     plate(false, metrics, cx)
                         .relative()
-                        .child(icon_colored("library-edit", ink).size(metrics.px(18.)))
+                        .child(icon_colored(icon, ink).size(metrics.px(18.)))
                         .child(
                             div()
                                 .flex_1()

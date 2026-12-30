@@ -4,6 +4,8 @@ use peligames_desktop::matrix::chat::MediaKind;
 
 /// The column with the comments, beside the picture.
 const TALK: f32 = 360.;
+/// The height of what is over the post, with the way back.
+const TOP: f32 = 58.;
 /// A panel with less room than this has the comments under the picture.
 const BESIDE: f32 = 820.;
 
@@ -75,6 +77,22 @@ impl Social {
                 .children(self.player(s, post, "social-opened", look, cx))
         };
         let column = self.column(s, post, needs, bar, look, cx);
+        let back = look
+            .button("social-close-post", "installer-back", look.text(s, "back"), false)
+            .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)));
+        let close = look
+            .icon_button("social-close-all", "close", look.text(s, "close"))
+            .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
+        let top = look
+            .row(0.)
+            .justify_between()
+            .flex_shrink_0()
+            .h(look.px(TOP))
+            .px(look.px(12.))
+            .border_b_1()
+            .border_color(look.border)
+            .child(back)
+            .child(close);
         div()
             .id("social-opened")
             .debug_selector(|| "social-opened".into())
@@ -82,16 +100,24 @@ impl Social {
             .map(|d| Self::moves_thumb(d, |s| &mut s.talk_scroll, cx))
             .size_full()
             .flex()
-            .when(!beside, |d| d.flex_col())
+            .flex_col()
             .bg(rgb(palette(cx).background))
-            .children(media.map(frame))
-            .child(column.map(|d| {
-                if beside {
-                    d.flex_shrink_0().w(look.px(TALK)).h_full()
-                } else {
-                    d.w_full().flex_1().min_h_0()
-                }
-            }))
+            .child(top)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .when(!beside, |d| d.flex_col())
+                    .children(media.map(frame))
+                    .child(column.map(|d| {
+                        if beside {
+                            d.flex_shrink_0().w(look.px(TALK)).h_full()
+                        } else {
+                            d.w_full().flex_1().min_h_0()
+                        }
+                    })),
+            )
     }
 
     pub(super) fn close_post(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -110,9 +136,6 @@ impl Social {
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        let back = look
-            .button("social-close-post", "installer-back", look.text(s, "back"), false)
-            .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)));
         let comments = s.comments(&post.id);
         needs.people.extend(comments.iter().map(|comment| comment.sender.clone()));
         let nothing = (comments.is_empty() && post.text.is_none())
@@ -136,7 +159,6 @@ impl Social {
         div()
             .flex()
             .flex_col()
-            .child(look.row(0.).flex_shrink_0().p(look.px(12.)).child(back))
             .child(line().border_b_1().child(self.author(s, post, Corners::default(), look, cx)))
             .child(div().relative().flex_1().min_h_0().child(talk).children(bar))
             .child(line().border_t_1().child(self.actions(post, look, cx)))
@@ -145,7 +167,12 @@ impl Social {
                     .flex_shrink_0()
                     .px(look.px(12.))
                     .pb(look.px(12.))
-                    .child(self.write(s, look, cx)),
+                    .children(self.tray(s, None, look, cx).map(|tray| tray.mb(look.px(10.))))
+                    .child(
+                        look.row(6.)
+                            .child(self.emoji_button(s, look, cx))
+                            .child(self.write(s, look, cx).flex_1().min_w_0()),
+                    ),
             )
     }
 }

@@ -457,3 +457,6 @@ fn catalog(en: &str, pt: &str, language: &str) -> BTreeMap<String, String> {
     }
     values
 }
+
+#[cfg(test)]
+mod tests;

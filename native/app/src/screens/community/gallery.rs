@@ -265,7 +265,7 @@ impl Shell {
     }
 
     /// The names of the games that a post may be of: the one of its `picture`, when it is known,
-    /// and then the ones that were played last.
+    /// the ones that were played last and then all the others, by name.
     pub fn games_of_post(&self, picture: Option<&Path>) -> Vec<String> {
         let shots = self.community.gallery.screenshots.iter().flatten();
         let app = shots.filter(|shot| Some(shot.path.as_path()) == picture).find_map(|s| s.steam_app.as_ref());
@@ -275,8 +275,10 @@ impl Shell {
         let all: Vec<_> = (0..self.games.len()).collect();
         let recent = model::recent_from_filtered(&self.games, &all);
         let recent = recent.into_iter().map(|index| &self.games[index]);
+        let mut others: Vec<_> = self.games.iter().collect();
+        others.sort_by_key(|game| game.info.name.to_lowercase());
         let mut names = vec![];
-        for game in own.into_iter().chain(recent) {
+        for game in own.into_iter().chain(recent).chain(others) {
             if !names.contains(&game.info.name) {
                 names.push(game.info.name.clone());
             }

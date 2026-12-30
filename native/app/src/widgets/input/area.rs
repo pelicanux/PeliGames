@@ -1,12 +1,8 @@
 //! The field with more than one line: the text goes to the next line at the edge and with Enter,
-//! and the field grows with it.
+//! and the field grows with it, up to where it scrolls.
 use super::{Down, NewLine, TextInput, Up};
-use crate::widgets::palette;
-use gpui::{
-    App, AvailableSpace, Bounds, Context, Element, ElementId, ElementInputHandler, Entity,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, PaintQuad, Pixels, Point,
-    Style, TextAlign, TextStyle, Window, WrappedLine, fill, point, px, relative, rgb, size,
-};
+use crate::widgets::{palette, scrollbar::vertical_scrollbar};
+use gpui::{prelude::*, *};
 use std::ops::Range;
 
 /// The text as it was drawn.
@@ -89,6 +85,60 @@ impl TextInput {
         }
     }
 
+    /// The lines and, when there are more than the field shows, the scrollbar.
+    pub(super) fn area(&self, cx: &mut Context<Self>) -> Div {
+        let lines = div().w_full().child(TextArea { input: cx.entity() });
+        if self.most_rows == 0 {
+            return lines;
+        }
+        let most = self.compact_line_height.unwrap_or(20.) * self.most_rows as f32;
+        let bar = vertical_scrollbar(
+            "text-area-scroll",
+            &self.roll,
+            0.,
+            |s: &mut Self, hover, _| s.roll.hover = hover,
+            |s, y, _| s.roll.start_thumb_drag(y),
+            false,
+            cx,
+        );
+        div()
+            .relative()
+            .w_full()
+            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
+                if s.roll.drag.is_some() {
+                    s.roll.drag_to(f32::from(event.position.y));
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, _| s.roll.drag = None))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|s, _, _, _| s.roll.drag = None))
+            .child(
+                div()
+                    .id("text-area")
+                    .max_h(px(most))
+                    .pr(px(12.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.roll.scroll)
+                    .child(lines),
+            )
+            .children(bar)
+    }
+
+    /// How much the lines, drawn at `top`, go up or down for the caret to be seen. It only follows
+    /// what is written, for the wheel to be free.
+    fn follow(&mut self, caret: Pixels, step: Pixels) -> Pixels {
+        let now = Some((self.cursor_offset(), self.content.len()));
+        if self.most_rows == 0 || self.followed == now {
+            return px(0.);
+        }
+        self.followed = now;
+        let scroll = &self.roll.scroll;
+        let (view, before) = (scroll.bounds().size.height, scroll.offset());
+        let y = before.y.min(view - caret - step).max(-caret).min(px(0.));
+        scroll.set_offset(point(before.x, y));
+        y - before.y
+    }
+
     pub(super) fn new_line(&mut self, _: &NewLine, window: &mut Window, cx: &mut Context<Self>) {
         gpui::EntityInputHandler::replace_text_in_range(self, None, "\n", window, cx);
     }
@@ -102,6 +152,8 @@ pub(super) struct Drawn {
     lines: Lines,
     marks: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
+    /// Where the lines are, once the caret was brought to view.
+    bounds: Bounds<Pixels>,
 }
 
 impl TextArea {
@@ -176,9 +228,15 @@ impl Element for TextArea {
         window: &mut Window,
         cx: &mut App,
     ) -> Drawn {
-        let input = self.input.read(cx);
         let (style, step) = (window.text_style(), window.line_height());
-        let lines = Self::shape(input, &style, step, Some(bounds.size.width), window, cx);
+        let width = Some(bounds.size.width);
+        let lines = Self::shape(self.input.read(cx), &style, step, width, window, cx);
+        let moved = self.input.update(cx, |input, _| {
+            let caret = lines.place(input.cursor_offset()).y;
+            input.follow(caret, step)
+        });
+        let bounds = bounds + point(px(0.), moved);
+        let input = self.input.read(cx);
         let chosen = input.selected_range.clone();
         let accent = Hsla::from(rgb(palette(cx).accent)).opacity(0.25);
         let (marks, cursor) = if chosen.is_empty() {
@@ -191,19 +249,20 @@ impl Element for TextArea {
                 .map(|piece| fill(Bounds::new(piece.origin + bounds.origin, piece.size), accent));
             (quads.collect(), None)
         };
-        Drawn { lines, marks, cursor }
+        Drawn { lines, marks, cursor, bounds }
     }
 
     fn paint(
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut (),
         drawn: &mut Drawn,
         window: &mut Window,
         cx: &mut App,
     ) {
+        let bounds = drawn.bounds;
         let focus = self.input.read(cx).focus_handle.clone();
         let handler = ElementInputHandler::new(bounds, self.input.clone());
         window.handle_input(&focus, handler, cx);

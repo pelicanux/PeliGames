@@ -176,6 +176,9 @@ pub(crate) fn load_fonts(cx: &App) {
         std::borrow::Cow::Borrowed(include_bytes!(
             "../../assets/fonts/oxanium/Oxanium-Bold.ttf"
         )),
+        std::borrow::Cow::Borrowed(include_bytes!(
+            "../../assets/fonts/twemoji/TwemojiMozilla.ttf"
+        )),
     ]) {
         eprintln!("Fontes embutidas: {error}");
     }

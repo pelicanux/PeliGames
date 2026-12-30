@@ -58,6 +58,11 @@ pub struct TextInput {
     pub max_len: Option<usize>,
     /// How many lines are seen in an empty field. With none, there is only one line.
     pub rows: usize,
+    /// How many lines are seen at most, with the others reached by scrolling. With none, all.
+    pub most_rows: usize,
+    pub roll: super::scrollbar::ScrollbarState,
+    /// The caret and the length of the text when they were last brought to view.
+    followed: Option<(usize, usize)>,
     /// The lines as they were drawn, when there may be many.
     lines: Option<area::Lines>,
     /// Like `<input readonly>`: the text can be selected and copied, never changed.
@@ -195,6 +200,18 @@ impl TextInput {
         if self.is_selecting {
             self.select_to(self.index_for_mouse_position(event.position), cx);
         }
+    }
+
+    /// Puts `text` where the caret is, when all of it fits, and goes on writing from there.
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let room = self.max_len.map(|most| {
+            let chosen = self.content[self.selected_range.clone()].chars().count();
+            (most + chosen).saturating_sub(self.content.chars().count())
+        });
+        if room.is_none_or(|room| text.chars().count() <= room) {
+            self.replace_text_in_range(None, text, window, cx);
+        }
+        window.focus(&self.focus_handle);
     }
 
     fn show_character_palette(
@@ -802,7 +819,7 @@ impl Render for TextInput {
                 13.
             }))
             .child(if self.rows > 0 {
-                div().w_full().child(area::TextArea { input: cx.entity() })
+                self.area(cx)
             } else {
                 div()
                     // The box grows with the line, for the text to stay in its middle.
@@ -846,6 +863,9 @@ impl TextInput {
             masked: false,
             max_len: None,
             rows: 0,
+            most_rows: 0,
+            roll: Default::default(),
+            followed: None,
             lines: None,
             read_only: false,
             was_focused: false,

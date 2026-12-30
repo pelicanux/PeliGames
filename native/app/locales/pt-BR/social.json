@@ -20,6 +20,7 @@
   "loading": "Carregando a comunidade…",
   "end": "Você viu todos os posts.",
   "my_card": "Meu cartão",
+  "edit_profile": "Editar perfil",
   "card_name": "Nome",
   "card_frame": "Moldura da foto",
   "card_backdrop": "Fundo do cartão",
@@ -62,5 +63,10 @@
   "choose_gif": "Escolha um GIF",
   "choose_video": "Escolha um vídeo",
   "remove": "Remover",
-  "discard": "Descartar"
+  "discard": "Descartar",
+  "emoji": "Emoji",
+  "tag_game": "Marcar um jogo",
+  "search_game": "Buscar nos seus jogos",
+  "no_game_found": "Nenhum jogo com esse nome.",
+  "untag_game": "Tirar o jogo"
 }

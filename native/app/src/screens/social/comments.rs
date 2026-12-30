@@ -74,6 +74,13 @@ impl Social {
             .children(look.working(since, 10., s.preferences.reduce_motion))
     }
 
+    /// The button of the emojis, for the comment that is being written.
+    pub(super) fn emoji_button(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
+        let open = self.tray == Some(Tray::Emojis);
+        look.tool("social-comment-emoji", "matrix-emoji", look.text(s, "emoji"), open)
+            .on_click(cx.listener(|s, _, window, cx| s.turn_tray(Tray::Emojis, window, cx)))
+    }
+
     /// A field that sends with Enter or with its button.
     fn writer(
         &self,

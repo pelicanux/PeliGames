@@ -7,6 +7,7 @@ pub mod clock;
 pub mod dialog;
 #[cfg(test)]
 mod ellipsis_tests;
+pub mod emoji;
 pub mod facets;
 pub mod file_filter;
 pub(crate) mod focus_nav;

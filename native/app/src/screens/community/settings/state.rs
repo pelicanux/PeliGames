@@ -251,7 +251,7 @@ impl Shell {
                             if !me.is_empty() {
                                 s.community.session.names.insert(me.clone(), n);
                             }
-                            m.notice = Some(s.i18n.section("ui-matrix-settings", "name_updated"));
+                            m.notice = Some(s.i18n.section("ui-matrix-settings", "name_updated_in_every_room"));
                         }
                         Err(e) => m.notice = Some(e),
                     }

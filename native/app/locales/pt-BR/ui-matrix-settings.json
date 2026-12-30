@@ -52,5 +52,9 @@
   "shows_the_entire_picture_inside_the_frame_with_margins_when_needed": "Mostra a imagem inteira dentro da moldura, com margens quando necessário.",
   "matrix_account": "> conta Matrix",
   "disconnecting_ends_this_launcher_session_on_matrix_your_rooms_and_messages_stay_in_the_a": "Desconectar encerra esta sessão do launcher no Matrix. Suas salas e mensagens continuam na conta.",
-  "disconnect": "[desconectar]"
+  "disconnect": "[desconectar]",
+  "picture": "> foto de perfil",
+  "test_microphone": "[testar microfone]",
+  "stop_test": "[parar teste]",
+  "my_card": "> meu cartão na comunidade"
 }

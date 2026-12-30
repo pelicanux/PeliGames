@@ -73,7 +73,7 @@ impl Shell {
                 SettingsTab::Profile,
                 t_set("profile"),
             ))
-            .child(tab_btn("ms-tab-voice", SettingsTab::Voice, t_set("voice")))
+            .child(tab_btn("ms-tab-voice", SettingsTab::Voice, t_set("voice_audio")))
             .child(tab_btn(
                 "ms-tab-screen",
                 SettingsTab::Screen,
@@ -124,7 +124,7 @@ impl Shell {
                         div()
                             .text_size(px(16.0 * scale))
                             .text_color(rgb(CRT_MINT))
-                            .child(t_set("picture_on_matrix")),
+                            .child(t_set("picture")),
                     )
                     .child(
                         div()
@@ -156,7 +156,7 @@ impl Shell {
                                         s.pick_and_save_matrix_avatar(cx);
                                     }))
                                     .child(if modal.saving_avatar {
-                                        t_set("sending")
+                                        t_set("uploading")
                                     } else {
                                         t_set("change_picture")
                                     }),
@@ -203,10 +203,19 @@ impl Shell {
                                     .child(if modal.saving_name {
                                         t_set("saving")
                                     } else {
-                                        t_set("save_name")
+                                        t_set("save")
                                     }),
                             ),
-                    );
+                    )
+                    .child(
+                        div()
+                            .debug_selector(|| "ms-my-card".into())
+                            .pt(px(8.0))
+                            .text_size(px(15.0 * scale))
+                            .text_color(rgb(CRT_MINT))
+                            .child(t_set("my_card")),
+                    )
+                    .child(self.card_editor(cx));
             }
             SettingsTab::Voice => {
                 let mp = &self.preferences.matrix;
@@ -381,7 +390,7 @@ impl Shell {
                         div()
                             .text_size(px(15.0 * scale))
                             .text_color(rgb(CRT_MINT))
-                            .child(t_set("speakers")),
+                            .child(t_set("audio_output")),
                     )
                     .child(outputs_row)
                     .child(
@@ -393,7 +402,7 @@ impl Shell {
                                 div()
                                     .text_size(px(14.0 * scale))
                                     .text_color(rgb(CRT_TEXT))
-                                    .child(format!("{}: {}%", t_set("call_volume"), mp.volume)),
+                                    .child(format!("{}: {}%", t_set("reception_volume"), mp.volume)),
                             )
                             .child(
                                 div()
@@ -543,7 +552,7 @@ impl Shell {
                                 div()
                                     .text_size(px(14.0 * scale))
                                     .text_color(rgb(CRT_MINT))
-                                    .child(t_set("automatic_gain")),
+                                    .child(t_set("automatic_microphone_gain")),
                             )
                             .child(
                                 div()
@@ -805,7 +814,7 @@ impl Shell {
                         div()
                             .text_size(px(14.0 * scale))
                             .text_color(rgb(CRT_MUTED))
-                            .child(t_set("no_blocked_people")),
+                            .child(t_set("nobody_blocked")),
                     );
                 } else {
                     for (idx, uid) in self
@@ -1006,7 +1015,7 @@ impl Shell {
                                     div()
                                         .text_size(px(21.0 * scale))
                                         .text_color(rgb(CRT_MINT))
-                                        .child(t_set("title")),
+                                        .child(t_set("settings_2")),
                                 )
                                 .child(
                                     div()

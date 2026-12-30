@@ -40,6 +40,8 @@ pub struct CardsState {
     queue: VecDeque<String>,
     reading: Option<Task<()>>,
     pub shown: Shown,
+    /// The look that is being tried by who cannot keep one.
+    pub trial: Option<CardStyle>,
     sent: Option<Instant>,
     sending: Option<Task<()>>,
 }

@@ -6,16 +6,22 @@ const SIDE: f32 = 52.;
 const INSET: f32 = 22.;
 /// Over the dock, when it is at the bottom.
 const OVER_DOCK: f32 = 92.;
+/// Over the field and the button that send a message.
+const OVER_CHAT: f32 = 100.;
 
 impl Shell {
     pub(crate) fn community_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.social.read(cx).is_open() {
+        let covered = self.community.settings.settings_modal.is_some()
+            || self.community.channels.channel_settings_modal.is_some();
+        if self.social.read(cx).is_open() || covered {
             return None;
         }
         let look = Look::of(self.preferences.scale, cx);
         let (accent, dock) = (look.accent, self.dock_position());
         let name = look.text(self, "title");
         let bottom = if dock == Position::Bottom { OVER_DOCK } else { INSET };
+        let chat = matches!(self.route, crate::navigation::Route::Community);
+        let bottom = bottom + if chat { OVER_CHAT } else { 0. };
         let glow = |strength: f32| {
             vec![BoxShadow {
                 color: accent.opacity(strength),

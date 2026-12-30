@@ -1,6 +1,6 @@
 //! What the shell does for the panel of the community.
 use super::*;
-use crate::navigation::{NavDestination, Route, SettingsPage};
+use crate::navigation::{NavDestination, Route};
 use peligames_desktop::matrix::ROOM;
 
 pub(crate) fn attach(cx: &mut Context<Shell>) -> Entity<Social> {
@@ -56,11 +56,9 @@ impl Shell {
                 self.preferences.matrix.panel_width = width;
                 self.save_preferences(cx);
             }
-            Event::Card(style) => self.choose_card(style, cx),
-            Event::SendCard => self.send_card(cx),
-            Event::Join => self.activate_navigation(Route::Membership.into(), cx),
-            Event::Discord => {
-                self.leave_social(NavDestination::Settings(SettingsPage::Connections), cx)
+            Event::Profile => {
+                self.leave_social(Route::Community.into(), cx);
+                self.open_matrix_settings(cx);
             }
         }
     }

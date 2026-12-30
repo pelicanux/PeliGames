@@ -59,7 +59,7 @@ impl Shell {
                     div()
                         .text_size(px(14.0 * scale))
                         .text_color(rgb(CRT_MUTED))
-                        .child(st_t("where_to_save_sign_in")),
+                        .child(st_t("connection_storage")),
                 )
                 .child(
                     div()
@@ -70,7 +70,7 @@ impl Shell {
                             btn(
                                 "matrix-welcome-storage-keyring",
                                 !tmp,
-                                st_t("remember_in_keyring"),
+                                st_t("save_in_keyring"),
                             )
                             .when(!locked, |d| {
                                 d.on_click(cx.listener(|s, _, _, cx| {
@@ -86,7 +86,7 @@ impl Shell {
                             btn(
                                 "matrix-welcome-storage-temp",
                                 tmp,
-                                st_t("temporary_session"),
+                                st_t("temporary"),
                             )
                             .when(!locked, |d| {
                                 d.on_click(cx.listener(|s, _, _, cx| {

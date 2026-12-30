@@ -10,7 +10,7 @@ use peligames_desktop::matrix::{
 /// How many pictures the line over the posts has room for.
 const FACES: usize = 7;
 
-pub(super) struct Member {
+pub(crate) struct Member {
     pub user: String,
     pub name: String,
     pub presence: MatrixPresence,
@@ -72,7 +72,7 @@ fn face(member: &Member, picture: Div, side: f32, look: Look) -> Div {
 }
 
 /// A line of the list, with the look that `card` gives.
-pub(super) fn row(
+pub(crate) fn row(
     s: &Shell,
     member: Member,
     card: Option<MemberCard>,
@@ -107,6 +107,41 @@ pub(super) fn row(
 }
 
 impl Social {
+    /// How the person appears to the others, which leads to where it is changed.
+    pub(super) fn profile(
+        &self,
+        s: &Shell,
+        look: Look,
+        needs: &mut Needs,
+        cx: &Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let user = s.community.session.user_id.clone()?;
+        needs.people.push(user.clone());
+        let member = members(s).into_iter().find(|member| member.user == user);
+        let member = member.unwrap_or_else(|| Member {
+            name: s.community.short_name(&user),
+            presence: MatrixPresence::Offline,
+            game: None,
+            user: user.clone(),
+        });
+        let card = s.member_card(&user);
+        let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
+        let edit =
+            look.icon_button("social-edit-profile", "library-edit", look.text(s, "edit_profile"));
+        let accent = look.accent;
+        Some(
+            row(s, member, card, look, cx)
+                .id("social-profile")
+                .debug_selector(|| "social-profile".into())
+                .border_1()
+                .border_color(look.border)
+                .cursor_pointer()
+                .hover(move |d| d.border_color(accent.opacity(0.6)))
+                .child(member_card::solid(backdrop, look.px(8.), cx).flex_shrink_0().child(edit))
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile))),
+        )
+    }
+
     /// The line over the posts with who is around, which opens the list.
     pub(super) fn around(
         &self,

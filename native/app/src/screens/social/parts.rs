@@ -12,7 +12,7 @@ use std::time::Instant;
 
 /// The colors and the scale of the panel.
 #[derive(Clone, Copy)]
-pub(super) struct Look {
+pub(crate) struct Look {
     pub scale: f32,
     /// How wide what is being drawn is, before the scale.
     pub wide: f32,
@@ -89,29 +89,49 @@ impl Look {
             .child(label)
     }
 
-    /// A small drawing to press, whose name is seen once it asks to be sure.
+    /// A small drawing to press, whose name is seen under the mouse.
     pub fn icon_button(
         self,
         id: impl Into<SharedString>,
         icon: &str,
         name: String,
     ) -> Stateful<Div> {
-        let (id, accent) = (id.into(), self.accent);
-        let selector = id.to_string();
-        let anchor = name.clone();
+        self.drawing(id.into(), name, 28.)
+            .rounded(self.px(8.))
+            .child(icon_colored(icon, self.muted).size(self.px(15.)))
+    }
+
+    /// Something that is added to what is being written.
+    pub fn tool(
+        self,
+        id: impl Into<SharedString>,
+        icon: &str,
+        name: String,
+        open: bool,
+    ) -> Stateful<Div> {
+        let accent = self.accent;
+        self.drawing(id.into(), name, 34.)
+            .rounded_full()
+            .when(open, |d| d.bg(accent.opacity(0.22)))
+            .child(icon_colored(icon, accent).size(self.px(19.)))
+    }
+
+    fn drawing(self, id: SharedString, name: String, side: f32) -> Stateful<Div> {
+        let accent = self.accent;
+        let (selector, name) = (id.to_string(), SharedString::from(name));
         div()
             .id(id)
             .debug_selector(move || selector)
             .flex_shrink_0()
-            .size(self.px(28.))
+            .size(self.px(side))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(self.px(8.))
             .cursor_pointer()
             .hover(move |d| d.bg(accent.opacity(0.18)))
-            .tooltip(move |_, cx| cx.new(|_| Name(anchor.clone().into())).into())
-            .child(icon_colored(icon, self.muted).size(self.px(15.)))
+            .when(!name.is_empty(), |d| {
+                d.tooltip(move |_, cx| cx.new(|_| Name(name.clone())).into())
+            })
     }
 
     /// The line around what waits for the server.

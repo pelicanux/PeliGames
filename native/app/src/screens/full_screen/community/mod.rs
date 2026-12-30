@@ -96,6 +96,7 @@ impl Community {
     pub fn keep(&mut self, purpose: Purpose, text: String) {
         match purpose {
             Purpose::Post => self.draft.text = text,
+            Purpose::Tag => self.draft.search = text,
             Purpose::Comment => self.comment = text,
             Purpose::Edit => {
                 if let Some(edit) = &mut self.edit {

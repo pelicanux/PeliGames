@@ -52,5 +52,9 @@
   "shows_the_entire_picture_inside_the_frame_with_margins_when_needed": "Shows the entire picture inside the frame, with margins when needed.",
   "matrix_account": "> Matrix account",
   "disconnecting_ends_this_launcher_session_on_matrix_your_rooms_and_messages_stay_in_the_a": "Disconnecting ends this launcher session on Matrix. Your rooms and messages stay in the account.",
-  "disconnect": "[disconnect]"
+  "disconnect": "[disconnect]",
+  "picture": "> profile picture",
+  "test_microphone": "[test microphone]",
+  "stop_test": "[stop test]",
+  "my_card": "> my card in the community"
 }

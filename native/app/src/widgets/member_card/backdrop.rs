@@ -15,10 +15,13 @@ pub fn backdrop(backdrop: Backdrop, corners: Corners<Pixels>) -> Option<Div> {
     let drawing = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            paint(&mut Canvas { bounds, window });
-            // The name is always read.
-            let shade = |alpha: f32| black().opacity(alpha);
-            window.paint_quad(fill(bounds, gradient(90., shade(0.38), shade(0.))));
+            // The corners only cut what is round.
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                paint(&mut Canvas { bounds, window });
+                // The name is always read.
+                let shade = |alpha: f32| black().opacity(alpha);
+                window.paint_quad(fill(bounds, gradient(90., shade(0.38), shade(0.))));
+            });
         },
     );
     Some(

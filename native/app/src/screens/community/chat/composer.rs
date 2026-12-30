@@ -4,12 +4,6 @@ use super::super::crt::*;
 use crate::{state::Shell, widgets::icons::icon_colored};
 use gpui::{prelude::*, *};
 
-const EMOJIS: [&str; 48] = [
-    "😀", "😃", "😄", "😁", "😆", "😂", "🤣", "😊", "🙂", "😉", "😍", "🥰", "😘", "😎", "🤔", "🙃",
-    "😅", "😭", "😢", "😮", "😡", "🤯", "🥳", "😴", "👍", "👎", "👏", "🙌", "🙏", "🤝", "👋", "💪",
-    "❤️", "🧡", "💛", "💚", "💙", "💜", "💔", "💯", "🔥", "✨", "🎉", "🎮", "🕹️", "🏆", "✅", "❌",
-];
-
 impl Shell {
     pub(super) fn matrix_chat_composer(
         &mut self,
@@ -115,10 +109,10 @@ impl Shell {
         };
 
         let emoji_grid = (self.community.chat.emoji_open && !composer_disabled).then(|| {
-            let mut grid = div()
+            let grid = div()
                 .id("matrix-emoji-popover")
                 .occlude()
-                .w(px(268.0))
+                .w(px(336.0))
                 .p(px(8.0))
                 .rounded(px(4.0))
                 .border_1()
@@ -132,37 +126,7 @@ impl Shell {
                         cx.notify();
                     }
                 }))
-                .flex()
-                .flex_wrap()
-                .gap(px(4.0));
-            for (e_idx, emo) in EMOJIS.iter().enumerate() {
-                let emo_str = *emo;
-                grid = grid.child(
-                    div()
-                        .id(("matrix-emoji-opt", e_idx))
-                        .cursor_pointer()
-                        .w(px(28.0))
-                        .h(px(28.0))
-                        .rounded(px(2.0))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .hover(|h| h.bg(rgba(0xb4ffcd22)))
-                        .text_size(px(16.0))
-                        .on_click(cx.listener(move |s, _, window, cx| {
-                            s.community.chat.emoji_open = false;
-                            s.community.chat.composer.update(cx, |input, cx| {
-                                let mut next = input.content.to_string();
-                                next.push_str(emo_str);
-                                input.set_content(next, cx);
-                            });
-                            s.community.chat.composer.focus_handle(cx).focus(window);
-                            s.send_matrix_typing(true, cx);
-                            cx.notify();
-                        }))
-                        .child(emo_str),
-                );
-            }
+                .child(self.community.chat.emojis.clone());
             deferred(
                 anchored()
                     .anchor(Corner::BottomRight)

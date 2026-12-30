@@ -374,6 +374,7 @@ impl CosmicTextSystemState {
     #[profiling::function]
     fn layout_line(&mut self, text: &str, font_size: Pixels, font_runs: &[FontRun]) -> LineLayout {
         let mut attrs_list = AttrsList::new(&Attrs::new());
+        let mut emojis = Vec::new();
         let mut offs = 0;
         for run in font_runs {
             let loaded_font = self.loaded_font(run.font_id);
@@ -390,6 +391,16 @@ impl CosmicTextSystemState {
                     .font_features(loaded_font.features.clone()),
             );
             offs += run.len;
+        }
+        // Without this font loaded, they fall back to the ones of the system as before.
+        for range in super::emoji::ranges(text) {
+            let attrs = attrs_list.get_span(range.start);
+            let attrs = attrs.family(Family::Name(super::emoji::FAMILY));
+            let attrs = attrs.weight(cosmic_text::Weight::NORMAL).style(cosmic_text::Style::Normal);
+            emojis.push((range, cosmic_text::AttrsOwned::new(&attrs)));
+        }
+        for (range, attrs) in &emojis {
+            attrs_list.add_span(range.clone(), &attrs.as_attrs());
         }
 
         let line = ShapeLine::new(
@@ -577,5 +588,5 @@ fn face_info_into_properties(
 
 fn check_is_known_emoji_font(postscript_name: &str) -> bool {
     // TODO: Include other common emoji fonts
-    postscript_name == "NotoColorEmoji"
+    postscript_name == "NotoColorEmoji" || postscript_name == super::emoji::POSTSCRIPT_NAME
 }

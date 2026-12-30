@@ -70,14 +70,41 @@ impl FullScreen {
             .flex()
             .items_center()
             .gap(metrics.px(16.))
-            .child(self.brand(34., metrics, cx))
+            .child(match self.menu {
+                // It is drawn over the menu, and here only its place is kept.
+                Some(_) => brand_box(metrics).child(brand_face(34., metrics, cx)).invisible(),
+                None => div().child(self.brand(34., metrics, cx)),
+            })
             .child(self.title_row(metrics, cx))
-            .children(self.game.is_none().then(|| {
-                [(ARRANGE, "toolbar-list", "arrange"), (APPEARANCE, "interface-image", "appearance")]
-                    .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx))
-            }).into_iter().flatten())
+            .children(
+                self.game
+                    .is_none()
+                    .then(|| {
+                        [
+                            (ARRANGE, "toolbar-list", "arrange"),
+                            (APPEARANCE, "interface-image", "appearance"),
+                        ]
+                        .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx))
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .children(self.call_mark(metrics, cx))
             .child(clock(metrics, cx))
+    }
+
+    pub(super) fn brand_over_menu(&self, metrics: &Metrics, cx: &mut Context<Self>) -> Option<Div> {
+        self.menu.as_ref()?;
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left(metrics.px(MARGIN - 12.))
+                .h(metrics.px(HEADER))
+                .flex()
+                .items_center()
+                .child(self.brand(34., metrics, cx)),
+        )
     }
 
     fn end_button(
@@ -120,18 +147,12 @@ impl FullScreen {
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let open = self.menu.is_some();
-        let focused = !self.covered()
-            && !self.visiting
-            && self.game.is_none()
-            && self.library.nav.is(BRAND);
-        div()
+        let focused =
+            !self.covered() && !self.visiting && self.game.is_none() && self.library.nav.is(BRAND);
+        brand_box(metrics)
             .id(BRAND)
             .debug_selector(|| BRAND.into())
             .relative()
-            .px(metrics.px(12.))
-            .flex()
-            .items_center()
-            .gap(metrics.px(size * 0.3))
             .rounded(metrics.px(RADIUS))
             .cursor_pointer()
             .hover(|d| d.bg(accent.opacity(0.14)))
@@ -141,15 +162,7 @@ impl FullScreen {
                 let ring = ring(metrics.of(RADIUS), metrics.scale, cx);
                 d.child(ring.debug_selector(|| "full-screen-ring".into()))
             })
-            .child(menu_mark(size * 0.62, metrics, rgb(colors.muted)))
-            .child(
-                div()
-                    .flex()
-                    .font_family(typography::RETRO)
-                    .text_size(metrics.px(size))
-                    .child("Peli")
-                    .child(div().text_color(rgb(colors.accent)).child("Games")),
-            )
+            .child(brand_face(size, metrics, cx))
             .on_click(cx.listener(|s, _, _, cx| {
                 s.toggle_menu(cx);
                 cx.notify();
@@ -236,13 +249,11 @@ impl FullScreen {
 /// Three lines: the drawing that says there is a menu behind the name.
 fn menu_mark(size: f32, metrics: &Metrics, ink: Rgba) -> Div {
     let line = || div().w_full().h(metrics.px(2.5)).rounded_full().bg(ink);
-    div()
-        .size(metrics.px(size))
-        .flex_shrink_0()
-        .flex()
-        .flex_col()
-        .justify_around()
-        .children([line(), line(), line()])
+    div().size(metrics.px(size)).flex_shrink_0().flex().flex_col().justify_around().children([
+        line(),
+        line(),
+        line(),
+    ])
 }
 
 fn clock(metrics: &Metrics, cx: &App) -> Div {
@@ -252,4 +263,25 @@ fn clock(metrics: &Metrics, cx: &App) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(palette(cx).muted))
         .child(time_of_day(now().as_millis() as i64))
+}
+
+fn brand_box(metrics: &Metrics) -> Div {
+    div().px(metrics.px(12.))
+}
+
+fn brand_face(size: f32, metrics: &Metrics, cx: &App) -> Div {
+    let colors = palette(cx);
+    div()
+        .flex()
+        .items_center()
+        .gap(metrics.px(size * 0.3))
+        .child(menu_mark(size * 0.62, metrics, rgb(colors.muted)))
+        .child(
+            div()
+                .flex()
+                .font_family(typography::RETRO)
+                .text_size(metrics.px(size))
+                .child("Peli")
+                .child(div().text_color(rgb(colors.accent)).child("Games")),
+        )
 }

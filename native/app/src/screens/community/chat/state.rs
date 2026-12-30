@@ -1,7 +1,7 @@
 //! Chat domain state, timeline/composer controls, reactions, uploads, and message moderation.
 use crate::{
     i18n::Translations, screens::community::crt::MenuAnchor, state::Shell,
-    widgets::input::TextInput,
+    widgets::{emoji::EmojiPicker, input::TextInput},
 };
 use gpui::*;
 use peligames_desktop::{
@@ -40,6 +40,7 @@ pub struct ChatState {
     pub editing: Option<ChatMessage>,
     pub reacting_event: Option<String>,
     pub emoji_open: bool,
+    pub emojis: Entity<EmojiPicker>,
     pub pending_action: Option<PendingMessageAction>,
     pub pending_reason: Entity<TextInput>,
     pub message_menu: Option<MessageMenuState>,
@@ -75,12 +76,19 @@ impl ChatState {
             input.set_max_len(Some(500));
             input
         });
+        let field = composer.clone();
+        let emojis = cx.new(|_| {
+            EmojiPicker::new(move |emoji, window, cx| {
+                field.update(cx, |field, cx| field.insert(emoji, window, cx));
+            })
+        });
         Self {
             composer,
             reply_to: None,
             editing: None,
             reacting_event: None,
             emoji_open: false,
+            emojis,
             pending_action: None,
             pending_reason,
             message_menu: None,
