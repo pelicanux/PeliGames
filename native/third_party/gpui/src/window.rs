@@ -1311,7 +1311,7 @@ impl ContentMask<Pixels> {
 }
 
 /// The rounded area that cuts what an element's children paint. Complements [`ContentMask`], which
-/// is only rectangular. Without radii it cuts nothing.
+/// is only rectangular. Without radii or a fade it cuts nothing.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct CornerClip<P: Clone + Debug + Default + PartialEq> {
@@ -1319,6 +1319,8 @@ pub struct CornerClip<P: Clone + Debug + Default + PartialEq> {
     pub bounds: Bounds<P>,
     /// The radius of each corner
     pub corner_radii: Corners<P>,
+    /// How far from the left and right edges, and from the top and bottom ones, it is not solid yet
+    pub fade: Point<P>,
 }
 
 impl CornerClip<Pixels> {
@@ -1327,6 +1329,7 @@ impl CornerClip<Pixels> {
         CornerClip {
             bounds: self.bounds.scale(factor),
             corner_radii: self.corner_radii.scale(factor),
+            fade: self.fade.scale(factor),
         }
     }
 }

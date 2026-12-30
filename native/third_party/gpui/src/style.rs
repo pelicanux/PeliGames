@@ -251,6 +251,9 @@ pub struct Style {
     /// Whether children are cut to the rounded shape inside the border, see [`Styled::clip_corners`]
     pub clip_corners: bool,
 
+    /// How far from the edges children are not solid yet, see [`Styled::fade_edges`]
+    pub edge_fade: Point<Pixels>,
+
     /// Box shadow of the element
     pub box_shadow: Vec<BoxShadow>,
     /// Gaussian blur radius for previously painted content, implemented on Blade/Linux.
@@ -632,7 +635,7 @@ impl Style {
     /// The rounded shape that cuts the children of an element with this style: the area inside
     /// its border, whose radii shrink by the border so both curves stay concentric.
     fn corner_clip(&self, bounds: Bounds<Pixels>, window: &Window) -> Option<CornerClip<Pixels>> {
-        if !self.clip_corners {
+        if !self.clip_corners && self.edge_fade == Point::default() {
             return None;
         }
         let border = if self.is_border_visible() {
@@ -653,6 +656,7 @@ impl Style {
                 bottom_right: inner(outer.bottom_right, border.bottom, border.right),
                 bottom_left: inner(outer.bottom_left, border.bottom, border.left),
             },
+            fade: self.edge_fade,
         })
     }
 
@@ -825,6 +829,7 @@ impl Default for Style {
             border_style: BorderStyle::default(),
             corner_radii: Corners::default(),
             clip_corners: false,
+            edge_fade: Point::default(),
             box_shadow: Default::default(),
             backdrop_blur: Pixels::default(),
             backdrop_saturation: 1.,

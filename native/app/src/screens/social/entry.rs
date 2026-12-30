@@ -83,27 +83,16 @@ impl Shell {
         if text <= 0. {
             return None;
         }
-        let accent = Hsla::from(rgb(palette(cx).accent));
-        let radius = px(12.);
+        let (across, along) = (px(38.), px(16.));
         let me = self.community.session.user_id.as_deref();
         let backdrop = member_card::backdrop_of(me.and_then(|me| self.member_card(me)));
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(radius)
-                .bg(accent.opacity(0.10))
-                .opacity(text)
-                .children(member_card::backdrop(backdrop, Corners::all(radius)))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded(radius)
-                        .border_1()
-                        .border_color(accent.opacity(0.34)),
-                ),
-        )
+        let cover = member_card::backdrop_fading(backdrop, across, along).unwrap_or_else(|| {
+            let accent = Hsla::from(rgb(palette(cx).accent));
+            let light = div().size_full().bg(accent.opacity(0.16));
+            div().absolute().inset_0().fade_edges(across, along).child(light)
+        });
+        // It appears from behind the photo, and not all at once at the edge of it.
+        Some(cover.left(px(24.)).opacity(text))
     }
 
     /// What the community has over the item that any destination of the sidebar has.

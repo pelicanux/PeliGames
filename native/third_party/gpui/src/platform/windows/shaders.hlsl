@@ -32,6 +32,7 @@ struct Edges {
 struct CornerClip {
     Bounds bounds;
     Corners corner_radii;
+    float2 fade;
 };
 
 struct Hsla {
@@ -308,12 +309,20 @@ float quad_sdf(float2 pt, Bounds bounds, Corners corner_radii) {
 }
 
 // Coverage of the pixel by the rounded shape of the nearest ancestor that clips its corners.
+float edge_fade(float2 pt, CornerClip clip) {
+    float2 inside = min(pt - clip.bounds.origin, clip.bounds.origin + clip.bounds.size - pt);
+    float2 shown = saturate(inside / max(clip.fade, 0.0001));
+    float2 eased = clip.fade > 0.0 ? shown * shown * (3.0 - 2.0 * shown) : float2(1.0, 1.0);
+    return eased.x * eased.y;
+}
+
 float corner_clip_coverage(float2 pt, CornerClip clip) {
+    float faded = edge_fade(pt, clip);
     if (clip.corner_radii.top_left == 0.0 && clip.corner_radii.top_right == 0.0 &&
         clip.corner_radii.bottom_right == 0.0 && clip.corner_radii.bottom_left == 0.0) {
-        return 1.0;
+        return faded;
     }
-    return saturate(0.5 - quad_sdf(pt, clip.bounds, clip.corner_radii));
+    return faded * saturate(0.5 - quad_sdf(pt, clip.bounds, clip.corner_radii));
 }
 
 GradientColor prepare_gradient_color(uint tag, uint color_space, Hsla solid, LinearColorStop colors[2]) {

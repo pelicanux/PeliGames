@@ -1100,12 +1100,22 @@ float quad_sdf(float2 point, Bounds_ScaledPixels bounds,
 }
 
 // Coverage of the pixel by the rounded shape of the nearest ancestor that clips its corners.
+float edge_fade(float2 point, CornerClip_ScaledPixels clip) {
+  float2 fade = float2(clip.fade.x, clip.fade.y);
+  float2 origin = float2(clip.bounds.origin.x, clip.bounds.origin.y);
+  float2 extent = float2(clip.bounds.size.width, clip.bounds.size.height);
+  float2 shown = saturate(min(point - origin, origin + extent - point) / max(fade, float2(0.0001)));
+  float2 eased = select(float2(1.0), shown * shown * (3.0 - 2.0 * shown), fade > float2(0.0));
+  return eased.x * eased.y;
+}
+
 float corner_clip_coverage(float2 point, CornerClip_ScaledPixels clip) {
+  float faded = edge_fade(point, clip);
   if (clip.corner_radii.top_left == 0.0 && clip.corner_radii.top_right == 0.0 &&
       clip.corner_radii.bottom_right == 0.0 && clip.corner_radii.bottom_left == 0.0) {
-    return 1.0;
+    return faded;
   }
-  return saturate(0.5 - quad_sdf(point, clip.bounds, clip.corner_radii));
+  return faded * saturate(0.5 - quad_sdf(point, clip.bounds, clip.corner_radii));
 }
 
 // Implementation of quad signed distance field

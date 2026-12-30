@@ -34,6 +34,7 @@ fn square_backdrop_is_cut_at_the_corners_of_its_ancestor_on_gpu() {
             size(ScaledPixels(80.), ScaledPixels(64.)),
         ),
         corner_radii: std::mem::take(&mut effect.corner_radii),
+        ..Default::default()
     };
     effect.content_mask.bounds = effect.corner_clip.bounds;
     check_backdrop(effect);

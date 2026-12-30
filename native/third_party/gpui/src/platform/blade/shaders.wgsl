@@ -94,6 +94,7 @@ struct Edges {
 struct CornerClip {
     bounds: Bounds,
     corner_radii: Corners,
+    fade: vec2<f32>,
 }
 
 struct Hsla {
@@ -350,6 +351,18 @@ fn quad_sdf(point: vec2<f32>, bounds: Bounds, corner_radii: Corners) -> f32 {
 // its corners. Without radii there is nothing to cut: `content_mask` already
 // covers the straight edges.
 fn corner_clip_coverage(point: vec2<f32>, clip: CornerClip) -> f32 {
+    return edge_fade(point, clip) * rounded_coverage(point, clip);
+}
+
+// From 0 at the edges to 1 at the distance of the fade, separately on each axis.
+fn edge_fade(point: vec2<f32>, clip: CornerClip) -> f32 {
+    let inside = min(point - clip.bounds.origin, clip.bounds.origin + clip.bounds.size - point);
+    let shown = saturate(inside / max(clip.fade, vec2<f32>(0.0001)));
+    let eased = select(vec2<f32>(1.0), shown * shown * (3.0 - 2.0 * shown), clip.fade > vec2<f32>(0.0));
+    return eased.x * eased.y;
+}
+
+fn rounded_coverage(point: vec2<f32>, clip: CornerClip) -> f32 {
     if (clip.corner_radii.top_left == 0.0 &&
             clip.corner_radii.top_right == 0.0 &&
             clip.corner_radii.bottom_right == 0.0 &&

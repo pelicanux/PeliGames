@@ -39,6 +39,13 @@ pub trait Styled: Sized {
         self.style().clip_corners = Some(true);
         self
     }
+    /// Make what the children of a `div` paint transparent at its edges and solid only at this
+    /// distance from the left and right ones, and from the top and bottom ones. It also cuts them
+    /// as [`Styled::clip_corners`] does.
+    fn fade_edges(mut self, horizontal: crate::Pixels, vertical: crate::Pixels) -> Self {
+        self.style().edge_fade = Some(crate::point(horizontal, vertical));
+        self
+    }
     gpui_macros::style_helpers!();
     gpui_macros::visibility_style_methods!();
     gpui_macros::margin_style_methods!();

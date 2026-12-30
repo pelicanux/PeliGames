@@ -320,7 +320,10 @@ impl Shell {
                     d.left(line).top(px(6.)).bottom(px(6.)).w(px(2.))
                 })
                 .when(!horizontal, |d| {
-                    d.top(line).left(px(4.)).right(px(4.)).h(px(2.))
+                    d.top(line)
+                        .left(px(super::layout::LIGHT_ROOM + 4.))
+                        .right(px(4.))
+                        .h(px(2.))
                 }),
         )
     }

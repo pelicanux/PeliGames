@@ -14,6 +14,24 @@ pub fn backdrop_beside(
     corners: Corners<Pixels>,
     taken: Option<Pixels>,
 ) -> Option<Div> {
+    let rounded = div()
+        .rounded_tl(corners.top_left)
+        .rounded_tr(corners.top_right)
+        .rounded_bl(corners.bottom_left)
+        .rounded_br(corners.bottom_right)
+        .clip_corners();
+    let drawing = drawing(backdrop, taken)?;
+    Some(rounded.absolute().inset_0().child(drawing.size_full()))
+}
+
+/// The same without corners: it is solid in the middle and vanishes towards the edges.
+pub fn backdrop_fading(backdrop: Backdrop, across: Pixels, along: Pixels) -> Option<Div> {
+    // The moon stays where it is solid.
+    let drawing = drawing(backdrop, Some(across * 0.2))?;
+    Some(div().absolute().inset_0().fade_edges(across, along).child(drawing.size_full()))
+}
+
+fn drawing(backdrop: Backdrop, taken: Option<Pixels>) -> Option<gpui::Canvas<()>> {
     let paint = match backdrop {
         Backdrop::None => return None,
         Backdrop::Night => night,
@@ -21,7 +39,7 @@ pub fn backdrop_beside(
         Backdrop::Tube => tube,
         Backdrop::Valley => valley,
     };
-    let drawing = canvas(
+    Some(canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
             // The corners only cut what is round.
@@ -32,18 +50,7 @@ pub fn backdrop_beside(
                 window.paint_quad(fill(bounds, gradient(90., shade(0.38), shade(0.))));
             });
         },
-    );
-    Some(
-        div()
-            .absolute()
-            .inset_0()
-            .rounded_tl(corners.top_left)
-            .rounded_tr(corners.top_right)
-            .rounded_bl(corners.bottom_left)
-            .rounded_br(corners.bottom_right)
-            .clip_corners()
-            .child(drawing.size_full()),
-    )
+    ))
 }
 
 fn gradient(angle: f32, from: Hsla, to: Hsla) -> Background {

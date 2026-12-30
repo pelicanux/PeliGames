@@ -19,6 +19,9 @@ fn drop_marker(colors: crate::widgets::theme::Palette, horizontal: bool) -> Div 
 }
 use peligames_desktop::sidebar::Mode;
 
+/// The padding of the sidebar goes inside the list, which would cut the light around an icon.
+pub(super) const LIGHT_ROOM: f32 = 12.;
+
 fn separator_dot(color: Hsla) -> Div {
     div().size(px(4.)).rounded_full().bg(color)
 }
@@ -95,7 +98,9 @@ impl Shell {
                 .flex()
                 .gap(px(4.))
                 .when(horizontal, |d| d.items_center().overflow_x_scroll())
-                .when(!horizontal, |d| d.flex_col().overflow_y_scroll()),
+                .when(!horizontal, |d| {
+                    d.flex_col().overflow_y_scroll().pl(px(LIGHT_ROOM))
+                }),
             |list, (position, index)| match &entries[index] {
                 Entry::App(app) => {
                     let info = self.dock_app_info(*app);
@@ -238,6 +243,7 @@ impl Shell {
         div()
             .id("dock-track")
             .relative()
+            .when(!horizontal, |d| d.ml(px(-LIGHT_ROOM)))
             .flex_1()
             .min_h_0()
             .min_w_0()

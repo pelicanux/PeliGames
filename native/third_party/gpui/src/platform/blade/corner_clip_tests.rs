@@ -30,6 +30,7 @@ fn clip() -> CornerClip<ScaledPixels> {
     CornerClip {
         bounds: mask().bounds,
         corner_radii: Corners::all(ScaledPixels(12.)),
+        ..Default::default()
     }
 }
 
@@ -56,7 +57,36 @@ fn check<T, D: gpu::ShaderData>(
         gpu::AlphaMode::PostMultiplied,
         gpu::AlphaMode::PreMultiplied,
     ] {
-        check_alpha(alpha, instances, vertices, pipeline, &data);
+        check_alpha(alpha, instances, vertices, pipeline, &data, corners_are_cut);
+    }
+}
+
+fn corners_are_cut(pixel: &dyn Fn(usize, usize) -> [u8; 4]) {
+    for (x, y) in [
+        (64, 48),
+        (64, 17),
+        (64, 78),
+        (25, 48),
+        (102, 48),
+        (30, 22),
+        (97, 73),
+    ] {
+        assert!(
+            pixel(x, y)[3] > 200,
+            "missing at {x},{y}: {:?}",
+            pixel(x, y)
+        );
+    }
+    for (x, y) in [
+        (24, 16),
+        (103, 16),
+        (24, 79),
+        (103, 79),
+        (26, 77),
+        (101, 18),
+        (64, 90),
+    ] {
+        assert_eq!(pixel(x, y), [0; 4], "leaked at {x},{y}");
     }
 }
 
@@ -66,6 +96,7 @@ fn check_alpha<T, D: gpu::ShaderData>(
     vertices: u32,
     pipeline: fn(&BladePipelines) -> &gpu::RenderPipeline,
     data: impl Fn(GlobalParams, gpu::BufferPiece, gpu::TextureView, gpu::Sampler) -> D,
+    expected: impl Fn(&dyn Fn(usize, usize) -> [u8; 4]),
 ) {
     let premultiplied = matches!(alpha, gpu::AlphaMode::PreMultiplied);
     let gpu = unsafe {
@@ -183,36 +214,10 @@ fn check_alpha<T, D: gpu::ShaderData>(
     let sync = gpu.submit(&mut encoder);
     assert!(gpu.wait_for(&sync, 10000));
     let bytes = unsafe { std::slice::from_raw_parts(download.data(), length) };
-    let pixel = |x: usize, y: usize| {
+    expected(&|x, y| {
         let start = (y * SIZE[0] as usize + x) * 4;
-        &bytes[start..start + 4]
-    };
-    for (x, y) in [
-        (64, 48),
-        (64, 17),
-        (64, 78),
-        (25, 48),
-        (102, 48),
-        (30, 22),
-        (97, 73),
-    ] {
-        assert!(
-            pixel(x, y)[3] > 200,
-            "missing at {x},{y}: {:?}",
-            pixel(x, y)
-        );
-    }
-    for (x, y) in [
-        (24, 16),
-        (103, 16),
-        (24, 79),
-        (103, 79),
-        (26, 77),
-        (101, 18),
-        (64, 90),
-    ] {
-        assert_eq!(pixel(x, y), &[0; 4], "leaked at {x},{y}");
-    }
+        bytes[start..start + 4].try_into().unwrap()
+    });
     if premultiplied {
         for color in bytes.chunks_exact(4) {
             assert!(
@@ -365,6 +370,40 @@ fn path_is_cut_at_the_corners_on_gpu() {
         |globals, b_path_vertices, _, _| ShaderPathRasterizationData {
             globals,
             b_path_vertices,
+        },
+    );
+}
+
+#[test]
+fn a_quad_vanishes_towards_the_edges_on_gpu() {
+    let faded = |fade| Quad {
+        bounds: layer(),
+        content_mask: mask(),
+        background: white().into(),
+        corner_clip: CornerClip {
+            bounds: mask().bounds,
+            fade,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let quad = faded(point(ScaledPixels(20.), ScaledPixels(10.)));
+    check_alpha(
+        gpu::AlphaMode::PreMultiplied,
+        &[quad],
+        4,
+        |p| &p.quads,
+        |globals, b_quads, _, _| ShaderQuadsData { globals, b_quads },
+        |pixel| {
+            let alpha = |x, y| pixel(x, y)[3];
+            assert_eq!(alpha(64, 48), 255, "solid in the middle");
+            assert_eq!((alpha(45, 48), alpha(64, 27)), (255, 255));
+            for (x, y) in [(24, 48), (103, 48), (64, 16), (64, 79)] {
+                assert!(alpha(x, y) < 12, "at the edge {x},{y}: {}", alpha(x, y));
+            }
+            for (x, y) in [(34, 48), (93, 48), (64, 21), (64, 74)] {
+                assert!((100..170).contains(&alpha(x, y)), "halfway {x},{y}: {}", alpha(x, y));
+            }
         },
     );
 }

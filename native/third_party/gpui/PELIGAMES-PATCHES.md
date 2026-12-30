@@ -93,6 +93,10 @@ wins; keep the inner element inside the outer arc. Elements drawn with `deferred
 are not clipped by the ancestors they are declared in. Use it on window roots and
 on dialogs whose header or footer touches the edge.
 
+`Styled::fade_edges(horizontal, vertical)` uses the same clip to make the children
+transparent at the edges of the `div` and solid only at those distances from them.
+The background and the border of the `div` itself do not fade. Backdrops ignore it.
+
 Blade implements and tests the clip. Metal and DirectX carry the same fields and
 shader code, but the Linux build does not compile them.
 
