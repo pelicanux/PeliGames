@@ -9,7 +9,7 @@ use crate::{
     scene_bridge::{CoverSurface, paint_cover_scene},
     screens::library::{artwork, status_badge},
     state::Shell,
-    widgets::{focus_nav::Target, icons::icon_colored, palette, pixel},
+    widgets::{cover_frame::CoverFrame, focus_nav::Target, icons::icon_colored, palette},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;
@@ -96,8 +96,8 @@ impl FullScreen {
         // The mark of a favorite goes with its corner of the cover.
         let corner = size(card.area.size.width, card.area.size.height) / metrics.scale / 2.;
         let mark = pose.project_offset(f32::from(corner.width) - 23., 23. - f32::from(corner.height));
-        // A lifted cover leaves the place that the wood is around.
-        let framed = pixel::active(cx) && card.lifted.is_none();
+        // A lifted cover leaves the place that the frame is around.
+        let frame = CoverFrame::of(cx).filter(|_| card.lifted.is_none());
         let picture = div()
             .relative()
             .size_full()
@@ -188,7 +188,7 @@ impl FullScreen {
                     .w(card.area.size.width * scale)
                     .h(card.area.size.height * scale)
                     .child(picture)
-                    .when(framed, |d| d.child(pixel::frame(if card.focused { 1. } else { 0. }))),
+                    .children(frame.map(|frame| frame.draw(if card.focused { 1. } else { 0. }))),
             )
             .children(card.held);
         let id = card.id.clone();

@@ -33,6 +33,9 @@ fn colors_and_background_change_at_once_and_are_remembered(cx: &mut TestAppConte
         let path = shell.services.save_full_screen_picture(&picture).unwrap();
         shell.full_screen.update(cx, |screen, _| screen.picture = Some(path));
     });
+    // It is under what is seen at once.
+    mode.press("down");
+    mode.settle();
     click(mode.cx, "full-screen-background-picture");
     assert!(mode.shows(PICTURE) && mode.shows("full-screen-pick-picture"));
     mode.press("escape f11");

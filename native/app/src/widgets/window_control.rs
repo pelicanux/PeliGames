@@ -52,16 +52,21 @@ impl Finish {
                     press,
                 })
             }
-            InterfaceTheme::PixelValley => {
-                let hot = if id == "close" { 0xc4513a } else { 0xb9824a };
+            InterfaceTheme::PixelValley | InterfaceTheme::Cartridge => {
+                let close = id == "close";
+                let ([rest, hot], edge, shade) = if theme == InterfaceTheme::PixelValley {
+                    ([0x6b4529, if close { 0xc4513a } else { 0xb9824a }], 0x3b2418, 0x1a0f08)
+                } else {
+                    ([0x4a4658, if close { 0xe2504f } else { 0x3f7fe0 }], 0x17151e, 0x0c0a12)
+                };
                 Some(Self {
                     theme,
                     ink: color(0xfff1d6),
-                    background: [mix(color(0x6b4529), color(hot)); 2],
-                    border: color(0x3b2418),
-                    top_edge: color(0x3b2418),
+                    background: [mix(color(rest), color(hot)); 2],
+                    border: color(edge),
+                    top_edge: color(edge),
                     glow: shadow(0., 0., transparent_black()),
-                    base: shadow(2., 0., color(0x1a0f08)),
+                    base: shadow(2., 0., color(shade)),
                     lift: 0.,
                     press: press * 2.,
                 })
@@ -120,7 +125,9 @@ impl Finish {
                                 paint_keycap(bounds, border, top_edge, window)
                             }
                             InterfaceTheme::Hackerman => paint_terminal(bounds, window),
-                            InterfaceTheme::Standard | InterfaceTheme::PixelValley => {}
+                            InterfaceTheme::Standard
+                            | InterfaceTheme::PixelValley
+                            | InterfaceTheme::Cartridge => {}
                         }
                     },
                 )
@@ -197,7 +204,12 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn reduced_motion_keeps_the_buttons_in_place() {
-        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
+        for theme in [
+            InterfaceTheme::Hackerman,
+            InterfaceTheme::NeonWave,
+            InterfaceTheme::PixelValley,
+            InterfaceTheme::Cartridge,
+        ] {
             let button = Finish::new(theme, "close", 1., true).unwrap();
             assert_eq!((button.lift, button.press), (0., 0.));
         }

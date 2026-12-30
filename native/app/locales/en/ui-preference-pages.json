@@ -28,5 +28,7 @@
   "native_blur_pending": "Backdrop blur is still being migrated to GPUI. The value is saved; 100% makes panels opaque.",
   "pixel_valley": "Pixel Valley",
   "a_little_farm_in_pixel_art_that_follows_the_time_of_day": "A little pixel art farm where the sun rises and sets with your day.",
-  "console": "Console"
+  "console": "Console",
+  "cartridge": "Cartridge",
+  "colored_bands_and_plastic_of_the_old_cartridges": "Colored bands and the plastic of the old cartridges."
 }

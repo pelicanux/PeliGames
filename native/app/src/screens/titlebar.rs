@@ -335,6 +335,7 @@ impl Shell {
                 rgba(0x0e0f188c)
             })
             .rounded_t(px(16.))
+            .when(colors.theme == InterfaceTheme::Cartridge, |d| d.child(plastic::bands()))
             .child(
                 div()
                     .id(BRAND)

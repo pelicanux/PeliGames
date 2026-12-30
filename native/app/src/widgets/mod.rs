@@ -5,6 +5,7 @@ pub mod background;
 pub mod category_rail;
 pub mod clock;
 pub mod copied;
+pub mod cover_frame;
 pub mod dialog;
 #[cfg(test)]
 mod ellipsis_tests;
@@ -20,6 +21,7 @@ pub mod motion;
 pub mod nav_subtitle;
 pub mod neon;
 pub mod pixel;
+pub mod plastic;
 pub mod progress_outline;
 pub mod progress_ring;
 pub mod scrollbar;
@@ -57,7 +59,7 @@ pub fn button_frame(cx: &App, id: impl Into<ElementId>) -> Stateful<Div> {
         .text_color(rgb(palette(cx).text))
         .text_size(px(12.))
         .when(neon::active(cx), |b| b.font_family(typography::WAVE))
-        .when(pixel::active(cx), pixel::button)
+        .when_some(cover_frame::CoverFrame::of(cx), |b, frame| frame.button(b))
         .cursor_pointer()
 }
 pub fn panel(cx: &App) -> Div {

@@ -3,7 +3,7 @@
 use super::{artwork::artwork, palette, typography};
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
-use peligames_scene::pixel_valley::PixelValley;
+use peligames_scene::{pixel_valley::PixelValley, retro_stripes::RetroStripes};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 /// How many sizes of a theme are kept, as it may be shown in more than one place.
 const SIZES: usize = 3;
@@ -22,6 +22,10 @@ fn render(key: Key) -> Arc<RenderImage> {
     let (theme, w, h) = key;
     if theme == "pixel-valley" {
         return valley(w as f32, h as f32);
+    }
+    if theme == "cartridge" {
+        let stripes = RetroStripes::new(w, h);
+        return picture(w, h, stripes.pixels().to_vec());
     }
     let mut pixels = image::RgbaImage::new(w, h);
     for (x, y, pixel) in pixels.enumerate_pixels_mut() {
@@ -60,6 +64,9 @@ fn render(key: Key) -> Arc<RenderImage> {
 fn valley(width: f32, height: f32) -> Arc<RenderImage> {
     let (width, height) = PixelValley::size_for(width * 2.5, height * 2.5);
     let pixels = PixelValley::new(width, height, 10.).pixels().to_vec();
+    picture(width, height, pixels)
+}
+fn picture(width: u32, height: u32, pixels: Vec<u8>) -> Arc<RenderImage> {
     let frame = image::RgbaImage::from_raw(width, height, pixels).unwrap_or_default();
     Arc::new(RenderImage::new([image::Frame::new(frame)]))
 }
@@ -90,6 +97,7 @@ impl Samples {
             InterfaceTheme::Hackerman => "hackerman",
             InterfaceTheme::NeonWave => "neon-wave",
             InterfaceTheme::PixelValley => "pixel-valley",
+            InterfaceTheme::Cartridge => "cartridge",
         };
         self.layer(id).into_any_element()
     }
@@ -139,7 +147,7 @@ impl Samples {
                             .child("♫"),
                     )
             }
-            InterfaceTheme::PixelValley => face,
+            InterfaceTheme::PixelValley | InterfaceTheme::Cartridge => face,
         }
     }
 

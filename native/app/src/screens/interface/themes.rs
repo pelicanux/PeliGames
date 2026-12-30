@@ -55,6 +55,11 @@ impl Shell {
                             InterfaceTheme::PixelValley,
                             "a_little_farm_in_pixel_art_that_follows_the_time_of_day",
                         ),
+                        (
+                            "cartridge",
+                            InterfaceTheme::Cartridge,
+                            "colored_bands_and_plastic_of_the_old_cartridges",
+                        ),
                     ]
                     .map(|(id, theme, hint)| {
                         let locked = theme != InterfaceTheme::Standard && !entitled;
@@ -167,6 +172,7 @@ impl Shell {
             InterfaceTheme::Hackerman => "Hackerman".into(),
             InterfaceTheme::NeonWave => "Neon Wave".into(),
             InterfaceTheme::PixelValley => self.interface_text("pixel_valley"),
+            InterfaceTheme::Cartridge => self.interface_text("cartridge"),
         }
     }
 

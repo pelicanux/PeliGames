@@ -1,6 +1,6 @@
 use super::artwork::{artwork, artwork_styled, available, generic_cover, generic_source};
 use super::*;
-use crate::widgets::{icons::icon_colored, neon, pixel, typography};
+use crate::widgets::{cover_frame::CoverFrame, icons::icon_colored, neon, typography};
 use std::path::Path;
 
 pub(crate) fn launcher(_cx: &App, name: &str, size: f32) -> Option<AnyElement> {
@@ -107,7 +107,7 @@ impl Shell {
         let pointer_over = self.library_runtime.hovered == Some(index);
         let keyboard_focus = self.keyboard_navigation && focus.contains_focused(window, cx);
         let hovered = pointer_over || keyboard_focus;
-        let (wave, pixel) = (neon::active(cx), pixel::active(cx));
+        let (wave, frame) = (neon::active(cx), CoverFrame::of(cx));
         let status = self.library_execution.display_status(game.id());
         let caption = if let Some(key) = status {
             self.i18n.section("gameExecution", key)
@@ -144,8 +144,8 @@ impl Shell {
         let inner_radius = (16. * scale - 1.).max(0.);
         let art_corners = if wave {
             neon::corners(1.)
-        } else if pixel {
-            Corners::from(pixel::CORNER)
+        } else if let Some(frame) = frame {
+            Corners::from(frame.corner())
         } else {
             Corners::from(inner_radius)
         };
@@ -308,7 +308,7 @@ impl Shell {
             .when(!has_3d && !is_away && !wave, |d| {
                 d.hover(|d| d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.7)))
             })
-            .when(pixel && !has_3d, pixel::card)
+            .when_some(frame.filter(|_| !has_3d), |d, frame| frame.card(d))
             .when(wave && !has_3d, |d| {
                 let lit = if hovered && !is_away { 1. } else { 0. };
                 neon::card(d, lit, cx)
@@ -408,8 +408,8 @@ impl Shell {
         if wave && !has_3d {
             cover = cover.child(neon::frame(if hovered && !is_away { 1. } else { 0. }));
         }
-        if pixel && !has_3d {
-            cover = cover.child(pixel::frame(if hovered && !is_away { 1. } else { 0. }));
+        if let Some(frame) = frame.filter(|_| !has_3d) {
+            cover = cover.child(frame.draw(if hovered && !is_away { 1. } else { 0. }));
         }
         if list {
             cover = cover.flex().items_center().min_h(px(76. * scale)).child(
@@ -585,11 +585,11 @@ impl Shell {
             let t = progress.clamp(0., 1.);
             t * t * (3. - 2. * t)
         };
-        let (wave, pixel) = (neon::active(cx), pixel::active(cx));
+        let (wave, frame) = (neon::active(cx), CoverFrame::of(cx));
         let art_corners = if wave {
             neon::corners(1.)
-        } else if pixel {
-            Corners::from(pixel::CORNER)
+        } else if let Some(frame) = frame {
+            Corners::from(frame.corner())
         } else {
             Corners::from((18. * scale - 1.).max(0.))
         };
@@ -623,7 +623,7 @@ impl Shell {
             .bg(palette(cx).card2)
             .overflow_hidden()
             .when(wave, |d| neon::card(d, ease, cx))
-            .when(pixel, pixel::card)
+            .when_some(frame, |d, frame| frame.card(d))
             .cursor_pointer()
             .children(art)
             // Draw the veil directly: a stretched one-pixel atlas texture
@@ -683,7 +683,7 @@ impl Shell {
                     ),
             )
             .when(wave, |d| d.child(neon::frame(ease)))
-            .when(pixel, |d| d.child(pixel::frame(ease)))
+            .children(frame.map(|frame| frame.draw(ease)))
             .on_hover(cx.listener(move |s, over, _, cx| {
                 s.library_runtime.recent_hovered = if *over && s.route == Route::Library {
                     Some(index)

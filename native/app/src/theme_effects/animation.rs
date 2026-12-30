@@ -5,6 +5,7 @@ use peligames_scene::{
     digital_rain::{self, DigitalRain, Glyph},
     neon_wave::{self, NeonWave},
     pixel_valley::{self, PixelValley},
+    retro_stripes::{self, RetroStripes},
 };
 use std::{sync::Arc, time::Duration};
 
@@ -12,6 +13,7 @@ pub(super) enum Animation {
     Rain(DigitalRain),
     Wave(NeonWave),
     Valley(PixelValley),
+    Stripes(RetroStripes),
 }
 
 /// Everything one frame depends on besides the previous one.
@@ -65,6 +67,15 @@ impl Frame {
                 }
                 _ => PixelValley::new(width, height, self.hour),
             })),
+            InterfaceTheme::Cartridge => Some(Animation::Stripes(match previous {
+                Some(Animation::Stripes(mut stripes)) if stripes.size() == (width, height) => {
+                    if !self.still {
+                        stripes.step(self.elapsed.as_secs_f32().min(1.));
+                    }
+                    stripes
+                }
+                _ => RetroStripes::new(width, height),
+            })),
         }
     }
 }
@@ -75,6 +86,7 @@ impl Animation {
             Self::Rain(rain) => rain.size(),
             Self::Wave(wave) => wave.size(),
             Self::Valley(valley) => valley.size(),
+            Self::Stripes(stripes) => stripes.size(),
         }
     }
 
@@ -83,6 +95,7 @@ impl Animation {
             Self::Rain(rain) => rain.pixels(),
             Self::Wave(wave) => wave.pixels(),
             Self::Valley(valley) => valley.pixels(),
+            Self::Stripes(stripes) => stripes.pixels(),
         }
     }
 }
@@ -93,6 +106,7 @@ pub(super) fn image_size(theme: InterfaceTheme, (width, height): (f32, f32)) -> 
         InterfaceTheme::Hackerman => Some(DigitalRain::size_for(width, height)),
         InterfaceTheme::NeonWave => Some(NeonWave::size_for(width, height)),
         InterfaceTheme::PixelValley => Some(PixelValley::size_for(width, height)),
+        InterfaceTheme::Cartridge => Some(RetroStripes::size_for(width, height)),
     }
 }
 
@@ -100,6 +114,7 @@ pub(super) fn interval(theme: InterfaceTheme) -> Duration {
     match theme {
         InterfaceTheme::NeonWave => neon_wave::FRAME,
         InterfaceTheme::PixelValley => pixel_valley::FRAME,
+        InterfaceTheme::Cartridge => retro_stripes::FRAME,
         InterfaceTheme::Hackerman | InterfaceTheme::Standard => digital_rain::TICK,
     }
 }
@@ -157,7 +172,12 @@ mod tests {
 
     #[core::prelude::v1::test]
     fn reduced_motion_repeats_the_same_image() {
-        for theme in [InterfaceTheme::Hackerman, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
+        for theme in [
+            InterfaceTheme::Hackerman,
+            InterfaceTheme::NeonWave,
+            InterfaceTheme::PixelValley,
+            InterfaceTheme::Cartridge,
+        ] {
             let still = frame(theme, (300., 200.), true);
             let first = still.draw(None).unwrap();
             let pixels = first.pixels().to_vec();

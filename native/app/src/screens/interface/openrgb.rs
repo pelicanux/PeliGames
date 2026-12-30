@@ -139,6 +139,9 @@ impl Shell {
                 InterfaceTheme::PixelValley => {
                     Some("pixel_valley_keeps_its_wood_colors_sync_applies_to_standard_and_neon_wave")
                 }
+                InterfaceTheme::Cartridge => {
+                    Some("cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave")
+                }
                 InterfaceTheme::Standard | InterfaceTheme::NeonWave => None,
             };
             if let Some(note) = fixed {

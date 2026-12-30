@@ -100,30 +100,25 @@ impl Social {
 
     /// The line over the posts that begins a new one.
     pub(super) fn invitation(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
-        let me = s.community.session.user_id.clone().unwrap_or_default();
         let accent = look.accent;
         look.row(11.)
             .id("social-post")
             .debug_selector(|| "social-post".into())
-            .px(look.px(12.))
-            .py(look.px(11.))
+            .px(look.px(15.))
+            .py(look.px(12.))
             .rounded(look.px(14.))
             .border_1()
             .border_color(look.border)
             .bg(look.surface)
             .cursor_pointer()
             .hover(move |d| d.border_color(accent.opacity(0.6)))
-            .child(look.avatar(s, &me, 36.))
             .child(
-                look.row(0.)
+                div()
                     .flex_1()
                     .min_w_0()
-                    .h(look.px(36.))
-                    .px(look.px(15.))
-                    .rounded_full()
-                    .bg(look.muted.opacity(0.12))
+                    .truncate()
                     .text_color(look.muted)
-                    .child(div().truncate().child(look.shared(s, "write_post"))),
+                    .child(look.shared(s, "write_post")),
             )
             .child(icon_colored("interface-image", accent).size(look.px(21.)).flex_shrink_0())
             .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))

@@ -9,7 +9,7 @@ use peligames_desktop::interface::InterfaceTheme;
 
 pub const BODY: &str = "Inter Web";
 pub const CODE: &str = "Noto Sans Mono";
-/// The brand, and all text of the Hackerman and Pixel Valley themes.
+/// The brand, all text of the Hackerman and Pixel Valley themes and the titles of Cartridge.
 pub const RETRO: &str = "Jersey 10";
 /// The titles of the Neon Wave theme.
 pub const WAVE: &str = "Oxanium";
@@ -31,6 +31,9 @@ pub fn follow(colors: &Palette, cx: &mut App) {
         })),
         InterfaceTheme::NeonWave => Some(TypefaceOverride::new(move |requested, size| {
             wave(requested, f32::from(size) / scale).map(|font| (font, size))
+        })),
+        InterfaceTheme::Cartridge => Some(TypefaceOverride::new(move |requested, size| {
+            label(requested, f32::from(size) / scale).map(|font| (font, size * LABEL))
         })),
     };
     cx.text_system().set_typeface_override(rule);
@@ -61,6 +64,14 @@ fn wave(requested: &Font, size: f32) -> Option<Font> {
         family: WAVE.into(),
         ..requested.clone()
     })
+}
+
+/// The letters of Jersey 10 are smaller than the ones of the same size in the body face.
+const LABEL: f32 = 1.25;
+
+/// Jersey 10 for the headings, as on the label of a cartridge. The rest stays easy to read.
+fn label(requested: &Font, size: f32) -> Option<Font> {
+    (requested.family == BODY && heading(requested, size)).then(|| font(RETRO))
 }
 
 fn heading(font: &Font, size: f32) -> bool {
@@ -138,6 +149,13 @@ mod tests {
         assert_eq!(size(FontWeight::SEMIBOLD, 15.), 22.);
         assert_eq!(size(FontWeight::BOLD, 28.), 28.);
         assert!(retro(&font(RETRO), 30.).is_none(), "the brand keeps its size");
+    }
+
+    #[core::prelude::v1::test]
+    fn cartridge_changes_only_the_headings() {
+        assert_eq!(label(&font(BODY).bold(), 18.), Some(font(RETRO)));
+        assert_eq!(label(&font(BODY), 18.), None);
+        assert_eq!(label(&font(BODY).bold(), 13.), None);
     }
 
     #[core::prelude::v1::test]

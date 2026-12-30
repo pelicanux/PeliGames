@@ -269,7 +269,12 @@ fn themes_change_the_finish_of_the_library_and_not_its_layout(cx: &mut TestAppCo
     });
     let targets = ["game-0", "game-1", "recent-0", "library-cover-0", "library-toolbar"];
     let mut standard = None;
-    for theme in [InterfaceTheme::Standard, InterfaceTheme::NeonWave, InterfaceTheme::PixelValley] {
+    for theme in [
+        InterfaceTheme::Standard,
+        InterfaceTheme::NeonWave,
+        InterfaceTheme::PixelValley,
+        InterfaceTheme::Cartridge,
+    ] {
         view.update(cx, |shell, cx| {
             shell.preferences.interface.theme = theme;
             shell.apply_interface_palette(cx);
@@ -307,6 +312,8 @@ fn pixel_valley_squares_the_corners_and_shows_its_scenery_in_the_full_screen(
     assert!(cx.debug_bounds("theme-background").is_some());
     assert_eq!(corner(cx), crate::widgets::pixel::CORNER);
     assert_eq!(background(), Background::Theme);
+    click("interface-theme-cartridge", cx);
+    assert_eq!(corner(cx), crate::widgets::plastic::CORNER);
 
     click("interface-theme-standard", cx);
     assert!(cx.debug_bounds("theme-background").is_none());

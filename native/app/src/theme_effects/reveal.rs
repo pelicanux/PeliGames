@@ -91,6 +91,8 @@ fn notice(cx: &App) -> impl IntoElement + use<> {
         (0x04100af5, 0x050c08f5)
     } else if pixel {
         (0x4b3120f5, 0x352216f5)
+    } else if colors.theme == InterfaceTheme::Cartridge {
+        (0x3a3647f5, 0x25222ef5)
     } else if colors.light {
         (0xdce4eef5, 0xc6d3e4f5)
     } else {
@@ -126,6 +128,8 @@ fn notice(cx: &App) -> impl IntoElement + use<> {
         })
         .child(if pixel {
             "PIXEL VALLEY / GOOD MORNING, FARMER!"
+        } else if colors.theme == InterfaceTheme::Cartridge {
+            "CARTRIDGE / PRESS START"
         } else if hackerman {
             "HACKERMAN / SYSTEM THEME LOADING_"
         } else {

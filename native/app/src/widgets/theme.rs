@@ -45,6 +45,7 @@ impl Palette {
             InterfaceTheme::Hackerman => 0x269b54,
             InterfaceTheme::NeonWave => Accent::Violet.color(),
             InterfaceTheme::PixelValley => 0xf0b04a,
+            InterfaceTheme::Cartridge => 0xff7a4d,
             InterfaceTheme::Standard => p.accent.color(),
         };
         if light {
@@ -58,6 +59,7 @@ impl Palette {
             InterfaceTheme::Hackerman => 120.,
             InterfaceTheme::NeonWave => 275.,
             InterfaceTheme::PixelValley => 35.,
+            InterfaceTheme::Cartridge => 15.,
             _ => match p.accent {
                 Accent::Red => 0.,
                 Accent::Orange => 35.,
@@ -144,6 +146,25 @@ impl Palette {
                     if opaque { rgb(0x2a1a10) } else { rgba(0x2a1a10e6) },
                 )
             }
+            InterfaceTheme::Cartridge => {
+                let c_base = 0x2b2835;
+                let c_text = 0xfff3dc;
+                (
+                    c_text,
+                    0xc3bccf,
+                    0x25222e,
+                    0x5c586c,
+                    0x17151e,
+                    if opaque { rgb(c_base) } else { rgba(0x2b2835e0) },
+                    if opaque {
+                        rgb(mix_rgb(c_base, c_text, 0.08))
+                    } else {
+                        rgba(0x3a3647ec)
+                    },
+                    rgba(0x8f8ba255),
+                    if opaque { rgb(0x1f1c27) } else { rgba(0x1f1c27e6) },
+                )
+            }
             InterfaceTheme::Standard => (
                 if light { 0x141724 } else { 0xf2f3f8 },
                 if light { 0x5d6378 } else { 0x9aa1b8 },
@@ -194,6 +215,7 @@ impl Palette {
                 InterfaceTheme::Hackerman => Some(rgba(0x030c07a3)),
                 InterfaceTheme::NeonWave => Some(rgba(0x08091838)),
                 InterfaceTheme::PixelValley => Some(rgba(0x1a100a85)),
+                InterfaceTheme::Cartridge => Some(rgba(0x17151ea6)),
                 InterfaceTheme::Standard => None,
             },
             tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
@@ -207,6 +229,7 @@ impl Palette {
             InterfaceTheme::Hackerman => (0xc2ddc9, 0x61b87e),
             InterfaceTheme::NeonWave => (0xf9ddf6, 0x7fe5ed),
             InterfaceTheme::PixelValley => (0xfff1d6, 0xffd27a),
+            InterfaceTheme::Cartridge => (0xfff3dc, 0xf6c84a),
             InterfaceTheme::Standard => {
                 if self.light {
                     (0x1e293b, 0x3e4e63)
@@ -249,8 +272,8 @@ pub fn apply(
         colors.panel_blur = 0.;
     }
     super::typography::follow(&colors, cx);
-    cx.set_corner_limit((theme == InterfaceTheme::PixelValley).then_some(super::pixel::CORNER));
     cx.set_global(Theme(colors));
+    cx.set_corner_limit(super::cover_frame::CoverFrame::of(cx).map(|frame| frame.corner()));
     colors
 }
 pub fn palette(cx: &App) -> Palette {
