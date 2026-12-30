@@ -1,9 +1,11 @@
 //! Independent cover rendering. GUI types and application services stay outside.
 pub mod digital_rain;
+mod generic;
 pub mod neon_wave;
 pub mod pixel_valley;
 mod renderer;
-pub use renderer::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverRenderer, Frame, GENERIC_COVER_ART};
+pub use generic::GenericArt;
+pub use renderer::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverRenderer, Frame};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},

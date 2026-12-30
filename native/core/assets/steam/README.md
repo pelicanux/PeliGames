@@ -6,5 +6,7 @@
 - `logo.png`: name shown over that background.
 - `icon.png`: square icon of the list of games.
 
-They are made from the glass emblem in `native/app/assets/branding/`, in the
-blue of the launcher, and from the Oxanium typeface.
+They are pixel art: the emblem of the launcher
+(`native/app/assets/shell/peligames.svg`) over a sunset of the arcades of the
+eighties, and the name in the Jersey 10 typeface. Enlarge them only by whole
+numbers and without smoothing.

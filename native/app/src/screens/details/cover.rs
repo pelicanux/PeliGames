@@ -45,7 +45,7 @@ impl Shell {
                         spread_radius: px(0.),
                     }])
                     .children(artwork)
-                    .when(generic, |d| d.child(generic_cover(radius)))
+                    .when(generic, |d| d.children(generic_cover(&game.info.name, px(radius))))
             })
             .when(hidden, |d| d.opacity(0.))
 

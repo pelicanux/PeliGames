@@ -1,4 +1,4 @@
-use super::artwork::{artwork, artwork_styled, generic_cover};
+use super::artwork::{artwork, artwork_styled, available, generic_cover, generic_source};
 use super::*;
 use crate::widgets::{icons::icon_colored, neon, pixel, typography};
 use std::path::Path;
@@ -81,13 +81,15 @@ fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
     )
 }
 impl Shell {
-    /// The picture of a game that was played recently. The cover only takes the place of a
-    /// banner that will not come.
+    /// The picture of a game that was played recently. The cover, or else a drawing of the
+    /// launcher, only takes the place of a banner that will not come.
     pub(crate) fn recent_banner<'a>(&self, game: &'a LibraryGame) -> Option<&'a str> {
         let waiting = game.info.launcher == "Steam"
             && !self.library_runtime.banner_done.contains(game.id());
-        let cover = game.info.cover_url.as_deref().filter(|_| !waiting);
-        game.banner_url.as_deref().or(cover)
+        available(&game.banner_url).or_else(|| {
+            let cover = || available(&game.info.cover_url);
+            (!waiting).then(|| cover().unwrap_or_else(|| generic_source(&game.info.name)))
+        })
     }
     pub(super) fn library_card(
         &self,
@@ -202,7 +204,7 @@ impl Shell {
             .when(is_away, |d| d.opacity(0.45))
             .when(!is_away && hold_dim < 0.999, |d| d.opacity(hold_dim))
             .when(latest.is_none() && !has_art, |d| {
-                d.child(generic_cover(held_corners))
+                d.children(generic_cover(&game.info.name, held_corners))
             })
             .when(latest.is_none(), |d| d.children(art))
             .child(

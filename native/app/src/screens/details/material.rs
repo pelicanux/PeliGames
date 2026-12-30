@@ -1,5 +1,6 @@
 //! CSS background-image/filter + --modern-shade, rasterized once per asset/size.
 use super::*;
+use crate::screens::library::artwork;
 use std::path::PathBuf;
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct Source {
@@ -20,12 +21,8 @@ impl Asset for Backdrop {
         _: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         async move {
-            let mut reader = image::ImageReader::open(&source.path)?.with_guessed_format()?;
-            let mut limits = image::Limits::default();
-            limits.max_alloc = Some(64 * 1024 * 1024);
-            reader.limits(limits);
-            let pixels =
-                backdrop_pixels(reader.decode()?, source.width, source.height, source.sharp);
+            let picture = artwork::read_picture(&source.path, source.sharp)?;
+            let pixels = backdrop_pixels(picture, source.width, source.height, source.sharp);
             Ok(Arc::new(RenderImage::new(smallvec::smallvec![
                 image::Frame::new(pixels)
             ])))
@@ -83,9 +80,11 @@ fn cover_bounds(
     )
 }
 pub(super) fn background(game: &LibraryGame, light: bool) -> Option<AnyElement> {
+    let (cover, banner) = (artwork::available(&game.info.cover_url), artwork::available(&game.banner_url));
+    let generic = || cover.is_none().then(|| artwork::generic_source(&game.info.name));
     background_with_height(
-        game.info.cover_url.as_deref(),
-        game.banner_url.as_deref(),
+        cover,
+        banner.or_else(generic),
         light,
         |height, _| height,
     )
@@ -116,10 +115,10 @@ fn background_with_height(
     artwork_height: impl Fn(f32, &mut Window) -> f32 + 'static,
 ) -> Option<AnyElement> {
     let (path, sharp) = banner
-        .and_then(peligames_desktop::library::local_artwork_path)
+        .and_then(artwork::cached_local_artwork_path)
         .map(|p| (p, true))
         .or_else(|| cover
-            .and_then(peligames_desktop::library::local_artwork_path)
+            .and_then(artwork::cached_local_artwork_path)
             .map(|p| (p, false)))?;
     let (target_w, target_h) = (2560, 2560);
     let source = Source {

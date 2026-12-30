@@ -2,12 +2,10 @@ use super::{BLEED_MARGIN, CoverPose};
 use std::{path::PathBuf, sync::mpsc};
 use wgpu::util::DeviceExt;
 
-pub const GENERIC_COVER_ART: &[u8] = include_bytes!("generic_cover.png");
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoverArt {
     Local(PathBuf),
-    Generic,
+    Generic(&'static super::GenericArt),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -384,10 +382,8 @@ impl CoverRenderer {
                     (width, height, std::sync::Arc::new(bytes))
                 }
             }
-            CoverArt::Generic => {
-                let art = image::load_from_memory_with_format(GENERIC_COVER_ART, image::ImageFormat::Png)
-                    .map_err(|e| e.to_string())?
-                    .to_rgba8();
+            CoverArt::Generic(art) => {
+                let art = art.picture(false).map_err(|e| e.to_string())?;
                 (art.width(), art.height(), std::sync::Arc::new(art.into_raw()))
             }
         };

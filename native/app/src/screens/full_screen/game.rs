@@ -58,11 +58,7 @@ pub(super) struct Page {
 impl FullScreen {
     pub(super) fn open_game(&mut self, identity: String, cx: &mut Context<Self>) {
         cx.emit(Event::ReadMetadata(identity.clone()));
-        self.game = Some(Game {
-            identity,
-            nav: Default::default(),
-            metadata: None,
-        });
+        self.game = Some(Game { identity, nav: Default::default(), metadata: None });
     }
 
     pub(super) fn set_metadata(&mut self, identity: &str, metadata: Metadata) {
@@ -152,8 +148,7 @@ impl FullScreen {
         let to_solve = obstacle.filter(|obstacle| *obstacle != Obstacle::Busy);
         let play = at(COLUMN, top + PLAY_TOP, PLAY_SIZE.0, PLAY_SIZE.1);
         let row = top + PLAY_TOP + PLAY_SIZE.1 + GAP;
-        let mut buttons =
-            [(FAVORITE, FAVORITE_WIDTH), (ADDONS, ADDONS_WIDTH), (MORE, MORE_WIDTH)];
+        let mut buttons = [(FAVORITE, FAVORITE_WIDTH), (ADDONS, ADDONS_WIDTH), (MORE, MORE_WIDTH)];
         if to_solve.is_some() {
             buttons.rotate_right(1);
         }
@@ -218,7 +213,7 @@ impl FullScreen {
         let (cover_width, cover_height) = (metrics.of(COVER.0), metrics.of(COVER.1));
         let cover = page.game.info.cover_url.as_deref();
         let picture = artwork::artwork(cover, radius, cover_width, cover_height, false)
-            .unwrap_or_else(|| artwork::generic_cover(radius).into_any_element());
+            .or_else(|| artwork::generic_cover(&page.game.info.name, radius));
         let action = match to_solve {
             Some(obstacle) => self.obstacle(obstacle, play.origin, width, metrics, cx),
             None => self.play_button(&page, play, focused(PLAY), (RADIUS, TITLE - 4.), metrics, cx),
@@ -251,12 +246,19 @@ impl FullScreen {
                         .h(px(cover_height))
                         .rounded(radius)
                         .bg(colors.card2)
-                        .child(picture),
+                        .children(picture),
                 )
                 .child(title)
                 .child(action)
                 .children(actions)
-                .children(self.message(&page, column, metrics.px(row + CONTROL + GAP), width, metrics, cx))
+                .children(self.message(
+                    &page,
+                    column,
+                    metrics.px(row + CONTROL + GAP),
+                    width,
+                    metrics,
+                    cx,
+                ))
                 .into_any_element(),
         )
     }

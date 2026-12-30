@@ -195,7 +195,10 @@ impl Shell {
             .cover_url
             .as_deref()
             .and_then(crate::screens::library::artwork::cached_local_artwork_path)
-            .map_or(CoverArt::Generic, CoverArt::Local);
+            .map_or_else(
+                || CoverArt::Generic(peligames_scene::GenericArt::of(&game.info.name)),
+                CoverArt::Local,
+            );
         if self.scene.active == Some(index)
             && self.scene.surface == surface
             && self.scene.hovered == Some(index)

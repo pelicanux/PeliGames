@@ -2,9 +2,11 @@
 //! not its viewport, so a cropped image can otherwise retain square corners.
 use super::*;
 use crate::widgets::neon::rounded;
+use image::DynamicImage;
+use peligames_scene::GenericArt;
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
 };
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
@@ -56,6 +58,9 @@ fn ready_images() -> &'static Mutex<HashMap<Source, Arc<RenderImage>>> {
 pub(crate) use peligames_desktop::artwork_thumbnails::target_dimensions;
 
 pub(crate) fn cached_local_artwork_path(source: &str) -> Option<PathBuf> {
+    if GenericArt::from_source(source).is_some() {
+        return Some(PathBuf::from(source));
+    }
     if cfg!(test) {
         return peligames_desktop::library::local_artwork_path(source);
     }
@@ -73,6 +78,11 @@ pub(crate) fn cached_local_artwork_path(source: &str) -> Option<PathBuf> {
         guard.insert(source.to_string(), resolved.clone());
     }
     resolved
+}
+
+/// The picture of a game, when it is still in the disk.
+pub(crate) fn available(source: &Option<String>) -> Option<&str> {
+    source.as_deref().filter(|source| cached_local_artwork_path(source).is_some())
 }
 
 fn cache_file_for(source: &Source) -> Option<PathBuf> {
@@ -118,11 +128,8 @@ pub(super) fn load_source_image(source: &Source) -> Result<Arc<RenderImage>, Ima
         image::RgbaImage::from_raw(source.width, source.height, bytes)
             .expect("validated thumbnail byte length")
     } else {
-        let mut reader = image::ImageReader::open(&source.path)?.with_guessed_format()?;
-        let mut limits = image::Limits::default();
-        limits.max_alloc = Some(64 * 1024 * 1024);
-        reader.limits(limits);
-        let cropped = crop(reader.decode()?, source.width, source.height);
+        let picture = read_picture(&source.path, source.banner)?;
+        let cropped = crop(picture, source.width, source.height);
         if let Some(ref cpath) = cache_path {
             let tmp = cpath.with_extension(format!("tmp-{}", std::process::id()));
             if std::fs::write(&tmp, cropped.as_raw()).is_ok() && source.path.is_file() {
@@ -177,7 +184,8 @@ pub(crate) fn prewarm(
     for &idx in &recents {
         let g = &games[idx];
         let raw = g.banner_url.as_deref().or(g.info.cover_url.as_deref());
-        if let Some(path) = raw.and_then(cached_local_artwork_path) {
+        let raw = raw.unwrap_or_else(|| generic_source(&g.info.name));
+        if let Some(path) = cached_local_artwork_path(raw) {
             let s = Source {
                 path,
                 banner: true,
@@ -190,12 +198,9 @@ pub(crate) fn prewarm(
         }
     }
     for &idx in ordered.iter().take(24) {
-        if let Some(path) = games[idx]
-            .info
-            .cover_url
-            .as_deref()
-            .and_then(cached_local_artwork_path)
-        {
+        let info = &games[idx].info;
+        let raw = info.cover_url.as_deref().unwrap_or_else(|| generic_source(&info.name));
+        if let Some(path) = cached_local_artwork_path(raw) {
             let s = Source {
                 path,
                 banner: false,
@@ -286,19 +291,28 @@ pub(crate) fn is_ready(source: &str, width: f32, height: f32, banner: bool) -> b
     ready_images().lock().is_ok_and(|ready| ready.contains_key(&source))
 }
 
-/// The picture of the games that have none.
-pub(super) fn generic_image() -> Arc<Image> {
-    static IMAGE: OnceLock<Arc<Image>> = OnceLock::new();
-    let load = || Image::from_bytes(ImageFormat::Png, peligames_scene::GENERIC_COVER_ART.to_vec());
-    IMAGE.get_or_init(|| Arc::new(load())).clone()
+/// What stands for the address of the picture of a game that has none.
+pub(crate) fn generic_source(name: &str) -> &'static str {
+    GenericArt::of(name).source
 }
 
-pub(crate) fn generic_cover(radius: impl Into<Corners<Pixels>>) -> Img {
-    rounded(img(generic_image()), radius.into())
-        .absolute()
-        .inset_0()
-        .size_full()
-        .object_fit(ObjectFit::Fill)
+pub(crate) fn generic_cover(
+    name: &str,
+    radius: impl Into<Corners<Pixels>>,
+) -> Option<AnyElement> {
+    artwork(Some(generic_source(name)), radius, 0., 0., false)
+}
+
+/// Reads a picture of a game, from the disk or one of those that come with the launcher.
+pub(crate) fn read_picture(path: &Path, banner: bool) -> Result<DynamicImage, ImageCacheError> {
+    if let Some(art) = path.to_str().and_then(GenericArt::from_source) {
+        return Ok(art.picture(banner)?.into());
+    }
+    let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    Ok(reader.decode()?)
 }
 
 pub(crate) fn artwork(

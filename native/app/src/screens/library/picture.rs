@@ -1,6 +1,6 @@
 //! The picture of a game for what `artwork` cannot draw: as an image to paint by hand, sharp or
 //! out of focus.
-use super::artwork::{Source, generic_image, load_source_image};
+use super::artwork::{Source, load_source_image};
 use gpui::*;
 use image::imageops::{self, FilterType};
 use std::sync::Arc;
@@ -14,16 +14,12 @@ const BLUR: f32 = 0.05;
 pub(crate) struct Picture(Option<Source>);
 
 impl Picture {
-    /// Without a `source` it is the picture of the games that have none.
     pub fn new(source: Option<&str>, width: f32, height: f32, banner: bool) -> Self {
         Self(Source::new(source, width, height, banner))
     }
 
     pub fn sharp(&self, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-        match &self.0 {
-            Some(source) => source.load(window, cx)?.ok(),
-            None => generic_image().use_render_image(window, cx),
-        }
+        self.0.as_ref()?.load(window, cx)?.ok()
     }
 
     pub fn blurred(&self, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {

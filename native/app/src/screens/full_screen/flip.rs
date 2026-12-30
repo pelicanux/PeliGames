@@ -10,6 +10,7 @@ use super::{
 };
 use crate::{
     screens::library::{
+        artwork,
         cover_launch::Source,
         picture::Picture,
         turned_cover::{Faces, paint_turned},
@@ -219,7 +220,12 @@ impl FullScreen {
         let shell = self.shell.upgrade();
         let source = shell.as_ref().and_then(|shell| {
             let game = &page.game;
-            if banner { shell.read(cx).recent_banner(game) } else { game.info.cover_url.as_deref() }
+            let generic = || artwork::generic_source(&game.info.name);
+            if banner {
+                shell.read(cx).recent_banner(game)
+            } else {
+                Some(artwork::available(&game.info.cover_url).unwrap_or_else(generic))
+            }
         });
         let size = super::carousel::chosen_size(metrics);
         Picture::new(source, size.width.into(), size.height.into(), banner)

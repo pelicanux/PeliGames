@@ -52,6 +52,7 @@ impl FullScreen {
         } else {
             let (width, height) = (target.area.size.width.into(), target.area.size.height.into());
             artwork::artwork(game.info.cover_url.as_deref(), radius, width, height, false)
+                .or_else(|| artwork::generic_cover(&game.info.name, radius))
         };
         let status = s.library_execution.display_status(game.id());
         Card {
@@ -107,9 +108,7 @@ impl FullScreen {
                         .absolute()
                         .inset_0(),
                 ),
-                (None, Some(art)) => d.bg(colors.card2).child(art),
-                (None, None) if banner => d.bg(colors.card2),
-                (None, None) => d.child(artwork::generic_cover(radius)),
+                (None, art) => d.bg(colors.card2).children(art),
             })
             .when(banner, |d| {
                 d.child(
