@@ -15,6 +15,8 @@ use peligames_desktop::{
 };
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
+mod chat;
+
 const PANEL: &str = "social-panel";
 
 struct Window<'a> {
@@ -502,7 +504,7 @@ fn the_address_is_copied_without_leaving_for_the_profile(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn someone_is_found_in_the_list_or_added_by_the_address(cx: &mut TestAppContext) {
+fn someone_is_found_in_the_list_or_by_the_address(cx: &mut TestAppContext) {
     use crate::screens::community::friends::FriendChange;
     let mut window = window("social-find", cx);
     window.click("social");
@@ -513,14 +515,14 @@ fn someone_is_found_in_the_list_or_added_by_the_address(cx: &mut TestAppContext)
     window.cx.run_until_parked();
     assert!(window.shows("social-member-@bruno:example.org"));
     assert!(!window.shows("social-member-@ana:example.org"));
-    assert!(!window.shows("social-add-@bru:matrix.org"), "the list has who was looked for");
+    assert!(!window.shows("social-talk-@bru:matrix.org"), "the list has who was looked for");
 
     window.press("ctrl-a");
     window.cx.simulate_input("@rita:casa.example");
-    window.click("social-add-@rita:casa.example");
+    window.click("social-talk-@rita:casa.example");
     let added = Event::Friend("@rita:casa.example".into(), FriendChange::Add);
     assert_eq!(window.last(), Some(added));
-    assert!(!window.shows("social-add-@rita:casa.example"), "the invite was sent");
+    assert!(window.shows("social-chat-waiting"), "the invite was sent");
 }
 
 #[gpui::test]
@@ -673,7 +675,7 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
     let mut window = window("social-proof", cx);
     let ana = made_up::user("ana");
     window.click("social");
-    assert!(!window.shows("member-seal"));
+    assert!(!window.shows("cartridge-6-months"));
     for (left, seen) in [(60_000, true), (-1, false)] {
         window.shell.update(window.cx, |shell, cx| {
             made_up::member(shell, "ana", CardStyle::default(), left);
@@ -681,8 +683,7 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
             cx.notify();
         });
         window.cx.run_until_parked();
-        assert_eq!(window.shows("member-seal"), seen);
-        assert_eq!(window.shows("cartridge-blue"), seen);
+        assert_eq!(window.shows("cartridge-6-months"), seen);
     }
 }
 
@@ -691,11 +692,11 @@ fn the_cartridge_follows_the_time_that_the_service_tells(cx: &mut TestAppContext
     let mut window = window("social-cartridge", cx);
     window.click("social");
     window.click("social-profile");
-    let selectors = ["own-cartridge-gray", "own-cartridge-red", "own-cartridge-holographic"];
+    let selectors = ["own-cartridge-new", "own-cartridge-6-months", "own-cartridge-10-years"];
     for (benefit, days, expected) in [
         ("youtube", None, None),
-        ("youtube", Some(29), None),
-        ("youtube", Some(30), Some(0)),
+        ("youtube", Some(0), Some(0)),
+        ("youtube", Some(30), None),
         ("booster", Some(200), Some(1)),
         ("owner", None, Some(2)),
     ] {

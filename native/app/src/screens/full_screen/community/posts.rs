@@ -176,6 +176,8 @@ impl FullScreen {
                 .text_size(metrics.px(SMALL + 1.))
                 .child(div().w_full().truncate().child(text))
         };
+        let doing = note(about.join(" · "), metrics, cx)
+            .when_some(ink, |d, [_, quiet]| d.text_color(quiet));
         div()
             .size_full()
             .flex()
@@ -197,14 +199,11 @@ impl FullScreen {
                     .when_some(ink, |d, [ink, _]| d.text_color(ink))
                     .child(avatar(s, &post.author, 42., metrics, cx))
                     .child(
-                        div().flex_1().min_w_0().flex().child(
-                            member_card::label(backdrop, metrics.of(1.))
-                                .child(styled_name(s, author, card, BODY, metrics, cx))
-                                .child(
-                                    note(about.join(" · "), metrics, cx)
-                                        .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
-                                ),
-                        ),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .child(labeled(s, author, card, doing, &post.id, metrics, cx)),
                     ),
             )
             .child(match post.cover() {

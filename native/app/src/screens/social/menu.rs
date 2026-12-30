@@ -1,23 +1,47 @@
 //! What can be done with a post or with an own comment, behind a button with three dots.
 use super::*;
 use peligames_desktop::matrix::ChatMessage;
+use std::time::Instant;
 
 const WIDTH: f32 = 212.;
 
 enum Act {
-    /// It cannot be undone, and is only done when it is pressed twice.
-    Risky(GalleryChange, Work),
+    /// It cannot be undone, and is only done when it is pressed twice. With it goes since when
+    /// something like it is being done.
+    Risky(Event, Option<Instant>),
+    Ask(Event),
+    Copy(String),
     Rewrite {
         comment: String,
         body: String,
     },
 }
 
-struct Choice {
+pub(super) struct Choice {
     id: String,
     icon: &'static str,
     label: &'static str,
     act: Act,
+}
+
+impl Choice {
+    pub fn risky(
+        id: String,
+        icon: &'static str,
+        label: &'static str,
+        event: Event,
+        since: Option<Instant>,
+    ) -> Self {
+        Self { id, icon, label, act: Act::Risky(event, since) }
+    }
+
+    pub fn ask(id: String, icon: &'static str, label: &'static str, event: Event) -> Self {
+        Self { id, icon, label, act: Act::Ask(event) }
+    }
+
+    pub fn copy(id: String, label: &'static str, text: String) -> Self {
+        Self { id, icon: "library-copy", label, act: Act::Copy(text) }
+    }
 }
 
 /// The group that a comment is, for its button to be seen under the mouse.
@@ -38,20 +62,23 @@ impl Social {
         let id = format!("{prefix}-menu-{}", post.id);
         let mine = s.community.session.user_id.as_deref() == Some(&post.author);
         let of = post.id.clone();
+        let gallery = &s.community.gallery;
         let choice = if mine {
-            Choice {
-                id: format!("social-delete-{of}"),
-                icon: "library-trash",
-                label: "delete_post",
-                act: Act::Risky(GalleryChange::Delete { post: of }, Work::Delete),
-            }
+            Choice::risky(
+                format!("social-delete-{of}"),
+                "library-trash",
+                "delete_post",
+                Event::Change(GalleryChange::Delete { post: of }),
+                gallery.working(&Work::Delete),
+            )
         } else {
-            Choice {
-                id: format!("social-report-{of}"),
-                icon: "runner-warning",
-                label: "report_post",
-                act: Act::Risky(GalleryChange::Report { post: of }, Work::Report),
-            }
+            Choice::risky(
+                format!("social-report-{of}"),
+                "runner-warning",
+                "report_post",
+                Event::Change(GalleryChange::Report { post: of }),
+                gallery.working(&Work::Report),
+            )
         };
         let name = look.text(s, "post_menu");
         let button = if post.cover().is_some() {
@@ -71,13 +98,6 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let of = comment.id.clone();
-        let id = format!("social-said-menu-{of}");
-        let button = look
-            .icon_button(id.clone(), "community-menu", look.text(s, "comment_menu"))
-            .rounded_full()
-            .when(self.menu.as_ref() != Some(&id), |d| {
-                d.opacity(0.).group_hover(comment_group(&of), |d| d.opacity(1.))
-            });
         let choices = vec![
             Choice {
                 id: format!("social-rewrite-{of}"),
@@ -85,13 +105,34 @@ impl Social {
                 label: "edit",
                 act: Act::Rewrite { comment: of.clone(), body: comment.body.clone() },
             },
-            Choice {
-                id: format!("social-erase-{of}"),
-                icon: "library-trash",
-                label: "delete",
-                act: Act::Risky(GalleryChange::Delete { post: of }, Work::Delete),
-            },
+            Choice::risky(
+                format!("social-erase-{of}"),
+                "library-trash",
+                "delete",
+                Event::Change(GalleryChange::Delete { post: of }),
+                s.community.gallery.working(&Work::Delete),
+            ),
         ];
+        self.hidden_menu(s, &comment.id, "comment_menu", choices, look, cx)
+    }
+
+    /// The menu of something that was said, which is only seen with the mouse over it.
+    pub(super) fn hidden_menu(
+        &self,
+        s: &Shell,
+        of: &str,
+        name: &str,
+        choices: Vec<Choice>,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Div {
+        let id = format!("social-said-menu-{of}");
+        let button = look
+            .icon_button(id.clone(), "community-menu", look.text(s, name))
+            .rounded_full()
+            .when(self.menu.as_ref() != Some(&id), |d| {
+                d.opacity(0.).group_hover(comment_group(of), |d| d.opacity(1.))
+            });
         self.menu(s, id, button, choices, look, cx)
     }
 
@@ -102,7 +143,7 @@ impl Social {
     }
 
     /// `button` and, while it is open, what it has under it.
-    fn menu(
+    pub(super) fn menu(
         &self,
         s: &Shell,
         id: String,
@@ -162,12 +203,11 @@ impl Social {
         let Choice { id, icon, label, act } = choice;
         let sure = self.sure.as_ref() == Some(&id);
         let (color, ink, since) = match &act {
-            Act::Risky(_, work) => {
+            Act::Risky(_, since) => {
                 let danger = Hsla::from(rgb(0xff6b7d));
-                let asked = |_: &_| self.asked.as_ref() == Some(&id);
-                (danger, danger, s.community.gallery.working(work).filter(asked))
+                (danger, danger, since.filter(|_| self.asked.as_ref() == Some(&id)))
             }
-            Act::Rewrite { .. } => (look.accent, rgb(palette(cx).text).into(), None),
+            _ => (look.accent, rgb(palette(cx).text).into(), None),
         };
         let selector = id.clone();
         look.row(10.)
@@ -186,7 +226,17 @@ impl Social {
             .child(look.text(s, if sure { "sure" } else { label }))
             .children(look.working(since, 8., s.preferences.reduce_motion))
             .on_click(cx.listener(move |s, _, window, cx| match &act {
-                Act::Risky(change, _) => s.press_risky(&id, change, cx),
+                Act::Risky(event, _) => s.press_risky(&id, event, cx),
+                Act::Ask(event) => {
+                    s.leave_menu();
+                    cx.emit(event.clone());
+                    cx.notify();
+                }
+                Act::Copy(text) => {
+                    s.leave_menu();
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                    cx.notify();
+                }
                 Act::Rewrite { comment, body } => s.begin_edit(comment, body, window, cx),
             }))
     }

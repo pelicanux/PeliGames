@@ -1,6 +1,7 @@
 //! Desktop-level coordinator and persistent preferences for Matrix chat, voice calls,
 //! screen sharing, audio routing, and XDG GlobalShortcuts.
 
+pub mod direct;
 mod friends;
 pub mod attachment;
 pub mod gallery;

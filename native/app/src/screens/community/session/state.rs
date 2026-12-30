@@ -228,6 +228,11 @@ impl Shell {
                                 s.clear_stale_own_call_memberships(cx);
                                 s.settle_friends(cx);
                                 s.settle_gallery();
+                                for (room, message) in
+                                    std::mem::take(&mut s.community.channels.friend_messages)
+                                {
+                                    s.tell_message(&room, &message, cx);
+                                }
                                 for (room_id, room_name, sender, event_id, body) in mentions {
                                     s.notify_matrix_mention(
                                         room_id, event_id, room_name, sender, body, cx,

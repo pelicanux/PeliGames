@@ -58,6 +58,8 @@ pub struct TextInput {
     pub max_len: Option<usize>,
     /// How many lines are seen in an empty field. With none, there is only one line.
     pub rows: usize,
+    /// Enter is left for who has the field, and a new line needs Shift.
+    pub enter_sends: bool,
     /// How many lines are seen at most, with the others reached by scrolling. With none, all.
     pub most_rows: usize,
     pub roll: super::scrollbar::ScrollbarState,
@@ -777,7 +779,11 @@ impl Render for TextInput {
             .flex()
             .w_full()
             .min_w_0()
-            .key_context(if self.rows > 0 { "TextInput TextArea" } else { "TextInput" })
+            .key_context(match (self.rows > 0, self.enter_sends) {
+                (false, _) => "TextInput",
+                (true, false) => "TextInput TextArea",
+                (true, true) => "TextInput TextArea Sender",
+            })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
@@ -864,6 +870,7 @@ impl TextInput {
             max_len: None,
             rows: 0,
             most_rows: 0,
+            enter_sends: false,
             roll: Default::default(),
             followed: None,
             lines: None,
@@ -899,5 +906,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("down", Down, Some("TextArea")),
         KeyBinding::new("enter", NewLine, Some("TextArea")),
         KeyBinding::new("shift-enter", NewLine, Some("TextArea")),
+        KeyBinding::new("enter", gpui::NoAction, Some("Sender")),
     ]);
 }

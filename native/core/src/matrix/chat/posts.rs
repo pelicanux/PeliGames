@@ -90,7 +90,7 @@ impl Transfer {
     }
 
     /// Does `work` until it ends or is cancelled, even when the connection is stuck.
-    async fn or_cancel<T>(
+    pub(super) async fn or_cancel<T>(
         &self,
         work: impl Future<Output = Result<T, String>>,
     ) -> Result<T, String> {
@@ -142,14 +142,14 @@ impl Body for Outgoing {
 }
 
 /// The largest file that the server takes.
-async fn limit() -> Result<u64, String> {
+pub(super) async fn limit() -> Result<u64, String> {
     let data = session().await?;
     let config = get("/_matrix/client/v1/media/config", &data.access_token).await;
     let said = config.ok().flatten().and_then(|config| config["m.upload.size"].as_u64());
     Ok(said.unwrap_or(USUAL_LIMIT))
 }
 
-fn too_big(size: u64, limit: u64) -> Option<String> {
+pub(super) fn too_big(size: u64, limit: u64) -> Option<String> {
     let megabytes = |bytes: u64| bytes as f64 / (1024. * 1024.);
     (size > limit).then(|| {
         format!(
@@ -160,7 +160,7 @@ fn too_big(size: u64, limit: u64) -> Option<String> {
     })
 }
 
-async fn send_file(
+pub(super) async fn send_file(
     name: &str,
     mime: &str,
     bytes: Vec<u8>,

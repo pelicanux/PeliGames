@@ -129,16 +129,19 @@ impl Shell {
         self.community.gallery.playing.as_ref().filter(|p| p.post == post).map(|p| &p.moving)
     }
 
+    pub fn play_video(&mut self, post: &str, cx: &mut Context<Self>) {
+        if let Some(post) = self.posts().into_iter().find(|found| found.id == post) {
+            self.play(post, cx);
+        }
+    }
+
     /// Brings the video of a post and opens it in the player of the computer. Asked again, it
     /// cancels.
-    pub fn play_video(&mut self, post: &str, cx: &mut Context<Self>) {
+    pub fn play(&mut self, post: Post, cx: &mut Context<Self>) {
         cx.notify();
-        if self.community.gallery.playing.take().is_some_and(|playing| playing.post == post) {
+        if self.community.gallery.playing.take().is_some_and(|playing| playing.post == post.id) {
             return;
         }
-        let Some(post) = self.posts().into_iter().find(|found| found.id == post) else {
-            return;
-        };
         let Some(media) = post.cover().cloned().filter(|media| media.kind == MediaKind::Video)
         else {
             return;

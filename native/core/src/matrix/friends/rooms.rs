@@ -46,13 +46,13 @@ pub async fn add_friend(user: &str) -> Result<String, String> {
         return Err("O Matrix pediu para esperar um pouco antes de outro convite.".into());
     }
     if !(200..300).contains(&status) {
-        return Err(format!("O Matrix recusou o convite de amizade (HTTP {status})."));
+        return Err(format!("O Matrix recusou o convite para conversar (HTTP {status})."));
     }
     let room = response.json::<Value>().await.unwrap_or_default();
     room["room_id"]
         .as_str()
         .map(str::to_owned)
-        .ok_or_else(|| "O Matrix não confirmou o convite de amizade.".into())
+        .ok_or_else(|| "O Matrix não confirmou o convite para conversar.".into())
 }
 
 /// Leaves the room of a friendship: declines it, gives up the invitation or ends it.

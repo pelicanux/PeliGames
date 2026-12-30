@@ -1,8 +1,9 @@
 //! Pure-Rust Matrix community client split by domain:
-//! `models`, `sync`, `messages`, `media`, `posts`, `channels`,
+//! `models`, `sync`, `messages`, `media`, `posts`, `documents`, `channels`,
 //! `membership`, `member_card`, and `profile`.
 mod avatars;
 mod channels;
+mod documents;
 mod media;
 mod member_card;
 mod membership;
@@ -18,6 +19,7 @@ pub use channels::{
     fetch_community_rooms, join_room, joined_members, moderate_user,
     room_state_summary,
 };
+pub use documents::{send_document, Document};
 pub use media::{fetch_media, upload_file_message};
 pub use member_card::{
     fetch_member_card, publish_member_card, Backdrop, CardStyle, Cartridge, Frame, MemberCard, MemberKind,

@@ -11,6 +11,7 @@ pub mod cards;
 pub mod channels;
 pub mod chat;
 pub mod crt;
+pub mod direct;
 pub mod friends;
 pub mod gallery;
 #[cfg(all(test, feature = "ui-tests"))]
@@ -22,7 +23,7 @@ pub mod settings;
 pub mod sharing;
 
 use self::{
-    call::CallState, cards::CardsState, channels::ChannelsState, chat::ChatState, crt::*, friends::FriendsState,
+    call::CallState, cards::CardsState, channels::ChannelsState, chat::ChatState, crt::*, direct::DirectState, friends::FriendsState,
     gallery::GalleryState, media::MediaState, session::SessionState, settings::SettingsState,
     sharing::SharingState,
 };
@@ -45,6 +46,7 @@ pub struct CommunityState {
     pub settings: SettingsState,
     pub media: MediaState,
     pub friends: FriendsState,
+    pub direct: DirectState,
     pub gallery: GalleryState,
     pub cards: CardsState,
     pub crt_focus: FocusHandle,
@@ -64,6 +66,7 @@ impl CommunityState {
             settings: SettingsState::new(),
             media: MediaState::new(),
             friends: FriendsState::default(),
+            direct: DirectState::default(),
             gallery: GalleryState::default(),
             cards: CardsState::default(),
             crt_focus: cx.focus_handle(),
@@ -164,6 +167,7 @@ impl CommunityState {
         self.settings.reset();
         self.media.reset();
         self.friends = FriendsState::default();
+        self.direct = DirectState::default();
         self.gallery = GalleryState::default();
         self.cards = CardsState::default();
     }

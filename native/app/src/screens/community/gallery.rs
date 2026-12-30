@@ -122,6 +122,23 @@ pub struct Post {
     pub comments: usize,
 }
 
+impl Post {
+    /// What `message` has by itself, without what others did about it.
+    pub fn of(message: &ChatMessage) -> Self {
+        Self {
+            id: message.id.clone(),
+            author: message.sender.clone(),
+            sent_ms: message.ts,
+            text: message.caption().map(str::to_owned),
+            media: files_of(message),
+            game: message.game.clone(),
+            likes: 0,
+            liked: false,
+            comments: 0,
+        }
+    }
+}
+
 /// How the room of the posts is for this account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gallery {
@@ -220,15 +237,10 @@ impl Shell {
                 None => {}
             }
             Post {
-                id: message.id.clone(),
-                author: message.sender.clone(),
-                sent_ms: message.ts,
-                text: message.caption().map(str::to_owned),
-                media: files_of(message),
-                game: message.game.clone(),
                 likes: fans.len(),
                 liked: fans.contains(me),
                 comments: comments.get(message.id.as_str()).copied().unwrap_or_default(),
+                ..Post::of(message)
             }
         };
         let mut posts: Vec<_> =

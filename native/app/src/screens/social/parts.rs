@@ -3,12 +3,16 @@ use super::*;
 use crate::{
     screens::community::{media::avatar_tile, moving::Moving},
     widgets::{
-        member_card,
+        hint, member_card,
         progress_outline::{Progress, progress_outline},
     },
 };
-use peligames_desktop::matrix::chat::{Frame, MemberCard, MemberKind};
+use peligames_desktop::matrix::chat::{Frame, MemberCard};
 use std::time::Instant;
+
+/// The height of the plastic of a cartridge beside two lines of text, to the ends of what is dark
+/// behind them.
+const BADGE: f32 = 38.;
 
 /// The colors and the scale of the panel.
 #[derive(Clone, Copy)]
@@ -89,6 +93,27 @@ impl Look {
             .child(label)
     }
 
+    /// How many new things there are.
+    pub fn count(self, count: u32) -> Div {
+        let ink = if self.accent.l > 0.66 { black().opacity(0.85) } else { white() };
+        let count = if count > 99 { "99+".to_owned() } else { count.to_string() };
+        div()
+            .flex_shrink_0()
+            .min_w(self.px(18.))
+            .h(self.px(18.))
+            .px(self.px(5.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(self.accent)
+            .text_size(self.px(11.))
+            .line_height(self.px(18.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(ink)
+            .child(count)
+    }
+
     /// What sends something, full of color once there is something to send.
     pub fn sender(
         self,
@@ -163,8 +188,7 @@ impl Look {
 
     /// What is seen under the mouse.
     pub fn hint(self, name: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
-        let name = name.into();
-        move |_, cx| cx.new(|_| Name(name.clone())).into()
+        hint::label(name)
     }
 
     fn drawing(self, id: SharedString, name: String, side: f32, lit: f32) -> Stateful<Div> {
@@ -248,24 +272,22 @@ impl Look {
         member_card::framed(tile, frame, side)
     }
 
-    /// The name of someone and, for a member, its letters and its seal.
+    /// The name of someone, in the letters that a member chose.
     pub fn name(self, s: &Shell, name: String, card: Option<MemberCard>, cx: &App) -> Div {
         let style = card.map(|card| card.style).unwrap_or_default();
         let still = s.preferences.reduce_motion;
-        let shown = card.filter(|card| card.style.seal);
-        let seal = shown.map(|card| self.seal(s, card.kind));
-        let cartridge = shown.and_then(|card| card.cartridge);
-        self.row(7.)
-            .min_w_0()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(member_card::name(name, style.name, self.px(13.5), still, cx))
-            .children(seal)
-            .children(cartridge.map(|it| member_card::cartridge::beside_name(it, self.scale)))
+        div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(member_card::name(
+            name,
+            style.name,
+            self.px(13.5),
+            still,
+            cx,
+        ))
     }
 
-    pub fn seal(self, s: &Shell, kind: MemberKind) -> Div {
-        let key = if kind == MemberKind::Creator { "seal_creator" } else { "seal_member" };
-        member_card::seal(kind, self.text(s, key), self.scale)
+    /// The cartridge of a member before two lines of text, as tall as them.
+    pub fn badge(self, s: &Shell, card: Option<MemberCard>, place: &str) -> Option<Stateful<Div>> {
+        s.member_badge(card, place, (BADGE * self.scale).round())
     }
 
     /// The size and the text of an empty field, which follow the scale and the language.
@@ -299,24 +321,5 @@ impl Look {
             .cursor_text()
             .on_click(move |_, window, _| window.focus(&focus))
             .child(div().flex_1().min_w_0().child(field.clone()))
-    }
-}
-
-/// The name of a drawing, for the mouse that stops over it.
-pub(super) struct Name(pub SharedString);
-
-impl Render for Name {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(cx);
-        div()
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(7.))
-            .border_1()
-            .border_color(rgb(colors.border))
-            .bg(rgb(colors.surface))
-            .text_size(px(12.))
-            .text_color(rgb(colors.text))
-            .child(self.0.clone())
     }
 }

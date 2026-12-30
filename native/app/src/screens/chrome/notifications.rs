@@ -2,10 +2,13 @@ use super::{
     notice_motion::{self as motion, LeavingRow, Swipe},
     *,
 };
+use crate::screens::community::direct::TALK;
+
 impl Shell {
     fn notice_title(&self, n: &Notice) -> String {
         let t = |k| self.i18n.section("ui-notification-center", k);
         match n.target.as_str() {
+            "matrix" if n.action.as_deref() == Some(TALK) => n.source.clone().unwrap_or_default(),
             "matrix" => t("matrix_you_were_mentioned_in").replace(
                 "{{n_source_peligames}}",
                 n.source.as_deref().unwrap_or("PeliGames"),
@@ -449,6 +452,7 @@ impl Shell {
             Some("mangohud-install") => self.open_notice_addon("mangohud", cx),
             Some("frame-mako") => self.open_notice_addon("mako", cx),
             Some("frame-afmf") => self.open_notice_addon("afmf", cx),
+            Some(TALK) => self.open_talk_of(&n.room_id.unwrap_or_default(), cx),
             Some("nexus-account") => self.open_notice_addon("nexus", cx),
             _ => match n.target.as_str() {
                 "launcher" => self.open_update_dialog(w, cx),

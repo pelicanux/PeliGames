@@ -82,7 +82,7 @@ fn collect(folder: &Path, depth: usize, app: Option<&str>, found: &mut Vec<Scree
 }
 
 /// A folder as the desktop of the person has it.
-fn chosen_folder(home: &Path, key: &str, usual: &str) -> PathBuf {
+pub(super) fn chosen_folder(home: &Path, key: &str, usual: &str) -> PathBuf {
     let chosen = fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|text| {
         let value =
             text.lines().find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))?;

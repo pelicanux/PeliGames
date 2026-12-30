@@ -67,9 +67,9 @@ impl Shell {
     pub fn own_card(&self, style: CardStyle) -> Option<MemberCard> {
         let account = &self.connections.cards[Service::Discord.index()];
         let (kind, cartridge) = if account.benefit.as_deref() == Some("owner") {
-            (MemberKind::Creator, Cartridge::ALL.last().copied())
+            (MemberKind::Creator, Some(Cartridge::LAST))
         } else {
-            (MemberKind::Member, account.member_days.and_then(Cartridge::after))
+            (MemberKind::Member, account.member_days.map(Cartridge::after))
         };
         let card = MemberCard { style, kind, cartridge, until_ms: u64::MAX };
         self.discord_entitled().then_some(card)

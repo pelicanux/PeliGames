@@ -211,10 +211,16 @@ impl FullScreen {
                 vec![text.into_any_element()]
             }
             Line::Said { id, who, card, when, text } => {
-                let name = self
-                    .shell
-                    .upgrade()
-                    .map(|shell| styled_name(shell.read(cx), who, card, SMALL, metrics, cx));
+                let name = self.shell.upgrade().map(|shell| {
+                    let s = shell.read(cx);
+                    div()
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(metrics.px(8.))
+                        .children(s.member_badge(card, &id, metrics.of(SMALL + 5.)))
+                        .child(styled_name(s, who, card, SMALL, metrics, cx))
+                });
                 let face = div()
                     .size_full()
                     .px(metrics.px(14.))

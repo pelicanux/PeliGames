@@ -5,11 +5,14 @@ use crate::{
     navigation::{NavDestination, Route, SettingsPage},
     screens::social::{Look, Member, member_row},
     state::Shell,
-    widgets::{member_card, typography},
+    widgets::{
+        member_card::{self, cartridge},
+        typography,
+    },
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::chat::{
-    Backdrop, CardStyle, Frame, MatrixPresence, MemberCard, MemberKind, NameStyle,
+    Backdrop, CardStyle, Cartridge, Frame, MatrixPresence, MemberCard, MemberKind, NameStyle,
 };
 
 impl Shell {
@@ -101,12 +104,13 @@ impl Shell {
                 )
         });
         let next = CardStyle { seal: !style.seal, ..style };
+        let own = Some(card.cartridge.unwrap_or(Cartridge::after(0)));
         let seal = self
             .card_option("card-seal".into(), style.seal, next, look, cx)
-            .h(look.px(36.))
+            .h(look.px(40.))
             .px(look.px(12.))
             .gap(look.px(9.))
-            .child(look.seal(s, card.kind))
+            .children(own.map(|own| cartridge::picture(own, look.scale)))
             .child(look.text(s, if style.seal { "seal_on" } else { "seal_off" }));
         let preview = Member {
             name: s.community.short_name(&me),
@@ -130,9 +134,8 @@ impl Shell {
             .child(options().children(frames))
             .child(title("card_backdrop"))
             .child(options().children(backdrops))
-            .child(title("card_seal"))
-            .child(options().child(seal))
             .child(title("card_cartridge"))
+            .child(options().child(seal))
             .child(self.cartridges(card.cartridge, look))
     }
 

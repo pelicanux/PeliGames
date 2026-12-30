@@ -35,7 +35,7 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::{
     full_screen::Title,
-    matrix::chat::{Backdrop, Frame, MediaKind, MemberCard, MemberKind},
+    matrix::chat::{Backdrop, Frame, MediaKind, MemberCard},
 };
 use std::path::PathBuf;
 
@@ -47,6 +47,8 @@ const NEW: &str = "full-screen-community-new";
 const CREATE: &str = "full-screen-community-create";
 const JOIN: &str = "full-screen-community-join";
 const TOOL: f32 = 44.;
+/// The height of the cartridge of a member, beside its name and one more line.
+const BADGE: f32 = 42.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum View {
@@ -316,7 +318,7 @@ fn avatar(s: &Shell, user: &str, side: f32, metrics: &Metrics, cx: &App) -> Div 
     member_card::framed(tile, frame, side)
 }
 
-/// The name of someone and, for a member, its letters and its seal.
+/// The name of someone, in the letters that a member chose.
 pub(super) fn styled_name(
     s: &Shell,
     name: String,
@@ -327,21 +329,32 @@ pub(super) fn styled_name(
 ) -> Div {
     let style = card.map(|card| card.style).unwrap_or_default();
     let still = s.preferences.reduce_motion;
-    let shown = card.filter(|card| card.style.seal);
-    let cartridge = shown.and_then(|card| card.cartridge);
-    let seal = shown.map(|card| {
-        let key = if card.kind == MemberKind::Creator { "seal_creator" } else { "seal_member" };
-        member_card::seal(card.kind, s.i18n.section("social", key), metrics.of(1.))
-    });
-    div()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(metrics.px(8.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(member_card::name(name, style.name, metrics.px(text_size), still, cx))
-        .children(seal)
-        .children(cartridge.map(|it| member_card::cartridge::beside_name(it, metrics.of(1.))))
+    div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(member_card::name(
+        name,
+        style.name,
+        metrics.px(text_size),
+        still,
+        cx,
+    ))
+}
+
+/// What is written of someone over its backdrop: the name with `line` under it, after the
+/// cartridge of a member.
+fn labeled(
+    s: &Shell,
+    name: String,
+    card: Option<MemberCard>,
+    line: Div,
+    place: &str,
+    metrics: &Metrics,
+    cx: &App,
+) -> Div {
+    member_card::label(
+        member_card::backdrop_of(card),
+        s.member_badge(card, place, metrics.of(BADGE).round()),
+        div().child(styled_name(s, name, card, BODY, metrics, cx)).child(line),
+        metrics.of(1.),
+    )
 }
 
 /// A line of small and quiet text.

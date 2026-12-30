@@ -132,7 +132,12 @@ pub(crate) fn row(
 }
 
 /// The backdrop of a member under `element`, with the letters that are read over it.
-fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<Pixels>) -> Div {
+pub(super) fn dressed(
+    element: Div,
+    card: Option<MemberCard>,
+    round: Pixels,
+    taken: Option<Pixels>,
+) -> Div {
     let backdrop = member_card::backdrop_of(card);
     element
         .relative()
@@ -142,12 +147,12 @@ fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<
 }
 
 /// The color of the smaller letters over the backdrop of `card`.
-fn quiet(card: Option<MemberCard>, look: Look) -> Hsla {
+pub(super) fn quiet(card: Option<MemberCard>, look: Look) -> Hsla {
     member_card::ink(member_card::backdrop_of(card)).map_or(look.accent, |[_, quiet]| quiet)
 }
 
 /// The picture of a member with its name and, in the place of what it plays, what is `under` it.
-fn who(
+pub(super) fn who(
     s: &Shell,
     member: Member,
     card: Option<MemberCard>,
@@ -165,11 +170,12 @@ fn who(
     let under = under.or_else(doing);
     let picture = look.picture(s, &member.user, 34., frame);
     look.row(13.).flex_1().min_w_0().child(face(&member, picture, 34., look)).child(
-        div().flex_1().min_w_0().flex().child(
-            member_card::label(backdrop, look.scale)
-                .child(look.name(s, member.name, card, cx))
-                .children(under),
-        ),
+        div().flex_1().min_w_0().flex().child(member_card::label(
+            backdrop,
+            look.badge(s, card, &format!("social-who-{}", member.user)),
+            div().child(look.name(s, member.name, card, cx)).children(under),
+            look.scale,
+        )),
     )
 }
 
@@ -260,6 +266,16 @@ impl Social {
         let label = look.text(s, key).replace("{n}", &here.len().to_string());
         let accent = look.accent;
         let alone = here.is_empty();
+        let unread: u32 = s.matrix_friends().iter().map(|friend| s.unread_of(friend)).sum();
+        let news = (unread > 0).then(|| {
+            look.row(5.)
+                .debug_selector(|| "social-news".into())
+                .flex_shrink_0()
+                .child(icon_colored("community-comment", accent).size(look.px(16.)))
+                .child(look.count(unread))
+        });
+        // The new messages are in the list of the conversations.
+        let to = if unread > 0 { Circle::Friends } else { circle };
         let corner = look.px(14.);
         look.row(9.)
             .id("social-around")
@@ -291,8 +307,9 @@ impl Social {
                     .map(|member| face(member, look.avatar(s, &member.user, 28.), 28., look)),
             )
             .child(div().flex_1())
+            .children(news)
             .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(label))
             .child(icon_colored("hub-right", look.muted).size(look.px(15.)))
-            .on_click(cx.listener(move |s, _, _, cx| s.show(View::Members(circle), cx)))
+            .on_click(cx.listener(move |s, _, _, cx| s.show(View::Members(to), cx)))
     }
 }

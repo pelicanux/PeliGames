@@ -64,6 +64,18 @@ impl Shell {
                 cx.notify();
             }
             Event::Friend(user, change) => self.change_friendship(user, change, cx),
+            Event::Talk(user, change) => {
+                let to = user.clone();
+                let arrived = move |shell: &mut Self, piece: &_, cx: &mut Context<Self>| {
+                    shell.social.update(cx, |social, cx| social.arrived(&to, piece, cx));
+                };
+                self.change_talk(user, change, arrived, cx);
+            }
+            Event::Folder(path) => {
+                if let Err(error) = self.services.open_game_folder(&path.to_string_lossy()) {
+                    self.push_notice("error", None, error, None, cx);
+                }
+            }
             Event::Profile => {
                 self.leave_social(Route::Community.into(), cx);
                 self.open_matrix_settings(cx);

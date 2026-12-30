@@ -4,11 +4,11 @@
 use super::{membership::confirm_membership, models::*};
 use crate::connections::{
     benefits::{lease_is_open, read_signed},
-    matrix_account::{checked, client, get, session, API},
+    matrix_account::{API, checked, client, get, session},
 };
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const FIELD: &str = "io.github.pelicanux.peligames.card";
 const AUDIENCE: &str = "peligames-member-card";
@@ -112,12 +112,7 @@ pub struct CardStyle {
 
 impl Default for CardStyle {
     fn default() -> Self {
-        Self {
-            name: NameStyle::Plain,
-            frame: Frame::None,
-            backdrop: Backdrop::None,
-            seal: true,
-        }
+        Self { name: NameStyle::Plain, frame: Frame::None, backdrop: Backdrop::None, seal: true }
     }
 }
 
@@ -130,52 +125,58 @@ pub enum MemberKind {
     Member,
 }
 
-/// What the time as a member gives, from the first to the last.
+/// What the time as a member gives, from the first to the last. They come at the same times as the
+/// badges of the members of the channel on YouTube.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Cartridge {
-    Gray,
-    Blue,
-    Red,
-    Silver,
-    Gold,
-    Holographic,
-}
+pub struct Cartridge(usize);
+
+/// The name of each one and the days it asks for, which are the same ones in the service.
+const CARTRIDGES: [(&str, u32); 14] = [
+    ("new", 0),
+    ("1-month", 30),
+    ("2-months", 60),
+    ("6-months", 180),
+    ("1-year", 365),
+    ("2-years", 730),
+    ("3-years", 1095),
+    ("4-years", 1460),
+    ("5-years", 1825),
+    ("6-years", 2190),
+    ("7-years", 2555),
+    ("8-years", 2920),
+    ("9-years", 3285),
+    ("10-years", 3650),
+];
 
 impl Cartridge {
-    pub const ALL: [Self; 6] =
-        [Self::Gray, Self::Blue, Self::Red, Self::Silver, Self::Gold, Self::Holographic];
+    pub const COUNT: usize = CARTRIDGES.len();
+    pub const LAST: Self = Self(Self::COUNT - 1);
 
-    /// The days it asks for, which are the same ones in the service.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..Self::COUNT).map(Self)
+    }
+
+    /// Its place, from zero.
+    pub fn index(self) -> usize {
+        self.0
+    }
+
     pub fn days(self) -> u32 {
-        match self {
-            Self::Gray => 30,
-            Self::Blue => 90,
-            Self::Red => 180,
-            Self::Silver => 365,
-            Self::Gold => 730,
-            Self::Holographic => 1095,
-        }
+        CARTRIDGES[self.0].1
     }
 
     pub fn key(self) -> &'static str {
-        match self {
-            Self::Gray => "gray",
-            Self::Blue => "blue",
-            Self::Red => "red",
-            Self::Silver => "silver",
-            Self::Gold => "gold",
-            Self::Holographic => "holographic",
-        }
+        CARTRIDGES[self.0].0
     }
 
-    pub fn after(days: u32) -> Option<Self> {
-        Self::ALL.into_iter().rfind(|cartridge| days >= cartridge.days())
+    /// The one of who has been a member for `days`.
+    pub fn after(days: u32) -> Self {
+        Self(CARTRIDGES.iter().filter(|(_, least)| *least <= days).count() - 1)
     }
 
-    /// The one of a level of the service, where none is zero. A newer one is read as the last.
+    /// The one that the service tells by its place, from one. Zero is when the time is not known.
     fn of_level(level: u32) -> Option<Self> {
-        let index = (level as usize).min(Self::ALL.len()).checked_sub(1)?;
-        Some(Self::ALL[index])
+        (level as usize).min(Self::COUNT).checked_sub(1).map(Self)
     }
 }
 
@@ -255,10 +256,8 @@ pub async fn publish_member_card(style: CardStyle) -> Result<bool, String> {
             None => return Ok(false),
         },
     };
-    let url = format!(
-        "{API}/_matrix/client/v3/profile/{}/{FIELD}",
-        urlencoding::encode(&data.user_id)
-    );
+    let url =
+        format!("{API}/_matrix/client/v3/profile/{}/{FIELD}", urlencoding::encode(&data.user_id));
     let response = checked(
         client()?
             .put(url)
@@ -284,7 +283,8 @@ mod tests {
 
     #[test]
     fn a_look_without_a_proof_of_the_service_is_ignored() {
-        let field = |proof: Value| json!({ FIELD: { "style": { "name": "gold" }, "proof": proof } });
+        let field =
+            |proof: Value| json!({ FIELD: { "style": { "name": "gold" }, "proof": proof } });
         let forged = "eyJhdWQiOiJwZWxpZ2FtZXMtbWVtYmVyLWNhcmQifQ.AAAA";
         for profile in [json!({}), field(Value::Null), field(json!(forged))] {
             assert_eq!(read_card(&profile, "@ana:matrix.org", 1), None, "{profile}");
@@ -294,18 +294,20 @@ mod tests {
     #[test]
     fn the_time_as_a_member_gives_a_cartridge() {
         for (days, expected) in [
-            (0, None),
-            (29, None),
-            (30, Some(Cartridge::Gray)),
-            (364, Some(Cartridge::Red)),
-            (365, Some(Cartridge::Silver)),
-            (9000, Some(Cartridge::Holographic)),
+            (0, "new"),
+            (29, "new"),
+            (30, "1-month"),
+            (364, "6-months"),
+            (365, "1-year"),
+            (9000, "10-years"),
         ] {
-            assert_eq!(Cartridge::after(days), expected, "{days}");
+            assert_eq!(Cartridge::after(days).key(), expected, "{days}");
         }
-        let levels = [0, 1, 6, 9].map(Cartridge::of_level);
-        let last = Some(Cartridge::Holographic);
-        assert_eq!(levels, [None, Some(Cartridge::Gray), last, last]);
+        assert!(Cartridge::all().is_sorted_by_key(Cartridge::days));
+        // Zero is when the time is not known, and a newer one is read as the last.
+        let levels = [0, 1, 14, 20].map(Cartridge::of_level);
+        let last = Some(Cartridge::LAST);
+        assert_eq!(levels, [None, Some(Cartridge::after(0)), last, last]);
     }
 
     #[test]

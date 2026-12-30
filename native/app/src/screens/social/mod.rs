@@ -3,11 +3,13 @@
 //! draws it and asks for it.
 mod album;
 mod card;
+mod chat;
 mod comments;
 mod compose;
 pub(crate) mod entry;
 mod feed;
 mod find;
+mod header;
 mod host;
 mod members;
 mod menu;
@@ -24,6 +26,7 @@ pub(crate) use host::attach;
 use crate::{
     screens::{
         community::{
+            direct::TalkChange,
             friends::FriendChange,
             gallery::{Gallery, GalleryChange, Needs, Post, Work},
             media::post::PostMedia,
@@ -42,6 +45,7 @@ use crate::{
         scrollbar::{ScrollbarState, vertical_scrollbar},
     },
 };
+use chat::Chat;
 use compose::Draft;
 use gpui::{prelude::*, *};
 pub(crate) use members::{Member, row as member_row};
@@ -50,6 +54,7 @@ use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
 use std::{
     cell::RefCell,
     collections::{BTreeSet, HashMap},
+    path::PathBuf,
     rc::Rc,
     time::Duration,
 };
@@ -83,6 +88,10 @@ pub(crate) enum Event {
     /// Whose presence the person wants over the posts.
     Circle(members::Circle),
     Friend(String, FriendChange),
+    /// Something in the conversation with someone.
+    Talk(String, TalkChange),
+    /// Shows a folder in the file manager.
+    Folder(PathBuf),
     /// Goes to the profile, where it is changed.
     Profile,
 }
@@ -92,6 +101,8 @@ enum View {
     #[default]
     Posts,
     Members(members::Circle),
+    /// The conversation with someone, and the list that it was opened from.
+    Chat(members::Circle),
     Compose,
 }
 
@@ -127,6 +138,7 @@ pub(crate) struct Social {
     /// What a new post says.
     text: Entity<TextInput>,
     draft: Draft,
+    chat: Chat,
     /// What is open under the text that is being written.
     tray: Option<Tray>,
     emojis: Entity<EmojiPicker>,
@@ -161,6 +173,7 @@ impl Social {
         };
         let (comment, edit, text) = (field(), field(), field());
         let (game, person) = (field(), field());
+        let chat = Chat::new(field(), cx);
         text.update(cx, |field, _| {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
@@ -187,6 +200,7 @@ impl Social {
             edit,
             text,
             draft: Draft::default(),
+            chat,
             tray: None,
             emojis: tray::emojis(cx),
             game,
@@ -229,11 +243,19 @@ impl Social {
         if !self.leave_menu() && self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
                 View::Posts => self.close(cx),
-                View::Members(_) | View::Compose => self.show(View::Posts, cx),
+                _ => self.leave_view(cx),
             }
         }
         cx.notify();
         true
+    }
+
+    /// Goes back to what the view was opened from.
+    fn leave_view(&mut self, cx: &mut Context<Self>) {
+        match self.view {
+            View::Chat(from) => self.show(View::Members(from), cx),
+            _ => self.show(View::Posts, cx),
+        }
     }
 
     /// Closes the open post. Returns whether there was one.
@@ -266,11 +288,11 @@ impl Social {
         sure
     }
 
-    /// Does `change` when the button `id` is pressed for the second time.
-    fn press_risky(&mut self, id: &str, change: &GalleryChange, cx: &mut Context<Self>) {
+    /// Asks for `event` when the button `id` is pressed for the second time.
+    fn press_risky(&mut self, id: &str, event: &Event, cx: &mut Context<Self>) {
         if self.is_sure(id) {
             self.asked = Some(id.to_owned());
-            cx.emit(Event::Change(change.clone()));
+            cx.emit(event.clone());
         }
         cx.notify();
     }
@@ -296,41 +318,6 @@ impl Social {
             _ => {}
         }
         cx.notify();
-    }
-
-    fn header(&self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
-        let title = match self.view {
-            View::Posts => "title",
-            View::Members(_) => "members",
-            View::Compose => "new_post",
-        };
-        let inside = !matches!(self.view, View::Posts);
-        let close = look
-            .icon_button("social-close", "close", look.text(s, "close"))
-            .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
-        let frame = |header: Div, high: f32| {
-            header
-                .flex_shrink_0()
-                .h(look.px(high))
-                .px(look.px(16.))
-                .border_b_1()
-                .border_color(palette(cx).line)
-        };
-        if !inside && s.community.session.user_id.is_some() {
-            return frame(self.profile(s, close, look, needs, cx), 60.);
-        }
-        let back = inside.then(|| {
-            look.icon_button("social-back", "installer-back", look.text(s, "back"))
-                .on_click(cx.listener(|s, _, _, cx| s.show(View::Posts, cx)))
-        });
-        let title = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .text_size(look.px(17.))
-            .font_weight(FontWeight::BOLD)
-            .child(look.text(s, title));
-        frame(look.row(12.), 58.).children(back).child(title).child(close)
     }
 
     /// What moves the thumb of a scrollbar that `of` keeps.
@@ -370,6 +357,7 @@ impl Render for Social {
         if self.slide.moving(now) || self.spread.moving(now) {
             window.request_animation_frame();
         }
+        self.follow_chat(&shell, window, cx);
         let s = shell.read(cx);
         self.still = s.preferences.reduce_motion;
         let look = Look::of(s.preferences.scale, cx);
@@ -382,7 +370,8 @@ impl Render for Social {
             placeholders.map(|(field, key, letters)| (field.clone(), look.shared(s, key), letters));
         let game = (self.game.clone(), look.text(s, "search_game"), 13.);
         let person = (self.person.clone(), look.text(s, "find_person"), 13.);
-        let placeholders = placeholders.into_iter().chain([game, person]);
+        let chat = (self.chat.field.clone(), look.text(s, "write_message"), 13.5);
+        let placeholders = placeholders.into_iter().chain([game, person, chat]);
         self.emojis.update(cx, |emojis, _| emojis.scale = look.scale);
         for (field, placeholder, letters) in placeholders {
             look.settle(&field, placeholder, letters, cx);
@@ -414,6 +403,15 @@ impl Render for Social {
             self.still,
             cx,
         );
+        let chat_bar = vertical_scrollbar(
+            "social-chat-scroll",
+            &self.chat.scroll,
+            2.,
+            |s: &mut Self, hover, _| s.chat.scroll.hover = hover,
+            |s, y, _| s.chat.scroll.start_thumb_drag(y),
+            self.still,
+            cx,
+        );
         let s = shell.read(cx);
         let mut needs = Needs::default();
         let on_left = s.dock_position() == Position::Right;
@@ -438,6 +436,20 @@ impl Render for Social {
             View::Posts => div().child(self.posts(s, &mut needs, look, cx)),
             View::Members(circle) => middle(self.people(s, *circle, &mut needs, narrow, cx)),
             View::Compose => middle(self.composer(s, &mut needs, games_bar, narrow, cx)),
+            View::Chat(_) => self.chat_page(s, &mut needs, chat_bar, look, cx),
+        };
+        // The conversation has its field always in sight, and scrolls by itself.
+        let content = if matches!(self.view, View::Chat(_)) {
+            content
+        } else {
+            let list = div()
+                .id("social-content")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll.scroll)
+                .p(look.px(PADDING))
+                .child(content);
+            div().relative().flex_1().min_h_0().child(list).children(bar)
         };
         let opened = seen.map(|post| {
             let high = f32::from(window.viewport_size().height) - titlebar::HEIGHT;
@@ -519,22 +531,7 @@ impl Render for Social {
                                     .flex()
                                     .flex_col()
                                     .child(header)
-                                    .child(
-                                        div()
-                                            .relative()
-                                            .flex_1()
-                                            .min_h_0()
-                                            .child(
-                                                div()
-                                                    .id("social-content")
-                                                    .size_full()
-                                                    .overflow_y_scroll()
-                                                    .track_scroll(&self.scroll.scroll)
-                                                    .p(look.px(PADDING))
-                                                    .child(content),
-                                            )
-                                            .children(bar),
-                                    ),
+                                    .child(content),
                             )
                             .children(opened.map(|post| {
                                 inside(widths.post).opacity((spread * 1.8).min(1.)).child(post)

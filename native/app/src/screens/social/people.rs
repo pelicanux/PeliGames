@@ -1,4 +1,4 @@
-//! The people of the community and the friends, each in its tab, and which of them the panel shows
+//! The people of the community and the ones to talk with, each in its tab, and which of them the panel shows
 //! over the posts.
 use super::{
     members::{Circle, members},
@@ -33,16 +33,15 @@ impl Social {
         let stranger = stranger.map(|user| {
             needs.people.push(user.clone());
             let member = members::member(s, &friends, &user);
-            // In the list of everyone the invite that was sent is told.
-            self.person(s, Circle::Everyone, member, &friends, look, cx)
+            self.person(s, circle, member, &friends, look, cx)
         });
         let nothing = (searching && stranger.is_none() && here.is_empty() && away.is_empty())
             .then(|| look.note(look.text(s, "nobody_found")));
         let nobody = here.is_empty().then(|| match circle {
             Circle::Everyone => look.note(look.text(s, "nobody")),
-            Circle::Friends if alone => look
-                .note(look.shared(s, "no_friends"))
-                .child(div().child(look.text(s, "find_friends"))),
+            Circle::Friends if alone => {
+                look.note(look.text(s, "no_chats")).child(div().child(look.text(s, "find_chats")))
+            }
             Circle::Friends => look
                 .note(look.text(s, "no_friend_online"))
                 .child(div().child(look.text(s, "when_online"))),
@@ -88,7 +87,7 @@ impl Social {
     fn circles(&self, s: &Shell, open: Circle, look: Look, cx: &Context<Self>) -> Div {
         let accent = look.accent;
         let tabs = [
-            (Circle::Friends, "social-tab-friends", look.shared(s, "friends")),
+            (Circle::Friends, "social-tab-friends", look.text(s, "chats")),
             (Circle::Everyone, "social-tab-everyone", look.text(s, "everyone")),
         ];
         let tabs = tabs.map(|(circle, id, name)| {
@@ -144,7 +143,30 @@ impl Social {
             .child(choice)
     }
 
-    /// Someone, with what can be done about the friendship.
+    /// The button that opens the conversation with `user`, with how many messages wait there.
+    fn talk_button(
+        &self,
+        s: &Shell,
+        user: &str,
+        friend: Option<&Friend>,
+        circle: Circle,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let unread = friend.map_or(0, |friend| s.unread_of(friend));
+        let (user, new) = (user.to_owned(), friend.is_none());
+        let id = format!("social-talk-{user}");
+        look.button(id, "community-comment", look.text(s, "talk"), true)
+            .children((unread > 0).then(|| look.count(unread)))
+            .on_click(cx.listener(move |s, _, _, cx| {
+                if new {
+                    cx.emit(Event::Friend(user.clone(), FriendChange::Add));
+                }
+                s.open_chat(user.clone(), circle, cx);
+            }))
+    }
+
+    /// Someone, with the way to talk.
     fn person(
         &self,
         s: &Shell,
@@ -170,23 +192,19 @@ impl Social {
                     })),
             )
         };
+        let talk = || {
+            let button = self.talk_button(s, &user, friend, circle, look, cx);
+            member_card::solid(backdrop, look.px(10.), cx).flex_shrink_0().child(button)
+        };
         let small = |name: &str, icon: &str, key: &str| {
             look.icon_button(format!("social-{name}-{user}"), icon, look.shared(s, key))
         };
         let buttons = match friend.map(|friend| (friend.stage, friend.room.clone())) {
-            None => {
-                let id = format!("social-add-{user}");
-                let add = look.button(id, "community-add", look.text(s, "add"), true);
-                vec![asks(add, FriendChange::Add)]
+            Some((Stage::Asked, room)) if circle == Circle::Friends => {
+                let cancel = small("cancel", "close", "cancel_invite");
+                vec![talk(), asks(cancel, FriendChange::Leave { room })]
             }
-            Some((Stage::Friends, _)) => vec![],
-            Some((Stage::Asked, _)) if circle == Circle::Everyone => {
-                let sent = look.note(look.shared(s, "invite_sent"));
-                vec![member_card::label(backdrop, look.scale).flex_shrink_0().child(sent)]
-            }
-            Some((Stage::Asked, room)) => {
-                vec![asks(small("cancel", "close", "cancel_invite"), FriendChange::Leave { room })]
-            }
+            None | Some((Stage::Friends | Stage::Asked, _)) => vec![talk()],
             Some((Stage::Received, room)) => {
                 let id = format!("social-accept-{user}");
                 let accept = look.button(id, "check", look.shared(s, "accept"), true);

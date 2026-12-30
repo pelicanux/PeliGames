@@ -25,10 +25,16 @@ const KINDS: [(MediaKind, &str, &str, &str); 3] = [
     (MediaKind::Video, "video", "community-video", "choose_video"),
 ];
 
+/// The drawing of what `file` is.
+pub(super) fn icon_of(file: &Path) -> &'static str {
+    let kind = KINDS.iter().find(|(kind, ..)| kind_of(file) == Some(*kind));
+    kind.map_or("menu-document", |(_, _, icon, _)| icon)
+}
+
 impl Social {
     /// Asks for a file of this `kind` in the file manager.
     fn pick(&mut self, kind: MediaKind, name: &str, title: &str, cx: &mut Context<Self>) {
-        let Some(shell) = self.shell.upgrade().filter(|_| self.picking.is_none()) else {
+        let Some(shell) = self.shell.upgrade() else {
             return;
         };
         let text = |key: &str| shell.read(cx).i18n.section("social", key);
@@ -43,13 +49,26 @@ impl Social {
             accept_label: Some(text("choose_button").into()),
             title: Some(text(title).into()),
         };
+        self.ask_files(options, Self::attach, cx);
+    }
+
+    /// Asks for files in the file manager, for `add` to receive them.
+    pub(super) fn ask_files(
+        &mut self,
+        options: PathPromptOptions,
+        add: impl FnOnce(&mut Self, Vec<PathBuf>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.picking.is_some() {
+            return;
+        }
         let picker = cx.prompt_for_paths(options);
         self.picking = Some(cx.spawn(async move |this, cx| {
             let picked = picker.await;
             let _ = this.update(cx, |s, cx| {
                 s.picking = None;
                 match picked {
-                    Ok(Ok(Some(paths))) => s.attach(paths, cx),
+                    Ok(Ok(Some(paths))) => add(s, paths, cx),
                     Ok(Err(error)) => {
                         let _ = s.shell.update(cx, |shell, cx| {
                             shell.push_notice("error", None, error.to_string(), None, cx);
@@ -57,6 +76,7 @@ impl Social {
                     }
                     _ => {}
                 }
+                cx.notify();
             });
         }));
     }
@@ -296,8 +316,6 @@ impl Social {
                 img(picture).size_full().object_fit(ObjectFit::Cover).into_any_element()
             }
             None if gallery.has_no_thumbnail(file) => {
-                let kind = KINDS.iter().find(|(kind, ..)| kind_of(file) == Some(*kind));
-                let icon = kind.map_or("interface-image", |(_, _, icon, _)| icon);
                 let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 div()
                     .w_full()
@@ -306,7 +324,7 @@ impl Social {
                     .flex_col()
                     .items_center()
                     .gap(look.px(8.))
-                    .child(icon_colored(icon, look.muted).size(look.px(36.)))
+                    .child(icon_colored(icon_of(file), look.muted).size(look.px(36.)))
                     .child(look.note(name).max_w_full().truncate())
                     .into_any_element()
             }

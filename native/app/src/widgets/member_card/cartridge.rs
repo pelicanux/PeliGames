@@ -6,34 +6,29 @@ use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
 /// The points of the drawing, with room for the crown and the sparkles around the plastic.
 const DRAWING: (f32, f32) = (24., 28.);
-/// The room it takes beside a name: the plastic, and as tall as the seal.
-const BESIDE: (f32, f32) = (20., 18.);
+/// The points of the plastic alone.
+const PLASTIC: (f32, f32) = (20., 23.);
 /// Each point is drawn as this many before it is reduced to the size on the screen.
 const ENLARGED: u32 = 8;
 
-macro_rules! drawing {
-    ($name:literal) => {
-        include_bytes!(concat!("../../../assets/members/cartridge-", $name, ".png"))
+macro_rules! drawings {
+    ($($name:literal),+ $(,)?) => {
+        [$(include_bytes!(concat!("../../../assets/members/cartridge-", $name, ".png"))),+]
     };
 }
 
-fn drawing(cartridge: Cartridge) -> &'static [u8] {
-    match cartridge {
-        Cartridge::Gray => drawing!("gray"),
-        Cartridge::Blue => drawing!("blue"),
-        Cartridge::Red => drawing!("red"),
-        Cartridge::Silver => drawing!("silver"),
-        Cartridge::Gold => drawing!("gold"),
-        Cartridge::Holographic => drawing!("holographic"),
-    }
-}
+/// In the order of the cartridges.
+const DRAWINGS: [&[u8]; Cartridge::COUNT] = drawings![
+    "new", "1-month", "2-months", "6-months", "1-year", "2-years", "3-years", "4-years", "5-years",
+    "6-years", "7-years", "8-years", "9-years", "10-years",
+];
 
 thread_local! {
     static CACHE: RefCell<HashMap<(&'static str, u32), Arc<RenderImage>>> = Default::default();
 }
 
 fn read(cartridge: Cartridge, width: u32) -> Result<Arc<RenderImage>, ImageCacheError> {
-    let points = image::load_from_memory(drawing(cartridge))?.into_rgba8();
+    let points = image::load_from_memory(DRAWINGS[cartridge.index()])?.into_rgba8();
     let (columns, rows) = points.dimensions();
     let height = (width * rows).div_ceil(columns);
     let large = resize(&points, columns * ENLARGED, rows * ENLARGED, FilterType::Nearest);
@@ -62,20 +57,25 @@ pub fn picture(cartridge: Cartridge, side: f32) -> Img {
     .flex_shrink_0()
 }
 
-/// The one beside a name, which does not make the line taller.
-pub fn beside_name(cartridge: Cartridge, scale: f32) -> Div {
-    let past = |whole: f32, room: f32| px(((room - whole) / 2. * scale).round());
+/// The one before a name, with a plastic of the height `tall` and what is seen under the mouse. The
+/// crown and the sparkles go past it.
+pub fn badge(cartridge: Cartridge, id: SharedString, tall: f32, hint: String) -> Stateful<Div> {
+    let side = tall / PLASTIC.1;
+    let past = |whole: f32, room: f32| px((room - whole) / 2. * side);
     div()
+        .id(id)
         .debug_selector(move || format!("cartridge-{}", cartridge.key()))
         .relative()
         .flex_shrink_0()
-        .w(px(BESIDE.0 * scale))
-        .h(px(BESIDE.1 * scale))
+        .w(px(PLASTIC.0 * side))
+        .h(px(tall))
+        .tooltip(super::super::hint::label(hint))
         .child(
             div()
                 .absolute()
-                .left(past(DRAWING.0, BESIDE.0))
-                .top(past(DRAWING.1, BESIDE.1))
-                .child(picture(cartridge, scale)),
+                .left(past(DRAWING.0, PLASTIC.0))
+                // There is one more row over it, for the crown.
+                .top(past(DRAWING.1 + 1., PLASTIC.1))
+                .child(picture(cartridge, side)),
         )
 }

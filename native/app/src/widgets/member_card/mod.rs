@@ -1,5 +1,5 @@
 //! The look of a member of the project: the letters of the name, what is around the picture, what
-//! is behind the card and the seal.
+//! is behind the card and the cartridge.
 mod backdrop;
 pub mod cartridge;
 mod name;
@@ -7,9 +7,8 @@ mod name;
 pub use backdrop::{backdrop, backdrop_beside, backdrop_fading};
 pub use name::name;
 
-use super::supporter_badge::invader_canvas;
 use gpui::{prelude::*, *};
-use peligames_desktop::matrix::chat::{Backdrop, Frame, MemberKind};
+use peligames_desktop::matrix::chat::{Backdrop, Frame};
 
 fn of(color: u32) -> Hsla {
     rgb(color).into()
@@ -25,9 +24,17 @@ pub fn ink(backdrop: Backdrop) -> Option<[Hsla; 2]> {
     (backdrop != Backdrop::None).then(|| [white(), white().opacity(0.82)])
 }
 
-/// What is written over a backdrop, on something dark enough to always be read.
-pub fn label(backdrop: Backdrop, scale: f32) -> Div {
-    let holder = div().min_w_0().max_w_full();
+/// What is written over a backdrop, on something dark enough to always be read, after the `badge`
+/// of the person.
+pub fn label(backdrop: Backdrop, badge: Option<impl IntoElement>, lines: Div, scale: f32) -> Div {
+    let holder = div()
+        .min_w_0()
+        .max_w_full()
+        .flex()
+        .items_center()
+        .gap(px(8. * scale))
+        .children(badge)
+        .child(lines.min_w_0());
     if backdrop == Backdrop::None {
         return holder;
     }
@@ -107,33 +114,4 @@ fn pixels(block: f32) -> impl IntoElement {
     )
     .absolute()
     .inset_0()
-}
-
-/// The colors of a seal: the ones of who makes the project are not of anyone else.
-fn seal_colors(kind: MemberKind) -> [u32; 2] {
-    match kind {
-        MemberKind::Member => [0x4a3608, 0xffd977],
-        MemberKind::Creator => [0x4a1238, 0xffa3dc],
-    }
-}
-
-/// The seal beside the name.
-pub fn seal(kind: MemberKind, label: String, scale: f32) -> Div {
-    let [back, front] = seal_colors(kind);
-    div()
-        .debug_selector(|| "member-seal".into())
-        .flex_shrink_0()
-        .h(px(18. * scale))
-        .px(px(7. * scale))
-        .flex()
-        .items_center()
-        .gap(px(5. * scale))
-        .rounded_full()
-        .bg(rgb(back))
-        .text_size(px(11. * scale))
-        .line_height(px(14. * scale))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(front))
-        .child(invader_canvas(front, 11. * scale, 8. * scale))
-        .child(label)
 }

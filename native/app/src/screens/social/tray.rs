@@ -26,9 +26,10 @@ pub(super) fn emojis(cx: &mut Context<Social>) -> Entity<EmojiPicker> {
 }
 
 impl Social {
-    /// The field that is open, which the emojis go to: the one of a comment or the one of a post.
+    /// The field that is open, which the emojis go to: of a comment, of a message or of a post.
     fn written(&self) -> &Entity<TextInput> {
         match (&self.opened, &self.editing) {
+            (None, _) if matches!(self.view, View::Chat(_)) => &self.chat.field,
             (None, _) => &self.text,
             (Some(_), None) => &self.comment,
             (Some(_), Some(_)) => &self.edit,

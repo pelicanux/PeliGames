@@ -172,15 +172,18 @@ impl Social {
             .when_some(ink, |d, [ink, _]| d.text_color(ink))
             .child(look.avatar(s, &post.author, 38.))
             .child(
-                div().flex_1().min_w_0().flex().child(
-                    member_card::label(backdrop, look.scale)
+                div().flex_1().min_w_0().flex().child(member_card::label(
+                    backdrop,
+                    look.badge(s, card, &format!("{prefix}-author-{}", post.id)),
+                    div()
                         .child(look.name(s, s.community.short_name(&post.author), card, cx))
                         .child(
                             look.note(about.join(" · "))
                                 .truncate()
                                 .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
                         ),
-                ),
+                    look.scale,
+                )),
             )
             .children(menu.map(|menu| {
                 member_card::solid(backdrop, look.px(17.), cx).flex_shrink_0().child(menu)

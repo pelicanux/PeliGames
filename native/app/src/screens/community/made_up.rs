@@ -103,6 +103,32 @@ fn message(id: &str, sender: &str, minutes: i64) -> ChatMessage {
     }
 }
 
+/// `sender` says `text`, or sends a file of this kind and with this name, in the conversation with
+/// `friend`. Returns the message.
+pub fn say(
+    shell: &mut Shell,
+    friend: &str,
+    sender: &str,
+    text: &str,
+    file: Option<&str>,
+) -> String {
+    let room = shell.community.channels.rooms.get_mut(&friendship(friend)).unwrap();
+    let id = format!("$said{}", room.messages.len());
+    let mut said = message(&id, sender, 30 - room.messages.len() as i64);
+    said.body = text.into();
+    if let Some(kind) = file {
+        said.msgtype = kind.into();
+        said.filename = Some(text.into());
+        said.url = Some(format!("mxc://example.org/{text}"));
+        said.size = Some(3_400_000);
+    }
+    room.messages.push(said);
+    if sender != "jogador" {
+        room.unread += 1;
+    }
+    id
+}
+
 /// Opens the room of the posts, with one of each of `posts`: who, what and the game. The first is
 /// the newest and has a like of Ana and a comment of Bruno.
 pub fn open_gallery(shell: &mut Shell, posts: &[(&str, &str, Option<&str>)]) {
@@ -170,8 +196,12 @@ pub fn entitle(shell: &mut Shell, benefit: &str) {
 /// Someone else with the proof of being a member, for `left` milliseconds more.
 pub fn member(shell: &mut Shell, name: &str, style: CardStyle, left: i64) {
     let until_ms = (now_ms() + left) as u64;
-    let card =
-        MemberCard { style, kind: MemberKind::Member, cartridge: Some(Cartridge::Blue), until_ms };
+    let card = MemberCard {
+        style,
+        kind: MemberKind::Member,
+        cartridge: Some(Cartridge::after(180)),
+        until_ms,
+    };
     shell.community.cards.know(user(name), card);
 }
 

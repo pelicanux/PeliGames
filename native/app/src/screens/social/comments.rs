@@ -130,6 +130,7 @@ impl Social {
             return row.child(div().flex_1().min_w_0().child(field));
         }
         let mine = s.community.session.user_id.as_ref() == Some(&comment.sender);
+        let card = s.member_card(&comment.sender);
         let edited = comment.edited.then(|| look.shared(s, "edited"));
         let when: Vec<_> = Some(s.time_since(comment.ts)).into_iter().chain(edited).collect();
         row.child(
@@ -138,12 +139,8 @@ impl Social {
                 .min_w_0()
                 .child(
                     look.row(7.)
-                        .child(look.name(
-                            s,
-                            s.community.short_name(&comment.sender),
-                            s.member_card(&comment.sender),
-                            cx,
-                        ))
+                        .children(s.member_badge(card, &comment.id, look.scale * 17.))
+                        .child(look.name(s, s.community.short_name(&comment.sender), card, cx))
                         .child(look.note(when.join(" · ")).flex_shrink_0()),
                 )
                 .child(div().when(!open, |d| d.line_clamp(2)).child(comment.body.clone())),

@@ -182,6 +182,8 @@ pub struct ChannelsState {
     pub hierarchy_rooms: Vec<RoomInfo>,
     pub room_list: Vec<RoomInfo>,
     pub rooms: HashMap<String, CommunityRoom>,
+    /// The room and the message of what friends said and was not told yet.
+    pub friend_messages: Vec<(String, String)>,
     pub selected_room: String,
     pub refreshing_rooms: bool,
     pub busy: bool,
@@ -216,6 +218,7 @@ impl ChannelsState {
             hierarchy_rooms: Vec::new(),
             room_list: Vec::new(),
             rooms: HashMap::new(),
+            friend_messages: Vec::new(),
             selected_room: prefs
                 .matrix
                 .last_room
@@ -290,6 +293,7 @@ impl ChannelsState {
         }
 
         let mut mentions = Vec::new();
+        let mut friend_messages = Vec::new();
         let mut selected_appended = false;
         for delta in joined {
             for (user, name) in delta.display_names {
@@ -352,11 +356,17 @@ impl ChannelsState {
             };
             let my_display = names.get(me).cloned();
             let mut appended_new = false;
+            let mut told = None;
             for item in delta.timeline_events {
                 match item {
                     TimelineItem::Message(msg) => {
-                        if !initial
+                        let new = !initial
                             && msg.sender != me
+                            && !entry.messages.iter().any(|m| m.id == msg.id);
+                        if new && entry.is_friendship() {
+                            // Of many that arrive together, only the last one is told.
+                            told = Some(msg.id.clone());
+                        } else if new
                             && !ignored.contains(&msg.sender)
                             && !notified_events.contains(&msg.id)
                             && message_mentions_me(&msg.body, me, my_display.as_deref())
@@ -382,12 +392,14 @@ impl ChannelsState {
                     change => entry.apply(change),
                 }
             }
+            friend_messages.extend(told.map(|message| (room_id.clone(), message)));
             if appended_new && self.selected_room == room_id {
                 selected_appended = true;
             }
         }
 
         self.rebuild_room_list();
+        self.friend_messages.extend(friend_messages);
         (mentions, selected_appended)
     }
 
@@ -530,6 +542,7 @@ impl ChannelsState {
         self.read_task = None;
         self.op_task = None;
         self.rooms.clear();
+        self.friend_messages.clear();
         self.hierarchy_rooms.clear();
         self.room_list.clear();
         self.selected_room = ROOM.to_string();
