@@ -1,6 +1,9 @@
 //! Who is of the community and who is around.
 use super::*;
-use crate::{screens::community::crt::presence_color, widgets::member_card};
+use crate::{
+    screens::community::crt::presence_color,
+    widgets::{copied::Copied, member_card, sleeper},
+};
 use peligames_desktop::matrix::{
     Friend, MatrixPresence, ROOM, Stage,
     chat::{Frame, MemberCard, parse_game_activity_name},
@@ -125,7 +128,7 @@ pub(crate) fn row(
         .min_h(look.px(52.))
         .px(look.px(10.))
         .py(look.px(8.))
-        .child(who(s, member, card, look, cx))
+        .child(who(s, member, card, None, look, cx))
 }
 
 /// The backdrop of a member under `element`, with the letters that are read over it.
@@ -138,19 +141,34 @@ fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<
         .when_some(member_card::ink(backdrop), |d, [ink, _]| d.text_color(ink))
 }
 
-/// The picture of a member with its name and what it plays.
-fn who(s: &Shell, member: Member, card: Option<MemberCard>, look: Look, cx: &App) -> Div {
+/// The color of the smaller letters over the backdrop of `card`.
+fn quiet(card: Option<MemberCard>, look: Look) -> Hsla {
+    member_card::ink(member_card::backdrop_of(card)).map_or(look.accent, |[_, quiet]| quiet)
+}
+
+/// The picture of a member with its name and, in the place of what it plays, what is `under` it.
+fn who(
+    s: &Shell,
+    member: Member,
+    card: Option<MemberCard>,
+    under: Option<AnyElement>,
+    look: Look,
+    cx: &App,
+) -> Div {
     let backdrop = member_card::backdrop_of(card);
     let frame = card.map_or(Frame::None, |card| card.style.frame);
-    let quiet = member_card::ink(backdrop).map_or(look.accent, |[_, quiet]| quiet);
-    let playing = member.game.as_ref();
-    let doing = playing.map(|game| look.shared(s, "playing").replace("{name}", game));
+    let quiet = quiet(card, look);
+    let doing = || {
+        let doing = look.shared(s, "playing").replace("{name}", member.game.as_ref()?);
+        Some(look.note(doing).truncate().text_color(quiet).into_any_element())
+    };
+    let under = under.or_else(doing);
     let picture = look.picture(s, &member.user, 34., frame);
     look.row(13.).flex_1().min_w_0().child(face(&member, picture, 34., look)).child(
         div().flex_1().min_w_0().flex().child(
             member_card::label(backdrop, look.scale)
                 .child(look.name(s, member.name, card, cx))
-                .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
+                .children(under),
         ),
     )
 }
@@ -176,6 +194,7 @@ impl Social {
         let close = member_card::solid(member_card::backdrop_of(card), look.px(8.), cx)
             .flex_shrink_0()
             .child(close);
+        let address = self.address(s, user, quiet(card, look), look, cx).into_any_element();
         let profile = div()
             .id("social-profile")
             .debug_selector(|| "social-profile".into())
@@ -186,9 +205,37 @@ impl Social {
             .items_center()
             .cursor_pointer()
             .tooltip(look.hint(look.text(s, "edit_profile")))
-            .child(who(s, member, card, look, cx))
+            .child(who(s, member, card, Some(address), look, cx))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
         dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(close)
+    }
+
+    /// Where the person is found by a friend, which a click copies.
+    fn address(
+        &self,
+        s: &Shell,
+        user: String,
+        ink: Hsla,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let copied = self.copied.is_shown();
+        let icon = if copied { "check" } else { "library-copy" };
+        let text = if copied { look.text(s, "address_copied") } else { user.clone() };
+        look.row(5.)
+            .id("social-address")
+            .debug_selector(|| "social-address".into())
+            .min_w_0()
+            .cursor_pointer()
+            .hover(|d| d.opacity(0.75))
+            .tooltip(look.hint(look.text(s, "copy_address")))
+            .child(look.note(text).min_w_0().truncate().text_color(ink))
+            .child(icon_colored(icon, ink).size(look.px(12.)))
+            .on_click(cx.listener(move |s, _, _, cx| {
+                // The profile, which is around it, is not opened.
+                cx.stop_propagation();
+                Copied::copy(s, user.clone(), |s| &mut s.copied, cx);
+            }))
     }
 
     /// The line over the posts with who is around, which opens the list.
@@ -212,17 +259,32 @@ impl Social {
         };
         let label = look.text(s, key).replace("{n}", &here.len().to_string());
         let accent = look.accent;
+        let alone = here.is_empty();
+        let corner = look.px(14.);
         look.row(9.)
             .id("social-around")
+            .group("social-around")
+            .relative()
             .debug_selector(|| "social-around".into())
             .px(look.px(12.))
             .py(look.px(9.))
-            .rounded(look.px(14.))
+            .rounded(corner)
             .border_1()
             .border_color(look.border)
             .bg(look.surface)
             .cursor_pointer()
             .hover(move |d| d.border_color(accent.opacity(0.6)))
+            .when(alone, |d| {
+                d.text_color(rgb(0xdfe8ff))
+                    .h(look.px(54.))
+                    .child(sleeper::night(corner - px(1.), look.px(2.)))
+                    .child(
+                        sleeper::pelican("social-around", look.px(2.))
+                            .absolute()
+                            .left(look.px(12.))
+                            .bottom(look.px(2.)),
+                    )
+            })
             .children(
                 here.iter()
                     .take(FACES)

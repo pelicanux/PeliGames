@@ -4,6 +4,7 @@ pub mod brand;
 pub mod background;
 pub mod category_rail;
 pub mod clock;
+pub mod copied;
 pub mod dialog;
 #[cfg(test)]
 mod ellipsis_tests;
@@ -25,6 +26,7 @@ pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
 pub mod member_card;
+pub mod sleeper;
 pub mod supporter_badge;
 pub mod theme;
 pub mod typography;

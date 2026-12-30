@@ -20,17 +20,34 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let friends = s.matrix_friends();
-        let (here, away): (Vec<_>, Vec<_>) = members(s, &friends, circle)
+        let everyone = members(s, &friends, circle);
+        let alone = everyone.is_empty();
+        let (here, away): (Vec<_>, Vec<_>) = everyone
             .into_iter()
+            .filter(|member| self.looks_for(member, cx))
             .partition(|member| member.presence != MatrixPresence::Offline);
         needs.people.extend(here.iter().chain(&away).take(PICTURES).map(|m| m.user.clone()));
+        let searching = !self.person.read(cx).content.trim().is_empty();
+        let me = s.community.session.user_id.as_deref();
+        let stranger = self.stranger(me, cx).filter(|_| here.is_empty() && away.is_empty());
+        let stranger = stranger.map(|user| {
+            needs.people.push(user.clone());
+            let member = members::member(s, &friends, &user);
+            // In the list of everyone the invite that was sent is told.
+            self.person(s, Circle::Everyone, member, &friends, look, cx)
+        });
+        let nothing = (searching && stranger.is_none() && here.is_empty() && away.is_empty())
+            .then(|| look.note(look.text(s, "nobody_found")));
         let nobody = here.is_empty().then(|| match circle {
             Circle::Everyone => look.note(look.text(s, "nobody")),
-            Circle::Friends if away.is_empty() => look
+            Circle::Friends if alone => look
                 .note(look.shared(s, "no_friends"))
                 .child(div().child(look.text(s, "find_friends"))),
-            Circle::Friends => look.note(look.text(s, "no_friend_online")),
+            Circle::Friends => look
+                .note(look.text(s, "no_friend_online"))
+                .child(div().child(look.text(s, "when_online"))),
         });
+        let here_empty = here.is_empty();
         let line = |member: Member| self.person(s, circle, member, &friends, look, cx);
         let online = group(look, look.text(s, "online"), here.into_iter().map(line).collect());
         let offline = (!away.is_empty()).then(|| {
@@ -58,8 +75,11 @@ impl Social {
             .flex_col()
             .gap(look.px(18.))
             .child(self.circles(s, circle, look, cx))
+            .child(self.person_field(look, cx))
             .children(waiting)
-            .child(online.children(nobody))
+            .children(stranger)
+            .children(nothing)
+            .children((!searching || !here_empty).then(|| online.children(nobody)))
             .children(offline)
             .children(invites)
     }
@@ -154,7 +174,11 @@ impl Social {
             look.icon_button(format!("social-{name}-{user}"), icon, look.shared(s, key))
         };
         let buttons = match friend.map(|friend| (friend.stage, friend.room.clone())) {
-            None => vec![asks(small("add", "community-add", "add_friend"), FriendChange::Add)],
+            None => {
+                let id = format!("social-add-{user}");
+                let add = look.button(id, "community-add", look.text(s, "add"), true);
+                vec![asks(add, FriendChange::Add)]
+            }
             Some((Stage::Friends, _)) => vec![],
             Some((Stage::Asked, _)) if circle == Circle::Everyone => {
                 let sent = look.note(look.shared(s, "invite_sent"));

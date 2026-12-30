@@ -7,6 +7,7 @@ mod comments;
 mod compose;
 pub(crate) mod entry;
 mod feed;
+mod find;
 mod host;
 mod members;
 mod menu;
@@ -31,6 +32,7 @@ use crate::{
     },
     state::Shell,
     widgets::{
+        copied::Copied,
         dialog::backdrop_blur,
         emoji::EmojiPicker,
         glide::Glide,
@@ -130,6 +132,10 @@ pub(crate) struct Social {
     emojis: Entity<EmojiPicker>,
     /// The name of the game that is being looked for.
     game: Entity<TextInput>,
+    /// Who is looked for in the lists of people, or the address of a new friend.
+    person: Entity<TextInput>,
+    /// The address of the person was just copied.
+    copied: Copied,
     games: ScrollbarState,
     picking: Option<Task<()>>,
     /// The GIFs that are in sight, which are the ones that move.
@@ -153,7 +159,8 @@ impl Social {
             cx.observe(&field, |_, _, cx| cx.notify()).detach();
             field
         };
-        let (comment, edit, text, game) = (field(), field(), field(), field());
+        let (comment, edit, text) = (field(), field(), field());
+        let (game, person) = (field(), field());
         text.update(cx, |field, _| {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
@@ -183,6 +190,8 @@ impl Social {
             tray: None,
             emojis: tray::emojis(cx),
             game,
+            person,
+            copied: Copied::default(),
             games: ScrollbarState::new(),
             picking: None,
             seen: Rc::default(),
@@ -372,7 +381,8 @@ impl Render for Social {
         let placeholders =
             placeholders.map(|(field, key, letters)| (field.clone(), look.shared(s, key), letters));
         let game = (self.game.clone(), look.text(s, "search_game"), 13.);
-        let placeholders = placeholders.into_iter().chain([game]);
+        let person = (self.person.clone(), look.text(s, "find_person"), 13.);
+        let placeholders = placeholders.into_iter().chain([game, person]);
         self.emojis.update(cx, |emojis, _| emojis.scale = look.scale);
         for (field, placeholder, letters) in placeholders {
             look.settle(&field, placeholder, letters, cx);

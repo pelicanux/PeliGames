@@ -44,11 +44,12 @@ pub fn picture_radius(frame: Frame, side: f32) -> f32 {
     if frame == Frame::Pixel { side * 0.08 } else { side / 2. }
 }
 
-/// The picture of someone with the frame around it, which takes no room.
+/// The picture of someone with the frame around it, which takes no room. It is all in whole pixels,
+/// for the frame to be as wide on every side.
 pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
     let holder = div().relative().flex_shrink_0().size(px(side));
-    let width = (side * 0.07).max(2.);
-    let around = |room: f32| div().absolute().inset(px(-room)).rounded_full();
+    let width = (side * 0.07).round().max(2.);
+    let around = |room: f32| div().absolute().inset(px(-room.round())).rounded_full();
     let glow = |color: u32| {
         vec![BoxShadow {
             color: of(color).opacity(0.75),
@@ -65,7 +66,7 @@ pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
         Frame::Coin => holder
             .child(
                 around(width * 1.5)
-                    .border(px((width * 0.5).max(1.)))
+                    .border(px((width * 0.5).round()))
                     .border_color(of(0x7a5207))
                     .bg(linear_gradient(
                         150.,
@@ -79,7 +80,7 @@ pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
                 around(width).border(px(width)).border_color(of(0xff9be6)).shadow(glow(0xff3fc7)),
             )
             .child(picture),
-        Frame::Pixel => holder.child(pixels(width.round().max(2.))).child(picture),
+        Frame::Pixel => holder.child(pixels(width)).child(picture),
     }
 }
 

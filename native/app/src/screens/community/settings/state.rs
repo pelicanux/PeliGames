@@ -42,6 +42,7 @@ pub struct SettingsModalState {
 
 pub struct SettingsState {
     pub settings_modal: Option<SettingsModalState>,
+    pub address_copied: crate::widgets::copied::Copied,
     pub devices_task: Option<Task<()>>,
     pub mic_meter_task: Option<Task<()>>,
     pub profile_task: Option<Task<()>>,
@@ -53,6 +54,7 @@ impl SettingsState {
     pub fn new() -> Self {
         Self {
             settings_modal: None,
+            address_copied: Default::default(),
             devices_task: None,
             mic_meter_task: None,
             profile_task: None,

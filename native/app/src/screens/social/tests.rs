@@ -485,6 +485,45 @@ fn the_members_who_are_around_come_first(cx: &mut TestAppContext) {
 const ME: &str = "social-member-@jogador:example.org";
 
 #[gpui::test]
+fn the_address_is_copied_without_leaving_for_the_profile(cx: &mut TestAppContext) {
+    let mut window = window("social-address", cx);
+    window.click("social");
+    window.click("social-address");
+    let copied = window.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("@jogador:example.org"));
+    assert_ne!(window.last(), Some(Event::Profile));
+
+    // It is also in the settings of the account.
+    window.cx.write_to_clipboard(gpui::ClipboardItem::new_string("outro".into()));
+    window.click("social-profile");
+    window.click("ms-copy-address");
+    let copied = window.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("@jogador:example.org"));
+}
+
+#[gpui::test]
+fn someone_is_found_in_the_list_or_added_by_the_address(cx: &mut TestAppContext) {
+    use crate::screens::community::friends::FriendChange;
+    let mut window = window("social-find", cx);
+    window.click("social");
+    window.click("social-around");
+    window.click("social-tab-friends");
+    window.click("social-find-person");
+    window.cx.simulate_input("bru");
+    window.cx.run_until_parked();
+    assert!(window.shows("social-member-@bruno:example.org"));
+    assert!(!window.shows("social-member-@ana:example.org"));
+    assert!(!window.shows("social-add-@bru:matrix.org"), "the list has who was looked for");
+
+    window.press("ctrl-a");
+    window.cx.simulate_input("@rita:casa.example");
+    window.click("social-add-@rita:casa.example");
+    let added = Event::Friend("@rita:casa.example".into(), FriendChange::Add);
+    assert_eq!(window.last(), Some(added));
+    assert!(!window.shows("social-add-@rita:casa.example"), "the invite was sent");
+}
+
+#[gpui::test]
 fn the_person_chooses_whose_presence_the_panel_shows(cx: &mut TestAppContext) {
     let mut window = window("social-circles", cx);
     let only_friends = |window: &mut Window| {

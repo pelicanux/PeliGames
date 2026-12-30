@@ -1,4 +1,5 @@
 //! Matrix Settings domain: state, audio devices, shortcuts, and settings modal.
+mod address;
 pub mod state;
 pub use state::*;
 
@@ -207,6 +208,7 @@ impl Shell {
                                     }),
                             ),
                     )
+                    .children(self.address_row(scale, cx))
                     .child(
                         div()
                             .debug_selector(|| "ms-my-card".into())

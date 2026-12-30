@@ -25,6 +25,7 @@
   "change_picture": "[trocar foto]",
   "png_jpeg_webp_or_gif_up_to_2_mb": "PNG, JPEG, WebP ou GIF, até 2 MB.",
   "display_name": "> nome de exibição",
+  "my_address": "> meu endereço",
   "saving": "[salvando…]",
   "save": "[salvar]",
   "applies_to_every_matrix_room_element_included": "Vale para todas as salas Matrix, inclusive no Element.",

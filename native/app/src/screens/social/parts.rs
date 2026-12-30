@@ -241,7 +241,7 @@ impl Look {
 
     pub fn picture(self, s: &Shell, user: &str, side: f32, frame: Frame) -> Div {
         let picture = s.community.media.avatars.get(user).cloned().flatten();
-        let side = side * self.scale;
+        let side = (side * self.scale).round();
         let name = s.community.short_name(user);
         let radius = member_card::picture_radius(frame, side);
         let tile = avatar_tile(picture, &name, side, radius, self.border, white(), side * 0.36);

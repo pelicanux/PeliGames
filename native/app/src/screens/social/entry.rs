@@ -6,7 +6,7 @@ use peligames_desktop::matrix::{MatrixPresence, ROOM};
 /// The drawing of the community until there is an account.
 pub(crate) const ICON: &str = "matrix-people";
 /// What the photo occupies in the room of an icon.
-const PHOTO: f32 = 31.;
+const PHOTO: f32 = 32.;
 
 impl Shell {
     /// How many people of the community are around, once that is known.
@@ -30,8 +30,8 @@ impl Shell {
     /// it goes with `lit`, from 0 to 1.
     pub(crate) fn community_photo(&self, scale: f32, lit: f32, cx: &App) -> Option<Div> {
         let me = self.community.session.user_id.as_deref()?;
-        // In whole pixels, for the frame to be the same on every side.
-        let side = (PHOTO * scale).round();
+        // An even side, to be in the middle of the room without half a pixel.
+        let side = (PHOTO * scale / 2.).round() * 2.;
         let photo = Look::of(1., cx).avatar(self, me, side);
         let light = BoxShadow {
             color: Hsla::from(rgb(palette(cx).accent)).opacity(0.75 * lit),

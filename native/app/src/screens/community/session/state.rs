@@ -171,6 +171,9 @@ impl Shell {
             return;
         }
         self.community.session.syncing = true;
+        // The sidebar shows the person before the server answers.
+        let me = self.community.session.user_id.clone();
+        self.fetch_matrix_avatars(me.into_iter().collect(), cx);
         let host = self.services.clone();
         self.community.session.sync_task = Some(cx.spawn(async move |this, cx| {
             let mut backoff_secs = 2_u64;

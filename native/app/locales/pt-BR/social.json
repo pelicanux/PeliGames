@@ -84,5 +84,12 @@
   "no_friend_online": "Nenhum amigo online",
   "show_in_panel": "Mostrar estes no painel",
   "shown_in_panel": "São estes que aparecem no painel",
-  "find_friends": "Adicione alguém pela aba Geral."
+  "find_friends": "Cole acima o endereço de alguém para adicionar.",
+  "find_person": "Buscar ou adicionar pelo endereço",
+  "nobody_found": "Ninguém encontrado. Confira o endereço, como @nome:matrix.org.",
+  "copy_address": "Copiar seu endereço para um amigo adicionar você",
+  "address_copied": "Copiado! Envie para um amigo",
+  "add": "Adicionar",
+  "copy": "Copiar",
+  "when_online": "Um amigo aparece online quando está com o PeliGames aberto."
 }
