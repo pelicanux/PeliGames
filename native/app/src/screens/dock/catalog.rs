@@ -43,7 +43,7 @@ impl Shell {
         }
         let scale = scale * grown;
         if drawing == "dock-brand" {
-            dock_brand_icon(cx, selected, scale * 1.20, hover, self.custom_dock_icon())
+            dock_brand_icon(cx, selected, scale * 1.20, hover, self.dock_brand())
         } else {
             nav_icon(cx, drawing, selected, scale, hover, 0.)
         }

@@ -32,7 +32,7 @@ pub(crate) fn launcher(_cx: &App, name: &str, size: f32) -> Option<AnyElement> {
 }
 pub(crate) fn library_launcher(cx: &App, name: &str, size: f32) -> Option<AnyElement> {
     if name == "PeliGames" {
-        Some(crate::widgets::brand::monochrome_logo(size).into_any_element())
+        Some(crate::widgets::brand::solid_logo(size).into_any_element())
     } else {
         launcher(cx, name, size)
     }

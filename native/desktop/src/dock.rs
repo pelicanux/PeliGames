@@ -20,6 +20,8 @@ pub enum LauncherIcon {
     #[default]
     #[serde(alias = "grid", alias = "gamepad")]
     PeliGames,
+    /// The same drawing over the light stripes.
+    PeliGamesLight,
     Custom,
 }
 

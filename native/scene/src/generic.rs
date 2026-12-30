@@ -1,4 +1,4 @@
-//! The pictures of the games that have none: a cartridge in one of a few colors, always the same
+//! The pictures of the games that have none: a cartridge with a band of some color, always the same
 //! one for the same game, and a shelf where it is in the light. The name goes over its label.
 use image::{ImageFormat, ImageResult, RgbaImage};
 
@@ -25,7 +25,7 @@ macro_rules! arts {
 /// Where the label begins, as a part of the width of the cover.
 pub const LABEL_INSET: f32 = 0.15;
 
-const ARTS: &[GenericArt] = arts!["blue", "red", "green", "gold"];
+const ARTS: &[GenericArt] = arts!["blue", "red", "green"];
 
 impl GenericArt {
     pub fn of(name: &str) -> &'static Self {

@@ -58,14 +58,21 @@ pub fn nav_icon(
     nav_badge(cx, name, selected, scale, hover, rotation, None)
 }
 
+/// What the badge of the shortcuts shows.
+pub(crate) enum DockBrand {
+    Round { light: bool },
+    /// Chosen by the person.
+    Picture(Arc<RenderImage>),
+}
+
 pub(crate) fn dock_brand_icon(
     cx: &App,
     selected: bool,
     scale: f32,
     hover: f32,
-    image: Option<Arc<RenderImage>>,
+    brand: DockBrand,
 ) -> Div {
-    nav_badge(cx, "dock-brand", selected, scale, hover, 0., image)
+    nav_badge(cx, "dock-brand", selected, scale, hover, 0., Some(brand))
 }
 
 fn nav_badge(
@@ -75,7 +82,7 @@ fn nav_badge(
     scale: f32,
     hover: f32,
     rotation: f32,
-    image: Option<Arc<RenderImage>>,
+    brand: Option<DockBrand>,
 ) -> Div {
     use super::category_rail::mix_hsla;
 
@@ -87,8 +94,6 @@ fn nav_badge(
     let rim = accent.opacity(0.20 + 0.43 * emphasis);
 
     // Keep the SVG raster and layout size stable while animating the paint transform.
-    let brand = name == "dock-brand";
-    let default_brand = brand && image.is_none();
     // Match the even-sized badge slot when the SVG raster snaps to device pixels.
     let glyph_size = if name == "collapse" { 18. } else { 22. };
     // Center the visible stroke bounds of the asymmetric 24-unit viewboxes.
@@ -145,23 +150,18 @@ fn nav_badge(
         .items_center()
         .justify_center()
         .child(decoration)
-        .when(default_brand, |d| {
-            d.child(
-                crate::widgets::brand::dock_logo(28. * scale)
-                    .relative()
-                    .left(px(-0.4 * scale)),
-            )
-        })
-        .when_some(image, |d, image| {
-            d.child(
+        .map(|d| match brand {
+            // It is a badge by itself.
+            Some(DockBrand::Round { light }) => {
+                d.child(crate::widgets::brand::round_logo(light, 32. * scale))
+            }
+            Some(DockBrand::Picture(image)) => d.child(
                 img(image)
                     .size(px(28. * scale))
                     .object_fit(ObjectFit::Contain)
                     .flex_shrink_0(),
-            )
-        })
-        .when(!brand, |d| {
-            d.child(
+            ),
+            None => d.child(
                 icon(cx, &svg_name)
                     .size(px(glyph_size))
                     .text_color(ink)
@@ -173,7 +173,7 @@ fn nav_badge(
                             ))
                             .with_rotation(percentage(rotation / 360.)),
                     ),
-            )
+            ),
         })
 }
 

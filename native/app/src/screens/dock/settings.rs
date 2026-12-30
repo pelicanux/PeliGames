@@ -80,26 +80,34 @@ impl Shell {
             },
             |image| launcher_icon::glyph(image, 24.).into_any_element(),
         );
-        let icons = options()
-            .child(
+        let light = self.preferences.dock.launcher_icon == LauncherIcon::PeliGamesLight;
+        let mut icons = options();
+        for (value, id, pt, en) in [
+            (LauncherIcon::PeliGames, "dock-icon-peligames", "Azul", "Blue"),
+            (LauncherIcon::PeliGamesLight, "dock-icon-light", "Claro", "Light"),
+        ] {
+            let is_light = value == LauncherIcon::PeliGamesLight;
+            icons = icons.child(
                 choice(
                     cx,
-                    "dock-icon-peligames".into(),
-                    "PeliGames".into(),
-                    crate::widgets::brand::logo(24.),
-                    !custom_selected,
+                    id.into(),
+                    self.dock_text(pt, en),
+                    crate::widgets::brand::round_logo(is_light, 24.),
+                    !custom_selected && light == is_light,
                     !picking,
                 )
                 .when(!picking, |d| {
-                    d.on_click(cx.listener(|s, _, _, cx| s.set_default_dock_launcher_icon(cx)))
-                        .on_key_down(cx.listener(|s, event: &KeyDownEvent, _, cx| {
+                    d.on_click(cx.listener(move |s, _, _, cx| s.set_dock_launcher_icon(value, cx)))
+                        .on_key_down(cx.listener(move |s, event: &KeyDownEvent, _, cx| {
                             if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                                s.set_default_dock_launcher_icon(cx);
+                                s.set_dock_launcher_icon(value, cx);
                                 cx.stop_propagation();
                             }
                         }))
                 }),
-            )
+            );
+        }
+        let icons = icons
             .child(
                 choice(
                     cx,

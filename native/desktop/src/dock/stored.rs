@@ -1,5 +1,5 @@
 //! The dock as it is written. Launchers that do not know the community refuse the whole file when
-//! it is among the entries, so its place goes beside them.
+//! it is among the entries, so its place goes beside them, and so does the light icon.
 use super::{App, Entry, Group, LauncherIcon, Position, Preferences};
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +20,8 @@ pub(super) struct Stored {
     locked: bool,
     hover_expand: bool,
     launcher_icon: LauncherIcon,
+    #[serde(default)]
+    light_icon: bool,
     icon_size: u8,
     entries: Vec<Entry>,
     #[serde(default)]
@@ -48,11 +50,13 @@ impl From<Preferences> for Stored {
         let mut entries = dock.entries;
         let social = entries.iter().position(|entry| *entry == Entry::App(App::Social));
         entries.retain(|entry| *entry != Entry::App(App::Social));
+        let light_icon = dock.launcher_icon == LauncherIcon::PeliGamesLight;
         Self {
             position: dock.position,
             locked: dock.locked,
             hover_expand: dock.hover_expand,
-            launcher_icon: dock.launcher_icon,
+            launcher_icon: if light_icon { LauncherIcon::PeliGames } else { dock.launcher_icon },
+            light_icon,
             icon_size: dock.icon_size,
             entries,
             social: social.map_or(Place::Unpinned, Place::At),
@@ -76,7 +80,10 @@ impl From<Stored> for Preferences {
             position: stored.position,
             locked: stored.locked,
             hover_expand: stored.hover_expand,
-            launcher_icon: stored.launcher_icon,
+            launcher_icon: match stored.launcher_icon {
+                LauncherIcon::PeliGames if stored.light_icon => LauncherIcon::PeliGamesLight,
+                icon => icon,
+            },
             icon_size: stored.icon_size,
             entries,
             layout_version: stored.layout_version,
@@ -102,6 +109,15 @@ mod tests {
         let places = [App::Library, App::Social, App::Matrix].map(Entry::App);
         assert_eq!(read(arranged).entries, places);
         assert_eq!(read(json!({})), Preferences::default());
+    }
+
+    #[test]
+    fn the_light_icon_is_kept_where_older_launchers_do_not_look() {
+        let dock =
+            Preferences { launcher_icon: LauncherIcon::PeliGamesLight, ..Default::default() };
+        let written = serde_json::to_value(&dock).unwrap();
+        assert_eq!(written["launcher_icon"], json!(LauncherIcon::PeliGames));
+        assert_eq!(read(written), dock);
     }
 
     #[test]

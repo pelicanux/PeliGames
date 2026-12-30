@@ -1,5 +1,6 @@
 //! Choosing and rendering the launcher icon for entitled accounts.
 use super::*;
+use crate::widgets::icons::DockBrand;
 use std::{cell::OnceCell, sync::Arc};
 
 #[derive(Default)]
@@ -25,12 +26,17 @@ fn render_image(mut image: image::RgbaImage) -> Arc<RenderImage> {
 }
 
 impl Shell {
-    pub(super) fn set_default_dock_launcher_icon(&mut self, cx: &mut Context<Self>) {
-        if self.dock.icon.picking || self.preferences.dock.launcher_icon == LauncherIcon::PeliGames
-        {
-            return;
+    /// Back to one of the two of PeliGames.
+    pub(super) fn set_dock_launcher_icon(&mut self, icon: LauncherIcon, cx: &mut Context<Self>) {
+        if !self.dock.icon.picking && self.preferences.dock.launcher_icon != icon {
+            self.update_dock(cx, |dock| dock.launcher_icon = icon);
         }
-        self.update_dock(cx, |dock| dock.launcher_icon = LauncherIcon::PeliGames);
+    }
+
+    pub(super) fn dock_brand(&self) -> DockBrand {
+        let light = self.can_customize_dock()
+            && self.preferences.dock.launcher_icon == LauncherIcon::PeliGamesLight;
+        self.custom_dock_icon().map_or(DockBrand::Round { light }, DockBrand::Picture)
     }
 
     pub(super) fn custom_dock_icon(&self) -> Option<Arc<RenderImage>> {

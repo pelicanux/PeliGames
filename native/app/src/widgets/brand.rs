@@ -2,44 +2,60 @@
 use gpui::{prelude::*, *};
 use std::{cell::RefCell, collections::BTreeMap, sync::Arc};
 
-const ARTWORK: &[u8] = include_bytes!("../../assets/shell/peligames.svg");
-
+/// The drawings of the brand.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Tint {
-    Hue(i32),
-    Monochrome,
+enum Artwork {
+    /// The play with the pelican, alone.
+    Play,
+    /// In white, with the pelican cut out: for what is too small for colors.
+    Solid,
+    /// It over the stripes, in a circle.
+    RoundBlue,
+    RoundLight,
+}
+
+impl Artwork {
+    fn svg(self) -> &'static [u8] {
+        match self {
+            Self::Play => include_bytes!("../../assets/shell/peligames.svg"),
+            Self::Solid => include_bytes!("../../assets/shell/peligames-solid.svg"),
+            Self::RoundBlue => include_bytes!("../../assets/shell/peligames-round-blue.svg"),
+            Self::RoundLight => include_bytes!("../../assets/shell/peligames-round-light.svg"),
+        }
+    }
 }
 
 thread_local! {
-    static CACHE: RefCell<BTreeMap<(u32, Tint, u32), Arc<RenderImage>>> = RefCell::new(BTreeMap::new());
+    static CACHE: RefCell<BTreeMap<(Artwork, u32, i32, u32), Arc<RenderImage>>> = RefCell::new(BTreeMap::new());
 }
 
 pub fn logo(logical_size: f32) -> Img {
-    display_logo(logical_size, false, 4)
+    display_logo(Artwork::Play, logical_size, 4)
 }
 
-pub(crate) fn dock_logo(logical_size: f32) -> Img {
-    display_logo(logical_size, false, 6)
+/// The one in a circle, which keeps its colors in every theme.
+pub(crate) fn round_logo(light: bool, logical_size: f32) -> Img {
+    let artwork = if light { Artwork::RoundLight } else { Artwork::RoundBlue };
+    display_logo(artwork, logical_size, 6)
 }
 
-pub fn monochrome_logo(logical_size: f32) -> Img {
-    display_logo(logical_size, true, 4)
+pub fn solid_logo(logical_size: f32) -> Img {
+    display_logo(Artwork::Solid, logical_size, 4)
 }
 
-fn display_logo(logical_size: f32, monochrome: bool, supersampling: u32) -> Img {
+fn display_logo(artwork: Artwork, logical_size: f32, supersampling: u32) -> Img {
     img(move |window: &mut Window, cx: &mut App| {
         let physical = (logical_size * window.scale_factor()).ceil().max(1.) as u32;
-        let tint = if monochrome {
-            Tint::Monochrome
-        } else {
-            Tint::Hue(crate::widgets::palette(cx).brand_hue)
+        let hue = match artwork {
+            Artwork::Play => crate::widgets::palette(cx).brand_hue,
+            _ => 0,
         };
-        let key = (physical, tint, supersampling);
+        let key = (artwork, physical, hue, supersampling);
         Some(CACHE.with(|cache| {
             if let Some(image) = cache.borrow().get(&key) {
                 return Ok(image.clone());
             }
-            let image = rasterize(cx, physical, tint, supersampling)?;
+            let image = rasterize(cx, artwork, physical, hue, supersampling)?;
             let mut cache = cache.borrow_mut();
             // Keep a few sizes and monitor scales without evicting the active frame's logos.
             if cache.len() >= 16 {
@@ -56,15 +72,16 @@ fn display_logo(logical_size: f32, monochrome: bool, supersampling: u32) -> Img 
 
 fn rasterize(
     cx: &App,
+    artwork: Artwork,
     physical: u32,
-    tint: Tint,
+    hue: i32,
     supersampling: u32,
 ) -> Result<Arc<RenderImage>, ImageCacheError> {
     // Prefilter the SVG before displaying it at the window's device resolution.
     let edge = DevicePixels((physical * supersampling) as i32);
     let pixmap = cx
         .svg_renderer()
-        .render_pixmap(ARTWORK, SvgSize::Size(size(edge, edge)))?;
+        .render_pixmap(artwork.svg(), SvgSize::Size(size(edge, edge)))?;
     let pixels = image::RgbaImage::from_raw(pixmap.width(), pixmap.height(), pixmap.take())
         .ok_or_else(|| {
             ImageCacheError::from(anyhow::anyhow!("Invalid titlebar logo dimensions"))
@@ -85,19 +102,10 @@ fn rasterize(
             }
         }
     }
-    if let Tint::Hue(hue) = tint
-        && hue != 0
-    {
+    if hue != 0 {
         pixels = image::imageops::huerotate(&pixels, hue);
     }
     for pixel in pixels.chunks_exact_mut(4) {
-        if tint == Tint::Monochrome {
-            let gray = (0.2126 * f32::from(pixel[0])
-                + 0.7152 * f32::from(pixel[1])
-                + 0.0722 * f32::from(pixel[2]))
-            .round() as u8;
-            pixel[..3].fill(gray);
-        }
         pixel.swap(0, 2);
     }
     Ok(Arc::new(RenderImage::new(smallvec::smallvec![
