@@ -400,8 +400,39 @@ fn the_members_who_are_around_come_first(cx: &mut TestAppContext) {
     let clara = top(&mut window, "social-member-@clara:example.org");
     assert!(ana < bruno && bruno < clara, "who plays, who is around and the others");
     assert!(!window.shows("social-member-@_discord_42:example.org"));
+    assert!(!window.shows(ME), "the person is already at the top");
     window.click("social-back");
     assert!(window.shows("social-post"));
+}
+
+const ME: &str = "social-member-@jogador:example.org";
+
+#[gpui::test]
+fn the_person_chooses_whose_presence_the_panel_shows(cx: &mut TestAppContext) {
+    let mut window = window("social-circles", cx);
+    let only_friends = |window: &mut Window| {
+        window.shell.read_with(window.cx, |shell, _| shell.preferences.matrix.panel_friends)
+    };
+    window.click("social");
+    window.click("social-around");
+    assert!(!window.shows("social-show-circle"), "everyone is what comes first");
+    window.click("social-tab-friends");
+    assert!(window.shows("social-member-@ana:example.org") && !window.shows(ME));
+    window.click("social-show-circle");
+    assert!(only_friends(&mut window) && !window.shows("social-show-circle"));
+
+    // Davi asks for a friendship.
+    window.click("social-accept-@davi:example.org");
+    let accepts = |event: Option<Event>| matches!(event, Some(Event::Friend(user, crate::screens::community::friends::FriendChange::Accept { .. })) if user.starts_with("@davi"));
+    assert!(accepts(window.last()));
+    assert!(!window.shows("social-accept-@davi:example.org"));
+
+    window.click("social-back");
+    window.click("social-around");
+    assert!(!window.shows("social-show-circle"), "opens in the friends");
+    window.click("social-tab-everyone");
+    window.click("social-show-circle");
+    assert!(!only_friends(&mut window));
 }
 
 #[gpui::test]

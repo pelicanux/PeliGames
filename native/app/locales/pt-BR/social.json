@@ -68,5 +68,12 @@
   "tag_game": "Marcar um jogo",
   "search_game": "Buscar nos seus jogos",
   "no_game_found": "Nenhum jogo com esse nome.",
-  "untag_game": "Tirar o jogo"
+  "untag_game": "Tirar o jogo",
+  "everyone": "Geral",
+  "friend_online": "1 amigo online",
+  "friends_online": "{n} amigos online",
+  "no_friend_online": "Nenhum amigo online",
+  "show_in_panel": "Mostrar estes no painel",
+  "shown_in_panel": "São estes que aparecem no painel",
+  "find_friends": "Adicione alguém pela aba Geral."
 }

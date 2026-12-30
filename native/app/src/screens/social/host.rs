@@ -56,6 +56,12 @@ impl Shell {
                 self.preferences.matrix.panel_width = width;
                 self.save_preferences(cx);
             }
+            Event::Circle(circle) => {
+                self.preferences.matrix.panel_friends = circle == members::Circle::Friends;
+                self.save_preferences(cx);
+                cx.notify();
+            }
+            Event::Friend(user, change) => self.change_friendship(user, change, cx),
             Event::Profile => {
                 self.leave_social(Route::Community.into(), cx);
                 self.open_matrix_settings(cx);

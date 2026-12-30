@@ -9,6 +9,7 @@ mod feed;
 mod host;
 mod members;
 mod parts;
+mod people;
 mod post;
 mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
@@ -20,6 +21,7 @@ pub(crate) use host::attach;
 use crate::{
     screens::{
         community::{
+            friends::FriendChange,
             gallery::{Gallery, GalleryChange, Needs, Post, Work},
             media::post::PostMedia,
         },
@@ -69,6 +71,9 @@ pub(crate) enum Event {
     Connect,
     /// How wide the person wants the panel, or `None` for as it was.
     Width(Option<f32>),
+    /// Whose presence the person wants over the posts.
+    Circle(members::Circle),
+    Friend(String, FriendChange),
     /// Goes to the profile, where it is changed.
     Profile,
 }
@@ -77,7 +82,7 @@ pub(crate) enum Event {
 enum View {
     #[default]
     Posts,
-    Members,
+    Members(members::Circle),
     Compose,
 }
 
@@ -198,7 +203,7 @@ impl Social {
         if self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
                 View::Posts => self.close(cx),
-                View::Members | View::Compose => self.show(View::Posts, cx),
+                View::Members(_) | View::Compose => self.show(View::Posts, cx),
             }
         }
         cx.notify();
@@ -258,7 +263,7 @@ impl Social {
     fn header(&self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
         let title = match self.view {
             View::Posts => "title",
-            View::Members => "members",
+            View::Members(_) => "members",
             View::Compose => "new_post",
         };
         let inside = !matches!(self.view, View::Posts);
@@ -393,7 +398,7 @@ impl Render for Social {
         };
         let content = match &self.view {
             View::Posts => div().child(self.posts(s, &mut needs, look, cx)),
-            View::Members => middle(self.members(s, &mut needs, narrow, cx)),
+            View::Members(circle) => middle(self.people(s, *circle, &mut needs, narrow, cx)),
             View::Compose => middle(self.composer(s, &mut needs, games_bar, narrow, cx)),
         };
         let opened = seen.map(|post| {

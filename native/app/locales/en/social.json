@@ -68,5 +68,12 @@
   "tag_game": "Tag a game",
   "search_game": "Search your games",
   "no_game_found": "No game with that name.",
-  "untag_game": "Remove the game"
+  "untag_game": "Remove the game",
+  "everyone": "Everyone",
+  "friend_online": "1 friend online",
+  "friends_online": "{n} friends online",
+  "no_friend_online": "No friends online",
+  "show_in_panel": "Show these in the panel",
+  "shown_in_panel": "These are shown in the panel",
+  "find_friends": "Add someone from the Everyone tab."
 }

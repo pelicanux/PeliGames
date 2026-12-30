@@ -14,6 +14,11 @@ fn of(color: u32) -> Hsla {
     rgb(color).into()
 }
 
+/// The backdrop of a card, or none for who is not a member.
+pub fn backdrop_of(card: Option<peligames_desktop::matrix::chat::MemberCard>) -> Backdrop {
+    card.map_or(Backdrop::None, |card| card.style.backdrop)
+}
+
 /// The colors of the texts over a backdrop, which is dark in every theme.
 pub fn ink(backdrop: Backdrop) -> Option<[Hsla; 2]> {
     (backdrop != Backdrop::None).then(|| [white(), white().opacity(0.82)])

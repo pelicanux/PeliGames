@@ -116,6 +116,12 @@ impl Look {
             .child(icon_colored(icon, accent).size(self.px(19.)))
     }
 
+    /// What is seen under the mouse.
+    pub fn hint(self, name: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
+        let name = name.into();
+        move |_, cx| cx.new(|_| Name(name.clone())).into()
+    }
+
     fn drawing(self, id: SharedString, name: String, side: f32) -> Stateful<Div> {
         let accent = self.accent;
         let (selector, name) = (id.to_string(), SharedString::from(name));
@@ -129,9 +135,7 @@ impl Look {
             .justify_center()
             .cursor_pointer()
             .hover(move |d| d.bg(accent.opacity(0.18)))
-            .when(!name.is_empty(), |d| {
-                d.tooltip(move |_, cx| cx.new(|_| Name(name.clone())).into())
-            })
+            .when(!name.is_empty(), |d| d.tooltip(self.hint(name)))
     }
 
     /// The line around what waits for the server.

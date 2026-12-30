@@ -92,6 +92,8 @@ pub struct Preferences {
     pub card: Option<chat::CardStyle>,
     /// How wide the panel of the community is, once it was stretched.
     pub panel_width: Option<f32>,
+    /// Whether that panel shows only the friends who are online, instead of everyone.
+    pub panel_friends: bool,
 }
 
 impl Default for Preferences {
@@ -117,6 +119,7 @@ impl Default for Preferences {
             user_volumes: BTreeMap::new(),
             card: None,
             panel_width: None,
+            panel_friends: false,
         }
     }
 }

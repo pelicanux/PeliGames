@@ -2,8 +2,8 @@
 use super::*;
 use crate::{screens::community::crt::presence_color, widgets::member_card};
 use peligames_desktop::matrix::{
-    MatrixPresence, ROOM,
-    chat::{Backdrop, Frame, MemberCard, parse_game_activity_name},
+    Friend, MatrixPresence, ROOM, Stage,
+    chat::{Frame, MemberCard, parse_game_activity_name},
     is_person,
 };
 
@@ -17,38 +17,61 @@ pub(crate) struct Member {
     pub game: Option<String>,
 }
 
-/// Who plays, who is around and then the others. A friend tells more than the server does.
-fn members(s: &Shell) -> Vec<Member> {
+/// Whose presence is shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Circle {
+    Everyone,
+    Friends,
+}
+
+impl Circle {
+    /// The one that the person wants over the posts.
+    pub fn of(s: &Shell) -> Self {
+        if s.preferences.matrix.panel_friends { Self::Friends } else { Self::Everyone }
+    }
+}
+
+/// A friend tells more than the server does.
+pub(super) fn member(s: &Shell, friends: &[Friend], user: &str) -> Member {
+    let session = &s.community.session;
+    let friend = friends.iter().find(|friend| friend.user == user);
+    let known = session.presence.get(user).copied().unwrap_or_default();
+    let said = session.presence_msg.get(user);
+    let game = || said.and_then(|said| parse_game_activity_name(said));
+    let presence = match friend.map(|friend| friend.presence) {
+        Some(presence) if presence != MatrixPresence::Offline => presence,
+        _ if Some(user) == session.user_id.as_deref() => s.matrix_presence_choice(),
+        _ => known,
+    };
+    let game = friend.and_then(|friend| friend.game.clone()).or_else(game);
+    Member {
+        user: user.to_owned(),
+        name: s.community.short_name(user),
+        game: game.filter(|_| presence != MatrixPresence::Offline),
+        presence,
+    }
+}
+
+/// Who plays, who is around and then the others, without the person, who is at the top.
+pub(super) fn members(s: &Shell, friends: &[Friend], circle: Circle) -> Vec<Member> {
     let session = &s.community.session;
     let me = session.user_id.as_deref();
-    let friends = s.matrix_friends();
-    let room = s.community.channels.rooms.get(ROOM);
-    let users = room.into_iter().flat_map(|room| &room.members).map(String::as_str);
-    let mut users: Vec<_> = users.chain(me).collect();
+    let mut users: Vec<&str> = match circle {
+        Circle::Everyone => {
+            let room = s.community.channels.rooms.get(ROOM);
+            room.into_iter().flat_map(|room| &room.members).map(String::as_str).collect()
+        }
+        Circle::Friends => {
+            let friends = friends.iter().filter(|friend| friend.stage == Stage::Friends);
+            friends.map(|friend| friend.user.as_str()).collect()
+        }
+    };
     users.sort_unstable();
     users.dedup();
-    users.retain(|user| is_person(user) && !session.ignored.iter().any(|other| other == user));
-    let mut members: Vec<_> = users
-        .into_iter()
-        .map(|user| {
-            let friend = friends.iter().find(|friend| friend.user == user);
-            let known = session.presence.get(user).copied().unwrap_or_default();
-            let said = session.presence_msg.get(user);
-            let game = || said.and_then(|said| parse_game_activity_name(said));
-            let presence = match friend.map(|friend| friend.presence) {
-                Some(presence) if presence != MatrixPresence::Offline => presence,
-                _ if Some(user) == me => s.matrix_presence_choice(),
-                _ => known,
-            };
-            let game = friend.and_then(|friend| friend.game.clone()).or_else(game);
-            Member {
-                user: user.to_owned(),
-                name: s.community.short_name(user),
-                game: game.filter(|_| presence != MatrixPresence::Offline),
-                presence,
-            }
-        })
-        .collect();
+    users.retain(|user| {
+        Some(*user) != me && is_person(user) && !session.ignored.iter().any(|other| other == user)
+    });
+    let mut members: Vec<_> = users.into_iter().map(|user| member(s, friends, user)).collect();
     members.sort_by_cached_key(|member| {
         let away = member.presence == MatrixPresence::Offline;
         (away, member.game.is_none(), member.name.to_lowercase())
@@ -88,13 +111,9 @@ pub(crate) fn row(
         .child(who(s, member, card, look, cx))
 }
 
-fn backdrop_of(card: Option<MemberCard>) -> Backdrop {
-    card.map_or(Backdrop::None, |card| card.style.backdrop)
-}
-
 /// The backdrop of a member under `element`, with the letters that are read over it.
 fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<Pixels>) -> Div {
-    let backdrop = backdrop_of(card);
+    let backdrop = member_card::backdrop_of(card);
     element
         .relative()
         .rounded(round)
@@ -104,7 +123,7 @@ fn dressed(element: Div, card: Option<MemberCard>, round: Pixels, taken: Option<
 
 /// The picture of a member with its name and what it plays.
 fn who(s: &Shell, member: Member, card: Option<MemberCard>, look: Look, cx: &App) -> Div {
-    let backdrop = backdrop_of(card);
+    let backdrop = member_card::backdrop_of(card);
     let frame = card.map_or(Frame::None, |card| card.style.frame);
     let quiet = member_card::ink(backdrop).map_or(look.accent, |[_, quiet]| quiet);
     let playing = member.game.as_ref();
@@ -137,20 +156,13 @@ impl Social {
     ) -> Div {
         let user = s.community.session.user_id.clone().unwrap_or_default();
         needs.people.push(user.clone());
-        let member = members(s).into_iter().find(|member| member.user == user);
-        let member = member.unwrap_or_else(|| Member {
-            name: s.community.short_name(&user),
-            presence: MatrixPresence::Offline,
-            game: None,
-            user: user.clone(),
-        });
+        let member = member(s, &s.matrix_friends(), &user);
         let card = s.member_card(&user);
         let solid = |button: Stateful<Div>| {
-            member_card::solid(backdrop_of(card), look.px(8.), cx).flex_shrink_0().child(button)
+            member_card::solid(member_card::backdrop_of(card), look.px(8.), cx)
+                .flex_shrink_0()
+                .child(button)
         };
-        let edit = look
-            .icon_button("social-edit-profile", "library-edit", look.text(s, "edit_profile"))
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
         let profile = div()
             .id("social-profile")
             .debug_selector(|| "social-profile".into())
@@ -160,6 +172,7 @@ impl Social {
             .flex()
             .items_center()
             .cursor_pointer()
+            .tooltip(look.hint(look.text(s, "edit_profile")))
             .child(who(s, member, card, look, cx))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
         let side = div()
@@ -170,7 +183,7 @@ impl Social {
             .flex_col()
             .items_end()
             .justify_between()
-            .child(look.row(8.).child(solid(edit)).child(solid(close)))
+            .child(solid(close))
             .children(post.map(solid));
         dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(side)
     }
@@ -183,10 +196,18 @@ impl Social {
         needs: &mut Needs,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mut here = members(s);
+        let circle = Circle::of(s);
+        let mut here = members(s, &s.matrix_friends(), circle);
         here.retain(|member| member.presence != MatrixPresence::Offline);
         needs.people.extend(here.iter().take(FACES).map(|member| member.user.clone()));
-        let label = look.text(s, "online_count").replace("{n}", &here.len().to_string());
+        let key = match (circle, here.len()) {
+            (Circle::Everyone, 0) => "nobody",
+            (Circle::Everyone, _) => "online_count",
+            (Circle::Friends, 0) => "no_friend_online",
+            (Circle::Friends, 1) => "friend_online",
+            (Circle::Friends, _) => "friends_online",
+        };
+        let label = look.text(s, key).replace("{n}", &here.len().to_string());
         let accent = look.accent;
         look.row(9.)
             .id("social-around")
@@ -207,32 +228,6 @@ impl Social {
             .child(div().flex_1())
             .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(label))
             .child(icon_colored("hub-right", look.muted).size(look.px(15.)))
-            .on_click(cx.listener(|s, _, _, cx| s.show(View::Members, cx)))
-    }
-
-    pub(super) fn members(&self, s: &Shell, needs: &mut Needs, look: Look, cx: &App) -> Div {
-        let (here, away): (Vec<_>, Vec<_>) =
-            members(s).into_iter().partition(|m| m.presence != MatrixPresence::Offline);
-        needs.people.extend(here.iter().chain(&away).take(60).map(|m| m.user.clone()));
-        let group = |key: &str, members: Vec<Member>| {
-            let title = format!("{} · {}", look.text(s, key), members.len());
-            let away = key == "offline";
-            div()
-                .flex()
-                .flex_col()
-                .gap(look.px(4.))
-                .child(look.note(title).pb(look.px(4.)).font_weight(FontWeight::SEMIBOLD))
-                .children(members.into_iter().map(|member| {
-                    let card = s.member_card(&member.user);
-                    row(s, member, card, look, cx).when(away, |d| d.opacity(0.55))
-                }))
-        };
-        let nobody = here.is_empty().then(|| look.note(look.text(s, "nobody")));
-        div()
-            .flex()
-            .flex_col()
-            .gap(look.px(20.))
-            .child(group("online", here).children(nobody))
-            .when(!away.is_empty(), |d| d.child(group("offline", away)))
+            .on_click(cx.listener(move |s, _, _, cx| s.show(View::Members(circle), cx)))
     }
 }
