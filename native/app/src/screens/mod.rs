@@ -76,7 +76,7 @@ impl Render for Shell {
         );
         let dock_peek = if self.dock_edit_open()
             || self.dock_reorder_active()
-            || self.dock.scrollbar.drag.is_some()
+            || self.dock.scrollbar.is_dragging()
         {
             self.sidebar_frame.peek
         } else {
@@ -247,10 +247,10 @@ impl Render for Shell {
                     s.preferences.matrix.dock_bottom = (drag.start_bottom - dy).clamp(12.0, max_b);
                     cx.notify();
                 }
-                if s.library_runtime.scrollbar.drag.is_some() {
+                if s.library_runtime.scrollbar.is_dragging() {
                     s.drag_library_scrollbar(f32::from(e.position.y), cx);
                 }
-                if s.dock.scrollbar.drag.is_some() {
+                if s.dock.scrollbar.is_dragging() {
                     s.dock.scrollbar.drag_to(f32::from(e.position.y));
                     cx.notify();
                 }
@@ -285,15 +285,15 @@ impl Render for Shell {
                 cx.listener(|s, _, _, cx| {
                     s.cancel_cover_hold(cx);
                     s.suppress_hold_click = None;
-                    s.library_runtime.scrollbar.drag = None;
+                    s.library_runtime.scrollbar.end_thumb_drag();
                     if s.details_runtime.active_scrollbar {
                         s.details_runtime.active_scrollbar = false;
-                        s.details_runtime.scrollbar.drag = None;
+                        s.details_runtime.scrollbar.end_thumb_drag();
                         cx.notify();
                     }
                     if s.disks.editor_active_scrollbar {
                         s.disks.editor_active_scrollbar = false;
-                        s.disks.editor_scrollbar.drag = None;
+                        s.disks.editor_scrollbar.end_thumb_drag();
                         cx.notify();
                     }
                     if s.community.sharing.dock_drag.take().is_some() {

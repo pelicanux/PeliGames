@@ -280,7 +280,7 @@ impl Shell {
                 .justify_center()
                 .p(px(16.))
                 .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
-                    if s.connections.widget.scroll.drag.is_some() {
+                    if s.connections.widget.scroll.is_dragging() {
                         s.connections.widget.scroll.drag_to(f32::from(e.position.y));
                         cx.notify();
                     }
@@ -288,7 +288,7 @@ impl Shell {
                 .on_mouse_up(
                     MouseButton::Left,
                     cx.listener(|s, _, _, cx| {
-                        s.connections.widget.scroll.drag = None;
+                        s.connections.widget.scroll.end_thumb_drag();
                         cx.notify();
                     }),
                 )

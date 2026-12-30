@@ -311,7 +311,7 @@ impl Social {
     ) -> E {
         element
             .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
-                if of(s).drag.is_some() {
+                if of(s).is_dragging() {
                     of(s).drag_to(f32::from(event.position.y));
                     cx.notify();
                 }

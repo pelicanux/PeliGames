@@ -312,7 +312,7 @@ impl Shell {
     pub(crate) fn drag_winetricks_scrollbar(&self, mouse_y: f32, cx: &mut Context<Self>) {
         if let Some(state) = self.details_runtime.winetricks.as_ref() {
             for scrollbar in [&state.components_scroll, &state.log_scroll] {
-                if scrollbar.drag.is_some() {
+                if scrollbar.is_dragging() {
                     scrollbar.drag_to(mouse_y);
                     cx.notify();
                 }

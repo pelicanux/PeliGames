@@ -120,7 +120,7 @@ impl Shell {
             // This layer covers the window, so the thumb is followed from here.
             .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
                 let scroll = &s.maintenance.log.scroll;
-                if scroll.drag.is_some() {
+                if scroll.is_dragging() {
                     scroll.drag_to(f32::from(event.position.y));
                     cx.notify();
                 }

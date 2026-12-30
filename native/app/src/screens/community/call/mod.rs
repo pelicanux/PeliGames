@@ -412,7 +412,7 @@ impl Shell {
                     .when(focused.is_none(), |d| d.flex_1())
                     .when(focused.is_some(), |d| d.h(px(150.)).flex_shrink_0())
                     .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
-                        if s.community.call.members_scroll.drag.is_some() {
+                        if s.community.call.members_scroll.is_dragging() {
                             s.community
                                 .call
                                 .members_scroll
@@ -423,7 +423,7 @@ impl Shell {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|s, _, _, cx| {
-                            s.community.call.members_scroll.drag = None;
+                            s.community.call.members_scroll.end_thumb_drag();
                             cx.notify();
                         }),
                     )

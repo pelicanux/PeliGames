@@ -38,7 +38,7 @@ fn the_log_is_copied_and_its_scrollbar_can_be_dragged(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(thumb, None, Modifiers::default());
     cx.simulate_mouse_down(thumb, MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
-    cx.update(|_, cx| assert!(view.read(cx).maintenance.log.scroll.drag.is_some(), "the thumb takes the press"));
+    cx.update(|_, cx| assert!(view.read(cx).maintenance.log.scroll.is_dragging(), "the thumb takes the press"));
     let lower = point(thumb.x, thumb.y + px(80.));
     cx.simulate_mouse_move(lower, Some(MouseButton::Left), Modifiers::default());
     cx.simulate_mouse_up(lower, MouseButton::Left, Modifiers::default());
@@ -46,7 +46,7 @@ fn the_log_is_copied_and_its_scrollbar_can_be_dragged(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         let log = &view.read(cx).maintenance.log;
         assert!(log.scroll.scroll.offset().y < px(-100.), "the log moved with the thumb");
-        assert!(log.scroll.drag.is_none() && log.open);
+        assert!(!log.scroll.is_dragging() && log.open);
     });
     std::fs::remove_dir_all(root).unwrap();
 }

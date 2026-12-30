@@ -77,13 +77,6 @@ impl Render for EmojiPicker {
             .w_full()
             .text_size(px(20. * self.scale))
             .line_height(px(26. * self.scale))
-            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
-                if s.scroll.drag.is_some() {
-                    s.scroll.drag_to(f32::from(event.position.y));
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, _| s.scroll.drag = None))
             .child(
                 div()
                     .flex()

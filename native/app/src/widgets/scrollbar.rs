@@ -2,7 +2,7 @@
 use crate::widgets::palette;
 use gpui::{prelude::*, *};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -12,7 +12,8 @@ pub struct ScrollbarState {
     pub scroll: ScrollHandle,
     list: Option<ListState>,
     pub hover: bool,
-    pub drag: Option<(f32, f32)>,
+    /// Where the mouse and the content were when the thumb was taken.
+    drag: Rc<Cell<Option<(f32, f32)>>>,
     visibility: Rc<RefCell<Visibility>>,
 }
 
@@ -28,7 +29,7 @@ impl ScrollbarState {
             scroll: ScrollHandle::new(),
             list: None,
             hover: false,
-            drag: None,
+            drag: Rc::default(),
             visibility: Rc::default(),
         }
     }
@@ -75,8 +76,12 @@ impl ScrollbarState {
         self.visibility.borrow().shown
     }
 
+    pub(crate) fn is_dragging(&self) -> bool {
+        self.drag.get().is_some()
+    }
+
     pub fn drag_to(&self, mouse_y: f32) {
-        let Some((start_mouse_y, start_scroll_y)) = self.drag else {
+        let Some((start_mouse_y, start_scroll_y)) = self.drag.get() else {
             return;
         };
         let Some((max_offset, travel, _, _)) = self.geometry() else {
@@ -116,10 +121,10 @@ impl ScrollbarState {
         if let Some(list) = &self.list {
             list.scrollbar_drag_started();
         }
-        self.drag = Some((mouse_y, current));
+        self.drag.set(Some((mouse_y, current)));
     }
 
-    pub(crate) fn end_thumb_drag(&mut self) -> bool {
+    pub(crate) fn end_thumb_drag(&self) -> bool {
         let was_dragging = self.drag.take().is_some();
         if was_dragging && let Some(list) = &self.list {
             list.scrollbar_drag_ended();
@@ -343,8 +348,28 @@ pub fn vertical_scrollbar<V: 'static>(
                                 cx.notify(entity_id);
                             }
                         });
+                        // The container hears nothing of the mouse outside the window or over what
+                        // covers it, so the bar follows and lets go by itself.
+                        let held = state.clone();
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                            if phase.capture() && held.is_dragging() {
+                                if event.pressed_button == Some(MouseButton::Left) {
+                                    held.drag_to(f32::from(event.position.y));
+                                } else {
+                                    held.end_thumb_drag();
+                                }
+                                cx.notify(entity_id);
+                            }
+                        });
                         let visibility = state.visibility.clone();
                         window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                            if phase.capture() && state.is_dragging() {
+                                // After the container, which may still ask whether it was held.
+                                let state = state.clone();
+                                cx.defer(move |_| {
+                                    state.end_thumb_drag();
+                                });
+                            }
                             if phase.capture() && visibility.borrow().dragging {
                                 visibility.borrow_mut().dragging = false;
                                 reveal(&visibility, entity_id, cx);

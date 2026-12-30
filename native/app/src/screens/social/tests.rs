@@ -588,3 +588,43 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
         assert_eq!(window.shows("member-seal"), seen);
     }
 }
+
+#[gpui::test]
+fn the_scrollbar_lets_go_over_the_label_and_outside_the_window(cx: &mut TestAppContext) {
+    let mut window = window("library-scrollbar", cx);
+    window.shell.update(window.cx, |shell, cx| {
+        shell.games = (0..60).map(|i| made_up::game(&format!("Game {i}"))).collect();
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    let left = gpui::MouseButton::Left;
+    let bar = window.cx.debug_bounds("library-scrollbar").unwrap();
+    let thumb = gpui::point(bar.center().x, bar.top() + px(30.));
+    let label = window.cx.debug_bounds("social").unwrap().center();
+    let outside = gpui::point(px(1400.), px(500.));
+    for end in [label, outside] {
+        let held = |window: &mut Window| {
+            window.shell.read_with(window.cx, |s, _| s.library_runtime.scrollbar.is_dragging())
+        };
+        window.shell.update(window.cx, |s, cx| {
+            s.library_runtime.scrollbar.scroll.set_offset(gpui::point(px(0.), px(0.)));
+            cx.notify();
+        });
+        window.cx.run_until_parked();
+        window.cx.simulate_mouse_move(thumb, None, Default::default());
+        window.cx.run_until_parked();
+        window.cx.simulate_mouse_down(thumb, left, Default::default());
+        window.cx.run_until_parked();
+        assert!(held(&mut window));
+        window.cx.simulate_mouse_move(end, left, Default::default());
+        window.cx.run_until_parked();
+        let offset = |window: &mut Window| {
+            window.shell.read_with(window.cx, |s, _| s.library_runtime.scrollbar.scroll.offset().y)
+        };
+        assert!(offset(&mut window) < px(-100.), "it follows the mouse there");
+        window.cx.simulate_mouse_up(end, left, Default::default());
+        window.cx.run_until_parked();
+        assert!(!held(&mut window));
+        assert!(window.shows("social"), "the label was not pressed");
+    }
+}

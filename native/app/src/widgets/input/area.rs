@@ -104,14 +104,6 @@ impl TextInput {
         div()
             .relative()
             .w_full()
-            .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
-                if s.roll.drag.is_some() {
-                    s.roll.drag_to(f32::from(event.position.y));
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, _| s.roll.drag = None))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|s, _, _, _| s.roll.drag = None))
             .child(
                 div()
                     .id("text-area")

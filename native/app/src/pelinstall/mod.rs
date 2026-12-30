@@ -389,7 +389,7 @@ impl Render for Assistant {
             }))
             .on_mouse_move(cx.listener(|assistant, event: &MouseMoveEvent, _, cx| {
                 for scroll in &assistant.scrolls {
-                    if scroll.drag.is_some() {
+                    if scroll.is_dragging() {
                         scroll.drag_to(f32::from(event.position.y));
                         cx.notify();
                     }

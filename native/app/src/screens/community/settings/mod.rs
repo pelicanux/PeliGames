@@ -1034,7 +1034,7 @@ impl Shell {
                         )
                         .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
                             if let Some(m) = s.community.settings.settings_modal.as_mut() {
-                                if m.scroll.drag.is_some() {
+                                if m.scroll.is_dragging() {
                                     m.scroll.drag_to(f32::from(e.position.y));
                                     cx.notify();
                                 }
@@ -1044,7 +1044,7 @@ impl Shell {
                             MouseButton::Left,
                             cx.listener(|s, _, _, cx| {
                                 if let Some(m) = s.community.settings.settings_modal.as_mut() {
-                                    m.scroll.drag = None;
+                                    m.scroll.end_thumb_drag();
                                     cx.notify();
                                 }
                             }),

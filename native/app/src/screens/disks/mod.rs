@@ -344,7 +344,7 @@ impl Shell {
             .update(cx, |input, cx| input.clear(cx));
 
         self.disks.editor_scrollbar.scroll.set_offset(point(px(0.), px(0.)));
-        self.disks.editor_scrollbar.drag = None;
+        self.disks.editor_scrollbar.end_thumb_drag();
         self.disks.editor_active_scrollbar = false;
         self.disks.editor = Some(EditorState {
             volume,

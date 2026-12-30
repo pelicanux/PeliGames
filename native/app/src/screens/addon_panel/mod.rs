@@ -810,7 +810,7 @@ impl Render for Panel {
                 }
                 let mut dragged = false;
                 for state in s.scrolls.values() {
-                    if state.drag.is_some() {
+                    if state.is_dragging() {
                         state.drag_to(f32::from(event.position.y));
                         dragged = true;
                     }
