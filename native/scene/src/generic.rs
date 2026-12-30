@@ -1,5 +1,5 @@
-//! The pictures of the games that have none: a cartridge with a band of some color, always the same
-//! one for the same game, and a shelf where it is in the light. The name goes over its label.
+//! The pictures of the games that have none: a cartridge with a band of some color, always the
+//! same one for the same game, and a shelf where it is in the light. The name goes over its label.
 use image::{ImageFormat, ImageResult, RgbaImage};
 
 /// It takes the place of the address of a picture, so that it is drawn as any other.
