@@ -31,6 +31,9 @@ impl AccentTones {
         if theme == InterfaceTheme::PixelValley {
             return Self { soft: 0xffdb94, button: 0xe39a35, foreground: 0x2b1a10 };
         }
+        if theme == InterfaceTheme::SixteenBits {
+            return Self { soft: 0x4a3a86, button: 0x5b4a9c, foreground: 0xffffff };
+        }
         if theme == InterfaceTheme::Cartridge {
             return Self { soft: 0xffb08a, button: 0xf2703f, foreground: 0x24100a };
         }

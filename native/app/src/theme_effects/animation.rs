@@ -3,6 +3,7 @@ use gpui::*;
 use peligames_desktop::interface::InterfaceTheme;
 use peligames_scene::{
     digital_rain::{self, DigitalRain, Glyph},
+    game_pad::{self, GamePad},
     neon_wave::{self, NeonWave},
     pixel_valley::{self, PixelValley},
     retro_stripes::{self, RetroStripes},
@@ -14,6 +15,7 @@ pub(super) enum Animation {
     Wave(NeonWave),
     Valley(PixelValley),
     Stripes(RetroStripes),
+    Pad(GamePad),
 }
 
 /// Everything one frame depends on besides the previous one.
@@ -76,6 +78,15 @@ impl Frame {
                 }
                 _ => RetroStripes::new(width, height),
             })),
+            InterfaceTheme::SixteenBits => Some(Animation::Pad(match previous {
+                Some(Animation::Pad(mut pad)) if pad.size() == (width, height) => {
+                    if !self.still {
+                        pad.step(self.elapsed.as_secs_f32().min(1.));
+                    }
+                    pad
+                }
+                _ => GamePad::new(width, height),
+            })),
         }
     }
 }
@@ -87,6 +98,7 @@ impl Animation {
             Self::Wave(wave) => wave.size(),
             Self::Valley(valley) => valley.size(),
             Self::Stripes(stripes) => stripes.size(),
+            Self::Pad(pad) => pad.size(),
         }
     }
 
@@ -96,6 +108,7 @@ impl Animation {
             Self::Wave(wave) => wave.pixels(),
             Self::Valley(valley) => valley.pixels(),
             Self::Stripes(stripes) => stripes.pixels(),
+            Self::Pad(pad) => pad.pixels(),
         }
     }
 }
@@ -107,6 +120,7 @@ pub(super) fn image_size(theme: InterfaceTheme, (width, height): (f32, f32)) -> 
         InterfaceTheme::NeonWave => Some(NeonWave::size_for(width, height)),
         InterfaceTheme::PixelValley => Some(PixelValley::size_for(width, height)),
         InterfaceTheme::Cartridge => Some(RetroStripes::size_for(width, height)),
+        InterfaceTheme::SixteenBits => Some(GamePad::size_for(width, height)),
     }
 }
 
@@ -115,6 +129,7 @@ pub(super) fn interval(theme: InterfaceTheme) -> Duration {
         InterfaceTheme::NeonWave => neon_wave::FRAME,
         InterfaceTheme::PixelValley => pixel_valley::FRAME,
         InterfaceTheme::Cartridge => retro_stripes::FRAME,
+        InterfaceTheme::SixteenBits => game_pad::FRAME,
         InterfaceTheme::Hackerman | InterfaceTheme::Standard => digital_rain::TICK,
     }
 }
@@ -196,5 +211,20 @@ mod tests {
         let wave = frame(InterfaceTheme::NeonWave, (400., 200.), false).draw(resized);
         assert!(matches!(wave, Some(Animation::Wave(_))));
         assert!(frame(InterfaceTheme::Standard, (400., 200.), false).draw(wave).is_none());
+    }
+
+    #[core::prelude::v1::test]
+    fn the_pad_is_still_for_a_while_before_its_buttons_go_down() {
+        let pad = frame(InterfaceTheme::SixteenBits, (300., 200.), false);
+        let first = pad.draw(None).unwrap();
+        let pixels = first.pixels().to_vec();
+        let drawn = pad.draw(Some(first)).unwrap();
+        assert_eq!(pixels, drawn.pixels());
+        let mut before = Some(drawn);
+        let moved = (0..60).any(|_| {
+            before = pad.draw(before.take());
+            before.as_ref().unwrap().pixels() != pixels
+        });
+        assert!(moved);
     }
 }

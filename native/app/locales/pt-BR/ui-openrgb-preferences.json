@@ -22,5 +22,6 @@
   "hackerman_keeps_its_green_palette_sync_applies_to_standard_and_neon_wave": "Hackerman mantém a paleta verde. A sincronização é aplicada no Padrão e no Neon Wave.",
   "in_openrgb_enable_sdk_server_start_server_default_port_6742_works_with_rpm_deb_appimage_": "No OpenRGB, ative SDK Server → Start Server (porta padrão 6742). Funciona com RPM, DEB, AppImage e Flatpak. Apenas lê as cores; não modifica seus LEDs. Efeitos do hardware podem não informar a cor em tempo real.",
   "pixel_valley_keeps_its_wood_colors_sync_applies_to_standard_and_neon_wave": "O Vale Pixel mantém as cores de madeira. A sincronização é aplicada no Padrão e no Neon Wave.",
-  "cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave": "O Cartucho mantém as cores das faixas. A sincronização é aplicada no Padrão e no Neon Wave."
+  "cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave": "O Cartucho mantém as cores das faixas. A sincronização é aplicada no Padrão e no Neon Wave.",
+  "sixteen_bits_keeps_its_gray_and_purple_sync_applies_to_standard_and_neon_wave": "O 16 Bits mantém o cinza e o roxo. A sincronização é aplicada no Padrão e no Neon Wave."
 }

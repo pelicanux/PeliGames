@@ -35,17 +35,15 @@ pub struct Theme(pub Palette);
 impl Global for Theme {}
 impl Palette {
     pub fn from_preferences(p: &Preferences, led: Option<[u8; 3]>) -> Self {
-        let appearance = if p.theme != InterfaceTheme::Standard {
-            Appearance::Dark
-        } else {
-            p.appearance
-        };
+        let appearance = p.theme.own_appearance().unwrap_or(p.appearance);
         let light = appearance == Appearance::Light;
         let mut accent = match p.theme {
             InterfaceTheme::Hackerman => 0x269b54,
             InterfaceTheme::NeonWave => Accent::Violet.color(),
             InterfaceTheme::PixelValley => 0xf0b04a,
             InterfaceTheme::Cartridge => 0xff7a4d,
+            // Darker below, as in every light theme.
+            InterfaceTheme::SixteenBits => 0x7f67d9,
             InterfaceTheme::Standard => p.accent.color(),
         };
         if light {
@@ -60,6 +58,7 @@ impl Palette {
             InterfaceTheme::NeonWave => 275.,
             InterfaceTheme::PixelValley => 35.,
             InterfaceTheme::Cartridge => 15.,
+            InterfaceTheme::SixteenBits => 252.,
             _ => match p.accent {
                 Accent::Red => 0.,
                 Accent::Orange => 35.,
@@ -165,6 +164,25 @@ impl Palette {
                     if opaque { rgb(0x1f1c27) } else { rgba(0x1f1c27e6) },
                 )
             }
+            InterfaceTheme::SixteenBits => {
+                let c_base = 0xdedbe7;
+                let c_text = 0x242036;
+                (
+                    c_text,
+                    0x4f4a63,
+                    0xe3e1ea,
+                    0xa6a2b8,
+                    0xc9c6d4,
+                    if opaque { rgb(c_base) } else { rgba(0xe6e4eed0) },
+                    if opaque {
+                        rgb(mix_rgb(c_base, c_text, 0.08))
+                    } else {
+                        rgba(0xefedf4e6)
+                    },
+                    rgba(0x6d698266),
+                    if opaque { rgb(0xd8d5e2) } else { rgba(0xd8d5e2e6) },
+                )
+            }
             InterfaceTheme::Standard => (
                 if light { 0x141724 } else { 0xf2f3f8 },
                 if light { 0x5d6378 } else { 0x9aa1b8 },
@@ -216,6 +234,7 @@ impl Palette {
                 InterfaceTheme::NeonWave => Some(rgba(0x08091838)),
                 InterfaceTheme::PixelValley => Some(rgba(0x1a100a85)),
                 InterfaceTheme::Cartridge => Some(rgba(0x17151ea6)),
+                InterfaceTheme::SixteenBits => Some(rgba(0xd3d0de8c)),
                 InterfaceTheme::Standard => None,
             },
             tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
@@ -230,6 +249,7 @@ impl Palette {
             InterfaceTheme::NeonWave => (0xf9ddf6, 0x7fe5ed),
             InterfaceTheme::PixelValley => (0xfff1d6, 0xffd27a),
             InterfaceTheme::Cartridge => (0xfff3dc, 0xf6c84a),
+            InterfaceTheme::SixteenBits => (0x2a2640, 0x5b4a9c),
             InterfaceTheme::Standard => {
                 if self.light {
                     (0x1e293b, 0x3e4e63)

@@ -11,6 +11,12 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{dock::Position, sidebar::Mode};
+/// What is behind an item, with the colors of the texts over it when it has its own.
+pub(crate) struct Cover {
+    pub drawing: Div,
+    pub ink: Option<[Hsla; 2]>,
+}
+
 impl Shell {
     /// The time that `nav_motion` is asked with.
     pub(crate) fn motion_time(&self) -> f64 {
@@ -76,7 +82,7 @@ impl Shell {
         label: String,
         hint: String,
         badge: usize,
-        cover: Option<Div>,
+        cover: Option<Cover>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let hint_key = format!("{target:?}");
@@ -96,12 +102,16 @@ impl Shell {
         );
         let (ink, underline) =
             self.dock_highlight(&hint_key, self.nav_hover == Some(target), selected, cx);
+        let colors = palette(cx);
+        // The texts of a light theme are not read over a drawing, which is dark.
+        let over = cover.as_ref().and_then(|cover| cover.ink).filter(|_| colors.light);
+        let [ink, second] = over.unwrap_or([ink, rgb(colors.muted).into()]);
         div()
             .id(SharedString::from(format!("nav-{target:?}")))
             .track_focus(&self.nav_focus[&target])
             .tab_index(0)
             .relative()
-            .children(cover)
+            .children(cover.map(|cover| cover.drawing))
             .child(crate::widgets::hint::anchor(hint_anchor))
             .when(horizontal, |d| {
                 d.w(px(46.)).h(px(BOTTOM_DOCK_ITEM_HEIGHT)).justify_center()
@@ -164,7 +174,7 @@ impl Shell {
                                 .text_size(px(12.))
                                 .line_height(px(17.))
                                 .mt(px(1.))
-                                .text_color(rgb(palette(cx).muted))
+                                .text_color(second)
                                 .child(crate::widgets::nav_subtitle::subtitle(
                                     hint,
                                     self.nav_hover == Some(target),

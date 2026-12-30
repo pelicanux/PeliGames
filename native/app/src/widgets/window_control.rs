@@ -52,12 +52,18 @@ impl Finish {
                     press,
                 })
             }
-            InterfaceTheme::PixelValley | InterfaceTheme::Cartridge => {
+            InterfaceTheme::PixelValley
+            | InterfaceTheme::Cartridge
+            | InterfaceTheme::SixteenBits => {
                 let close = id == "close";
-                let ([rest, hot], edge, shade) = if theme == InterfaceTheme::PixelValley {
-                    ([0x6b4529, if close { 0xc4513a } else { 0xb9824a }], 0x3b2418, 0x1a0f08)
-                } else {
-                    ([0x4a4658, if close { 0xe2504f } else { 0x3f7fe0 }], 0x17151e, 0x0c0a12)
+                let ([rest, hot], edge, shade) = match theme {
+                    InterfaceTheme::PixelValley => {
+                        ([0x6b4529, if close { 0xc4513a } else { 0xb9824a }], 0x3b2418, 0x1a0f08)
+                    }
+                    InterfaceTheme::SixteenBits => {
+                        ([0x6d6982, if close { 0xb8405a } else { 0x5b4a9c }], 0x4a4662, 0x8f8ba2)
+                    }
+                    _ => ([0x4a4658, if close { 0xe2504f } else { 0x3f7fe0 }], 0x17151e, 0x0c0a12),
                 };
                 Some(Self {
                     theme,
@@ -127,7 +133,8 @@ impl Finish {
                             InterfaceTheme::Hackerman => paint_terminal(bounds, window),
                             InterfaceTheme::Standard
                             | InterfaceTheme::PixelValley
-                            | InterfaceTheme::Cartridge => {}
+                            | InterfaceTheme::Cartridge
+                            | InterfaceTheme::SixteenBits => {}
                         }
                     },
                 )
@@ -209,6 +216,7 @@ mod tests {
             InterfaceTheme::NeonWave,
             InterfaceTheme::PixelValley,
             InterfaceTheme::Cartridge,
+            InterfaceTheme::SixteenBits,
         ] {
             let button = Finish::new(theme, "close", 1., true).unwrap();
             assert_eq!((button.lift, button.press), (0., 0.));

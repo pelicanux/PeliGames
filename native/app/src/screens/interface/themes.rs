@@ -60,6 +60,11 @@ impl Shell {
                             InterfaceTheme::Cartridge,
                             "colored_bands_and_plastic_of_the_old_cartridges",
                         ),
+                        (
+                            "sixteen-bits",
+                            InterfaceTheme::SixteenBits,
+                            "light_gray_and_purple_of_the_consoles_of_the_nineties",
+                        ),
                     ]
                     .map(|(id, theme, hint)| {
                         let locked = theme != InterfaceTheme::Standard && !entitled;
@@ -173,6 +178,7 @@ impl Shell {
             InterfaceTheme::NeonWave => "Neon Wave".into(),
             InterfaceTheme::PixelValley => self.interface_text("pixel_valley"),
             InterfaceTheme::Cartridge => self.interface_text("cartridge"),
+            InterfaceTheme::SixteenBits => "16 Bits".into(),
         }
     }
 

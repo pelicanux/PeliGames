@@ -142,6 +142,9 @@ impl Shell {
                 InterfaceTheme::Cartridge => {
                     Some("cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave")
                 }
+                InterfaceTheme::SixteenBits => Some(
+                    "sixteen_bits_keeps_its_gray_and_purple_sync_applies_to_standard_and_neon_wave",
+                ),
                 InterfaceTheme::Standard | InterfaceTheme::NeonWave => None,
             };
             if let Some(note) = fixed {

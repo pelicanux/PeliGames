@@ -9,11 +9,20 @@ pub enum InterfaceTheme {
     NeonWave,
     PixelValley,
     Cartridge,
+    SixteenBits,
 }
 impl InterfaceTheme {
     /// Themes with their own colors, which the synced lights do not change.
     pub fn has_fixed_colors(self) -> bool {
-        matches!(self, Self::Hackerman | Self::PixelValley | Self::Cartridge)
+        matches!(self, Self::Hackerman | Self::PixelValley | Self::Cartridge | Self::SixteenBits)
+    }
+    /// Whether the theme is light, when it does not leave the choice to the person.
+    pub fn own_appearance(self) -> Option<Appearance> {
+        match self {
+            Self::Standard => None,
+            Self::SixteenBits => Some(Appearance::Light),
+            _ => Some(Appearance::Dark),
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

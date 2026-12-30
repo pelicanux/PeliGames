@@ -3,7 +3,7 @@
 use super::{artwork::artwork, palette, typography};
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
-use peligames_scene::{pixel_valley::PixelValley, retro_stripes::RetroStripes};
+use peligames_scene::{game_pad::GamePad, pixel_valley::PixelValley, retro_stripes::RetroStripes};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 /// How many sizes of a theme are kept, as it may be shown in more than one place.
 const SIZES: usize = 3;
@@ -26,6 +26,9 @@ fn render(key: Key) -> Arc<RenderImage> {
     if theme == "cartridge" {
         let stripes = RetroStripes::new(w, h);
         return picture(w, h, stripes.pixels().to_vec());
+    }
+    if theme == "sixteen-bits" {
+        return picture(w, h, GamePad::new(w, h).pixels().to_vec());
     }
     let mut pixels = image::RgbaImage::new(w, h);
     for (x, y, pixel) in pixels.enumerate_pixels_mut() {
@@ -98,6 +101,7 @@ impl Samples {
             InterfaceTheme::NeonWave => "neon-wave",
             InterfaceTheme::PixelValley => "pixel-valley",
             InterfaceTheme::Cartridge => "cartridge",
+            InterfaceTheme::SixteenBits => "sixteen-bits",
         };
         self.layer(id).into_any_element()
     }
@@ -147,7 +151,9 @@ impl Samples {
                             .child("♫"),
                     )
             }
-            InterfaceTheme::PixelValley | InterfaceTheme::Cartridge => face,
+            InterfaceTheme::PixelValley
+            | InterfaceTheme::Cartridge
+            | InterfaceTheme::SixteenBits => face,
         }
     }
 

@@ -63,14 +63,15 @@ fn card(cx: &App) -> Div {
             palette(cx).card
         })
 }
-fn badge(_cx: &App, text: String) -> Div {
+fn badge(cx: &App, text: String) -> Div {
+    let ink = rgb(if palette(cx).light { 0x1c7350 } else { 0x84c8ac });
     div()
         .px(px(7.))
         .py(px(3.))
         .rounded(px(6.))
         .border_1()
-        .border_color(rgba(0x84c8ac2e))
-        .text_color(rgb(0x84c8ac))
+        .border_color(Hsla::from(ink).opacity(0.18))
+        .text_color(ink)
         .text_size(px(12.))
         .child(text)
 }
@@ -217,9 +218,9 @@ impl Shell {
                             .text_size(px(13. * scale))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(if tab == self.interface_tab {
-                                0xf2f6ff
+                                palette(cx).text
                             } else {
-                                0xa9b1c1
+                                palette(cx).muted
                             }))
                             .cursor_pointer()
                             .hover(|s| s.bg(Hsla::from(rgb(palette(cx).accent)).opacity(0.07)))

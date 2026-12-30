@@ -274,6 +274,7 @@ fn themes_change_the_finish_of_the_library_and_not_its_layout(cx: &mut TestAppCo
         InterfaceTheme::NeonWave,
         InterfaceTheme::PixelValley,
         InterfaceTheme::Cartridge,
+        InterfaceTheme::SixteenBits,
     ] {
         view.update(cx, |shell, cx| {
             shell.preferences.interface.theme = theme;

@@ -1,7 +1,9 @@
 //! Independent cover rendering. GUI types and application services stay outside.
 pub mod digital_rain;
+pub mod game_pad;
 mod generic;
 pub mod neon_wave;
+mod paint;
 pub mod pixel_valley;
 mod renderer;
 pub mod retro_stripes;

@@ -22,5 +22,6 @@
   "hackerman_keeps_its_green_palette_sync_applies_to_standard_and_neon_wave": "Hackerman keeps its green palette. Sync applies to Standard and Neon Wave.",
   "in_openrgb_enable_sdk_server_start_server_default_port_6742_works_with_rpm_deb_appimage_": "In OpenRGB, enable SDK Server → Start Server (default port 6742). Works with RPM, DEB, AppImage and Flatpak. Reads colors only; never changes LEDs. Hardware effects may not report live colors.",
   "pixel_valley_keeps_its_wood_colors_sync_applies_to_standard_and_neon_wave": "Pixel Valley keeps its wood colors. Sync applies to Standard and Neon Wave.",
-  "cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave": "Cartridge keeps the colors of its bands. Sync applies to Standard and Neon Wave."
+  "cartridge_keeps_its_colored_bands_sync_applies_to_standard_and_neon_wave": "Cartridge keeps the colors of its bands. Sync applies to Standard and Neon Wave.",
+  "sixteen_bits_keeps_its_gray_and_purple_sync_applies_to_standard_and_neon_wave": "16 Bits keeps its gray and purple. Sync applies to Standard and Neon Wave."
 }

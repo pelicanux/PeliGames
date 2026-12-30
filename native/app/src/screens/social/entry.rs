@@ -1,6 +1,9 @@
 //! The community in the sidebar: the picture of the person and how many people are around.
 use super::*;
-use crate::{screens::community::crt::presence_color, widgets::member_card};
+use crate::{
+    screens::{community::crt::presence_color, sidebar::Cover},
+    widgets::member_card,
+};
 use peligames_desktop::matrix::{MatrixPresence, ROOM};
 
 /// The drawing of the community until there is an account.
@@ -78,7 +81,7 @@ impl Shell {
 
     /// What is behind the community while its text is seen: the backdrop of the card of the person,
     /// or a light one of its own. Without the text it is only an icon among the others.
-    pub(crate) fn community_cover(&self, horizontal: bool, cx: &App) -> Option<Div> {
+    pub(crate) fn community_cover(&self, horizontal: bool, cx: &App) -> Option<Cover> {
         let text = self.community_text(horizontal);
         if text <= 0. {
             return None;
@@ -92,7 +95,8 @@ impl Shell {
             div().absolute().inset_0().fade_edges(across, along).child(light)
         });
         // It appears from behind the photo, and not all at once at the edge of it.
-        Some(cover.left(px(24.)).opacity(text))
+        let drawing = cover.left(px(24.)).opacity(text);
+        Some(Cover { drawing, ink: member_card::ink(backdrop) })
     }
 
     /// What the community has over the item that any destination of the sidebar has.

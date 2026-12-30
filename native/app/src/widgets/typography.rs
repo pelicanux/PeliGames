@@ -9,7 +9,7 @@ use peligames_desktop::interface::InterfaceTheme;
 
 pub const BODY: &str = "Inter Web";
 pub const CODE: &str = "Noto Sans Mono";
-/// The brand, all text of the Hackerman and Pixel Valley themes and the titles of Cartridge.
+/// The brand, all text of the Hackerman and Pixel Valley themes and the titles of Cartridge and 16 Bits.
 pub const RETRO: &str = "Jersey 10";
 /// The titles of the Neon Wave theme.
 pub const WAVE: &str = "Oxanium";
@@ -32,7 +32,7 @@ pub fn follow(colors: &Palette, cx: &mut App) {
         InterfaceTheme::NeonWave => Some(TypefaceOverride::new(move |requested, size| {
             wave(requested, f32::from(size) / scale).map(|font| (font, size))
         })),
-        InterfaceTheme::Cartridge => Some(TypefaceOverride::new(move |requested, size| {
+        InterfaceTheme::Cartridge | InterfaceTheme::SixteenBits => Some(TypefaceOverride::new(move |requested, size| {
             label(requested, f32::from(size) / scale).map(|font| (font, size * LABEL))
         })),
     };

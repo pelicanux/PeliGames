@@ -1,7 +1,7 @@
 //! The pieces that the parts of the panel share.
 use super::*;
 use crate::{
-    screens::community::{media::avatar_tile, moving::Moving},
+    screens::community::{crt, media::avatar_tile, moving::Moving},
     widgets::{
         hint, member_card,
         progress_outline::{Progress, progress_outline},
@@ -37,6 +37,22 @@ impl Look {
             muted: of(colors.muted),
             surface: of(colors.surface),
             border: of(colors.border),
+        }
+    }
+
+    /// For what is over the screen of the chat, which is dark even in a light theme.
+    pub fn over_chat(scale: f32, cx: &App) -> Self {
+        let look = Self::of(scale, cx);
+        if !palette(cx).light {
+            return look;
+        }
+        let of = |color| Hsla::from(rgb(color));
+        Self {
+            accent: of(crt::CRT_GREEN),
+            muted: of(crt::CRT_MUTED),
+            surface: of(crt::CRT_STATUS_BG),
+            border: of(crt::CRT_STATUS_BORDER),
+            ..look
         }
     }
 

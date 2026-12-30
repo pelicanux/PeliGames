@@ -130,6 +130,8 @@ fn notice(cx: &App) -> impl IntoElement + use<> {
             "PIXEL VALLEY / GOOD MORNING, FARMER!"
         } else if colors.theme == InterfaceTheme::Cartridge {
             "CARTRIDGE / PRESS START"
+        } else if colors.theme == InterfaceTheme::SixteenBits {
+            "16 BITS / PLAYER 1 READY"
         } else if hackerman {
             "HACKERMAN / SYSTEM THEME LOADING_"
         } else {

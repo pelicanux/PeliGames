@@ -1,14 +1,12 @@
 //! The back of the Cartridge theme: five bands of the colors of the old consoles, that bend over a
 //! dark plastic with the ridges where a cartridge is held. A light runs along each band.
+use crate::paint::{self, Color, mix};
 
 pub const FRAME: std::time::Duration = std::time::Duration::from_millis(100);
 /// The colors of the bands, from the top.
 pub const COLORS: [u32; 5] = [0xe2504f, 0xf2902c, 0xf6c84a, 0x2cb8a0, 0x3f7fe0];
 
-/// A pixel of the image covers this much of the window.
-const PIXEL: f32 = 1.5;
-const LARGEST: f32 = 1440.;
-const PLASTIC: [[f32; 3]; 2] = [[44., 41., 54.], [23., 21., 30.]];
+const PLASTIC: [Color; 2] = [[44., 41., 54.], [23., 21., 30.]];
 // The sizes are in hundredths of the height.
 const BAND: f32 = 5.;
 const GAP: f32 = 0.9;
@@ -25,7 +23,7 @@ struct Lit {
     /// How far it is along the band.
     along: f32,
     cover: f32,
-    color: [f32; 3],
+    color: Color,
 }
 
 pub struct RetroStripes {
@@ -41,17 +39,8 @@ fn smooth_max(a: f32, b: f32, bend: f32) -> f32 {
     a.max(b) + near * near * near * bend / 6.
 }
 
-fn mix(from: [f32; 3], to: [f32; 3], amount: f32) -> [f32; 3] {
-    std::array::from_fn(|i| from[i] + (to[i] - from[i]) * amount)
-}
-
-fn channels(color: u32) -> [f32; 3] {
-    let [_, red, green, blue] = color.to_be_bytes();
-    [red, green, blue].map(f32::from)
-}
-
 /// The dark plastic, with the ridges at the end of the top.
-fn plastic(x: f32, y: f32, width: f32, height: f32) -> [f32; 3] {
+fn plastic(x: f32, y: f32, width: f32, height: f32) -> Color {
     let unit = height / 100.;
     let ridge = match (y / unit).rem_euclid(5.) {
         light if light < 0.5 => 14.,
@@ -65,10 +54,7 @@ fn plastic(x: f32, y: f32, width: f32, height: f32) -> [f32; 3] {
 impl RetroStripes {
     /// Image size for a window.
     pub fn size_for(width: f32, height: f32) -> (u32, u32) {
-        let (width, height) = (width.max(1.), height.max(1.));
-        let scale = (1. / PIXEL).min(LARGEST / width.max(height));
-        let side = |length: f32| (length * scale).ceil().max(1.) as u32;
-        (side(width), side(height))
+        paint::size_for(width, height)
     }
 
     /// `width` and `height` come from `size_for`.
@@ -84,15 +70,14 @@ impl RetroStripes {
             let x = (index % width as usize) as f32 + 0.5;
             let y = (index / width as usize) as f32 + 0.5;
             let color = stripes.paint(index, x, y, wide, high);
-            let [red, green, blue] = color.map(|value| value.clamp(0., 255.) as u8);
-            stripes.pixels.extend([blue, green, red, 255]);
+            stripes.pixels.extend(paint::pixel(color));
         }
         stripes.step(0.);
         stripes
     }
 
     /// The color of a pixel without the lights, which is kept when it is of a band.
-    fn paint(&mut self, at: usize, x: f32, y: f32, width: f32, height: f32) -> [f32; 3] {
+    fn paint(&mut self, at: usize, x: f32, y: f32, width: f32, height: f32) -> Color {
         let unit = height / 100.;
         let slope = (y - LEFT_TOP * unit + x - width * 0.3) / 2_f32.sqrt();
         let bend = BEND * unit;
@@ -107,7 +92,7 @@ impl RetroStripes {
             let inside = down - index as f32 * (band + gap);
             let cover = (inside + 0.5).clamp(0., 1.) * (band - inside + 0.5).clamp(0., 1.);
             if cover > 0. {
-                let color = channels(color).map(|value| value * (1.06 - 0.2 * inside / band));
+                let color = paint::color(color).map(|value| value * (1.06 - 0.2 * inside / band));
                 let along = (x - 0.5 * y) / unit;
                 let color = mix(below, color, cover);
                 self.lit.push(Lit { at, band: index, along, cover, color });
@@ -136,9 +121,8 @@ impl RetroStripes {
         for lit in &self.lit {
             let far = (lit.along - lights[lit.band]) / LIGHT;
             let light = 0.5 * (-far * far).exp() * lit.cover;
-            let [red, green, blue] =
-                mix(lit.color, [255.; 3], light).map(|value| value.clamp(0., 255.) as u8);
-            self.pixels[lit.at * 4..lit.at * 4 + 3].copy_from_slice(&[blue, green, red]);
+            let color = paint::pixel(mix(lit.color, [255.; 3], light));
+            self.pixels[lit.at * 4..lit.at * 4 + 4].copy_from_slice(&color);
         }
     }
 }
