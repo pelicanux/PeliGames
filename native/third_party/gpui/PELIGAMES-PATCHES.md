@@ -155,8 +155,8 @@ round as the given size, for a theme with square shapes. It applies to the backg
 border, shadow, blur, clip and images of an element. What is painted directly on the
 window, as in a `canvas`, keeps its own corners unless it asks `Window::limit_corner`.
 
-## Ellipsis of a text measured before its width is known
+## Ellipsis for the final width of a text
 
-A text with `truncate` that was first measured without a limit kept that measure when its
-container turned out to be narrower, and was cut without an ellipsis. `TextLayout::layout`
-now measures it again when it does not fit.
+A text with `truncate` was cut for the first width it was measured with, which may be
+none at all or almost zero. It is now cut again in `prepaint` for the width it got.
+Measuring, and so the size of the elements, stays as it was.

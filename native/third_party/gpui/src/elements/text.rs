@@ -1,8 +1,8 @@
 use crate::{
-    ActiveTooltip, AnyView, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId,
+    ActiveTooltip, AnyView, App, Bounds, DispatchPhase, Element, ElementId, Font, GlobalElementId,
     HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, TextOverflow,
-    TextRun, TextStyle, TooltipId, WhiteSpace, Window, WrappedLine, WrappedLineLayout,
+    TextRun, TextStyle, TooltipId, WhiteSpace, Window, WrappedLine, WrappedLineLayout, px,
     register_tooltip_mouse_handlers, set_tooltip_on_window,
 };
 use anyhow::Context as _;
@@ -46,10 +46,10 @@ impl Element for &'static str {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         text_layout: &mut Self::RequestLayoutState,
-        _window: &mut Window,
-        _cx: &mut App,
+        window: &mut Window,
+        cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self)
+        text_layout.prepaint(bounds, self, window, cx)
     }
 
     fn paint(
@@ -112,10 +112,10 @@ impl Element for SharedString {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         text_layout: &mut Self::RequestLayoutState,
-        _window: &mut Window,
-        _cx: &mut App,
+        window: &mut Window,
+        cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self.as_ref())
+        text_layout.prepaint(bounds, self.as_ref(), window, cx)
     }
 
     fn paint(
@@ -279,10 +279,10 @@ impl Element for StyledText {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut Self::RequestLayoutState,
-        _window: &mut Window,
-        _cx: &mut App,
+        window: &mut Window,
+        cx: &mut App,
     ) {
-        self.layout.prepaint(bounds, &self.text)
+        self.layout.prepaint(bounds, &self.text, window, cx)
     }
 
     fn paint(
@@ -318,6 +318,45 @@ struct TextLayoutInner {
     wrap_width: Option<Pixels>,
     size: Option<Size<Pixels>>,
     bounds: Option<Bounds<Pixels>>,
+    ellipsis: Option<Ellipsis>,
+}
+
+/// What a text in a single line needs to be cut again when its width is known.
+struct Ellipsis {
+    text: SharedString,
+    runs: Vec<TextRun>,
+    font: Font,
+    font_size: Pixels,
+    suffix: SharedString,
+}
+
+impl TextLayoutInner {
+    /// Cuts the text for the width it got. The one it was measured with may be another.
+    fn fit(&mut self, width: Pixels, window: &mut Window, cx: &mut App) {
+        let (Some(ellipsis), Some(size)) = (&self.ellipsis, self.size) else {
+            return;
+        };
+        let cut = self.len != ellipsis.text.len();
+        let too_wide = size.width > width + px(1.);
+        let too_short = cut && size.width + px(1.) < width;
+        if !too_wide && !too_short {
+            return;
+        }
+        let mut runs = ellipsis.runs.clone();
+        let text = cx
+            .text_system()
+            .line_wrapper(ellipsis.font.clone(), ellipsis.font_size)
+            .truncate_line(ellipsis.text.clone(), width, &ellipsis.suffix, &mut runs);
+        let len = text.len();
+        if let Some(lines) = window
+            .text_system()
+            .shape_text(text, ellipsis.font_size, &runs, None, None)
+            .log_err()
+        {
+            self.lines = lines;
+            self.len = len;
+        }
+    }
 }
 
 impl TextLayout {
@@ -339,6 +378,7 @@ impl TextLayout {
         } else {
             vec![text_style.to_run(text.len())]
         };
+        let whole_runs = runs.clone();
 
         window.request_measured_layout(Default::default(), {
             let element_state = self.clone();
@@ -373,15 +413,12 @@ impl TextLayout {
                 if let Some(text_layout) = element_state.0.borrow().as_ref()
                     && text_layout.size.is_some()
                     && (wrap_width.is_none() || wrap_width == text_layout.wrap_width)
-                    && truncate_width.is_none_or(|width| {
-                        text_layout.size.is_some_and(|size| size.width <= width)
-                    })
                 {
                     return text_layout.size.unwrap();
                 }
 
                 let mut line_wrapper = cx.text_system().line_wrapper(text_style.font(), font_size);
-                let text = if let Some(truncate_width) = truncate_width {
+                let shown = if let Some(truncate_width) = truncate_width {
                     line_wrapper.truncate_line(
                         text.clone(),
                         truncate_width,
@@ -391,12 +428,12 @@ impl TextLayout {
                 } else {
                     text.clone()
                 };
-                let len = text.len();
+                let len = shown.len();
 
                 let Some(lines) = window
                     .text_system()
                     .shape_text(
-                        text,
+                        shown,
                         font_size,
                         &runs,
                         wrap_width,            // Wrap if we know the width.
@@ -411,6 +448,7 @@ impl TextLayout {
                         wrap_width,
                         size: Some(Size::default()),
                         bounds: None,
+                        ellipsis: None,
                     });
                     return Size::default();
                 };
@@ -422,6 +460,20 @@ impl TextLayout {
                     size.width = size.width.max(line_size.width).ceil();
                 }
 
+                let ellipsis = match &text_style.text_overflow {
+                    Some(TextOverflow::Truncate(suffix))
+                        if text_style.white_space == WhiteSpace::Nowrap && !text.contains('\n') =>
+                    {
+                        Some(Ellipsis {
+                            text: text.clone(),
+                            runs: whole_runs.clone(),
+                            font: text_style.font(),
+                            font_size,
+                            suffix: suffix.clone(),
+                        })
+                    }
+                    _ => None,
+                };
                 element_state.0.borrow_mut().replace(TextLayoutInner {
                     lines,
                     len,
@@ -429,6 +481,7 @@ impl TextLayout {
                     wrap_width,
                     size: Some(size),
                     bounds: None,
+                    ellipsis,
                 });
 
                 size
@@ -436,13 +489,14 @@ impl TextLayout {
         })
     }
 
-    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str) {
+    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str, window: &mut Window, cx: &mut App) {
         let mut element_state = self.0.borrow_mut();
         let element_state = element_state
             .as_mut()
             .with_context(|| format!("measurement has not been performed on {text}"))
             .unwrap();
         element_state.bounds = Some(bounds);
+        element_state.fit(bounds.size.width, window, cx);
     }
 
     fn paint(&self, text: &str, window: &mut Window, cx: &mut App) {

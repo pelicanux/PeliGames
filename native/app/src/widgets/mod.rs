@@ -5,6 +5,8 @@ pub mod background;
 pub mod category_rail;
 pub mod clock;
 pub mod dialog;
+#[cfg(test)]
+mod ellipsis_tests;
 pub mod facets;
 pub mod file_filter;
 pub(crate) mod focus_nav;
