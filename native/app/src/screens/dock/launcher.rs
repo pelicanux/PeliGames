@@ -1,4 +1,4 @@
-//! Searchable application grid.
+//! The panel of the shortcuts: the search, the shelf and the way to more options.
 use super::*;
 
 impl Shell {
@@ -6,7 +6,7 @@ impl Shell {
         if self.dock_edit_open() {
             self.close_dock_layer();
         } else {
-            let placeholder = self.dock_text("Buscar aplicativos…", "Search applications…");
+            let placeholder = self.dock_text("Buscar atalhos…", "Search shortcuts…");
             let query = cx.new(|cx| {
                 let mut input = TextInput::new(placeholder, cx);
                 input.compact_chrome = true;
@@ -29,103 +29,12 @@ impl Shell {
         let term = query.read(cx).content.trim().to_lowercase();
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
-        let reduce_motion = self.preferences.reduce_motion;
-        let mut tiles = div().grid().grid_cols(4).gap(px(10.)).p(px(4.));
-        let mut count = 0;
-        for app in self.dock_unpinned() {
-            let info = self.dock_app_info(app);
-            if !term.is_empty()
-                && !info.name.to_lowercase().contains(&term)
-                && !info.description.to_lowercase().contains(&term)
-            {
-                continue;
-            }
-            count += 1;
-            let target = info.target;
-            let id = format!("dock-app-{app:?}");
-            let hover = self.nav_motion.borrow_mut().sample(
-                &id,
-                self.dock.launcher_hover == Some(app),
-                self.animation_epoch.elapsed().as_secs_f64(),
-                reduce_motion,
-            );
-            // The card grows inside a fixed grid cell so nearby hover targets stay put.
-            let scale = if reduce_motion { 1. } else { hover.scale };
-            let inset = relative((1. - scale) / 2.);
-            let lit = hover.background;
-            let card = div()
-                .absolute()
-                .top(inset)
-                .right(inset)
-                .bottom(inset)
-                .left(inset)
-                .rounded(px(13. * scale))
-                .border_1()
-                .border_color(glass::tile_border(colors).blend(accent.opacity(0.72 * lit)))
-                .bg(glass::tile_fill(colors, 0.18))
-                .when(lit > 0., |card| {
-                    card.shadow(vec![glass::shadow(accent.opacity(0.18 * lit), 0., 0., 6.)])
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded(px(12. * scale))
-                                .bg(accent.opacity(0.20 * lit)),
-                        )
-                });
-            // Keep the icon's raster origin fixed while its paint transform animates.
-            let contents = div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(px(7.))
-                .px(px(4.))
-                .child(self.dock_badge(info.icon, false, 1.10, scale, lit, cx))
-                .child(
-                    div()
-                        .max_w_full()
-                        .truncate()
-                        .text_center()
-                        .h(px(18.))
-                        .line_height(px(18.))
-                        .text_size(px(12. * scale))
-                        .child(info.name),
-                );
-            let tile = div()
-                .id(SharedString::from(id.clone()))
-                .debug_selector(move || id)
-                .relative()
-                .min_w_0()
-                .h(px(75.))
-                .rounded(px(13.))
-                .border_1()
-                .border_color(transparent_black())
-                .cursor_pointer()
-                .focusable()
-                .tab_index(0)
-                .focus(|d| d.border_color(accent))
-                .child(card)
-                .child(contents)
-                .on_hover(cx.listener(move |s, over, _, cx| {
-                    if *over {
-                        s.dock.launcher_hover = Some(app);
-                    } else if s.dock.launcher_hover == Some(app) {
-                        s.dock.launcher_hover = None;
-                    }
-                    cx.notify();
-                }))
-                .on_click(cx.listener(move |s, _, _, cx| s.activate_dock_app(target, cx)));
-            tiles = tiles.child(self.dock_app_actions(tile, app, info.icon, true, cx));
-        }
-        if count == 0 {
-            tiles = div()
+        let shelf = self.dock_shelf(&term, cx).unwrap_or_else(|| {
+            div()
                 .py(px(14.))
                 .text_color(rgb(colors.muted))
-                .child(self.dock_text("Nenhum aplicativo encontrado", "No applications found"));
-        }
+                .child(self.dock_text("Nenhum atalho encontrado", "No shortcuts found"))
+        });
         let body = div()
             .flex()
             .flex_col()
@@ -155,7 +64,7 @@ impl Shell {
                     .id("dock-launcher-scroll")
                     .min_h_0()
                     .overflow_y_scroll()
-                    .child(tiles),
+                    .child(shelf),
             )
             .when(self.can_customize_dock(), |d| {
                 d.child(

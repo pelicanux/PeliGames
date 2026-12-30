@@ -9,6 +9,7 @@ mod layout;
 mod placement;
 mod reorder;
 mod settings;
+mod shelf;
 
 use crate::{
     state::Shell,
@@ -30,7 +31,9 @@ pub(crate) struct Runtime {
     moving: bool,
     pub(super) scrollbar: ScrollbarState,
     reorder: Option<reorder::Reorder>,
-    launcher_hover: Option<DockApp>,
+    launcher_hover: Option<shelf::Shelved>,
+    /// The cartridge on its way into its place, which opens then.
+    fitting: Option<shelf::Shelved>,
     button_hover: bool,
     button_started: Option<std::time::Instant>,
     menu: Option<editor::Menu>,
@@ -106,6 +109,7 @@ impl Shell {
     pub(crate) fn close_dock_layer(&mut self) {
         self.dock.launcher = None;
         self.dock.launcher_hover = None;
+        self.dock.fitting = None;
         self.close_dock_menu();
     }
 
