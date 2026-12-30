@@ -94,8 +94,6 @@ pub struct Preferences {
     pub panel_width: Option<f32>,
     /// Whether that panel shows only the friends who are online, instead of everyone.
     pub panel_friends: bool,
-    /// Where the label that opens it is on the edge of the window, from 0 at the top to 1.
-    pub tag_place: f32,
 }
 
 impl Default for Preferences {
@@ -122,7 +120,6 @@ impl Default for Preferences {
             card: None,
             panel_width: None,
             panel_friends: false,
-            tag_place: 0.5,
         }
     }
 }

@@ -374,41 +374,56 @@ fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_label_is_moved_along_the_edge_and_pulled_to_open(cx: &mut TestAppContext) {
-    let mut window = window("social-tag", cx);
-    let place = |window: &mut Window| window.cx.debug_bounds("social").expect("the label");
-    let drag = |window: &mut Window, x: f32, y: f32| {
-        let from = place(window).center();
-        let to = from + gpui::point(px(x), px(y));
-        window.cx.simulate_mouse_down(from, gpui::MouseButton::Left, Default::default());
-        window.cx.run_until_parked();
-        window.cx.simulate_mouse_move(to, gpui::MouseButton::Left, Default::default());
-        window.cx.run_until_parked();
-        window.cx.simulate_mouse_up(to, gpui::MouseButton::Left, Default::default());
-        window.cx.run_until_parked();
-    };
-    let before = place(&mut window);
-    let bar = window.cx.debug_bounds("library-scrollbar").unwrap();
-    assert!(before.right() <= bar.left() && before.right() > px(1250.), "beside the scrollbar");
-    assert!(before.top() > px(200.));
-    drag(&mut window, 0., -120.);
-    assert!(!window.shows(PANEL), "it was only moved");
-    let moved = f32::from(before.top() - place(&mut window).top());
-    assert!((moved - 120.).abs() < 1., "{moved}");
-    drag(&mut window, 0., -3000.);
-    assert!(place(&mut window).top() > px(0.));
-    let kept = window.shell.read_with(window.cx, |shell, _| shell.preferences.matrix.tag_place);
-    assert_eq!(kept, 0.);
-
+fn the_sidebar_tells_how_many_are_around_and_opens_the_panel(cx: &mut TestAppContext) {
+    let mut window = window("social-entry", cx);
+    let hint =
+        |window: &mut Window| window.shell.read_with(window.cx, |shell, _| shell.community_hint());
+    assert_eq!(hint(&mut window), "2 pessoas online", "Ana and Bruno, without the person");
     window.shell.update(window.cx, |shell, cx| {
         made_up::entitle(shell, "owner");
-        shell.preferences.dock.position = Position::Right;
+        shell.preferences.dock.position = Position::Bottom;
         cx.notify();
     });
     window.cx.run_until_parked();
-    assert!(place(&mut window).left() < px(10.), "away from the dock");
-    drag(&mut window, 80., 0.);
-    assert!(!window.shows("social") && window.shows(PANEL));
+    assert!(window.shows("social-count"), "there is no text there");
+    window.click("social");
+    assert!(window.shows(PANEL));
+    window.click("social");
+    assert!(!window.shows(PANEL));
+
+    window.shell.update(window.cx, |shell, cx| {
+        shell.community.session.user_id = None;
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    assert_eq!(hint(&mut window), "A turma do PeliGames");
+    assert!(!window.shows("social-count"));
+}
+
+#[gpui::test]
+fn a_post_is_deleted_from_its_menu(cx: &mut TestAppContext) {
+    let mut window = window("social-menu", cx);
+    window.click("social");
+    window.click("social-menu-$post0");
+    assert!(window.shows("social-report-$post0") && !window.shows("social-delete-$post0"));
+    assert!(!window.shows("social-opened"), "the post under the button was not opened");
+    window.press("escape");
+    assert!(!window.shows("social-menu") && window.shows(PANEL));
+
+    window.shell.update(window.cx, |shell, cx| {
+        shell.community.session.user_id = Some(made_up::user("ana"));
+        cx.notify();
+    });
+    window.click("social-open-$post0");
+    let button = window.cx.debug_bounds("social-opened-menu-$post0").expect("over the picture");
+    let column = window.cx.debug_bounds("social-talk").unwrap();
+    assert!(button.right() < column.left(), "not in the column of the comments");
+    window.click("social-opened-menu-$post0");
+    window.click("social-delete-$post0");
+    assert_eq!(window.last(), None, "it asks once more");
+    window.click("social-delete-$post0");
+    let post = "$post0".to_owned();
+    assert_eq!(window.last(), Some(Event::Change(GalleryChange::Delete { post })));
 }
 
 #[gpui::test]
@@ -590,7 +605,7 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_scrollbar_lets_go_over_the_label_and_outside_the_window(cx: &mut TestAppContext) {
+fn the_scrollbar_lets_go_over_the_sidebar_and_outside_the_window(cx: &mut TestAppContext) {
     let mut window = window("library-scrollbar", cx);
     window.shell.update(window.cx, |shell, cx| {
         shell.games = (0..60).map(|i| made_up::game(&format!("Game {i}"))).collect();
@@ -600,9 +615,10 @@ fn the_scrollbar_lets_go_over_the_label_and_outside_the_window(cx: &mut TestAppC
     let left = gpui::MouseButton::Left;
     let bar = window.cx.debug_bounds("library-scrollbar").unwrap();
     let thumb = gpui::point(bar.center().x, bar.top() + px(30.));
-    let label = window.cx.debug_bounds("social").unwrap().center();
+    let sidebar = window.cx.debug_bounds("sidebar").unwrap();
+    let sidebar = gpui::point(sidebar.center().x, px(500.));
     let outside = gpui::point(px(1400.), px(500.));
-    for end in [label, outside] {
+    for end in [sidebar, outside] {
         let held = |window: &mut Window| {
             window.shell.read_with(window.cx, |s, _| s.library_runtime.scrollbar.is_dragging())
         };
@@ -625,6 +641,5 @@ fn the_scrollbar_lets_go_over_the_label_and_outside_the_window(cx: &mut TestAppC
         window.cx.simulate_mouse_up(end, left, Default::default());
         window.cx.run_until_parked();
         assert!(!held(&mut window));
-        assert!(window.shows("social"), "the label was not pressed");
     }
 }

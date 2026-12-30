@@ -1,5 +1,6 @@
 //! Persistent dock layout. Permission to use a custom layout is checked by the shell.
 pub mod launcher_icon;
+mod stored;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -30,6 +31,7 @@ pub enum App {
     Hub,
     #[serde(alias = "tools")]
     Settings,
+    Social,
     Discord,
     Matrix,
     Support,
@@ -41,11 +43,12 @@ pub enum App {
     Storage,
 }
 impl App {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Library,
         Self::Install,
         Self::Hub,
         Self::Settings,
+        Self::Social,
         Self::Discord,
         Self::Matrix,
         Self::Support,
@@ -75,7 +78,7 @@ pub enum Entry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "stored::Stored", into = "stored::Stored")]
 pub struct Preferences {
     pub position: Position,
     pub locked: bool,
@@ -102,6 +105,7 @@ impl Default for Preferences {
                 Entry::App(Install),
                 Entry::App(Hub),
                 Entry::Group(Group::Community),
+                Entry::App(Social),
                 Entry::App(Discord),
                 Entry::App(Matrix),
                 Entry::App(Support),
@@ -117,8 +121,10 @@ impl Preferences {
     pub(crate) fn migrate_initial_entries(&mut self) {
         use App::*;
         // Only replace the exact default from the first dock build.
+        let known: Vec<_> =
+            self.entries.iter().filter(|entry| **entry != Entry::App(Social)).collect();
         if matches!(
-            self.entries.as_slice(),
+            known.as_slice(),
             [
                 Entry::Group(Group::Play),
                 Entry::App(Library),

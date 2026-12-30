@@ -44,6 +44,8 @@ impl SettingsPage {
 pub enum NavDestination {
     Page(Route),
     Settings(SettingsPage),
+    /// The panel of the community, which opens over the page.
+    Social,
 }
 impl From<Route> for NavDestination {
     fn from(route: Route) -> Self {

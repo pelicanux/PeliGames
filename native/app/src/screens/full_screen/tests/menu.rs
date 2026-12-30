@@ -180,3 +180,19 @@ fn the_directions_also_reach_the_name_that_opens_the_menu(cx: &mut TestAppContex
         assert_eq!(mode.focused(), BRAND);
     }
 }
+
+#[gpui::test]
+fn the_community_is_a_title_of_the_mode(cx: &mut TestAppContext) {
+    use peligames_desktop::full_screen::Title;
+    let mut mode = Mode::open("full-screen-menu-community", games(8, 0), cx);
+    mode.change(|shell, _| shell.preferences.full_screen.remove(&Title::Community));
+    mode.press("f10");
+    click(mode.cx, "full-screen-menu-Social");
+    assert!(!mode.shows(MENU) && !mode.visiting());
+    let title = mode.shell.read_with(mode.cx, |shell, cx| {
+        assert!(shell.preferences.full_screen.titles().contains(&Title::Community));
+        assert!(!shell.social.read(cx).is_open(), "the panel is of the window");
+        shell.full_screen.read(cx).in_community()
+    });
+    assert!(title);
+}

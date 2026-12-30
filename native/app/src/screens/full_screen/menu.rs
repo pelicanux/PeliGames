@@ -88,10 +88,9 @@ impl Menu {
 }
 
 /// The open list, read from what the sidebar shows.
-fn rows(shell: &Shell, shortcuts: bool, visiting: bool) -> Vec<Row> {
-    let selected = |target: NavDestination| {
-        if visiting { shell.is_at(target) } else { target == Route::Library.into() }
-    };
+/// `here` is where the mode is, when no page of the window is being visited.
+fn rows(shell: &Shell, shortcuts: bool, here: Option<NavDestination>, cx: &App) -> Vec<Row> {
+    let selected = |target| here.map_or_else(|| shell.is_at(target, cx), |here| here == target);
     let app = |app| {
         let info = shell.dock_app_info(app);
         let library = info.target == Route::Library.into();
@@ -139,6 +138,13 @@ impl FullScreen {
         self.sound(Tone::Confirm, cx);
     }
 
+    /// What of the menu is being seen in the mode itself.
+    fn here(&self) -> Option<NavDestination> {
+        let community = self.in_community();
+        let place = if community { NavDestination::Social } else { Route::Library.into() };
+        (!self.visiting).then_some(place)
+    }
+
     /// Goes back from the shortcuts to the menu, and from the menu to what is under it.
     pub(super) fn leave_menu(&mut self) -> bool {
         let Some(menu) = &mut self.menu else {
@@ -176,10 +182,12 @@ impl FullScreen {
         }
         let shortcuts = self.menu.as_ref().is_some_and(|menu| menu.shortcuts.is_some());
         let choice =
-            rows(shell.read(cx), shortcuts, self.visiting).into_iter().find_map(|row| match row {
-                Row::Item(item) if item.id == id => Some(item.choice),
-                _ => None,
-            });
+            rows(shell.read(cx), shortcuts, self.here(), cx).into_iter().find_map(
+                |row| match row {
+                    Row::Item(item) if item.id == id => Some(item.choice),
+                    _ => None,
+                },
+            );
         if let Some(choice) = choice {
             self.choose_in_menu(choice, cx);
         }
@@ -196,6 +204,7 @@ impl FullScreen {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let shell = self.shell.upgrade()?;
+        let here = self.here();
         let menu = self.menu.as_mut()?;
         let now = cx.background_executor().now();
         if menu.slide.moving(now) {
@@ -214,7 +223,7 @@ impl FullScreen {
             badge: None,
             selected: false,
         });
-        let rows = rows(shell.read(cx), menu.shortcuts.is_some(), self.visiting);
+        let rows = rows(shell.read(cx), menu.shortcuts.is_some(), here, cx);
 
         let width = metrics.of(WIDTH - 2. * PADDING);
         let mut cursor = metrics.of(GAP * 2.);
@@ -350,8 +359,9 @@ impl Item {
             shell.preferences.reduce_motion,
         );
         let (ink, underline) = shell.dock_highlight(&self.id, focused, self.selected, cx);
-        let scale = metrics.scale * 1.1 * hover.scale;
-        let badge = shell.dock_badge(self.icon, self.selected, scale, hover.background, cx);
+        let scale = metrics.scale * 1.1;
+        let (grown, lit) = (hover.scale, hover.background);
+        let badge = shell.dock_badge(self.icon, self.selected, scale, grown, lit, cx);
         let text = |size: f32, value: String| {
             div().text_size(metrics.px(size)).line_height(relative(1.35)).truncate().child(value)
         };

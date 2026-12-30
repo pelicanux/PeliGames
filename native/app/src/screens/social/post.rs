@@ -21,7 +21,7 @@ impl Social {
         self.opened = Some(post.to_owned());
         self.spread_out(true, cx);
         self.editing = None;
-        self.sure = None;
+        self.leave_menu();
         self.comment.update(cx, |field, cx| field.clear(cx));
         self.talk_scroll.scroll.set_offset(Point::default());
         let focus = if write { self.comment.focus_handle(cx) } else { self.focus.clone() };
@@ -75,6 +75,7 @@ impl Social {
                 })
                 .child(s.post_picture(media, ObjectFit::Contain, look.px(48.), cx))
                 .children(self.player(s, post, "social-opened", look, cx))
+                .child(self.menu_over(s, post, "social-opened", look, cx))
         };
         let column = self.column(s, post, needs, bar, look, cx);
         let back = look
@@ -142,6 +143,7 @@ impl Social {
             .then(|| look.note(look.text(s, "no_comments")));
         let talk = div()
             .id("social-talk")
+            .debug_selector(|| "social-talk".into())
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.talk_scroll.scroll)
@@ -159,7 +161,14 @@ impl Social {
         div()
             .flex()
             .flex_col()
-            .child(line().border_b_1().child(self.author(s, post, Corners::default(), look, cx)))
+            .child(line().border_b_1().child(self.author(
+                s,
+                post,
+                "social-opened",
+                Corners::default(),
+                look,
+                cx,
+            )))
             .child(div().relative().flex_1().min_h_0().child(talk).children(bar))
             .child(line().border_t_1().child(self.actions(post, look, cx)))
             .child(

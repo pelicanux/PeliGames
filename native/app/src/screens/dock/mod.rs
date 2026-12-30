@@ -42,7 +42,7 @@ pub(crate) struct Runtime {
 impl Runtime {
     pub(crate) fn new() -> Self {
         Self {
-            scrollbar: ScrollbarState::always_visible(),
+            scrollbar: ScrollbarState::new(),
             ..Self::default()
         }
     }
@@ -328,8 +328,8 @@ impl Shell {
         hover: f32,
         cx: &App,
     ) -> Div {
-        let scale = self.dock_icon_scale() * hover_scale * if horizontal { 1. } else { 1.10 };
-        self.dock_badge(drawing, selected, scale, hover, cx)
+        let scale = self.dock_icon_scale() * if horizontal { 1. } else { 1.10 };
+        self.dock_badge(drawing, selected, scale, hover_scale, hover, cx)
             .when(!horizontal, |icon| icon.top(px(-1.5)))
     }
 

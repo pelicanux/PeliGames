@@ -11,18 +11,22 @@ pub(crate) fn attach(cx: &mut Context<Shell>) -> Entity<Social> {
 }
 
 impl Shell {
-    pub(crate) fn toggle_social(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_social(&mut self, cx: &mut Context<Self>) {
         let reduced = self.preferences.reduce_motion;
         self.hints.close();
         self.social.update(cx, |social, cx| {
             let open = !social.is_open();
             social.still = reduced;
             social.turn(open, cx);
-            if open {
-                window.focus(&social.focus);
-            }
         });
         cx.notify();
+    }
+
+    /// Asks who is of the community, to know who of them is around.
+    pub(crate) fn meet_community(&mut self, cx: &mut Context<Self>) {
+        if self.community.channels.rooms.get(ROOM).is_some_and(|room| room.info.joined) {
+            self.refresh_room_members(ROOM.into(), cx);
+        }
     }
 
     fn answer_social(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -31,9 +35,7 @@ impl Shell {
                 self.ensure_matrix_active(cx);
                 self.community.gallery.forget_wish();
                 self.renew_card(cx);
-                if self.community.channels.rooms.get(ROOM).is_some_and(|room| room.info.joined) {
-                    self.refresh_room_members(ROOM.into(), cx);
-                }
+                self.meet_community(cx);
                 self.bring_social(cx);
             }
             Event::Load => self.bring_social(cx),

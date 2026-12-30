@@ -59,12 +59,13 @@ impl Shell {
     }
 
     /// Whether `target` is the page that is open.
-    pub(crate) fn is_at(&self, target: NavDestination) -> bool {
+    pub(crate) fn is_at(&self, target: NavDestination, cx: &App) -> bool {
         match target {
             NavDestination::Settings(page) => {
                 self.route == Route::Settings && self.settings_page == page
             }
             NavDestination::Page(route) => self.route == route,
+            NavDestination::Social => self.social.read(cx).is_open(),
         }
     }
 
@@ -75,6 +76,7 @@ impl Shell {
         label: String,
         hint: String,
         badge: usize,
+        cover: Option<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let hint_key = format!("{target:?}");
@@ -85,7 +87,7 @@ impl Shell {
             label.clone()
         };
         let hint_anchor = self.hints.register(hint_key.clone(), hint_text);
-        let selected = !self.dock_launcher_selected() && self.is_at(target);
+        let selected = !self.dock_launcher_selected() && self.is_at(target, cx);
         let hover = self.nav_motion.borrow_mut().sample(
             &format!("{target:?}"),
             self.nav_hover == Some(target),
@@ -99,6 +101,7 @@ impl Shell {
             .track_focus(&self.nav_focus[&target])
             .tab_index(0)
             .relative()
+            .children(cover)
             .child(crate::widgets::hint::anchor(hint_anchor))
             .when(horizontal, |d| {
                 d.w(px(46.)).h(px(BOTTOM_DOCK_ITEM_HEIGHT)).justify_center()

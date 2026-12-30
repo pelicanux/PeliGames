@@ -156,7 +156,31 @@ impl Social {
                     s.begin_edit(&id, &body, window, cx);
                 })),
             )
-            .child(self.risky(s, trash, "delete", erase, look, cx))
+            .child(self.eraser(s, trash, erase, look, cx))
         })
+    }
+
+    /// Deletes a comment when it is pressed twice.
+    fn eraser(
+        &self,
+        s: &Shell,
+        id: String,
+        change: GalleryChange,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        const ICON: &str = "library-trash";
+        let asked = |_: &_| self.asked.as_ref() == Some(&id);
+        let since = s.community.gallery.working(&Work::Delete).filter(asked);
+        let button = if self.sure.as_ref() == Some(&id) {
+            look.button(id.clone(), ICON, look.text(s, "sure"), true)
+        } else {
+            look.icon_button(id.clone(), ICON, look.text(s, "delete"))
+        };
+        let since = look.working(since, 8., s.preferences.reduce_motion);
+        button
+            .relative()
+            .children(since)
+            .on_click(cx.listener(move |s, _, _, cx| s.press_risky(&id, &change, cx)))
     }
 }

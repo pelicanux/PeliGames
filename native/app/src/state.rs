@@ -186,6 +186,7 @@ impl Shell {
         .into_iter()
         .map(NavDestination::Page)
         .chain(SettingsPage::ALL.into_iter().map(NavDestination::Settings))
+        .chain([NavDestination::Social])
         .map(|target| (target, cx.focus_handle()))
         .collect();
         for (&target, handle) in &nav_focus {
@@ -465,6 +466,10 @@ impl Shell {
         cx.notify();
     }
     pub fn activate_navigation(&mut self, target: NavDestination, cx: &mut Context<Self>) {
+        if target == NavDestination::Social {
+            self.toggle_social(cx);
+            return;
+        }
         if self.operation_running(cx) {
             return;
         }
@@ -482,6 +487,7 @@ impl Shell {
             }
             NavDestination::Page(Route::Discord) => self.open_discord_panel(cx),
             NavDestination::Page(route) => self.navigate(route, cx),
+            NavDestination::Social => {}
         }
     }
     pub fn save_preferences(&mut self, cx: &mut Context<Self>) {

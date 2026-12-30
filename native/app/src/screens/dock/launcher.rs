@@ -83,14 +83,7 @@ impl Shell {
                 .justify_center()
                 .gap(px(7.))
                 .px(px(4.))
-                .child(crate::widgets::icons::nav_icon(
-                    cx,
-                    info.icon,
-                    false,
-                    1.10 * scale,
-                    lit,
-                    0.,
-                ))
+                .child(self.dock_badge(info.icon, false, 1.10, scale, lit, cx))
                 .child(
                     div()
                         .max_w_full()

@@ -4,14 +4,15 @@
 mod card;
 mod comments;
 mod compose;
+pub(crate) mod entry;
 mod feed;
 mod host;
 mod members;
+mod menu;
 mod parts;
 mod people;
 mod post;
 mod stretch;
-mod tag;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 mod tray;
@@ -45,7 +46,6 @@ pub(crate) use parts::Look;
 use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
 use stretch::{WIDTH, Widths};
-use tag::Tag;
 use tray::Tray;
 
 const SLIDE: Duration = Duration::from_millis(260);
@@ -89,11 +89,12 @@ enum View {
 
 pub(crate) struct Social {
     shell: WeakEntity<Shell>,
-    tag: Entity<Tag>,
     slide: Glide,
     /// Whether the person prefers no movement, as the last frame knew.
     still: bool,
     focus: FocusHandle,
+    /// It was just opened and takes the keyboard.
+    arriving: bool,
     scroll: ScrollbarState,
     view: View,
     shown: usize,
@@ -101,6 +102,8 @@ pub(crate) struct Social {
     editing: Option<String>,
     /// What was already pressed once and waits for the second.
     sure: Option<String>,
+    /// The button whose menu is open.
+    menu: Option<String>,
     /// What was asked of the server by one of those.
     asked: Option<String>,
     /// The post that is open, for which the panel gets wider.
@@ -147,18 +150,18 @@ impl Social {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
         });
-        let tag = cx.new(|cx| Tag::new(shell.clone(), cx));
         Self {
             shell,
-            tag,
             slide: Glide::default(),
             still: false,
             focus: cx.focus_handle(),
+            arriving: false,
             scroll: ScrollbarState::new(),
             view: View::Posts,
             shown: PAGE,
             editing: None,
             sure: None,
+            menu: None,
             asked: None,
             opened: None,
             closing: None,
@@ -188,6 +191,7 @@ impl Social {
         self.slide.turn(f32::from(u8::from(open)), (!self.still).then_some(SLIDE), now);
         self.leave_post(cx);
         self.stretching = None;
+        self.arriving = open;
         if open {
             cx.emit(Event::Opened);
         }
@@ -204,7 +208,7 @@ impl Social {
         if !self.is_open() {
             return false;
         }
-        if self.editing.take().is_none() && !self.leave_post(cx) {
+        if !self.leave_menu() && self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
                 View::Posts => self.close(cx),
                 View::Members(_) | View::Compose => self.show(View::Posts, cx),
@@ -217,7 +221,7 @@ impl Social {
     /// Closes the open post. Returns whether there was one.
     fn leave_post(&mut self, cx: &App) -> bool {
         self.editing = None;
-        self.sure = None;
+        self.leave_menu();
         self.tray = None;
         let open = self.opened.is_some();
         if open {
@@ -230,7 +234,7 @@ impl Social {
     fn show(&mut self, view: View, cx: &mut Context<Self>) {
         self.tray = None;
         self.view = view;
-        self.sure = None;
+        self.leave_menu();
         self.scroll.scroll.set_offset(Point::default());
         cx.notify();
     }
@@ -244,6 +248,15 @@ impl Social {
         sure
     }
 
+    /// Does `change` when the button `id` is pressed for the second time.
+    fn press_risky(&mut self, id: &str, change: &GalleryChange, cx: &mut Context<Self>) {
+        if self.is_sure(id) {
+            self.asked = Some(id.to_owned());
+            cx.emit(Event::Change(change.clone()));
+        }
+        cx.notify();
+    }
+
     /// Ends the step that asked for `change`, now that it was done.
     fn changed(&mut self, change: &GalleryChange, cx: &mut Context<Self>) {
         match change {
@@ -254,6 +267,9 @@ impl Social {
             GalleryChange::Comment { .. } => {
                 self.comment.update(cx, |field, cx| field.clear(cx));
                 self.talk_scroll.scroll.scroll_to_bottom();
+            }
+            GalleryChange::Report { .. } => {
+                self.leave_menu();
             }
             GalleryChange::Delete { post } if self.opened.as_ref() == Some(post) => {
                 self.leave_post(cx);
@@ -334,6 +350,9 @@ impl Render for Social {
         let Some(shell) = self.shell.upgrade().filter(|_| open > 0. || self.is_open()) else {
             return div();
         };
+        if std::mem::take(&mut self.arriving) {
+            window.focus(&self.focus);
+        }
         if self.slide.moving(now) || self.spread.moving(now) {
             window.request_animation_frame();
         }

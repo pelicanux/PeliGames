@@ -9,7 +9,7 @@ use crate::{
     state::Shell,
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::navigation_sound::Tone;
+use peligames_desktop::{full_screen::Title, navigation_sound::Tone};
 
 impl Shell {
     pub(crate) fn visiting(&self, cx: &App) -> bool {
@@ -23,13 +23,17 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if target == NavDestination::Social {
+            self.visit_community(window, cx);
+            return;
+        }
         let page = match target {
             NavDestination::Page(route) => Some(route),
-            NavDestination::Settings(_) => None,
+            NavDestination::Settings(_) | NavDestination::Social => None,
         };
         let already_there = match page {
-            Some(Route::Install) => self.launcher_wizard.is_some() || self.is_at(target),
-            _ => self.is_at(target),
+            Some(Route::Install) => self.launcher_wizard.is_some() || self.is_at(target, cx),
+            _ => self.is_at(target, cx),
         };
         match page {
             Some(Route::Library) => {
@@ -56,6 +60,22 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    /// The community is a title of the mode, which comes back when the person had taken it out.
+    fn visit_community(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.preferences.full_screen.titles().contains(&Title::Community) {
+            self.preferences.full_screen.add(Title::Community);
+            self.save_preferences(cx);
+        }
+        if self.visiting(cx) {
+            self.leave_visit(window, cx);
+        }
+        self.full_screen.update(cx, |screen, cx| {
+            screen.show_library();
+            screen.choose_title(Title::Community);
+            cx.notify();
+        });
     }
 
     /// Opens the page of a game with `open`.
@@ -221,8 +241,7 @@ impl Shell {
     /// What goes around the page during a visit: where the keys arrive when no control has the
     /// focus, and the place of the bar at the top.
     pub(crate) fn frame_visit(&self, root: Stateful<Div>, cx: &App) -> Stateful<Div> {
-        root.track_focus(&self.full_screen.read(cx).page_focus)
-            .pt(px(titlebar::HEIGHT))
+        root.track_focus(&self.full_screen.read(cx).page_focus).pt(px(titlebar::HEIGHT))
     }
 }
 
@@ -268,11 +287,7 @@ impl FullScreen {
     }
 
     /// The bar at the top and the menu, over the page.
-    pub(super) fn visit_layer(
-        &mut self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn visit_layer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let metrics = super::Metrics::new(window.viewport_size());
         let menu = self
             .menu_layer(px(titlebar::HEIGHT), px(0.), &metrics, window, cx)

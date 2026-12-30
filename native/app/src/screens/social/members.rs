@@ -32,17 +32,22 @@ impl Circle {
 }
 
 /// A friend tells more than the server does.
+fn presence(s: &Shell, friends: &[Friend], user: &str) -> MatrixPresence {
+    let session = &s.community.session;
+    let friend = friends.iter().find(|friend| friend.user == user);
+    match friend.map(|friend| friend.presence) {
+        Some(presence) if presence != MatrixPresence::Offline => presence,
+        _ if Some(user) == session.user_id.as_deref() => s.matrix_presence_choice(),
+        _ => session.presence.get(user).copied().unwrap_or_default(),
+    }
+}
+
 pub(super) fn member(s: &Shell, friends: &[Friend], user: &str) -> Member {
     let session = &s.community.session;
     let friend = friends.iter().find(|friend| friend.user == user);
-    let known = session.presence.get(user).copied().unwrap_or_default();
     let said = session.presence_msg.get(user);
     let game = || said.and_then(|said| parse_game_activity_name(said));
-    let presence = match friend.map(|friend| friend.presence) {
-        Some(presence) if presence != MatrixPresence::Offline => presence,
-        _ if Some(user) == session.user_id.as_deref() => s.matrix_presence_choice(),
-        _ => known,
-    };
+    let presence = presence(s, friends, user);
     let game = friend.and_then(|friend| friend.game.clone()).or_else(game);
     Member {
         user: user.to_owned(),
@@ -54,6 +59,23 @@ pub(super) fn member(s: &Shell, friends: &[Friend], user: &str) -> Member {
 
 /// Who plays, who is around and then the others, without the person, who is at the top.
 pub(super) fn members(s: &Shell, friends: &[Friend], circle: Circle) -> Vec<Member> {
+    let users = users(s, friends, circle).into_iter();
+    let mut members: Vec<_> = users.map(|user| member(s, friends, user)).collect();
+    members.sort_by_cached_key(|member| {
+        let away = member.presence == MatrixPresence::Offline;
+        (away, member.game.is_none(), member.name.to_lowercase())
+    });
+    members
+}
+
+/// How many people of the community are around.
+pub(super) fn online(s: &Shell) -> usize {
+    let friends = s.matrix_friends();
+    let around = |user: &&str| presence(s, &friends, user) != MatrixPresence::Offline;
+    users(s, &friends, Circle::Everyone).into_iter().filter(around).count()
+}
+
+fn users<'a>(s: &'a Shell, friends: &'a [Friend], circle: Circle) -> Vec<&'a str> {
     let session = &s.community.session;
     let me = session.user_id.as_deref();
     let mut users: Vec<&str> = match circle {
@@ -71,12 +93,7 @@ pub(super) fn members(s: &Shell, friends: &[Friend], circle: Circle) -> Vec<Memb
     users.retain(|user| {
         Some(*user) != me && is_person(user) && !session.ignored.iter().any(|other| other == user)
     });
-    let mut members: Vec<_> = users.into_iter().map(|user| member(s, friends, user)).collect();
-    members.sort_by_cached_key(|member| {
-        let away = member.presence == MatrixPresence::Offline;
-        (away, member.game.is_none(), member.name.to_lowercase())
-    });
-    members
+    users
 }
 
 /// The picture of a member with how the person is.

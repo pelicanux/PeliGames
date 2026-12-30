@@ -234,6 +234,7 @@ impl Shell {
                                 if is_initial {
                                     s.refresh_matrix_rooms(cx);
                                     s.sync_matrix_game_activity(cx);
+                                    s.meet_community(cx);
                                 }
                                 cx.notify();
                                 true

@@ -33,7 +33,7 @@ impl Social {
             .border_1()
             .border_color(look.border)
             .bg(look.surface)
-            .child(self.author(s, post, corners, look, cx))
+            .child(self.author(s, post, "social", corners, look, cx))
             .children(alone)
             .children(frame)
             .child(self.actions(post, look, cx))
@@ -85,6 +85,20 @@ impl Social {
             .child(s.post_picture(media, ObjectFit::Cover, look.px(40.), cx))
             .children((media.kind == MediaKind::Gif).then(|| self.watch(&media.url, cx)))
             .children(self.player(s, post, "social", look, cx))
+            .child(self.menu_over(s, post, "social", look, cx))
+    }
+
+    /// The menu of `post` in the corner of what it shows.
+    pub(super) fn menu_over(
+        &self,
+        s: &Shell,
+        post: &Post,
+        prefix: &str,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Div {
+        let corner = div().absolute().top(look.px(10.)).right(look.px(10.));
+        corner.child(self.menu(s, post, prefix, look, cx))
     }
 
     /// The button that plays the video of `post`, in the middle of what it is in.
@@ -132,24 +146,21 @@ impl Social {
         gifs.take(MOVING).map(|media| media.url.clone()).collect()
     }
 
-    /// Who posted. `corners` are the ones of what it is on top of.
+    /// Who posted, with the menu when there is no picture for it to be over. `corners` are the
+    /// ones of what it is on top of.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn author(
         &self,
         s: &Shell,
         post: &Post,
+        prefix: &str,
         corners: Corners<Pixels>,
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
-        let mine = s.community.session.user_id.as_deref() == Some(&post.author);
-        let post_id = post.id.clone();
-        let (key, change) = if mine {
-            ("delete", GalleryChange::Delete { post: post_id })
-        } else {
-            ("report", GalleryChange::Report { post: post_id })
-        };
+        let menu = post.media.is_none().then(|| self.menu(s, post, prefix, look, cx));
         let card = s.member_card(&post.author);
         let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
         let ink = member_card::ink(backdrop);
@@ -170,47 +181,9 @@ impl Social {
                         ),
                 ),
             )
-            .child(
-                member_card::solid(backdrop, look.px(10.), cx).flex_shrink_0().child(self.risky(
-                    s,
-                    format!("social-{key}-{}", post.id),
-                    key,
-                    change,
-                    look,
-                    cx,
-                )),
-            )
-    }
-
-    /// Something that is only done when it is pressed twice.
-    pub(super) fn risky(
-        &self,
-        s: &Shell,
-        id: String,
-        key: &str,
-        change: GalleryChange,
-        look: Look,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let (icon, work) = match key {
-            "report" => ("runner-warning", Work::Report),
-            _ => ("library-trash", Work::Delete),
-        };
-        let asked = |_: &_| self.asked.as_ref() == Some(&id);
-        let since = s.community.gallery.working(&work).filter(asked);
-        let button = if self.sure.as_ref() == Some(&id) {
-            look.button(id.clone(), icon, look.text(s, "sure"), true)
-        } else {
-            look.icon_button(id.clone(), icon, look.text(s, key))
-        };
-        let since = look.working(since, 8., s.preferences.reduce_motion);
-        button.relative().children(since).on_click(cx.listener(move |s, _, _, cx| {
-            if s.is_sure(&id) {
-                s.asked = Some(id.clone());
-                cx.emit(Event::Change(change.clone()));
-            }
-            cx.notify();
-        }))
+            .children(menu.map(|menu| {
+                member_card::solid(backdrop, look.px(17.), cx).flex_shrink_0().child(menu)
+            }))
     }
 
     pub(super) fn actions(&self, post: &Post, look: Look, cx: &Context<Self>) -> Div {
