@@ -14,6 +14,7 @@ pub mod facets;
 pub mod file_filter;
 pub(crate) mod focus_nav;
 pub(crate) mod glide;
+pub mod hanging_tag;
 pub mod hint;
 pub mod icons;
 pub mod input;

@@ -7,6 +7,8 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub(crate) const HEIGHT: f32 = 44.;
+/// The tag of the general actions, which hangs from the top of the window.
+const TAG_HEIGHT: f32 = 38.;
 const FULL_SCREEN: &str = "enter-full-screen";
 // Modern theme: modern.css 32–35, 235–239; dimensions from titlebarControls.css.
 fn chrome(
@@ -304,6 +306,26 @@ impl Shell {
         self.chrome_ui.popup == Some(crate::screens::chrome::Popup::Settings)
             || (self.route == Route::Settings && self.settings_page == SettingsPage::Tools)
     }
+    fn titlebar_tag(&self, cx: &mut Context<Self>) -> Div {
+        let actions = [
+            ("update", "update"),
+            ("credits", "info-title"),
+            ("quick-settings", "settings-title"),
+            ("notifications", "bell"),
+        ];
+        div()
+            .debug_selector(|| "titlebar-tag".into())
+            .relative()
+            .h(px(TAG_HEIGHT))
+            .px(px(hanging_tag::SLOPE + 5.))
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .child(hanging_tag::hanging_tag(cx))
+            .children(actions.map(|(id, drawing)| {
+                chrome(self, id, drawing, false, self.chrome_hover == Some(id), cx)
+            }))
+    }
     pub fn titlebar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let brightness = self.nav_motion.borrow_mut().sample_color(
@@ -335,7 +357,7 @@ impl Shell {
                 rgba(0x0e0f188c)
             })
             .rounded_t(px(16.))
-            .when(colors.theme == InterfaceTheme::Cartridge, |d| d.child(plastic::bands()))
+            .when_some(cover_frame::CoverFrame::of(cx).and_then(|it| it.bands()), |d, b| d.child(b))
             .child(
                 div()
                     .id(BRAND)
@@ -373,50 +395,8 @@ impl Shell {
                     .items_center()
                     .gap(px(8.))
                     .children(self.matrix_call_indicator(cx))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .p(px(3.))
-                            .rounded(px(13.))
-                            .border_1()
-                            .border_color(colors.line)
-                            .bg(colors.card)
-                            .child(chrome(
-                                self,
-                                "update",
-                                "update",
-                                false,
-                                self.chrome_hover == Some("update"),
-                                cx,
-                            ))
-                            .child(chrome(
-                                self,
-                                "credits",
-                                "info-title",
-                                false,
-                                self.chrome_hover == Some("credits"),
-                                cx,
-                            ))
-                            .child(chrome(
-                                self,
-                                "quick-settings",
-                                "settings-title",
-                                false,
-                                self.chrome_hover == Some("quick-settings"),
-                                cx,
-                            ))
-                            .child(chrome(
-                                self,
-                                "notifications",
-                                "bell",
-                                false,
-                                self.chrome_hover == Some("notifications"),
-                                cx,
-                            )),
-                    )
-                    .child(div().w(px(1.)).h(px(20.)).mr(px(8.)).bg(rgba(0xffffff1a)))
+                    // As high as the bar, for the tag to begin at the top of the window.
+                    .child(div().h(px(HEIGHT - 1.)).mr(px(6.)).child(self.titlebar_tag(cx)))
                     .child(chrome(
                         self,
                         FULL_SCREEN,
