@@ -15,7 +15,7 @@ use crate::{
     widgets::{
         focus_nav::{FocusNav, Target},
         glide::Glide,
-        icons::loading_ring,
+        pelican_loading::pelican_loading,
         palette,
     },
 };
@@ -364,7 +364,7 @@ impl FullScreen {
                     .items_center()
                     .gap(metrics.px(16.))
                     .text_size(metrics.px(SECTION))
-                    .when(searching, |d| d.child(loading_ring(cx, metrics.px(40.), reduced)))
+                    .when(searching, |d| d.child(pelican_loading(cx, metrics.px(84.), reduced)))
                     .child(self.text(if searching { "searching" } else { "empty" }, cx)),
             )
             .children(button)

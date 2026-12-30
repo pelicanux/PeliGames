@@ -323,7 +323,7 @@ impl Social {
                     .child(look.note(name).max_w_full().truncate())
                     .into_any_element()
             }
-            None => loading_ring(cx, look.px(28.), s.preferences.reduce_motion),
+            None => pelican_loading(cx, look.px(48.), s.preferences.reduce_motion),
         }
     }
 }

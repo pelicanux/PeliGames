@@ -176,7 +176,7 @@ impl Shell {
                         )
                     })
                     .when(self.hub.overview.is_none() && error.is_none(), |d| {
-                        d.child(div().text_color(rgb(colors.muted)).child(self.i18n.section("addons", "loading")))
+                        d.child(self.addons_loading(cx))
                     })
                     .when_some(error, |d, e| {
                         d.child(div().mt(px(16.)).text_color(rgb(colors.muted)).child(e))

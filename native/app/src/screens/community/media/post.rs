@@ -4,7 +4,8 @@ use crate::{
     screens::community::{gallery::Post, moving::Moving},
     state::Shell,
     widgets::{
-        icons::{icon_colored, loading_ring},
+        icons::icon_colored,
+        pelican_loading::pelican_loading,
         palette,
         progress_outline::progress_outline,
     },
@@ -64,7 +65,7 @@ impl Shell {
                 let muted = Hsla::from(rgb(palette(cx).muted));
                 icon_colored("community-video", muted.opacity(0.4)).size(side).into_any_element()
             }
-            None => loading_ring(cx, side, still),
+            None => pelican_loading(cx, side * 1.3, still),
         }
     }
 

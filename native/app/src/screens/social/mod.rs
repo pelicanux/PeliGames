@@ -40,6 +40,7 @@ use crate::{
         emoji::EmojiPicker,
         glide::Glide,
         icons::{icon_colored, loading_ring},
+        pelican_loading::pelican_loading,
         input::TextInput,
         palette,
         scrollbar::{ScrollbarState, vertical_scrollbar},

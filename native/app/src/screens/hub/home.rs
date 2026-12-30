@@ -1,5 +1,6 @@
 //! The list of the Hub: community banner, featured add-ons, the grid and the notice at the end.
 use super::*;
+use crate::widgets::pelican_loading::pelican_loading;
 use menus::CATEGORIES;
 use peligames_addon_kit::catalog::Entry;
 use peligames_desktop::addons::has_native_ui;
@@ -40,6 +41,19 @@ fn feature(chosen: &[String], listed: &[&str], candidates: &[&str]) -> Vec<Strin
 }
 
 impl Shell {
+    /// What is seen until the list of add-ons is read.
+    pub(crate) fn addons_loading(&self, cx: &App) -> Div {
+        div()
+            .py(px(28.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(12.))
+            .text_color(rgb(palette(cx).muted))
+            .child(pelican_loading(cx, px(76.), self.preferences.reduce_motion))
+            .child(self.i18n.section("addons", "loading"))
+    }
+
     /// Every add-on of the store.
     pub(super) fn hub_catalog(&self) -> Vec<Entry> {
         let mut entries = self
@@ -132,7 +146,7 @@ impl Shell {
         }
         if self.hub.overview.is_none() {
             if self.hub.overview_loading {
-                page = page.child(div().py_5().child(self.ht("loading")));
+                page = page.child(self.addons_loading(cx));
             }
         } else if entries.is_empty() {
             page = page.child(self.hub_empty(cx));

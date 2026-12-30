@@ -237,7 +237,7 @@ impl Social {
                 ("chat_asked", buttons)
             }
             None if since.is_some() => {
-                let ring = loading_ring(cx, look.px(26.), s.preferences.reduce_motion);
+                let ring = pelican_loading(cx, look.px(64.), s.preferences.reduce_motion);
                 let opening = look.note(look.text(s, "chat_opening"));
                 return door(look).child(ring).child(opening);
             }
