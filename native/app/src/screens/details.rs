@@ -797,7 +797,8 @@ impl Shell {
                 div()
                     .id("details-dropdown-backdrop")
                     .absolute()
-                    .inset_0()
+                    // The menu is placed in window coordinates, outside the border of the shell.
+                    .inset(px(if self.visiting(cx) { 0. } else { -1. }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|s, _, _, cx| {
@@ -1265,7 +1266,10 @@ mod tests {
         cx.run_until_parked();
         let proton_bar = cx.debug_bounds("details-proton-segments").unwrap();
         let proton_menu = cx.debug_bounds("details-dropdown-menu").unwrap();
-        assert!((f32::from(proton_menu.left() - proton_bar.left())).abs() <= 1.);
+        assert!(
+            (f32::from(proton_menu.left() - proton_bar.left())).abs() <= 1.,
+            "{proton_menu:?} / {proton_bar:?}"
+        );
         assert!((f32::from(proton_menu.right() - proton_bar.right())).abs() <= 1.);
         assert!(cx.debug_bounds("proton-picker-list").is_some());
         // Escape closes Proton dropdown WITHOUT closing Game Details.
