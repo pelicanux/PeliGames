@@ -141,35 +141,14 @@ impl Translations {
                 include_str!("../locales/en/native-maintenance.json"),
             ),
             (
-                "ui-connections-preferences",
-                include_str!("../locales/pt-BR/ui-connections-preferences.json"),
-                include_str!("../locales/en/ui-connections-preferences.json"),
+                "connections",
+                include_str!("../locales/pt-BR/connections.json"),
+                include_str!("../locales/en/connections.json"),
             ),
             (
                 "ui-connection-storage-choice",
                 include_str!("../locales/pt-BR/ui-connection-storage-choice.json"),
                 include_str!("../locales/en/ui-connection-storage-choice.json"),
-            ),
-            (
-                "ui-discord-connection",
-                include_str!("../locales/pt-BR/ui-discord-connection.json"),
-                include_str!("../locales/en/ui-discord-connection.json"),
-            ),
-            (
-                "ui-discord-presence-preferences",
-                include_str!(
-                    "../locales/pt-BR/ui-discord-presence-preferences.json"
-                ),
-                include_str!("../locales/en/ui-discord-presence-preferences.json"),
-            ),
-            (
-                "ui-matrix-notification-sound-preferences",
-                include_str!(
-                    "../locales/pt-BR/ui-matrix-notification-sound-preferences.json"
-                ),
-                include_str!(
-                    "../locales/en/ui-matrix-notification-sound-preferences.json"
-                ),
             ),
             (
                 "reports",
@@ -232,11 +211,6 @@ impl Translations {
                 "ui-discord-panel",
                 include_str!("../locales/pt-BR/ui-discord-panel.json"),
                 include_str!("../locales/en/ui-discord-panel.json"),
-            ),
-            (
-                "ui-matrix-supporter-badge",
-                include_str!("../locales/pt-BR/ui-matrix-supporter-badge.json"),
-                include_str!("../locales/en/ui-matrix-supporter-badge.json"),
             ),
             (
                 "ui-matrix-call-indicator",

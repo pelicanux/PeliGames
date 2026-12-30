@@ -255,7 +255,7 @@ impl Shell {
             chrome_ui: Default::default(),
             settings_page: SettingsPage::Interface,
             maintenance: Default::default(),
-            connections: crate::screens::connections::backend::Runtime::new(cx),
+            connections: crate::screens::connections::backend::Runtime::new(),
             community,
             covers,
             protons,

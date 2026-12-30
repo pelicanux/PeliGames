@@ -11,9 +11,9 @@ pub struct Runtime {
     pub volume_dragging: bool,
     pub volume_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     pub loaded: bool,
-    pub tab: Service,
+    /// The account whose menu is open.
+    pub menu: Option<Service>,
     pub cards: [AccountView; 2],
-    pub focus: [FocusHandle; 2],
     pub task: Option<Task<()>>,
     pub benefit_task: Option<Task<()>>,
     pub last_discord_refresh: Option<Instant>,
@@ -25,6 +25,12 @@ pub struct Runtime {
 #[derive(Default)]
 pub struct AccountView {
     pub busy: bool,
+    /// Since when it is busy.
+    pub since: Option<Instant>,
+    /// The person asked to check it again, and it was not answered yet.
+    pub(super) asked: bool,
+    /// When it was answered.
+    pub checked: Option<Instant>,
     pub pending: bool,
     pub connected: bool,
     pub temporary: bool,
@@ -44,15 +50,14 @@ pub struct AccountView {
     pub pending_since: Option<Instant>,
 }
 impl Runtime {
-    pub fn new(cx: &mut App) -> Self {
+    pub fn new() -> Self {
         Self {
             widget: Default::default(),
             volume_bounds: Default::default(),
             volume_dragging: false,
             loaded: false,
-            tab: Service::Discord,
+            menu: None,
             cards: std::array::from_fn(|_| AccountView::default()),
-            focus: std::array::from_fn(|_| cx.focus_handle()),
             task: None,
             benefit_task: None,
             last_discord_refresh: None,
@@ -325,10 +330,7 @@ impl Shell {
                                         .is_some_and(|at| at.elapsed() > Duration::from_secs(600))
                                 {
                                     card.pending = false;
-                                    card.error = Some(s.i18n.section(
-                                        "ui-discord-connection",
-                                        "sign_in_expired_try_again",
-                                    ));
+                                    card.error = Some(s.i18n.section("connections", "expired"));
                                     cx.notify();
                                 } else {
                                     s.connection_operation(service, Action::Refresh, cx);
@@ -344,6 +346,13 @@ impl Shell {
         }));
         cx.notify();
     }
+    /// The same as when the screen opens, but it says that it was done.
+    pub(super) fn check_connection_again(&mut self, service: Service, cx: &mut Context<Self>) {
+        let card = &mut self.connections.cards[service.index()];
+        card.asked = !card.busy;
+        self.connection_operation(service, Action::Refresh, cx);
+    }
+
     pub fn connection_operation(
         &mut self,
         service: Service,
@@ -358,6 +367,8 @@ impl Shell {
             return;
         }
         card.busy = true;
+        card.since = Some(Instant::now());
+        card.checked = None;
         card.error = None;
         if matches!(action, Action::Connect) {
             card.pending = true;
@@ -415,10 +426,14 @@ impl Shell {
                                         let card = &mut s.connections.cards[service.index()];
                                         card.busy = false;
                                         card.pending = false;
+                                        card.asked = false;
                                         card.error = Some(e);
                                     }
                                     Ok(summary) => {
-                                        s.connections.cards[service.index()].busy = false;
+                                        let card = &mut s.connections.cards[service.index()];
+                                        card.busy = false;
+                                        let asked = std::mem::take(&mut card.asked);
+                                        card.checked = asked.then(Instant::now);
                                         s.apply_connection_summary(service, summary, cx);
                                     }
                                 },
@@ -456,6 +471,20 @@ impl Shell {
             Err(e) => self.message = Some(e),
         }
         cx.notify();
+    }
+    /// Shows the volume under the pointer; it is saved when the button is released.
+    pub(super) fn drag_sound_volume(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let bounds = self.connections.volume_bounds.get();
+        if bounds.size.width > px(0.) {
+            let share = ((position.x - bounds.origin.x) / bounds.size.width).clamp(0., 1.);
+            self.preferences.connections.sound_volume = (share * 100.).round() as u8;
+            cx.notify();
+        }
+    }
+    pub(super) fn finish_sound_volume(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.connections.volume_dragging) {
+            self.set_sound_volume(self.preferences.connections.sound_volume, cx);
+        }
     }
     pub(super) fn set_sound_volume(&mut self, volume: u8, cx: &mut Context<Self>) {
         let mut next = self.preferences.clone();

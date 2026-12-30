@@ -1,5 +1,4 @@
-//! Supporter badge matching `MatrixSupporterBadge.tsx` (11x8 pixel emblem + localized tooltip/pill).
-use super::palette;
+//! The pixel emblem of who supports the project (11x8).
 use gpui::{prelude::*, *};
 
 const INVADER_ROWS: [u16; 8] = [
@@ -50,33 +49,4 @@ pub fn supporter_icon(color: u32, scale: f32) -> Div {
         .justify_center()
         .flex_shrink_0()
         .child(invader_canvas(color, 15.0 * scale, 11.0 * scale))
-}
-
-/// Renders the supporter badge pill with the 11x8 pixel invader emblem and localized label.
-pub fn supporter_badge(cx: &App, label: String, scale: f32) -> Div {
-    let accent = palette(cx).accent;
-    let tint = Hsla::from(rgb(accent));
-    let px_size = 1.5 * scale;
-    let w = 11.0 * px_size;
-    let h = 8.0 * px_size;
-
-    div()
-        .debug_selector(|| "supporter-badge".into())
-        .flex()
-        .items_center()
-        .gap(px(7. * scale))
-        .px(px(10. * scale))
-        .py(px(5. * scale))
-        .rounded(px(999.))
-        .border_1()
-        .border_color(tint.opacity(0.45))
-        .bg(tint.opacity(0.14))
-        .child(invader_canvas(accent, w, h))
-        .child(
-            div()
-                .text_size(px(11.5 * scale))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(palette(cx).text))
-                .child(label),
-        )
 }

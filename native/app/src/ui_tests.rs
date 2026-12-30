@@ -666,67 +666,6 @@ fn svg_icons_keep_an_explicit_paint_color_in_both_appearances(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn connections_tabs_preserve_layout_and_settings_without_accessing_keyring(
-    cx: &mut TestAppContext,
-) {
-    use peligames_desktop::connections::Service;
-    let root =
-        std::env::temp_dir().join(format!("peligames-connections-ui-{}", std::process::id()));
-    let host = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
-    let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), root.join("home"), w, cx));
-    cx.update(|w, _| w.activate_window());
-    view.update(cx, |s, cx| {
-        s.route = Route::Settings;
-        s.settings_page = SettingsPage::Connections;
-        s.connections.loaded = true;
-        s.preferences.reduce_motion = true;
-        cx.notify();
-    });
-    for width in [1600., 960.] {
-        cx.simulate_resize(size(px(width), px(1600.)));
-        cx.run_until_parked();
-        for (service, selector) in [
-            (Service::Discord, "connection-tab-discord"),
-            (Service::Matrix, "connection-tab-matrix"),
-        ] {
-            let tab = cx.debug_bounds(selector).unwrap();
-            cx.simulate_click(tab.center(), Modifiers::default());
-            cx.run_until_parked();
-            let card = cx
-                .debug_bounds(match service {
-                    Service::Discord => "connection-card-discord",
-                    Service::Matrix => "connection-card-matrix",
-                })
-                .unwrap();
-            assert!(
-                card.right() <= px(width - 24.),
-                "connection overflow at {width}: {card:?}"
-            );
-            cx.update(|_, cx| assert_eq!(view.read(cx).connections.tab, service));
-        }
-    }
-    cx.update(|w, cx| w.focus(&view.read(cx).connections.focus[1]));
-    cx.simulate_keystrokes("home");
-    cx.run_until_parked();
-    cx.update(|_, cx| assert_eq!(view.read(cx).connections.tab, Service::Discord));
-    view.update(cx, |s, cx| {
-        s.connections.tab = Service::Matrix;
-        cx.notify();
-    });
-    cx.run_until_parked();
-    let sharing = cx.debug_bounds("matrix-sharing").unwrap();
-    cx.simulate_click(sharing.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert!(host.preferences().unwrap().connections.matrix_sharing);
-    let covers = cx.debug_bounds("matrix-covers").unwrap();
-    cx.simulate_click(covers.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert!(!host.preferences().unwrap().connections.matrix_covers);
-    assert!(!host.preferences().unwrap().scan_steam_protons);
-    std::fs::remove_dir_all(root).unwrap();
-}
-
-#[gpui::test]
 fn maintenance_review_requires_acceptance_and_cancel_never_changes_profile(
     cx: &mut TestAppContext,
 ) {
@@ -2936,7 +2875,7 @@ fn cover_hold_survives_pointer_jitter_and_cancels_cleanly_on_release(cx: &mut Te
 }
 
 #[gpui::test]
-fn discord_benefits_unlock_exclusive_themes_panel_and_supporter_badge(cx: &mut TestAppContext) {
+fn discord_benefits_unlock_exclusive_themes_and_the_benefits_of_connections(cx: &mut TestAppContext) {
     use crate::screens::interface::InterfaceTab;
     use peligames_desktop::{
         connections::Service,
@@ -2985,17 +2924,16 @@ fn discord_benefits_unlock_exclusive_themes_panel_and_supporter_badge(cx: &mut T
     cx.run_until_parked();
     assert!(cx.debug_bounds("discord-panel-modal").is_some());
     assert!(cx.debug_bounds("discord-panel-join").is_some());
-    assert!(cx.debug_bounds("supporter-badge").is_none());
+    assert!(cx.debug_bounds("connections-benefits-on").is_none());
     let close = cx.debug_bounds("discord-panel-close").unwrap();
     cx.simulate_click(close.center(), Modifiers::default());
     cx.run_until_parked();
     cx.update(|_, cx| assert!(!view.read(cx).discord_panel_open));
 
-    // Grant YouTube member Discord benefit: unlocks Hackerman, NeonWave, Supporter Badge & panel status.
+    // Grant YouTube member Discord benefit: unlocks Hackerman, NeonWave and the benefits of Connections.
     view.update(cx, |s, cx| {
         s.route = Route::Settings;
         s.settings_page = SettingsPage::Connections;
-        s.connections.tab = Service::Discord;
         let now_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -3009,7 +2947,7 @@ fn discord_benefits_unlock_exclusive_themes_panel_and_supporter_badge(cx: &mut T
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.debug_bounds("supporter-badge").is_some());
+    assert!(cx.debug_bounds("connections-benefits-on").is_some());
 
     // Public community panel stays the same while entitled and closes on Escape.
     view.update(cx, |s, cx| {
@@ -3028,7 +2966,7 @@ fn discord_benefits_unlock_exclusive_themes_panel_and_supporter_badge(cx: &mut T
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("matrix-crt-screen").is_some());
-    assert!(cx.debug_bounds("supporter-badge").is_none());
+    assert!(cx.debug_bounds("connections-benefits-on").is_none());
 
     // Select Hackerman and NeonWave themes cleanly while entitled.
     view.update(cx, |s, cx| {

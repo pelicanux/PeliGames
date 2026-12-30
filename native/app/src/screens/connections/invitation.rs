@@ -5,7 +5,6 @@ use crate::{
     state::Shell,
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::connections::Service;
 
 impl Shell {
     /// Opens the page of the channel where a membership is chosen.
@@ -22,7 +21,6 @@ impl Shell {
         let connect = look.button(id, "discord", look.text(self, "card_connect"), false).on_click(
             cx.listener(|s, _, _, cx| {
                 s.close_matrix_settings(cx);
-                s.connections.tab = Service::Discord;
                 s.activate_navigation(NavDestination::Settings(SettingsPage::Connections), cx);
             }),
         );
