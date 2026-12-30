@@ -1,10 +1,13 @@
 //! A community with made-up people, for the tests of the screens that show it.
 use super::channels::CommunityRoom;
 use crate::state::Shell;
-use peligames_desktop::matrix::{
-    CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
-    ROOM, RoomInfo, RoomNews, Signal,
-    chat::{GALLERY_ROOM_TYPE, now_ms},
+use peligames_desktop::{
+    connections::Service,
+    matrix::{
+        CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
+        ROOM, RoomInfo, RoomNews, Signal,
+        chat::{CardStyle, GALLERY_ROOM_TYPE, MemberCard, MemberKind, now_ms},
+    },
 };
 
 pub const GALLERY: &str = "!prints:example.org";
@@ -141,4 +144,18 @@ pub fn call_from(shell: &mut Shell, name: &str) {
         device_id: "PC".into(),
         expires_at_ms: now_ms() + 600_000,
     }];
+}
+
+/// The benefit that opens what is of the members.
+pub fn entitle(shell: &mut Shell, benefit: &str) {
+    let card = &mut shell.connections.cards[Service::Discord.index()];
+    card.expires = Some(now_ms() as u64 + 600_000);
+    card.benefit = Some(benefit.into());
+}
+
+/// Someone else with the proof of being a member, for `left` milliseconds more.
+pub fn member(shell: &mut Shell, name: &str, style: CardStyle, left: i64) {
+    let until_ms = (now_ms() + left) as u64;
+    let card = MemberCard { style, kind: MemberKind::Member, until_ms };
+    shell.community.cards.know(user(name), card);
 }

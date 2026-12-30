@@ -1,6 +1,7 @@
 //! What the shell does when the community of the mode asks for something.
 use super::*;
 use crate::screens::community::friends::FriendChange;
+use peligames_desktop::matrix::chat::CardStyle;
 
 /// What the screens of the community ask for.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +20,8 @@ pub(crate) enum Ask {
     Invite(String),
     Presence(&'static str),
     ShareGame,
+    /// The look of the person, while a member.
+    Card(CardStyle),
     Like(String),
     Change(GalleryChange),
 }
@@ -29,6 +32,7 @@ impl Shell {
             Ask::Shown(View::Picking) => self.look_for_screenshots(cx),
             Ask::Shown(view) => {
                 self.ensure_matrix_active(cx);
+                self.renew_card(cx);
                 if view == View::Posts {
                     self.community.gallery.forget_wish();
                     self.load_community(cx);
@@ -42,6 +46,7 @@ impl Shell {
             Ask::Invite(user) => self.invite_to_current_call(user, cx),
             Ask::Presence(value) => self.set_matrix_presence(value, cx),
             Ask::ShareGame => self.set_connection_preference("sharing", cx),
+            Ask::Card(style) => self.choose_card(style, cx),
             Ask::Like(post) => self.toggle_like(post, cx),
             Ask::Change(change) => {
                 let asked = change.clone();

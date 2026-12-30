@@ -14,7 +14,7 @@ const INVADER_ROWS: [u16; 8] = [
 ];
 
 /// Paints the 11x8 pixel invader emblem at the requested dimensions.
-fn invader_canvas(color: u32, w: f32, h: f32) -> impl IntoElement {
+pub(super) fn invader_canvas(color: u32, w: f32, h: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

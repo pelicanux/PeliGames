@@ -9,7 +9,10 @@ use crate::{
     state::Shell,
 };
 use gpui::{Context, Entity, TestAppContext, VisualTestContext, px};
-use peligames_desktop::{connections::Service, dock::Position};
+use peligames_desktop::{
+    dock::Position,
+    matrix::chat::{Backdrop, CardStyle, Frame, MemberKind, NameStyle},
+};
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
 const PANEL: &str = "social-panel";
@@ -83,12 +86,8 @@ fn the_panel_opens_on_the_side_without_the_dock_and_closes(cx: &mut TestAppConte
     assert_eq!((panel.right(), panel.bottom()), (px(1279.), px(819.)));
     assert_eq!(panel.top(), px(1. + titlebar::HEIGHT));
 
-    let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(600);
-    let soon = soon.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
     window.shell.update(window.cx, |shell, cx| {
-        let card = &mut shell.connections.cards[Service::Discord.index()];
-        card.expires = Some(soon);
-        card.benefit = Some("owner".into());
+        made_up::entitle(shell, "owner");
         shell.preferences.dock.position = Position::Right;
         cx.notify();
     });
@@ -196,4 +195,64 @@ fn without_an_account_the_panel_leads_to_where_it_is_connected(cx: &mut TestAppC
     assert!(!window.shows(PANEL));
     let route = window.shell.read_with(window.cx, |shell, _| shell.route.clone());
     assert!(matches!(route, crate::navigation::Route::Community));
+}
+
+#[gpui::test]
+fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContext) {
+    let mut window = window("social-card", cx);
+    let me = made_up::user("jogador");
+    window.click("social");
+    window.click("social-my-card");
+    window.click("social-name-gold");
+    let gold = CardStyle { name: NameStyle::Gold, ..Default::default() };
+    assert_eq!(window.last(), Some(Event::Card(gold)));
+    assert!(window.shows("social-join") && window.shows("social-discord"));
+    window.shell.read_with(window.cx, |shell, _| {
+        assert_eq!(shell.preferences.matrix.card, None, "a try is not kept");
+        assert_eq!(shell.member_card(&me), None);
+    });
+
+    window.shell.update(window.cx, |shell, cx| {
+        made_up::entitle(shell, "owner");
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    assert!(!window.shows("social-join"));
+    window.click("social-frame-coin");
+    window.click("social-backdrop-valley");
+    window.click("social-seal");
+    let chosen = CardStyle { frame: Frame::Coin, backdrop: Backdrop::Valley, seal: false, ..gold };
+    window.shell.read_with(window.cx, |shell, _| {
+        assert_eq!(shell.preferences.matrix.card, Some(chosen));
+        let card = shell.member_card(&me).unwrap();
+        assert_eq!((card.style, card.kind), (chosen, MemberKind::Creator));
+    });
+
+    window.press("escape");
+    assert!(window.shows("social-post") && !window.shows("social-seal"));
+
+    // Without the benefit it is not seen, and it is still kept.
+    window.shell.update(window.cx, |shell, _| {
+        shell.connections.cards[peligames_desktop::connections::Service::Discord.index()].benefit =
+            None;
+        assert_eq!(shell.member_card(&me), None);
+        assert_eq!(shell.preferences.matrix.card, Some(chosen));
+    });
+}
+
+#[gpui::test]
+fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
+    let mut window = window("social-proof", cx);
+    let ana = made_up::user("ana");
+    window.click("social");
+    assert!(!window.shows("member-seal"));
+    for (left, seen) in [(60_000, true), (-1, false)] {
+        window.shell.update(window.cx, |shell, cx| {
+            made_up::member(shell, "ana", CardStyle::default(), left);
+            assert_eq!(shell.member_card(&ana).is_some(), seen);
+            cx.notify();
+        });
+        window.cx.run_until_parked();
+        assert_eq!(window.shows("member-seal"), seen);
+    }
 }

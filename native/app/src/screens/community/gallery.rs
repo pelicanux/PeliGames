@@ -220,6 +220,7 @@ impl Shell {
 
     /// Looks for what a screen of the community needs.
     pub fn bring_community(&mut self, needs: Needs, cx: &mut Context<Self>) {
+        self.fetch_member_cards(&needs.people, cx);
         self.fetch_matrix_avatars(needs.people, cx);
         for picture in needs.pictures {
             self.fetch_matrix_picture(picture, false, cx);

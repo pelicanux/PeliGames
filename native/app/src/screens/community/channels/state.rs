@@ -658,6 +658,7 @@ impl Shell {
                     s.community.channels.hierarchy_rooms = known;
                     s.community.channels.rebuild_room_list();
                     s.check_matrix_premium_access(cx);
+                    s.renew_card(cx);
                 }
                 cx.notify();
             });

@@ -23,6 +23,7 @@ pub mod progress_ring;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
+pub mod member_card;
 pub mod supporter_badge;
 pub mod theme;
 pub mod typography;

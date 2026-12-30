@@ -83,10 +83,15 @@ impl FullScreen {
                 });
                 continue;
             }
-            let who = [name_of(s, &comment.sender), s.time_since(comment.ts)];
             let edited = comment.edited.then(|| text("edited"));
-            let who: Vec<_> = who.into_iter().chain(edited).collect();
-            lines.push(Line::Said { id, who: who.join(" · "), text: comment.body.clone() });
+            let when: Vec<_> = Some(s.time_since(comment.ts)).into_iter().chain(edited).collect();
+            lines.push(Line::Said {
+                id,
+                who: s.community.short_name(&comment.sender),
+                card: s.member_card(&comment.sender),
+                when: when.join(" · "),
+                text: comment.body.clone(),
+            });
             if self.community.picked.as_ref() == Some(&comment.id) {
                 let label = if sure(ERASE) { "sure_delete_comment" } else { "delete_comment" };
                 lines.push(Line::Choice(choice(EDIT, "library-edit", text("edit_comment"), cx)));
@@ -106,7 +111,7 @@ impl FullScreen {
         let label = if sure(id) { asked } else { label };
         let line = choice(id, icon, text(label), cx);
         lines.push(Line::Choice(Choice { busy: gallery.working(&work), ..line }));
-        Some((name_of(s, &post.author), lines))
+        Some((s.community.short_name(&post.author), lines))
     }
 
     pub(in super::super) fn confirm_post(

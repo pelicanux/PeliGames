@@ -102,7 +102,7 @@ impl FullScreen {
             _ => self.text(presence_name(status), cx),
         };
         let you = Face {
-            name: format!("{} · {}", name_of(s, &me), self.text("you", cx)),
+            name: format!("{} · {}", s.community.short_name(&me), self.text("you", cx)),
             user: me,
             line: format!("{line} · {}", self.text("change_status", cx)),
             presence: Some(status),
@@ -138,7 +138,7 @@ impl FullScreen {
                     let (line, calls) = doing(s, friend);
                     let face = Face {
                         user: friend.user.clone(),
-                        name: name_of(s, &friend.user),
+                        name: s.community.short_name(&friend.user),
                         line,
                         presence: (friend.stage == Stage::Friends).then_some(friend.presence),
                         calls,
@@ -184,7 +184,7 @@ impl FullScreen {
             .filter(|(user, _)| fits(user))
             .map(|(user, _)| user.clone())
             .collect();
-        people.sort_by_cached_key(|user| name_of(s, user).to_lowercase());
+        people.sort_by_cached_key(|user| s.community.short_name(user).to_lowercase());
         people.truncate(MOST);
         if let Some(account) = account(&written)
             && !people.contains(&account)
@@ -203,7 +203,7 @@ impl FullScreen {
             needs.people.push(user.clone());
             let invited = stage(&user).is_some();
             let face = Face {
-                name: name_of(s, &user),
+                name: s.community.short_name(&user),
                 line: if invited { self.text("invite_sent", cx) } else { user.clone() },
                 presence: None,
                 calls: false,
@@ -283,6 +283,7 @@ impl FullScreen {
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let away = face.presence == Some(MatrixPresence::Offline);
+        let card = s.member_card(&face.user);
         let picture = div()
             .relative()
             .flex_shrink_0()
@@ -299,6 +300,9 @@ impl FullScreen {
                     .bg(rgb(presence_color(presence)))
             }));
         let line = note(face.line, metrics, cx).when(face.calls, |d| d.text_color(accent));
+        let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
+        let ink = member_card::ink(backdrop);
+        let line = line.when_some(ink, |d, [_, quiet]| d.text_color(quiet));
         div()
             .relative()
             .size_full()
@@ -310,12 +314,14 @@ impl FullScreen {
             .border_1()
             .border_color(if face.calls { accent } else { rgb(colors.border).into() })
             .bg(rgb(colors.surface))
+            .children(member_card::backdrop(backdrop, Corners::all(metrics.px(RADIUS - 1.))))
+            .when_some(ink, |d, [ink, _]| d.text_color(ink))
             .child(picture)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(face.name))
+                    .child(styled_name(s, face.name, card, BODY, metrics, cx))
                     .child(line),
             )
             .children(face.since.map(|since| {

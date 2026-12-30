@@ -4,6 +4,7 @@
 mod card;
 mod comments;
 mod compose;
+mod editor;
 mod host;
 mod members;
 mod parts;
@@ -30,7 +31,7 @@ use crate::{
 use compose::Draft;
 use gpui::{prelude::*, *};
 use parts::Look;
-use peligames_desktop::dock::Position;
+use peligames_desktop::{dock::Position, matrix::chat::CardStyle};
 use std::time::Duration;
 
 const SLIDE: Duration = Duration::from_millis(260);
@@ -48,6 +49,13 @@ pub(crate) enum Event {
     Change(GalleryChange),
     /// Goes to the page where the account is connected.
     Connect,
+    /// The look that was chosen. Only a member keeps it.
+    Card(CardStyle),
+    /// Shows the look to the others again, after a failure.
+    SendCard,
+    /// Goes to where someone becomes a member, and to where one is recognized.
+    Join,
+    Discord,
 }
 
 #[derive(Default)]
@@ -56,6 +64,7 @@ enum View {
     Posts,
     Members,
     Compose(Draft),
+    Card,
 }
 
 pub(crate) struct Social {
@@ -81,6 +90,8 @@ pub(crate) struct Social {
     edit: Entity<TextInput>,
     caption: Entity<TextInput>,
     picking: Option<Task<()>>,
+    /// The look that is being tried by who cannot keep one.
+    trial: Option<CardStyle>,
     needs: Needs,
 }
 
@@ -116,6 +127,7 @@ impl Social {
             edit,
             caption,
             picking: None,
+            trial: None,
             needs: Needs::default(),
         }
     }
@@ -148,7 +160,7 @@ impl Social {
         if self.whole.take().is_none() && self.editing.take().is_none() {
             match self.view {
                 View::Posts => self.close(cx),
-                View::Members | View::Compose(_) => self.show(View::Posts, cx),
+                View::Members | View::Compose(_) | View::Card => self.show(View::Posts, cx),
             }
         }
         cx.notify();
@@ -187,6 +199,7 @@ impl Social {
             View::Posts => "title",
             View::Members => "members",
             View::Compose(_) => "new_post",
+            View::Card => "my_card",
         };
         let inside = !matches!(self.view, View::Posts);
         look.row(12.)
@@ -208,6 +221,11 @@ impl Social {
                     .font_weight(FontWeight::BOLD)
                     .child(look.text(s, title)),
             )
+            .when(!inside && s.community.session.user_id.is_some(), |d| {
+                let card =
+                    look.button("social-my-card", "interface", look.text(s, "my_card"), false);
+                d.child(card.on_click(cx.listener(|s, _, _, cx| s.show(View::Card, cx))))
+            })
             .when(!inside && s.gallery() == Gallery::Open, |d| {
                 let post = look.button("social-post", "library-edit", look.text(s, "post"), true);
                 d.child(post.on_click(cx.listener(|s, _, _, cx| s.pick(cx))))
@@ -348,6 +366,7 @@ impl Render for Social {
             View::Posts => self.posts(s, &mut needs, look, cx),
             View::Members => self.members(s, &mut needs, look, cx),
             View::Compose(draft) => self.composer(s, draft, &mut needs, look, cx),
+            View::Card => self.card_editor(s, &mut needs, look, cx),
         };
         let whole = self.whole_picture(s, look, cx);
         needs.whole = self.whole.as_ref().and_then(|id| {

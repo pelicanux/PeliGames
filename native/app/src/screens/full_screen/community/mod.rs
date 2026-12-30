@@ -16,7 +16,7 @@ use page::Page;
 
 use super::{
     Event, FullScreen,
-    metrics::{HEADER, MARGIN, Metrics, SMALL},
+    metrics::{BODY, HEADER, MARGIN, Metrics, SMALL},
     parts::RADIUS,
     roll::Roll,
     search::Purpose,
@@ -29,10 +29,13 @@ use crate::{
         media::avatar_tile,
     },
     state::Shell,
-    widgets::{icons::icon_colored, palette},
+    widgets::{icons::icon_colored, member_card, palette},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::full_screen::Title;
+use peligames_desktop::{
+    full_screen::Title,
+    matrix::chat::{Backdrop, Frame, MemberCard, MemberKind},
+};
 use std::path::PathBuf;
 
 pub(super) const MATRIX: &str = "full-screen-community-matrix";
@@ -296,21 +299,41 @@ impl FullScreen {
     }
 }
 
-/// The name of a person, or the beginning of the account when it has none.
-fn name_of(s: &Shell, user: &str) -> String {
-    let name = s.community.display_name(user);
-    match name.strip_prefix('@') {
-        Some(account) if name == user => account.split(':').next().unwrap_or(account).to_owned(),
-        _ => name,
-    }
-}
-
 fn avatar(s: &Shell, user: &str, side: f32, metrics: &Metrics, cx: &App) -> Div {
     let picture = s.community.media.avatars.get(user).cloned().flatten();
     let colors = palette(cx);
     let side = metrics.of(side);
     let (border, ink) = (rgb(colors.border).into(), rgb(0xffffff).into());
-    avatar_tile(picture, &name_of(s, user), side, side / 2., border, ink, side * 0.36)
+    let frame = s.member_card(user).map_or(Frame::None, |card| card.style.frame);
+    let radius = member_card::picture_radius(frame, side);
+    let name = s.community.short_name(user);
+    let tile = avatar_tile(picture, &name, side, radius, border, ink, side * 0.36);
+    member_card::framed(tile, frame, side)
+}
+
+/// The name of someone and, for a member, its letters and its seal.
+pub(super) fn styled_name(
+    s: &Shell,
+    name: String,
+    card: Option<MemberCard>,
+    text_size: f32,
+    metrics: &Metrics,
+    cx: &App,
+) -> Div {
+    let style = card.map(|card| card.style).unwrap_or_default();
+    let still = s.preferences.reduce_motion;
+    let seal = card.filter(|card| card.style.seal).map(|card| {
+        let key = if card.kind == MemberKind::Creator { "seal_creator" } else { "seal_member" };
+        member_card::seal(card.kind, s.i18n.section("social", key), metrics.of(1.))
+    });
+    div()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(metrics.px(8.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(member_card::name(name, style.name, metrics.px(text_size), still, cx))
+        .children(seal)
 }
 
 /// A line of small and quiet text.

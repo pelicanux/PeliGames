@@ -1,6 +1,7 @@
 //! The lines of the panel: how high each one is, what can be in focus in it, and how it is drawn.
 use super::{
     FullScreen,
+    community::styled_name,
     metrics::{BODY, CONTROL, Metrics, SMALL},
     parts::RADIUS,
     search::Purpose,
@@ -13,6 +14,7 @@ use crate::widgets::{
     progress_outline::{Progress, progress_outline},
 };
 use gpui::{prelude::*, *};
+use peligames_desktop::matrix::chat::MemberCard;
 use std::{sync::Arc, time::Instant};
 
 /// Something to choose, which may say that it is chosen or that it is still being done.
@@ -43,6 +45,8 @@ pub(super) enum Line {
     Said {
         id: SharedString,
         who: String,
+        card: Option<MemberCard>,
+        when: String,
         text: String,
     },
     /// A text that the person writes, with what is already written.
@@ -200,7 +204,11 @@ impl FullScreen {
                     .child(div().w_full().line_clamp(MOST).child(text));
                 vec![text.into_any_element()]
             }
-            Line::Said { id, who, text } => {
+            Line::Said { id, who, card, when, text } => {
+                let name = self
+                    .shell
+                    .upgrade()
+                    .map(|shell| styled_name(shell.read(cx), who, card, SMALL, metrics, cx));
                 let face = div()
                     .size_full()
                     .px(metrics.px(14.))
@@ -210,11 +218,13 @@ impl FullScreen {
                     .text_size(metrics.px(SMALL + 1.))
                     .line_height(metrics.px(TEXT))
                     .child(
-                        div()
-                            .truncate()
-                            .text_size(metrics.px(SMALL))
-                            .text_color(rgb(colors.muted))
-                            .child(who),
+                        div().flex().items_center().gap(metrics.px(8.)).children(name).child(
+                            div()
+                                .flex_shrink_0()
+                                .text_size(metrics.px(SMALL))
+                                .text_color(rgb(colors.muted))
+                                .child(when),
+                        ),
                     )
                     .child(div().line_clamp(MOST).child(text));
                 let lit = focused == Some(&id);

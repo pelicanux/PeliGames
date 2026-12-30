@@ -1,6 +1,6 @@
 //! What the shell does for the panel of the community.
 use super::*;
-use crate::navigation::Route;
+use crate::navigation::{NavDestination, Route, SettingsPage};
 use peligames_desktop::matrix::ROOM;
 
 pub(crate) fn attach(cx: &mut Context<Shell>) -> Entity<Social> {
@@ -30,6 +30,7 @@ impl Shell {
             Event::Opened => {
                 self.ensure_matrix_active(cx);
                 self.community.gallery.forget_wish();
+                self.renew_card(cx);
                 if self.community.channels.rooms.get(ROOM).is_some_and(|room| room.info.joined) {
                     self.refresh_room_members(ROOM.into(), cx);
                 }
@@ -45,11 +46,19 @@ impl Shell {
                 };
                 self.change_gallery(change, done, cx);
             }
-            Event::Connect => {
-                self.social.update(cx, |social, cx| social.close(cx));
-                self.navigate(Route::Community, cx);
+            Event::Connect => self.leave_social(Route::Community.into(), cx),
+            Event::Card(style) => self.choose_card(style, cx),
+            Event::SendCard => self.send_card(cx),
+            Event::Join => self.activate_navigation(Route::Membership.into(), cx),
+            Event::Discord => {
+                self.leave_social(NavDestination::Settings(SettingsPage::Connections), cx)
             }
         }
+    }
+
+    fn leave_social(&mut self, to: NavDestination, cx: &mut Context<Self>) {
+        self.social.update(cx, |social, cx| social.close(cx));
+        self.activate_navigation(to, cx);
     }
 
     fn bring_social(&mut self, cx: &mut Context<Self>) {

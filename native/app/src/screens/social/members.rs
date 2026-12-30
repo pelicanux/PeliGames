@@ -1,16 +1,20 @@
 //! Who is of the community and who is around.
-use super::{parts::name_of, *};
-use crate::screens::community::crt::presence_color;
-use peligames_desktop::matrix::{MatrixPresence, ROOM, chat::parse_game_activity_name, is_person};
+use super::*;
+use crate::{screens::community::crt::presence_color, widgets::member_card};
+use peligames_desktop::matrix::{
+    MatrixPresence, ROOM,
+    chat::{Backdrop, Frame, MemberCard, parse_game_activity_name},
+    is_person,
+};
 
 /// How many pictures the line over the posts has room for.
 const FACES: usize = 7;
 
-struct Member {
-    user: String,
-    name: String,
-    presence: MatrixPresence,
-    game: Option<String>,
+pub(super) struct Member {
+    pub user: String,
+    pub name: String,
+    pub presence: MatrixPresence,
+    pub game: Option<String>,
 }
 
 /// Who plays, who is around and then the others. A friend tells more than the server does.
@@ -39,7 +43,7 @@ fn members(s: &Shell) -> Vec<Member> {
             let game = friend.and_then(|friend| friend.game.clone()).or_else(game);
             Member {
                 user: user.to_owned(),
-                name: name_of(s, user),
+                name: s.community.short_name(user),
                 game: game.filter(|_| presence != MatrixPresence::Offline),
                 presence,
             }
@@ -52,8 +56,9 @@ fn members(s: &Shell) -> Vec<Member> {
     members
 }
 
-fn face(s: &Shell, member: &Member, side: f32, look: Look) -> Div {
-    div().relative().flex_shrink_0().child(look.avatar(s, &member.user, side)).child(
+/// The picture of a member with how the person is.
+fn face(member: &Member, picture: Div, side: f32, look: Look) -> Div {
+    div().relative().flex_shrink_0().child(picture).child(
         div()
             .absolute()
             .right_0()
@@ -64,6 +69,41 @@ fn face(s: &Shell, member: &Member, side: f32, look: Look) -> Div {
             .border_color(look.surface)
             .bg(rgb(presence_color(member.presence))),
     )
+}
+
+/// A line of the list, with the look that `card` gives.
+pub(super) fn row(
+    s: &Shell,
+    member: Member,
+    card: Option<MemberCard>,
+    look: Look,
+    cx: &App,
+) -> Div {
+    let style = card.map(|card| card.style);
+    let backdrop = style.map_or(Backdrop::None, |style| style.backdrop);
+    let frame = style.map_or(Frame::None, |style| style.frame);
+    let quiet = member_card::ink(backdrop).map_or(look.accent, |[_, quiet]| quiet);
+    let playing = member.game.as_ref();
+    let doing = playing.map(|game| look.shared(s, "playing").replace("{name}", game));
+    let picture = look.picture(s, &member.user, 34., frame);
+    let selector = format!("social-member-{}", member.user);
+    look.row(13.)
+        .debug_selector(move || selector)
+        .relative()
+        .min_h(look.px(52.))
+        .px(look.px(10.))
+        .py(look.px(8.))
+        .rounded(look.px(12.))
+        .children(member_card::backdrop(backdrop, Corners::all(look.px(12.))))
+        .when_some(member_card::ink(backdrop), |d, [ink, _]| d.text_color(ink))
+        .child(face(&member, picture, 34., look))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(look.name(s, member.name, card, cx))
+                .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
+        )
 }
 
 impl Social {
@@ -80,7 +120,7 @@ impl Social {
         needs.people.extend(here.iter().take(FACES).map(|member| member.user.clone()));
         let label = look.text(s, "online_count").replace("{n}", &here.len().to_string());
         let accent = look.accent;
-        look.row(6.)
+        look.row(9.)
             .id("social-around")
             .debug_selector(|| "social-around".into())
             .px(look.px(12.))
@@ -91,14 +131,18 @@ impl Social {
             .bg(look.surface)
             .cursor_pointer()
             .hover(move |d| d.border_color(accent.opacity(0.6)))
-            .children(here.iter().take(FACES).map(|member| face(s, member, 28., look)))
+            .children(
+                here.iter()
+                    .take(FACES)
+                    .map(|member| face(member, look.avatar(s, &member.user, 28.), 28., look)),
+            )
             .child(div().flex_1())
             .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(label))
             .child(icon_colored("hub-right", look.muted).size(look.px(15.)))
             .on_click(cx.listener(|s, _, _, cx| s.show(View::Members, cx)))
     }
 
-    pub(super) fn members(&self, s: &Shell, needs: &mut Needs, look: Look, _: &App) -> Div {
+    pub(super) fn members(&self, s: &Shell, needs: &mut Needs, look: Look, cx: &App) -> Div {
         let (here, away): (Vec<_>, Vec<_>) =
             members(s).into_iter().partition(|m| m.presence != MatrixPresence::Offline);
         needs.people.extend(here.iter().chain(&away).take(60).map(|m| m.user.clone()));
@@ -111,30 +155,8 @@ impl Social {
                 .gap(look.px(4.))
                 .child(look.note(title).pb(look.px(4.)).font_weight(FontWeight::SEMIBOLD))
                 .children(members.into_iter().map(|member| {
-                    let selector = format!("social-member-{}", member.user);
-                    let playing = member.game.as_ref();
-                    let doing = playing.map(|g| look.shared(s, "playing").replace("{name}", g));
-                    look.row(11.)
-                        .debug_selector(move || selector)
-                        .px(look.px(8.))
-                        .py(look.px(6.))
-                        .rounded(look.px(10.))
-                        .when(away, |d| d.opacity(0.55))
-                        .child(face(s, &member, 34., look))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(member.name),
-                                )
-                                .children(doing.map(|doing| {
-                                    look.note(doing).truncate().text_color(look.accent)
-                                })),
-                        )
+                    let card = s.member_card(&member.user);
+                    row(s, member, card, look, cx).when(away, |d| d.opacity(0.55))
                 }))
         };
         let nobody = here.is_empty().then(|| look.note(look.text(s, "nobody")));

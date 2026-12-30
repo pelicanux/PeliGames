@@ -21,13 +21,16 @@ pub struct Claims {
     pub iat: u64,
     pub exp: u64,
 }
-pub fn verify(status: &Status, now: u64) -> Option<Claims> {
-    let account = status.account.as_ref()?;
-    if status.pending {
-        return None;
-    }
-    let sid = status.session_id.as_ref()?;
-    let token = status.entitlement.as_ref()?;
+/// Whether something signed for a week, at most, is worth now.
+pub(crate) fn lease_is_open(issued: u64, expires: u64, now: u64) -> bool {
+    issued <= now.saturating_add(60_000)
+        && expires > now
+        && expires > issued
+        && expires - issued <= 7 * 86_400_000
+}
+
+/// What the service of the members signed, or nothing when the signature is not of it.
+pub(crate) fn read_signed<T: serde::de::DeserializeOwned>(token: &str) -> Option<T> {
     if token.len() > 4096 {
         return None;
     }
@@ -55,16 +58,22 @@ pub fn verify(status: &Status, now: u64) -> Option<Claims> {
     ring::signature::UnparsedPublicKey::new(&ring::signature::ECDSA_P256_SHA256_FIXED, public)
         .verify(payload.as_bytes(), &signature)
         .ok()?;
-    let c: Claims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()
+}
+
+pub fn verify(status: &Status, now: u64) -> Option<Claims> {
+    let account = status.account.as_ref()?;
+    if status.pending {
+        return None;
+    }
+    let sid = status.session_id.as_ref()?;
+    let c: Claims = read_signed(status.entitlement.as_ref()?)?;
     if c.sub != account.id
         || c.sid != *sid
         || c.aud != "peligames-cover-effects"
         || c.guild != "1088170837921779812"
         || !matches!(c.benefit.as_str(), "youtube" | "booster" | "owner")
-        || c.iat > now.saturating_add(60000)
-        || c.exp <= now
-        || c.exp <= c.iat
-        || c.exp - c.iat > 7 * 86400000
+        || !lease_is_open(c.iat, c.exp, now)
     {
         return None;
     }

@@ -283,6 +283,7 @@ impl Shell {
                 self.apply_interface_palette(cx);
             }
             self.schedule_discord_benefit_lifecycle(cx);
+            self.renew_card(cx);
         } else if service == Service::Matrix {
             self.on_matrix_connection_changed(cx);
         }

@@ -87,7 +87,11 @@ impl FullScreen {
         let view = metrics.body_height();
         for (index, post) in posts.iter().enumerate() {
             let comment = s.comments(&post.id).pop().map(|comment| {
-                format!("{}: {}", name_of(s, &comment.sender), comment.body.replace('\n', " "))
+                format!(
+                    "{}: {}",
+                    s.community.short_name(&comment.sender),
+                    comment.body.replace('\n', " ")
+                )
             });
             let lines = [post.caption.clone(), comment];
             let written = lines.iter().flatten().count() as f32 * LINE;
@@ -148,6 +152,12 @@ impl FullScreen {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let [caption, comment] = lines;
+        let author = s.community.short_name(&post.author);
+        let card = s.member_card(&post.author);
+        let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
+        let ink = member_card::ink(backdrop);
+        let round = metrics.px(RADIUS - 1.);
+        let corners = Corners { top_left: round, top_right: round, ..Default::default() };
         let line = |text: String| {
             div()
                 .flex_shrink_0()
@@ -166,24 +176,25 @@ impl FullScreen {
             .bg(rgb(colors.surface))
             .child(
                 div()
+                    .relative()
                     .flex_shrink_0()
                     .h(metrics.px(AUTHOR))
                     .px(metrics.px(SIDE + 8.))
                     .flex()
                     .items_center()
-                    .gap(metrics.px(12.))
+                    .gap(metrics.px(14.))
+                    .children(member_card::backdrop(backdrop, corners))
+                    .when_some(ink, |d, [ink, _]| d.text_color(ink))
                     .child(avatar(s, &post.author, 42., metrics, cx))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
+                            .child(styled_name(s, author, card, BODY, metrics, cx))
                             .child(
-                                div()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(name_of(s, &post.author)),
-                            )
-                            .child(note(about.join(" · "), metrics, cx)),
+                                note(about.join(" · "), metrics, cx)
+                                    .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
+                            ),
                     ),
             )
             .child(

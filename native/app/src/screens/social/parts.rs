@@ -2,8 +2,12 @@
 use super::*;
 use crate::{
     screens::community::media::avatar_tile,
-    widgets::progress_outline::{Progress, progress_outline},
+    widgets::{
+        member_card,
+        progress_outline::{Progress, progress_outline},
+    },
 };
+use peligames_desktop::matrix::chat::{Frame, MemberCard, MemberKind};
 use std::time::Instant;
 
 /// The colors and the scale of the panel.
@@ -113,11 +117,36 @@ impl Look {
         since.map(|since| progress_outline(Progress::Unknown { since }, radius, self.accent, still))
     }
 
+    /// The picture of someone, with the frame of a member.
     pub fn avatar(self, s: &Shell, user: &str, side: f32) -> Div {
+        let frame = s.member_card(user).map_or(Frame::None, |card| card.style.frame);
+        self.picture(s, user, side, frame)
+    }
+
+    pub fn picture(self, s: &Shell, user: &str, side: f32, frame: Frame) -> Div {
         let picture = s.community.media.avatars.get(user).cloned().flatten();
         let side = side * self.scale;
-        let name = name_of(s, user);
-        avatar_tile(picture, &name, side, side / 2., self.border, white(), side * 0.36)
+        let name = s.community.short_name(user);
+        let radius = member_card::picture_radius(frame, side);
+        let tile = avatar_tile(picture, &name, side, radius, self.border, white(), side * 0.36);
+        member_card::framed(tile, frame, side)
+    }
+
+    /// The name of someone and, for a member, its letters and its seal.
+    pub fn name(self, s: &Shell, name: String, card: Option<MemberCard>, cx: &App) -> Div {
+        let style = card.map(|card| card.style).unwrap_or_default();
+        let still = s.preferences.reduce_motion;
+        let seal = card.filter(|card| card.style.seal).map(|card| self.seal(s, card.kind));
+        self.row(7.)
+            .min_w_0()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(member_card::name(name, style.name, self.px(13.5), still, cx))
+            .children(seal)
+    }
+
+    pub fn seal(self, s: &Shell, kind: MemberKind) -> Div {
+        let key = if kind == MemberKind::Creator { "seal_creator" } else { "seal_member" };
+        member_card::seal(kind, self.text(s, key), self.scale)
     }
 
     /// The size and the text of an empty field, which follow the scale and the language.
@@ -164,14 +193,5 @@ impl Render for Name {
             .text_size(px(12.))
             .text_color(rgb(colors.text))
             .child(self.0.clone())
-    }
-}
-
-/// The name of a person, or the beginning of the account when it has none.
-pub(super) fn name_of(s: &Shell, user: &str) -> String {
-    let name = s.community.display_name(user);
-    match name.strip_prefix('@') {
-        Some(account) if name == user => account.split(':').next().unwrap_or(account).to_owned(),
-        _ => name,
     }
 }

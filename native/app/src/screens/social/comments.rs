@@ -1,5 +1,5 @@
 //! What was said about a post, and the field to say something.
-use super::{parts::name_of, *};
+use super::*;
 use peligames_desktop::matrix::ChatMessage;
 
 impl Social {
@@ -142,12 +142,12 @@ impl Social {
                 .min_w_0()
                 .child(
                     look.row(7.)
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(name_of(s, &comment.sender)),
-                        )
+                        .child(look.name(
+                            s,
+                            s.community.short_name(&comment.sender),
+                            s.member_card(&comment.sender),
+                            cx,
+                        ))
                         .child(look.note(when.join(" · ")).flex_shrink_0()),
                 )
                 .child(div().child(comment.body.clone())),

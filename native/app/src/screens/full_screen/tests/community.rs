@@ -12,7 +12,10 @@ use crate::screens::{
 use gpui::{Modifiers, point, px};
 use peligames_desktop::{
     gamepad::{Button, Direction, Signal},
-    matrix::Stage,
+    matrix::{
+        Stage,
+        chat::{Backdrop, CardStyle, Frame, NameStyle},
+    },
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -157,6 +160,30 @@ fn the_status_and_the_open_game_are_chosen_in_a_panel(cx: &mut TestAppContext) {
     assert_eq!(presence, peligames_desktop::matrix::MatrixPresence::Dnd);
     click(mode.cx, "full-screen-status-game");
     assert_eq!(shares(&mut mode).1, !before);
+}
+
+#[gpui::test]
+fn a_member_turns_the_look_of_the_card_with_the_controller(cx: &mut TestAppContext) {
+    let (mut mode, _) = friends("community-card", cx);
+    click(mode.cx, "full-screen-you");
+    assert!(!mode.shows("full-screen-card-name"), "only for the members");
+    mode.change(|shell, _| made_up::entitle(shell, "youtube"));
+    for part in [
+        "full-screen-card-name",
+        "full-screen-card-frame",
+        "full-screen-card-backdrop",
+        "full-screen-card-seal",
+    ] {
+        click(mode.cx, part);
+    }
+    let kept = mode.shell.read_with(mode.cx, |shell, _| shell.preferences.matrix.card);
+    let next = CardStyle {
+        name: NameStyle::Fade,
+        frame: Frame::Ring,
+        backdrop: Backdrop::Night,
+        seal: false,
+    };
+    assert_eq!(kept, Some(next));
 }
 
 #[gpui::test]

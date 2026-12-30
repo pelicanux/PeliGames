@@ -4,6 +4,7 @@
 //! owns its own state and async `Task<()>` handles. `CommunityState` coordinates navigation,
 //! sync distribution, escape handling, and full session/shutdown cleanup.
 pub mod call;
+pub mod cards;
 pub mod channels;
 pub mod chat;
 pub mod crt;
@@ -17,7 +18,7 @@ pub mod settings;
 pub mod sharing;
 
 use self::{
-    call::CallState, channels::ChannelsState, chat::ChatState, crt::*, friends::FriendsState,
+    call::CallState, cards::CardsState, channels::ChannelsState, chat::ChatState, crt::*, friends::FriendsState,
     gallery::GalleryState, media::MediaState, session::SessionState, settings::SettingsState,
     sharing::SharingState,
 };
@@ -41,6 +42,7 @@ pub struct CommunityState {
     pub media: MediaState,
     pub friends: FriendsState,
     pub gallery: GalleryState,
+    pub cards: CardsState,
     pub crt_focus: FocusHandle,
     pub overlay_focus: FocusHandle,
     pub power_on_started: Instant,
@@ -59,10 +61,22 @@ impl CommunityState {
             media: MediaState::new(),
             friends: FriendsState::default(),
             gallery: GalleryState::default(),
+            cards: CardsState::default(),
             crt_focus: cx.focus_handle(),
             overlay_focus: cx.focus_handle(),
             power_on_started: Instant::now(),
             power_on_played: false,
+        }
+    }
+
+    /// The name of a person, or the beginning of the account when it has none.
+    pub fn short_name(&self, user: &str) -> String {
+        let name = self.display_name(user);
+        match name.strip_prefix('@') {
+            Some(account) if name == user => {
+                account.split(':').next().unwrap_or(account).to_owned()
+            }
+            _ => name,
         }
     }
 
@@ -147,6 +161,7 @@ impl CommunityState {
         self.media.reset();
         self.friends = FriendsState::default();
         self.gallery = GalleryState::default();
+        self.cards = CardsState::default();
     }
 
     /// Full shutdown cleanup including cancelling any in-flight call leave task.

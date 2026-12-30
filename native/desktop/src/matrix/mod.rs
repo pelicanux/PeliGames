@@ -86,6 +86,8 @@ pub struct Preferences {
     pub shortcuts: ShortcutPreferences,
     pub presence: BTreeMap<String, String>,
     pub user_volumes: BTreeMap<String, UserAudioPreference>,
+    /// How the person appears to others while a member, once it was chosen.
+    pub card: Option<chat::CardStyle>,
 }
 
 impl Default for Preferences {
@@ -109,6 +111,7 @@ impl Default for Preferences {
             shortcuts: ShortcutPreferences::default(),
             presence: BTreeMap::new(),
             user_volumes: BTreeMap::new(),
+            card: None,
         }
     }
 }
@@ -360,6 +363,14 @@ impl DesktopServices {
         presence: MatrixPresence,
     ) -> Result<(), String> {
         runtime()?.block_on(set_game_activity(game_name.as_deref(), presence))
+    }
+
+    pub fn matrix_member_card(&self, user: &str) -> Result<Option<chat::MemberCard>, String> {
+        runtime()?.block_on(chat::fetch_member_card(user))
+    }
+
+    pub fn matrix_publish_member_card(&self, style: chat::CardStyle) -> Result<bool, String> {
+        runtime()?.block_on(chat::publish_member_card(style))
     }
 
     pub fn matrix_premium_access(&self) -> Result<PremiumAccess, String> {

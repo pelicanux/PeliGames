@@ -9,7 +9,10 @@ use crate::screens::{
     library::model,
 };
 use peligames_desktop::{
-    matrix::{Friend, MatrixPresence, Stage},
+    matrix::{
+        Friend, MatrixPresence, Stage,
+        chat::{CardStyle, NameStyle},
+    },
     monitoring::normalize_search,
 };
 
@@ -22,6 +25,17 @@ const INVITE: &str = "full-screen-friend-invite";
 const PLAY: &str = "full-screen-friend-play";
 const SHARE: &str = "full-screen-status-game";
 const STATUS: &str = "full-screen-status-";
+const CARD_NAME: &str = "full-screen-card-name";
+const CARD_FRAME: &str = "full-screen-card-frame";
+const CARD_BACKDROP: &str = "full-screen-card-backdrop";
+const CARD_SEAL: &str = "full-screen-card-seal";
+/// The parts of the look of a member. Each press goes to the next choice.
+const CARD: [(&str, &str, &str); 4] = [
+    (CARD_NAME, "library-edit", "card_name"),
+    (CARD_FRAME, "interface-image", "card_frame"),
+    (CARD_BACKDROP, "interface", "card_backdrop"),
+    (CARD_SEAL, "hub-heart", "card_seal"),
+];
 /// The ones of the preferences, with their texts.
 const CHOICES: [(&str, &str, MatrixPresence); 4] = [
     ("online", "online", MatrixPresence::Online),
@@ -89,7 +103,7 @@ impl FullScreen {
                 lines.push(line(REFUSE, "library-trash", text(label)));
             }
         }
-        Some((name_of(s, user), lines))
+        Some((s.community.short_name(user), lines))
     }
 
     pub(in super::super) fn confirm_person(
@@ -161,12 +175,29 @@ impl FullScreen {
             note: self.text(if shares { "on" } else { "off" }, cx),
             ..choice(SHARE, "menu-gamepad", self.text("share_game", cx), cx)
         }));
+        lines.push(Line::Heading(s.i18n.section("social", "my_card")));
+        if s.discord_entitled() {
+            let style = s.preferences.matrix.card.unwrap_or_default();
+            lines.extend(CARD.into_iter().map(|(id, icon, label)| {
+                let note = s.i18n.section("social", &part_of_card(style, id));
+                let label = s.i18n.section("social", label);
+                Line::Choice(Choice { note, ..choice(id, icon, label, cx) })
+            }));
+        } else {
+            lines.push(Line::Text(s.i18n.section("social", "card_only_members")));
+        }
         lines
     }
 
     pub(in super::super) fn confirm_status(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let ask = if id == SHARE {
             Ask::ShareGame
+        } else if CARD.iter().any(|(part, ..)| *part == id) {
+            let Some(shell) = self.shell.upgrade() else {
+                return false;
+            };
+            let style = shell.read(cx).preferences.matrix.card.unwrap_or_default();
+            Ask::Card(turned(style, id))
         } else {
             let value = id.strip_prefix(STATUS).unwrap_or_default();
             match CHOICES.iter().find(|(known, ..)| *known == value) {
@@ -176,6 +207,33 @@ impl FullScreen {
         };
         cx.emit(Event::Community(ask));
         true
+    }
+}
+
+/// The one after `now`, and the first after the last.
+fn after<T: Copy + PartialEq>(all: &[T], now: T) -> T {
+    let index = all.iter().position(|one| *one == now).unwrap_or_default();
+    all[(index + 1) % all.len()]
+}
+
+fn turned(mut style: CardStyle, part: &str) -> CardStyle {
+    match part {
+        CARD_NAME => style.name = after(&NameStyle::ALL, style.name),
+        CARD_FRAME => style.frame = after(&Frame::ALL, style.frame),
+        CARD_BACKDROP => style.backdrop = after(&Backdrop::ALL, style.backdrop),
+        _ => style.seal = !style.seal,
+    }
+    style
+}
+
+/// The text of what is chosen for a part of the look.
+fn part_of_card(style: CardStyle, part: &str) -> String {
+    match part {
+        CARD_NAME => format!("name_{}", style.name.key()),
+        CARD_FRAME => format!("frame_{}", style.frame.key()),
+        CARD_BACKDROP => format!("backdrop_{}", style.backdrop.key()),
+        _ if style.seal => "seal_on".into(),
+        _ => "seal_off".into(),
     }
 }
 

@@ -1,7 +1,6 @@
 //! Matrix channels & room management: state summary, join, kick/ban moderation,
-//! joined members, channel create/delete, supporter premium verification, and space room list.
+//! joined members, channel create/delete, and space room list.
 use super::models::*;
-use crate::connections::discord_account::matrix_premium_request;
 use crate::connections::matrix_account::{checked, client, get, session, API};
 use reqwest::StatusCode;
 use serde_json::{json, Value};
@@ -423,63 +422,6 @@ pub async fn delete_channel(room: &str) -> Result<(), String> {
         let _ = checked(leave_res).await;
     }
     Ok(())
-}
-
-pub async fn premium_access() -> Result<PremiumAccess, String> {
-    let data = session().await?;
-    let challenge =
-        matrix_premium_request("matrix/challenge", &json!({ "matrixUserId": data.user_id })).await;
-    if let Ok(challenge_val) = challenge {
-        let code = challenge_val["code"].as_str().unwrap_or("");
-        if !code.is_empty() {
-            let txn = uuid::Uuid::new_v4().simple().to_string();
-            let send_url = format!(
-                "{API}/_matrix/client/v3/rooms/{}/send/m.room.message/{txn}",
-                room_path(PREMIUM_ROOM)?
-            );
-            let _ = client()?
-                .put(send_url)
-                .bearer_auth(&data.access_token)
-                .json(&json!({ "msgtype": "m.text", "body": code }))
-                .send()
-                .await;
-            if let Ok(confirm) = matrix_premium_request(
-                "matrix/confirm",
-                &json!({ "matrixUserId": data.user_id, "code": code }),
-            )
-            .await
-            {
-                if confirm["allowed"].as_bool() == Some(true) {
-                    return Ok(PremiumAccess {
-                        allowed: true,
-                        reason: None,
-                    });
-                }
-            }
-        }
-    }
-    let member = get(
-        &format!(
-            "/_matrix/client/v3/rooms/{}/state/m.room.member/{}",
-            room_path(PREMIUM_ROOM)?,
-            urlencoding::encode(&data.user_id)
-        ),
-        &data.access_token,
-    )
-    .await?;
-    if member.as_ref().is_some_and(|m| m["membership"] == "join") {
-        return Ok(PremiumAccess {
-            allowed: true,
-            reason: None,
-        });
-    }
-    Ok(PremiumAccess {
-        allowed: false,
-        reason: Some(
-            "Canal exclusivo para apoiadores do PeliGames no Discord ou membros convidados."
-                .into(),
-        ),
-    })
 }
 
 pub fn community_rooms_from_state(

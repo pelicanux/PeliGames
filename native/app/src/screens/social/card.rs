@@ -1,5 +1,7 @@
 //! A post: who, the picture, the like and what was said about it.
-use super::{parts::name_of, *};
+use super::*;
+use crate::widgets::member_card;
+use peligames_desktop::matrix::chat::Backdrop;
 
 impl Social {
     pub(super) fn card(
@@ -65,20 +67,27 @@ impl Social {
         } else {
             ("report", GalleryChange::Report { post: post_id })
         };
-        look.row(10.)
+        let card = s.member_card(&post.author);
+        let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
+        let ink = member_card::ink(backdrop);
+        let round = look.px(15.);
+        let corners = Corners { top_left: round, top_right: round, ..Default::default() };
+        look.row(12.)
+            .relative()
             .p(look.px(12.))
+            .children(member_card::backdrop(backdrop, corners))
+            .when_some(ink, |d, [ink, _]| d.text_color(ink))
             .child(look.avatar(s, &post.author, 38.))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
+                    .child(look.name(s, s.community.short_name(&post.author), card, cx))
                     .child(
-                        div()
+                        look.note(about.join(" · "))
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(name_of(s, &post.author)),
-                    )
-                    .child(look.note(about.join(" · ")).truncate()),
+                            .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
+                    ),
             )
             .child(self.risky(s, format!("social-{key}-{}", post.id), key, change, look, cx))
     }
