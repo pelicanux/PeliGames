@@ -1309,7 +1309,7 @@ impl Shell {
         let source_radius = tp.source.radius;
         let shard_colors = tp.shard_colors.clone();
         let back = tp.source.back.clone();
-        let cover_image = artwork::cached_cover(tp.game.info.cover_url.as_deref());
+        let cover_image = artwork::cached_game_cover(&tp.game.info);
 
         let stage_fade = landed_secs
             .map(|ls| (ls / 0.45).clamp(0.0, 1.0))

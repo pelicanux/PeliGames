@@ -253,7 +253,7 @@ impl Shell {
         source: Source,
         cx: &mut Context<Self>,
     ) {
-        let cached_image = artwork::cached_cover(game.info.cover_url.as_deref());
+        let cached_image = artwork::cached_game_cover(&game.info);
         let shard_colors = if effect == LaunchEffect::Shatter {
             sample_cover_shards(cached_image.as_deref())
         } else {

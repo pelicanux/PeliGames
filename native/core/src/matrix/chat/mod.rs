@@ -20,7 +20,7 @@ pub use channels::{
 };
 pub use media::{fetch_media, upload_file_message};
 pub use member_card::{
-    fetch_member_card, publish_member_card, Backdrop, CardStyle, Frame, MemberCard, MemberKind,
+    fetch_member_card, publish_member_card, Backdrop, CardStyle, Cartridge, Frame, MemberCard, MemberKind,
     NameStyle,
 };
 pub use membership::premium_access;

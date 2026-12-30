@@ -7,6 +7,41 @@ use crate::{
 pub(crate) fn details_cover_radius(width: f32) -> f32 {
     (width * (16. / 150.)).clamp(5., 16.)
 }
+/// The size of the name over the label of a generic cover, and how far from the top it is.
+fn label_metrics(width: f32, height: f32, scale: f32) -> (f32, f32) {
+    ((width * 0.09).clamp(8., 14.) * scale, height * 0.07)
+}
+
+/// The name over the label while the cover flies.
+pub(super) fn paint_label(
+    name: &str,
+    rect: Bounds<Pixels>,
+    scale: f32,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (width, height) = (f32::from(rect.size.width), f32::from(rect.size.height));
+    let (letters, top) = label_metrics(width, height, scale);
+    let inset = px(width * peligames_scene::LABEL_INSET);
+    let mut font = window.text_style().font();
+    font.weight = FontWeight::BOLD;
+    let run = TextRun {
+        len: name.len(),
+        font,
+        color: white(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window.text_system().shape_line(name.to_owned().into(), px(letters), &[run], None);
+    let origin = rect.origin + point(inset, px(top));
+    let line_height = window.text_style().line_height.to_pixels(px(letters).into(), window.rem_size());
+    let bounds = Bounds::new(origin, size(rect.size.width - inset * 2., line_height));
+    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        let _ = line.paint(origin, line_height, window, cx);
+    });
+}
+
 impl Shell {
     pub(super) fn game_details_cover(
         &self,
@@ -62,15 +97,18 @@ impl Shell {
                 .inset_0(),
             )
             .when(generic, |d| {
-                let inset = (width * 0.1).clamp(6., 14.);
-                let (dx, dy) = pose.project_offset(0., inset - height / 2.);
+                let inset = width * peligames_scene::LABEL_INSET;
+                let (letters, top) = label_metrics(width, height, self.preferences.scale);
+                let (dx, dy) = pose.project_offset(0., top - height / 2.);
                 d.child(
                     div()
                         .absolute()
-                        .top(px(inset + dy))
+                        .top(px(top + dy))
                         .left(px(inset + dx))
                         .right(px(inset - dx))
-                        .text_size(px((width * 0.12).clamp(10., 16.) * self.preferences.scale))
+                        .truncate()
+                        .text_color(white())
+                        .text_size(px(letters))
                         .font_weight(FontWeight::BOLD)
                         .child(game.info.name.clone()),
                 )

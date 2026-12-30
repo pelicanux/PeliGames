@@ -5,7 +5,7 @@ use gpui::*;
 use peligames_desktop::{
     connections::Service,
     matrix::{
-        chat::{CardStyle, MemberCard, MemberKind, now_ms},
+        chat::{CardStyle, Cartridge, MemberCard, MemberKind, now_ms},
         is_person,
     },
 };
@@ -65,10 +65,14 @@ impl Shell {
 
     /// How the person appears with `style`, or nothing when it is not a member.
     pub fn own_card(&self, style: CardStyle) -> Option<MemberCard> {
-        let creator =
-            self.connections.cards[Service::Discord.index()].benefit.as_deref() == Some("owner");
-        let kind = if creator { MemberKind::Creator } else { MemberKind::Member };
-        self.discord_entitled().then_some(MemberCard { style, kind, until_ms: u64::MAX })
+        let account = &self.connections.cards[Service::Discord.index()];
+        let (kind, cartridge) = if account.benefit.as_deref() == Some("owner") {
+            (MemberKind::Creator, Cartridge::ALL.last().copied())
+        } else {
+            (MemberKind::Member, account.member_days.and_then(Cartridge::after))
+        };
+        let card = MemberCard { style, kind, cartridge, until_ms: u64::MAX };
+        self.discord_entitled().then_some(card)
     }
 
     pub fn choose_card(&mut self, style: CardStyle, cx: &mut Context<Self>) {

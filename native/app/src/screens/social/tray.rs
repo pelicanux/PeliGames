@@ -1,7 +1,7 @@
 //! What opens under the text that is being written: the emojis, or the games of the person, for
 //! one of them to be tagged.
 use super::*;
-use crate::screens::library::artwork::cached_cover;
+use crate::screens::library::artwork::cached_game_cover;
 use std::path::PathBuf;
 
 const ROW: f32 = 48.;
@@ -165,7 +165,7 @@ impl Social {
 /// The cover of the game called `name`, this `wide`.
 fn cover(s: &Shell, name: &str, wide: f32, look: Look, cx: &App) -> Div {
     let game = s.games.iter().find(|game| game.info.name == name);
-    let picture = game.and_then(|game| cached_cover(game.info.cover_url.as_deref()));
+    let picture = game.and_then(|game| cached_game_cover(&game.info));
     let round = look.px(5.);
     div()
         .flex_shrink_0()

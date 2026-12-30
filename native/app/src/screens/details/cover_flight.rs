@@ -326,7 +326,11 @@ impl Shell {
         let last_painted = flight.last_painted_bounds.clone();
         let details_cover_cell = self.details_runtime.anchor_cell("details-cover");
         let portrait_bounds_map = self.library_runtime.portrait_bounds.clone();
-        let image = artwork::cached_cover(flight.game.info.cover_url.as_deref());
+        let image = artwork::cached_game_cover(&flight.game.info);
+        let label = artwork::available(&flight.game.info.cover_url)
+            .is_none()
+            .then(|| flight.game.info.name.clone());
+        let scale = self.preferences.scale;
         let shadow_alpha = match phase {
             FlightPhase::Opening => 1.0,
             FlightPhase::Returning => {
@@ -354,7 +358,7 @@ impl Shell {
                 .child(
                     canvas(
                         |_, _, _| {},
-                        move |_, _, window, _| {
+                        move |_, _, window, cx| {
                             let target_bounds = match phase {
                                 FlightPhase::Opening => details_cover_cell.get(),
                                 FlightPhase::Returning => portrait_bounds_map
@@ -415,6 +419,9 @@ impl Shell {
                                     )
                                     .corner_radii(corners),
                                 );
+                            }
+                            if let Some(name) = &label {
+                                super::cover::paint_label(name, rect, scale, window, cx);
                             }
 
                             if shadow_alpha > 0.01 {

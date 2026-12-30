@@ -6,6 +6,7 @@
 pub mod call;
 pub mod album;
 mod card_editor;
+mod cartridges;
 pub mod cards;
 pub mod channels;
 pub mod chat;

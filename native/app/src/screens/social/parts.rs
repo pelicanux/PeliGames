@@ -252,12 +252,15 @@ impl Look {
     pub fn name(self, s: &Shell, name: String, card: Option<MemberCard>, cx: &App) -> Div {
         let style = card.map(|card| card.style).unwrap_or_default();
         let still = s.preferences.reduce_motion;
-        let seal = card.filter(|card| card.style.seal).map(|card| self.seal(s, card.kind));
+        let shown = card.filter(|card| card.style.seal);
+        let seal = shown.map(|card| self.seal(s, card.kind));
+        let cartridge = shown.and_then(|card| card.cartridge);
         self.row(7.)
             .min_w_0()
             .font_weight(FontWeight::SEMIBOLD)
             .child(member_card::name(name, style.name, self.px(13.5), still, cx))
             .children(seal)
+            .children(cartridge.map(|it| member_card::cartridge::beside_name(it, self.scale)))
     }
 
     pub fn seal(self, s: &Shell, kind: MemberKind) -> Div {

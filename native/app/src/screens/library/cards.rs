@@ -234,13 +234,16 @@ impl Shell {
             )
             .when(!has_art && !list, |d| {
                 let (dx, dy) = pose.project_offset(0., -half_h + 25. * scale);
+                let inset = width * peligames_scene::LABEL_INSET;
                 d.child(
                     div()
                         .absolute()
                         .top(px(16. * scale + dy))
-                        .left(px(8. * scale + dx))
-                        .right(px(8. * scale - dx))
-                        .text_size(px(14.4 * scale))
+                        .left(px(inset + dx))
+                        .right(px(inset - dx))
+                        .truncate()
+                        .text_color(white())
+                        .text_size(px(13. * scale))
                         .font_weight(FontWeight::BOLD)
                         .child(game.info.name.clone()),
                 )

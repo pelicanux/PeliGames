@@ -130,11 +130,61 @@ pub enum MemberKind {
     Member,
 }
 
+/// What the time as a member gives, from the first to the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cartridge {
+    Gray,
+    Blue,
+    Red,
+    Silver,
+    Gold,
+    Holographic,
+}
+
+impl Cartridge {
+    pub const ALL: [Self; 6] =
+        [Self::Gray, Self::Blue, Self::Red, Self::Silver, Self::Gold, Self::Holographic];
+
+    /// The days it asks for, which are the same ones in the service.
+    pub fn days(self) -> u32 {
+        match self {
+            Self::Gray => 30,
+            Self::Blue => 90,
+            Self::Red => 180,
+            Self::Silver => 365,
+            Self::Gold => 730,
+            Self::Holographic => 1095,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Gray => "gray",
+            Self::Blue => "blue",
+            Self::Red => "red",
+            Self::Silver => "silver",
+            Self::Gold => "gold",
+            Self::Holographic => "holographic",
+        }
+    }
+
+    pub fn after(days: u32) -> Option<Self> {
+        Self::ALL.into_iter().rfind(|cartridge| days >= cartridge.days())
+    }
+
+    /// The one of a level of the service, where none is zero. A newer one is read as the last.
+    fn of_level(level: u32) -> Option<Self> {
+        let index = (level as usize).min(Self::ALL.len()).checked_sub(1)?;
+        Some(Self::ALL[index])
+    }
+}
+
 /// The look of a member that is really one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemberCard {
     pub style: CardStyle,
     pub kind: MemberKind,
+    pub cartridge: Option<Cartridge>,
     pub until_ms: u64,
 }
 
@@ -144,6 +194,8 @@ struct Proof {
     user: String,
     #[serde(default)]
     kind: MemberKind,
+    #[serde(default)]
+    level: u32,
     iat: u64,
     exp: u64,
 }
@@ -162,7 +214,8 @@ fn read_card(profile: &Value, user: &str, now: u64) -> Option<MemberCard> {
     let field = &profile[FIELD];
     let proof = read_proof(field["proof"].as_str()?, user, now)?;
     let style = read_style(field)?;
-    Some(MemberCard { style, kind: proof.kind, until_ms: proof.exp })
+    let cartridge = Cartridge::of_level(proof.level);
+    Some(MemberCard { style, kind: proof.kind, cartridge, until_ms: proof.exp })
 }
 
 fn now() -> u64 {
@@ -236,6 +289,23 @@ mod tests {
         for profile in [json!({}), field(Value::Null), field(json!(forged))] {
             assert_eq!(read_card(&profile, "@ana:matrix.org", 1), None, "{profile}");
         }
+    }
+
+    #[test]
+    fn the_time_as_a_member_gives_a_cartridge() {
+        for (days, expected) in [
+            (0, None),
+            (29, None),
+            (30, Some(Cartridge::Gray)),
+            (364, Some(Cartridge::Red)),
+            (365, Some(Cartridge::Silver)),
+            (9000, Some(Cartridge::Holographic)),
+        ] {
+            assert_eq!(Cartridge::after(days), expected, "{days}");
+        }
+        let levels = [0, 1, 6, 9].map(Cartridge::of_level);
+        let last = Some(Cartridge::Holographic);
+        assert_eq!(levels, [None, Some(Cartridge::Gray), last, last]);
     }
 
     #[test]

@@ -266,7 +266,7 @@ fn crop(image: image::DynamicImage, width: u32, height: u32) -> image::RgbaImage
         image::imageops::resize(&sub, width, height, image::imageops::FilterType::Triangle)
     }
 }
-pub(crate) fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
+fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
     if cfg!(test) {
         return None;
     }
@@ -279,6 +279,11 @@ pub(crate) fn cached_cover(source: Option<&str>) -> Option<Arc<RenderImage>> {
         height,
     };
     ready_images().lock().ok()?.get(&key).cloned()
+}
+
+/// The cover of a game, or the one of those that have none, when it was already read.
+pub(crate) fn cached_game_cover(info: &peligames_desktop::GameInfo) -> Option<Arc<RenderImage>> {
+    cached_cover(Some(available(&info.cover_url).unwrap_or_else(|| generic_source(&info.name))))
 }
 
 /// Whether `artwork` draws this picture at once, without waiting for it to be loaded.

@@ -1,6 +1,7 @@
 //! The look of a member of the project: the letters of the name, what is around the picture, what
 //! is behind the card and the seal.
 mod backdrop;
+pub mod cartridge;
 mod name;
 
 pub use backdrop::{backdrop, backdrop_beside, backdrop_fading};

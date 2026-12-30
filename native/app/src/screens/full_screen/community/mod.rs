@@ -327,7 +327,9 @@ pub(super) fn styled_name(
 ) -> Div {
     let style = card.map(|card| card.style).unwrap_or_default();
     let still = s.preferences.reduce_motion;
-    let seal = card.filter(|card| card.style.seal).map(|card| {
+    let shown = card.filter(|card| card.style.seal);
+    let cartridge = shown.and_then(|card| card.cartridge);
+    let seal = shown.map(|card| {
         let key = if card.kind == MemberKind::Creator { "seal_creator" } else { "seal_member" };
         member_card::seal(card.kind, s.i18n.section("social", key), metrics.of(1.))
     });
@@ -339,6 +341,7 @@ pub(super) fn styled_name(
         .font_weight(FontWeight::SEMIBOLD)
         .child(member_card::name(name, style.name, metrics.px(text_size), still, cx))
         .children(seal)
+        .children(cartridge.map(|it| member_card::cartridge::beside_name(it, metrics.of(1.))))
 }
 
 /// A line of small and quiet text.

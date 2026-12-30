@@ -4,7 +4,7 @@ mod generic;
 pub mod neon_wave;
 pub mod pixel_valley;
 mod renderer;
-pub use generic::GenericArt;
+pub use generic::{GenericArt, LABEL_INSET};
 pub use renderer::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverRenderer, Frame};
 use std::{
     collections::HashMap,

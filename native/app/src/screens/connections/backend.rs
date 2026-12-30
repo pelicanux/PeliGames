@@ -36,6 +36,8 @@ pub struct AccountView {
     pub in_server: bool,
     pub benefit: Option<String>,
     dock_customization: bool,
+    /// How long the person has been a member, when the service says it.
+    pub member_days: Option<u32>,
     pub expires: Option<u64>,
     pub pending_since: Option<Instant>,
 }
@@ -95,6 +97,7 @@ impl Shell {
             if card.expires.is_some_and(|exp| exp <= now) {
                 card.benefit = None;
                 card.dock_customization = false;
+                card.member_days = None;
                 card.expires = None;
                 changed = true;
             }
@@ -246,6 +249,7 @@ impl Shell {
         card.in_use = summary.storage.in_use;
         card.benefit = None;
         card.dock_customization = false;
+        card.member_days = None;
         card.expires = None;
         card.offline = false;
         match summary.status {
@@ -253,6 +257,7 @@ impl Shell {
                 card.benefit = peligames_desktop::connections::verified_benefit(&status).map(|c| {
                     card.expires = Some(c.exp);
                     card.dock_customization = c.dock_customization;
+                    card.member_days = c.member_days;
                     c.benefit
                 });
                 card.pending = status.pending;

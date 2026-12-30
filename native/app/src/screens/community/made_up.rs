@@ -7,7 +7,8 @@ use peligames_desktop::{
         CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
         ROOM, RoomInfo, RoomNews, Signal,
         chat::{
-            CardStyle, GALLERY_ROOM_TYPE, MediaKind, MemberCard, MemberKind, MorePicture, now_ms,
+            CardStyle, Cartridge, GALLERY_ROOM_TYPE, MediaKind, MemberCard, MemberKind,
+            MorePicture, now_ms,
         },
     },
 };
@@ -169,7 +170,8 @@ pub fn entitle(shell: &mut Shell, benefit: &str) {
 /// Someone else with the proof of being a member, for `left` milliseconds more.
 pub fn member(shell: &mut Shell, name: &str, style: CardStyle, left: i64) {
     let until_ms = (now_ms() + left) as u64;
-    let card = MemberCard { style, kind: MemberKind::Member, until_ms };
+    let card =
+        MemberCard { style, kind: MemberKind::Member, cartridge: Some(Cartridge::Blue), until_ms };
     shell.community.cards.know(user(name), card);
 }
 

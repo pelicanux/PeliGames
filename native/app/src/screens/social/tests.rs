@@ -8,7 +8,7 @@ use crate::{
     },
     state::Shell,
 };
-use gpui::{Context, Entity, TestAppContext, VisualTestContext, px};
+use gpui::{Context, Entity, TestAppContext, VisualTestContext, point, px};
 use peligames_desktop::{
     dock::Position,
     matrix::chat::{Backdrop, CardStyle, Frame, MemberKind, NameStyle},
@@ -610,14 +610,18 @@ fn without_an_account_the_panel_leads_to_where_it_is_connected(cx: &mut TestAppC
     assert!(matches!(route, crate::navigation::Route::Community));
 }
 
-/// The card is at the end of the profile.
-fn to_the_card(window: &mut Window) {
+/// Presses `id`, which may be out of sight in the settings.
+fn press_setting(window: &mut Window, id: &'static str) {
+    let place = window.cx.debug_bounds(id).unwrap().center().y;
     window.shell.update(window.cx, |shell, cx| {
         let modal = shell.community.settings.settings_modal.as_ref().unwrap();
-        modal.scroll.scroll.scroll_to_bottom();
+        let scroll = &modal.scroll.scroll;
+        let middle = scroll.bounds().center().y;
+        scroll.set_offset(scroll.offset() + point(px(0.), middle - place));
         cx.notify();
     });
     window.cx.run_until_parked();
+    window.click(id);
 }
 
 #[gpui::test]
@@ -628,8 +632,7 @@ fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContex
     // The panel only shows the profile, which is changed in one place.
     window.click("social-profile");
     assert!(!window.shows(PANEL) && window.shows("ms-my-card"));
-    to_the_card(&mut window);
-    window.click("card-name-gold");
+    press_setting(&mut window, "card-name-gold");
     let gold = CardStyle { name: NameStyle::Gold, ..Default::default() };
     assert!(window.shows("card-join") && window.shows("card-discord"));
     window.shell.read_with(window.cx, |shell, _| {
@@ -643,10 +646,9 @@ fn a_member_chooses_how_to_appear_and_the_others_only_try(cx: &mut TestAppContex
     });
     window.cx.run_until_parked();
     assert!(!window.shows("card-join"));
-    to_the_card(&mut window);
-    window.click("card-frame-coin");
-    window.click("card-backdrop-valley");
-    window.click("card-seal");
+    press_setting(&mut window, "card-frame-coin");
+    press_setting(&mut window, "card-backdrop-valley");
+    press_setting(&mut window, "card-seal");
     let chosen = CardStyle { frame: Frame::Coin, backdrop: Backdrop::Valley, seal: false, ..gold };
     window.shell.read_with(window.cx, |shell, _| {
         assert_eq!(shell.preferences.matrix.card, Some(chosen));
@@ -680,6 +682,33 @@ fn the_look_of_another_member_ends_with_the_proof(cx: &mut TestAppContext) {
         });
         window.cx.run_until_parked();
         assert_eq!(window.shows("member-seal"), seen);
+        assert_eq!(window.shows("cartridge-blue"), seen);
+    }
+}
+
+#[gpui::test]
+fn the_cartridge_follows_the_time_that_the_service_tells(cx: &mut TestAppContext) {
+    let mut window = window("social-cartridge", cx);
+    window.click("social");
+    window.click("social-profile");
+    let selectors = ["own-cartridge-gray", "own-cartridge-red", "own-cartridge-holographic"];
+    for (benefit, days, expected) in [
+        ("youtube", None, None),
+        ("youtube", Some(29), None),
+        ("youtube", Some(30), Some(0)),
+        ("booster", Some(200), Some(1)),
+        ("owner", None, Some(2)),
+    ] {
+        window.shell.update(window.cx, |shell, cx| {
+            made_up::entitle(shell, benefit);
+            let discord = peligames_desktop::connections::Service::Discord.index();
+            shell.connections.cards[discord].member_days = days;
+            cx.notify();
+        });
+        window.cx.run_until_parked();
+        for (index, selector) in selectors.into_iter().enumerate() {
+            assert_eq!(window.shows(selector), expected == Some(index), "{benefit} {days:?}");
+        }
     }
 }
 

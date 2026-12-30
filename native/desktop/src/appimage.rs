@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const ICON: &[u8] = include_bytes!("../../app/assets/shell/peligames.svg");
+const ICON: &[u8] = include_bytes!("../../app/assets/shell/peligames-icon.svg");
 
 /// Why the launcher is not removed while games, installations or downloads need it.
 pub const WORK_IN_PROGRESS: &str =

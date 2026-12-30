@@ -36,7 +36,7 @@ install_shared_files() {
   for size in 32x32 128x128 256x256; do
     install -Dm644 "$packaging/icons/$size.png" "$root/usr/share/icons/hicolor/$size/apps/peligames.png"
   done
-  install -Dm644 "$project/native/app/assets/shell/peligames.svg" \
+  install -Dm644 "$project/native/app/assets/shell/peligames-icon.svg" \
     "$root/usr/share/icons/hicolor/scalable/apps/peligames.svg"
   install_licenses "$root/usr/lib/PeliGames/licenses"
 }

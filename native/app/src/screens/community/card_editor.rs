@@ -59,6 +59,7 @@ impl Shell {
         let card = s.own_card(style).unwrap_or(MemberCard {
             style,
             kind: MemberKind::Member,
+            cartridge: None,
             until_ms: u64::MAX,
         });
         let still = s.preferences.reduce_motion;
@@ -131,6 +132,8 @@ impl Shell {
             .child(options().children(backdrops))
             .child(title("card_seal"))
             .child(options().child(seal))
+            .child(title("card_cartridge"))
+            .child(self.cartridges(card.cartridge, look))
     }
 
     /// Whether the others see the card, with what to do when they do not.
