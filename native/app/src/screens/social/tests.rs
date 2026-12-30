@@ -388,7 +388,9 @@ fn the_label_is_moved_along_the_edge_and_pulled_to_open(cx: &mut TestAppContext)
         window.cx.run_until_parked();
     };
     let before = place(&mut window);
-    assert!(before.right() > px(1270.) && before.top() > px(200.));
+    let bar = window.cx.debug_bounds("library-scrollbar").unwrap();
+    assert!(before.right() <= bar.left() && before.right() > px(1250.), "beside the scrollbar");
+    assert!(before.top() > px(200.));
     drag(&mut window, 0., -120.);
     assert!(!window.shows(PANEL), "it was only moved");
     let moved = f32::from(before.top() - place(&mut window).top());

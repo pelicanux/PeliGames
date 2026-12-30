@@ -8,6 +8,9 @@ const HEIGHT: f32 = 142.;
 const WIDTH: f32 = 40.;
 /// What of its width is under the edge, at rest.
 const TUCKED: f32 = 11.;
+/// On the right it is beside the scrollbar of the pages, which passes behind its threads.
+const LANE: f32 = 19.;
+const NARROW: f32 = 26.;
 /// How much of it stays free over and under the label.
 const FREE: f32 = 14.;
 const OUT: Duration = Duration::from_millis(160);
@@ -135,7 +138,7 @@ impl Tag {
             .child(
                 div()
                     .absolute()
-                    .inset(look.px(4.))
+                    .inset(look.px(3.))
                     .rounded(look.px(2.))
                     .border_1()
                     .border_dashed()
@@ -146,8 +149,8 @@ impl Tag {
                     .absolute()
                     .top_0()
                     .bottom_0()
-                    .w(look.px(WIDTH - TUCKED))
-                    .map(|d| if on_left { d.right_0() } else { d.left_0() })
+                    .right_0()
+                    .w(look.px(if on_left { WIDTH - TUCKED } else { NARROW }))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -183,7 +186,11 @@ impl Render for Tag {
         let top = titlebar::HEIGHT + FREE * look.scale + room.max(0.) * place.clamp(0., 1.);
         let held = self.held.is_some();
         let out = if held { 1. } else { self.out.value(now) };
-        let side = look.px(-TUCKED + (TUCKED - 3.) * out);
+        let (width, side) = if on_left {
+            (WIDTH, look.px(-TUCKED + (TUCKED - 3.) * out))
+        } else {
+            (NARROW, px(LANE) + look.px(2. * out))
+        };
         let glow = 0.3 + 0.3 * out + 0.4 * (shine * std::f32::consts::PI).sin().max(0.);
         let edge = |d: Stateful<Div>| if on_left { d.left(side) } else { d.right(side) };
         let tag = edge(div().id("social"))
@@ -192,7 +199,7 @@ impl Render for Tag {
             .focusable()
             .absolute()
             .top(px(top))
-            .w(look.px(WIDTH))
+            .w(look.px(width))
             .h(look.px(HEIGHT))
             .rounded(look.px(3.))
             .shadow(vec![
@@ -231,6 +238,10 @@ impl Render for Tag {
                     s.open(window, cx);
                 }
             }));
+        let threads = [0.2, 0.8].into_iter().filter(|_| !on_left).map(|at| {
+            let thread = div().absolute().right_0().w(side + look.px(3.)).h(px(1.5));
+            thread.top(px(top) + look.px(HEIGHT * at)).bg(look.accent.opacity(0.75))
+        });
         // Beside the edge the mouse easily leaves the window, where elements hear nothing of it.
         let tag_entity = cx.entity();
         let follow = held.then(|| {
@@ -255,7 +266,7 @@ impl Render for Tag {
             .inset_0()
             .cursor(CursorStyle::ClosedHand)
         });
-        div().absolute().inset_0().overflow_hidden().child(tag).children(follow)
+        div().absolute().inset_0().overflow_hidden().child(tag).children(threads).children(follow)
     }
 }
 
