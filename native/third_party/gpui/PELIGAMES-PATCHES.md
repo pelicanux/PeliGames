@@ -165,3 +165,9 @@ Measuring, and so the size of the elements, stays as it was.
 
 `BladeAtlas::remove` forgets the uploads that wait for a texture it destroys. An image that
 was painted and dropped before the next frame reached the GPU made that frame panic.
+
+## Parent of a file dialog
+
+The window stays exported as the parent of a file dialog for a moment after the answer. It was
+dropped with the answer, sometimes before the dialog closed, and KWin then left the window as
+dark as it makes the parent of a modal dialog.

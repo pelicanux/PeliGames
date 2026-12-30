@@ -43,6 +43,17 @@ pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
 const FILE_PICKER_PORTAL_MISSING: &str =
     "Couldn't open file picker due to missing xdg-desktop-portal implementation.";
 
+/// How long a window goes on being the parent of a file dialog that already answered. The
+/// dialog closes after its answer, and the compositor has to know by then whose dialog it was.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+const PARENT_LINGER: Duration = Duration::from_secs(3);
+
+/// The name of `parent` for a request, which does not take the parent with it when it ends.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+fn name_of_parent(parent: &ashpd::WindowIdentifier) -> Option<ashpd::WindowIdentifier> {
+    parent.to_string().parse().ok().map(ashpd::WindowIdentifier::X11)
+}
+
 pub trait LinuxClient {
     fn compositor_name(&self) -> &'static str;
     fn with_common<R>(&self, f: impl FnOnce(&mut LinuxCommon) -> R) -> R;
@@ -307,14 +318,17 @@ impl<P: LinuxClient + 'static> Platform for P {
 
         #[cfg(any(feature = "wayland", feature = "x11"))]
         let identifier = self.window_identifier();
+        #[cfg(any(feature = "wayland", feature = "x11"))]
+        let executor = self.background_executor();
 
         #[cfg(any(feature = "wayland", feature = "x11"))]
         self.foreground_executor()
             .spawn(async move {
+                let parent = identifier.await;
                 let default_title = if options.directories { "Open Folder" } else { "Open File" };
                 let title = options.title.as_ref().map(crate::SharedString::as_str).unwrap_or(default_title);
                 let mut open = ashpd::desktop::file_chooser::OpenFileRequest::default()
-                    .identifier(identifier.await)
+                    .identifier(parent.as_ref().and_then(name_of_parent))
                     .modal(true)
                     .title(title)
                     .accept_label(options.accept_label.as_ref().map(crate::SharedString::as_str))
@@ -360,6 +374,8 @@ impl<P: LinuxClient + 'static> Platform for P {
                     Err(e) => Err(e.into()),
                 };
                 let _ = done_tx.send(result);
+                executor.timer(PARENT_LINGER).await;
+                drop(parent);
             })
             .detach();
         done_rx
@@ -377,6 +393,8 @@ impl<P: LinuxClient + 'static> Platform for P {
 
         #[cfg(any(feature = "wayland", feature = "x11"))]
         let identifier = self.window_identifier();
+        #[cfg(any(feature = "wayland", feature = "x11"))]
+        let executor = self.background_executor();
 
         #[cfg(any(feature = "wayland", feature = "x11"))]
         self.foreground_executor()
@@ -385,9 +403,10 @@ impl<P: LinuxClient + 'static> Platform for P {
                 let suggested_name = suggested_name.map(|s| s.to_owned());
 
                 async move {
+                    let parent = identifier.await;
                     let mut request_builder =
                         ashpd::desktop::file_chooser::SaveFileRequest::default()
-                            .identifier(identifier.await)
+                            .identifier(parent.as_ref().and_then(name_of_parent))
                             .modal(true)
                             .title("Save File")
                             .current_folder(directory)
@@ -420,6 +439,8 @@ impl<P: LinuxClient + 'static> Platform for P {
                         Err(e) => Err(e.into()),
                     };
                     let _ = done_tx.send(result);
+                    executor.timer(PARENT_LINGER).await;
+                    drop(parent);
                 }
             })
             .detach();
