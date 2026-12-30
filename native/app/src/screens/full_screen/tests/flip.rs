@@ -52,6 +52,10 @@ fn the_card_turns_where_the_cover_is_and_gives_it_back(cx: &mut TestAppContext) 
     }
     mode.press("enter");
     assert!(mode.shell.read_with(mode.cx, |shell, _| shell.games[1].favorite));
+    click(mode.cx, FAVORITE);
+    mode.settle();
+    assert!(!mode.shell.read_with(mode.cx, |shell, _| shell.games[1].favorite));
+    assert!(mode.shows(CARD), "a click on the card does not reach the shade");
 
     click(mode.cx, SHADE);
     mode.settle();

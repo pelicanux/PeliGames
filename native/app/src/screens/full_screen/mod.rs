@@ -50,7 +50,6 @@ use crate::{
 };
 use community::Community;
 use flip::Flip;
-use game::Game;
 use gpui::{prelude::*, *};
 use input::Keys;
 use library::Library;
@@ -71,18 +70,14 @@ pub(crate) enum Event {
     Return,
     /// Opens the page that the window has for the game.
     OpenGame(String),
-    /// The same page, at the add-ons of the game.
-    OpenAddons(String),
     Favorite(String),
-    /// Starts the game or, when it is open, stops it.
-    Play(String),
-    /// The same, bringing its cover from there to the middle of the screen.
+    /// Starts the game or, when it is open, stops it, bringing its cover from there to the middle of the screen.
     Launch(String, Source),
     CancelLaunch,
     /// The cover of a game is held, and starts it if it is held for long enough.
     Hold(String, Source),
     LetGo,
-    /// The page of the game was opened and needs what is read from the disk.
+    /// The card of the game was turned and needs what is read from the disk.
     ReadMetadata(String),
     /// The titles of the top.
     Arrange(arrange::Change),
@@ -134,8 +129,6 @@ pub(crate) struct FullScreen {
     press: Option<hold::Press>,
     play: PlayMotion,
     launching: bool,
-    /// The page of a game over the library, while it is open.
-    game: Option<Game>,
     /// The options over the current screen, while they are open.
     options: Option<FocusNav>,
     menu: Option<Menu>,
@@ -174,7 +167,6 @@ impl FullScreen {
             press: None,
             play: Default::default(),
             launching: false,
-            game: None,
             options: None,
             menu: None,
             sounds: false,
@@ -237,7 +229,6 @@ impl FullScreen {
     }
 
     fn show_library(&mut self) {
-        self.game = None;
         self.card = None;
         self.press = None;
         self.options = None;
@@ -277,8 +268,6 @@ impl FullScreen {
             letters
         } else if let Some(side) = &mut self.side {
             &mut side.nav
-        } else if let Some(game) = &mut self.game {
-            &mut game.nav
         } else if let Some(card) = self.card.as_mut().filter(|card| card.is_open()) {
             &mut card.nav
         } else {
@@ -301,10 +290,7 @@ impl Render for FullScreen {
         }
         let placeholder = self.text(self.search.purpose.placeholder(), cx);
         self.search.settle(&metrics, placeholder, cx);
-        let screen = match self.game_screen(&metrics, window, cx) {
-            Some(game) => Some(game),
-            None => self.library_screen(&metrics, window, cx),
-        };
+        let screen = self.library_screen(&metrics, window, cx);
         let menu = self.menu_layer(px(0.), metrics.px(metrics::HINTS), &metrics, window, cx);
         let side = self.side_layer(&metrics, window, cx);
         let letters = self.letters_layer(&metrics, cx);

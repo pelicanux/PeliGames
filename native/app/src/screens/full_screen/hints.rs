@@ -100,9 +100,8 @@ impl FullScreen {
         if self.options.is_some() || self.side.is_some() {
             return vec![("key_enter", "choose"), ("key_escape", "close")];
         }
-        let turned = self.card().map(|card| &card.nav);
-        if let Some(nav) = self.game.as_ref().map(|game| &game.nav).or(turned) {
-            let playing = nav.is(game::PLAY);
+        if let Some(card) = self.card() {
+            let playing = card.nav.is(game::PLAY);
             let enter = if playing { self.play_hint(cx) } else { Some("choose") };
             return enter
                 .map(|action| ("key_enter", action))

@@ -2,7 +2,7 @@
 //!
 //! During a visit the shell draws its own screen as always. Only the title bar and the sidebar
 //! give their place to a bar of the mode, which always shows the way back.
-use super::{FullScreen, input::Command, pad};
+use super::{Event, FullScreen, input::Command, pad};
 use crate::{
     navigation::{NavDestination, Route},
     screens::titlebar,
@@ -254,6 +254,10 @@ impl FullScreen {
         self.options = None;
         self.behind = None;
         self.pad.pointer.hide();
+        // What did not let the game start may have been solved there.
+        if let Some(card) = self.card().filter(|_| !visiting) {
+            cx.emit(Event::ReadMetadata(card.identity.clone()));
+        }
         cx.notify();
     }
 

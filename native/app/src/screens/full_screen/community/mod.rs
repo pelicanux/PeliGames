@@ -137,7 +137,7 @@ impl Community {
 
 impl FullScreen {
     pub(super) fn in_community(&self) -> bool {
-        self.library.title == Title::Community && self.game.is_none()
+        self.library.title == Title::Community
     }
 
     pub(super) fn show_view(&mut self, view: View, cx: &mut Context<Self>) {

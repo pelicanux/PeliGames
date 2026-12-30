@@ -143,7 +143,7 @@ impl FullScreen {
                     return false;
                 };
                 self.side = None;
-                self.open_game(game, cx);
+                cx.emit(Event::OpenGame(game));
                 return true;
             }
             _ => return false,

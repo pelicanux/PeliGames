@@ -105,7 +105,7 @@ impl FullScreen {
 
     /// Goes to the title beside the current one, around the ends.
     pub(super) fn turn_title(&mut self, backwards: bool, cx: &mut Context<Self>) {
-        let Some(shell) = self.shell.upgrade().filter(|_| self.game.is_none() && !self.covered())
+        let Some(shell) = self.shell.upgrade().filter(|_| !self.covered())
         else {
             return;
         };
@@ -129,7 +129,7 @@ impl FullScreen {
     /// The titles between the buttons that go through them.
     pub(super) fn title_row(&self, metrics: &Metrics, cx: &mut Context<Self>) -> Div {
         let row = div().flex_1().min_w_0().flex().items_center().gap(metrics.px(8.));
-        let Some(shell) = self.shell.upgrade().filter(|_| self.game.is_none()) else {
+        let Some(shell) = self.shell.upgrade() else {
             return row;
         };
         let s = shell.read(cx);

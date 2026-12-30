@@ -77,17 +77,8 @@ impl FullScreen {
             })
             .child(self.title_row(metrics, cx))
             .children(
-                self.game
-                    .is_none()
-                    .then(|| {
-                        [
-                            (ARRANGE, "toolbar-list", "arrange"),
-                            (APPEARANCE, "interface-image", "appearance"),
-                        ]
-                        .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx))
-                    })
-                    .into_iter()
-                    .flatten(),
+                [(ARRANGE, "toolbar-list", "arrange"), (APPEARANCE, "interface-image", "appearance")]
+                    .map(|(id, icon, label)| self.end_button(id, icon, label, metrics, cx)),
             )
             .children(self.call_mark(metrics, cx))
             .child(clock(metrics, cx))
@@ -148,7 +139,7 @@ impl FullScreen {
         let accent = Hsla::from(rgb(colors.accent));
         let open = self.menu.is_some();
         let focused =
-            !self.covered() && !self.visiting && self.game.is_none() && self.library.nav.is(BRAND);
+            !self.covered() && !self.visiting && self.library.nav.is(BRAND);
         brand_box(metrics)
             .id(BRAND)
             .debug_selector(|| BRAND.into())
@@ -175,7 +166,6 @@ impl FullScreen {
         let metrics = &Metrics { scale: screen.scale.min(1.), ..*screen };
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
-        let back = if self.game.is_some() { "to_game" } else { "to_library" };
         let hints: &[_] = if self.menu.is_some() {
             hints::MENU
         } else if self.pad.pointer.is_shown() {
@@ -235,7 +225,7 @@ impl FullScreen {
                     .text_size(metrics.px(BODY - 1.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(icon_colored("installer-back", rgb(colors.text)).size(metrics.px(18.)))
-                    .child(self.text(back, cx))
+                    .child(self.text("to_library", cx))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Return))),
             )
             .child(div().flex_1())

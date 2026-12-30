@@ -86,11 +86,6 @@ impl Shell {
                     self.library_favorite(index, cx);
                 }
             }
-            Event::Play(game) => {
-                if let Some(index) = self.game_index(game) {
-                    self.start_game_at(index, cx);
-                }
-            }
             Event::Launch(game, source) => {
                 if let Some(index) = self.game_index(game) {
                     self.launch_from(self.games[index].clone(), source.clone(), cx);
@@ -112,7 +107,6 @@ impl Shell {
             Event::Go(target) => self.visit_destination(*target, window, cx),
             Event::Return => self.leave_visit(window, cx),
             Event::OpenGame(game) => self.visit_game(game, cx, Self::library_open),
-            Event::OpenAddons(game) => self.visit_game(game, cx, Self::open_game_addons),
             Event::Community(ask) => self.answer_community(ask.clone(), cx),
             Event::Dress(change) => self.dress_full_screen(*change, window, cx),
             Event::Join => self.activate_navigation(crate::navigation::Route::Membership.into(), cx),

@@ -22,7 +22,7 @@ impl FullScreen {
 
     /// Returns whether a game of the library is in focus.
     pub(super) fn press_game(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.launching || self.covered() || self.game.is_some() || self.card().is_some() {
+        if self.launching || self.covered() || self.card().is_some() {
             return false;
         }
         let (Some(target), Some(identity)) =

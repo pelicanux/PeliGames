@@ -32,7 +32,7 @@ struct Lift {
 
 impl FullScreen {
     fn lift(&self, metrics: &Metrics) -> Option<Lift> {
-        if !self.active || self.visiting || self.game.is_some() || self.covered() || self.card().is_some()
+        if !self.active || self.visiting || self.covered() || self.card().is_some()
             || self.launching
         {
             return None;

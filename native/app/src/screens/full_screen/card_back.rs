@@ -11,7 +11,7 @@ use crate::{
 use gpui::{prelude::*, *};
 
 const GAP: f32 = 6.;
-const RADIUS: f32 = 10.;
+pub(super) const RADIUS: f32 = 10.;
 
 /// Where everything goes, from the corner of the card.
 #[derive(Clone, Debug)]
@@ -23,7 +23,7 @@ pub(super) struct Places {
 }
 
 impl Places {
-    /// A card that is standing has everything in one column; one that is lying, in two.
+    /// A card that is standing has the buttons in one column; one that is lying, in two.
     fn new(card: Size<Pixels>, metrics: &Metrics) -> Self {
         let (width, height) = (f32::from(card.width), f32::from(card.height));
         let gap = metrics.of(GAP);
@@ -34,12 +34,13 @@ impl Places {
             let margin = metrics.of(18.);
             let column = (width - 2. * margin - metrics.of(20.)) / 2.;
             let right = width - margin - column;
-            let play = metrics.of(58.);
-            let button = (height - 2. * margin - gap) / 2.;
+            let button = metrics.of(52.);
+            let last = height - margin - button;
+            let first = last - gap - button;
             return Self {
-                text: place(margin, margin, column, height - 2. * margin - play - gap),
-                play: place(margin, height - margin - play, column, play),
-                rest: [0., 1.].map(|row| place(right, margin + row * (button + gap), column, button)),
+                text: place(margin, margin, width - 2. * margin, first - gap - margin),
+                play: place(margin, last, column, button),
+                rest: [first, last].map(|top| place(right, top, column, button)),
             };
         }
         let margin = metrics.of(12.);
@@ -56,8 +57,8 @@ impl Places {
 }
 
 /// What the window solves for the game to start from here.
-fn to_solve(page: &Page) -> bool {
-    page.state.obstacle().is_some_and(|obstacle| obstacle != Obstacle::Busy)
+fn to_solve(page: &Page) -> Option<Obstacle> {
+    page.state.obstacle().filter(|obstacle| *obstacle != Obstacle::Busy)
 }
 
 impl FullScreen {
@@ -69,7 +70,7 @@ impl FullScreen {
         metrics: &Metrics,
     ) -> Places {
         let places = Places::new(card, metrics);
-        let first = if to_solve(page) { MORE } else { PLAY };
+        let first = if to_solve(page).is_some() { MORE } else { PLAY };
         let [details, favorite] = places.rest;
         let targets =
             [(first, places.play), (DETAILS, details), (FAVORITE, favorite)];
@@ -89,13 +90,13 @@ impl FullScreen {
     ) -> Vec<AnyElement> {
         let covered = self.covered();
         let focused = |id: &str| !covered && self.card().is_some_and(|card| card.nav.is(id));
-        let first = if to_solve(page) {
+        let first = if to_solve(page).is_some() {
             let label = self.text("solve", cx);
             let face = plate(("settings", white()), label, focused(MORE), metrics);
             self.target(MORE.into(), places.play, focused(MORE), RADIUS, face, metrics, cx)
                 .into_any_element()
         } else {
-            self.play_button(page, places.play, focused(PLAY), (RADIUS, BODY + 2.), metrics, cx)
+            self.play_button(page, places.play, focused(PLAY), metrics, cx)
         };
         let favorite = if page.game.favorite {
             (("library-heart-filled", rgb(0xff6b81).into()), "favorited")
@@ -126,10 +127,12 @@ impl FullScreen {
     ) -> AnyElement {
         let failed = page.failure.is_some() && !page.state.active;
         let busy = page.state.obstacle() == Some(Obstacle::Busy);
-        let line = if failed {
+        let line = if let Some(obstacle) = to_solve(page) {
+            self.text(reason(obstacle), cx)
+        } else if failed {
             self.text("failed", cx)
         } else if busy {
-            self.text("window_busy", cx)
+            self.text(reason(Obstacle::Busy), cx)
         } else {
             page.elapsed.clone().unwrap_or_else(|| page.played.clone())
         };
@@ -156,10 +159,19 @@ impl FullScreen {
                     .text_size(metrics.px(SMALL))
                     .line_height(relative(1.3))
                     .text_color(if failed { rgb(0xff9b9b).into() } else { white().opacity(0.78) })
-                    .line_clamp(2)
+                    .line_clamp(3)
                     .child(line),
             )
             .into_any_element()
+    }
+}
+
+fn reason(obstacle: Obstacle) -> &'static str {
+    match obstacle {
+        Obstacle::Reserved => "reserved",
+        Obstacle::NotLaunchable => "not_launchable",
+        Obstacle::SteamSetup => "steam_setup",
+        Obstacle::Busy => "window_busy",
     }
 }
 

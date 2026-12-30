@@ -185,6 +185,8 @@ impl FullScreen {
             .w(area.size.width)
             .h(area.size.height)
             .rounded(px(radius))
+            // A click on the card is not one on the shade, which would turn it back.
+            .when(!leaving, |d| d.occlude())
             .when(self.launching, |d| d.opacity(0.))
             .when(written > 0., |d| {
                 d.shadow(vec![

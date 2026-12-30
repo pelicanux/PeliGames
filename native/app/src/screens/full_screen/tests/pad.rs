@@ -140,7 +140,7 @@ fn a_held_direction_repeats_until_it_is_released(cx: &mut TestAppContext) {
     mode.aim(Direction::Down);
     mode.signal(Signal::Press(South));
     mode.wait(2_000);
-    assert!(mode.shows("full-screen-game"), "a button held does not repeat");
+    assert!(mode.visiting() && matches!(mode.route(), Route::Game(_)), "a button held does not repeat");
 }
 
 #[gpui::test]

@@ -72,7 +72,6 @@ impl FullScreen {
                     && self.options.take().is_none()
                     && !self.close_writing(cx)
                     && self.side.take().is_none()
-                    && self.game.take().is_none()
                     && !self.turn_back(cx)
                 {
                     if !self.search.query(cx).is_empty() {
@@ -163,14 +162,13 @@ impl FullScreen {
                 match id {
                     // The page already says why the button does nothing.
                     game::PLAY if self.play_hint(cx).is_none() => return false,
-                    game::PLAY => match self.card_source().filter(|_| self.game.is_none()) {
-                        Some(source) => cx.emit(Event::Launch(identity, source)),
-                        None => cx.emit(Event::Play(identity)),
-                    },
-                    game::DETAILS => self.open_game(identity, cx),
+                    game::PLAY => {
+                        if let Some(source) = self.card_source() {
+                            cx.emit(Event::Launch(identity, source));
+                        }
+                    }
+                    game::DETAILS | game::MORE => cx.emit(Event::OpenGame(identity)),
                     game::FAVORITE => cx.emit(Event::Favorite(identity)),
-                    game::ADDONS => cx.emit(Event::OpenAddons(identity)),
-                    game::MORE => cx.emit(Event::OpenGame(identity)),
                     id => self.turn_card(id.to_owned().into(), identity, cx),
                 }
             }

@@ -54,7 +54,7 @@ fn the_name_and_the_key_open_and_close_the_menu(cx: &mut TestAppContext) {
     mode.cx.simulate_click(outside, Modifiers::default());
     mode.cx.run_until_parked();
     assert!(!mode.shows(MENU), "so does what is outside it");
-    assert!(!mode.shows("full-screen-game"), "and nothing under it is pressed");
+    assert!(!mode.shows("full-screen-card"), "and nothing under it is pressed");
 }
 
 #[gpui::test]
@@ -152,8 +152,6 @@ fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppCo
 
     mode.wait(1_000);
     mode.press("f11 enter down enter");
-    let more = crate::screens::full_screen::game::MORE;
-    click(mode.cx, more);
     assert!(mode.visiting());
     mode.press("f10");
     click(mode.cx, EXIT);

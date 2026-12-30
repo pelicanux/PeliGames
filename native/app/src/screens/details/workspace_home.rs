@@ -11,13 +11,6 @@ pub enum HomeSection {
 }
 
 impl Shell {
-    /// Opens the page of the game at its add-ons, whatever was open in it before.
-    pub(crate) fn open_game_addons(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.library_open(index, cx);
-        self.restore_detail_workspace();
-        self.select_home_section(HomeSection::Addons, cx);
-    }
-
     pub(super) fn select_home_section(&mut self, section: HomeSection, cx: &mut Context<Self>) {
         if self
             .details_runtime
