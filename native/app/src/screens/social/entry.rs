@@ -42,7 +42,7 @@ impl Shell {
             blur_radius: px(9.),
             spread_radius: px(2.),
         };
-        let photo = div().rounded_full().shadow(vec![light]).child(photo);
+        let photo = div().rounded_full().keep_corners().shadow(vec![light]).child(photo);
         let room = div().relative().size(px(32.)).flex_shrink_0();
         Some(room.flex().items_center().justify_center().child(photo))
     }

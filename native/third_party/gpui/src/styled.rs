@@ -39,6 +39,11 @@ pub trait Styled: Sized {
         self.style().clip_corners = Some(true);
         self
     }
+    /// Keep the corners as round as they were asked, whatever `App::set_corner_limit` says.
+    fn keep_corners(mut self) -> Self {
+        self.style().keep_corners = Some(true);
+        self
+    }
     /// Make what the children of a `div` paint transparent at its edges and solid only at this
     /// distance from the left and right ones, and from the top and bottom ones. It also cuts them
     /// as [`Styled::clip_corners`] does.

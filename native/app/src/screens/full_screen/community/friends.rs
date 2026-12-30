@@ -295,6 +295,7 @@ impl FullScreen {
                     .bottom_0()
                     .size(metrics.px(16.))
                     .rounded_full()
+                    .keep_corners()
                     .border(metrics.px(3.))
                     .border_color(rgb(colors.surface))
                     .bg(rgb(presence_color(presence)))

@@ -158,6 +158,7 @@ a game controller moves a pointer over the interface.
 round as the given size, for a theme with square shapes. It applies to the background,
 border, shadow, blur, clip and images of an element. What is painted directly on the
 window, as in a `canvas`, keeps its own corners unless it asks `Window::limit_corner`.
+`Styled::keep_corners` leaves an element out of the limit.
 
 ## Ellipsis for the final width of a text
 

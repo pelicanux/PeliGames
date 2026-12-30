@@ -251,6 +251,9 @@ pub struct Style {
     /// Whether children are cut to the rounded shape inside the border, see [`Styled::clip_corners`]
     pub clip_corners: bool,
 
+    /// Whether the corners ignore the limit of the application, see [`Styled::keep_corners`]
+    pub keep_corners: bool,
+
     /// How far from the edges children are not solid yet, see [`Styled::fade_edges`]
     pub edge_fade: Point<Pixels>,
 
@@ -623,12 +626,16 @@ impl Style {
         })
     }
 
-    /// The corners of an element that fills `bounds`, no rounder than the application allows.
+    /// The corners of an element that fills `bounds`, no rounder than the application allows,
+    /// unless the element keeps its own.
     pub(crate) fn corners(&self, bounds: Bounds<Pixels>, window: &Window) -> Corners<Pixels> {
         let radii = self
             .corner_radii
             .to_pixels(window.rem_size())
             .clamp_radii_for_quad_size(bounds.size);
+        if self.keep_corners {
+            return radii;
+        }
         radii.map(|radius| window.limit_corner(*radius))
     }
 
@@ -829,6 +836,7 @@ impl Default for Style {
             border_style: BorderStyle::default(),
             corner_radii: Corners::default(),
             clip_corners: false,
+            keep_corners: false,
             edge_fade: Point::default(),
             box_shadow: Default::default(),
             backdrop_blur: Pixels::default(),
@@ -1362,6 +1370,24 @@ mod tests {
     use super::*;
 
     use util_macros::perf;
+
+    #[crate::test]
+    fn the_limit_of_the_corners_spares_who_keeps_its_own(cx: &mut crate::TestAppContext) {
+        let cx = cx.add_empty_window();
+        cx.update(|_, cx| cx.set_corner_limit(Some(px(3.))));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear();
+            let bounds = Bounds::new(Point::default(), crate::size(px(40.), px(40.)));
+            let mut style = Style {
+                corner_radii: Corners::all(px(20.).into()),
+                ..Default::default()
+            };
+            assert_eq!(style.corners(bounds, window), Corners::all(px(3.)));
+            style.keep_corners = true;
+            assert_eq!(style.corners(bounds, window), Corners::all(px(20.)));
+        });
+    }
 
     #[perf]
     fn test_basic_highlight_style_combination() {

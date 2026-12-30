@@ -125,13 +125,14 @@ impl Shell {
                             div()
                                 .size(px(22.))
                                 .rounded_full()
+                                .keep_corners()
                                 .bg(rgb(0x5865f2))
                                 .relative()
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .child(if let Some(avatar) = avatar {
-                                    img(avatar).size_full().rounded_full().into_any_element()
+                                    img(avatar).size_full().rounded_full().keep_corners().into_any_element()
                                 } else {
                                     div()
                                         .text_size(px(12.))

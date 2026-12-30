@@ -57,7 +57,9 @@ pub fn picture_radius(frame: Frame, side: f32) -> f32 {
 pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
     let holder = div().relative().flex_shrink_0().size(px(side));
     let width = (side * 0.07).round().max(2.);
-    let around = |room: f32| div().absolute().inset(px(-room.round())).rounded_full();
+    let around = |room: f32| {
+        div().absolute().inset(px(-room.round())).rounded_full().keep_corners()
+    };
     let glow = |color: u32| {
         vec![BoxShadow {
             color: of(color).opacity(0.75),

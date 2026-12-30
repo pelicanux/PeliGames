@@ -108,6 +108,7 @@ fn face(member: &Member, picture: Div, side: f32, look: Look) -> Div {
             .bottom_0()
             .size(look.px(side * 0.32))
             .rounded_full()
+            .keep_corners()
             .border_2()
             .border_color(look.surface)
             .bg(rgb(presence_color(member.presence))),

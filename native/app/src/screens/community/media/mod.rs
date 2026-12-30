@@ -22,6 +22,7 @@ pub(crate) fn avatar_tile(
         .w(px(size))
         .h(px(size))
         .rounded(px(radius))
+        .keep_corners()
         .flex_shrink_0()
         .border_1()
         .border_color(border)
@@ -35,6 +36,7 @@ pub(crate) fn avatar_tile(
             img(img_arc)
                 .size_full()
                 .rounded(px(inner_radius))
+                .keep_corners()
                 .into_any_element()
         } else {
             div().child(user_initials(name)).into_any_element()
