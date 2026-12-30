@@ -113,7 +113,11 @@ impl Shell {
                 )
                 .on_click(cx.listener(move |s, _, _, cx| s.pick_install_path(directory, cx))),
             )
-            .on_mouse_down(MouseButton::Left, move |_, window, _| focused.focus(window))
+            .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                focused.focus(window);
+                // The panel around it takes the focus otherwise.
+                window.prevent_default();
+            })
     }
     pub fn installation_panel(&self, cx: &mut Context<Self>) -> AnyElement {
         let scale = self.preferences.scale;
@@ -254,7 +258,11 @@ impl Shell {
                     .cursor(CursorStyle::IBeam)
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|s, _, window, cx| s.game_name.focus_handle(cx).focus(window)),
+                        cx.listener(|s, _, window, cx| {
+                            s.game_name.focus_handle(cx).focus(window);
+                            // The panel around it takes the focus otherwise.
+                            window.prevent_default();
+                        }),
                     )
                     .child(self.game_name.clone()),
                 scale,

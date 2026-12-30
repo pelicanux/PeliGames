@@ -462,7 +462,7 @@ impl Shell {
                     div()
                         .id(SharedString::from(format!("library-favorite-{index}")))
                         .debug_selector(move || format!("library-favorite-{index}"))
-                        .focusable()
+                        .tab_index(0)
                         .absolute()
                         .right(px(-favorite_hit_padding - favorite_dx))
                         .top(px(-favorite_hit_padding + favorite_dy))
@@ -501,8 +501,11 @@ impl Shell {
                             )
                         })
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            s.library_favorite(index, cx);
+                        .on_click(cx.listener(move |s, e: &ClickEvent, _, cx| {
+                            // The keyboard already answered when the key went down.
+                            if matches!(e, ClickEvent::Mouse(_)) {
+                                s.library_favorite(index, cx);
+                            }
                             cx.stop_propagation();
                         }))
                         .on_key_down(cx.listener(move |s, e: &KeyDownEvent, _, cx| {

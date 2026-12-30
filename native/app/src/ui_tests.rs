@@ -155,19 +155,25 @@ fn sidebar_mouse_hover_and_tooltip_paint_do_not_panic(cx: &mut TestAppContext) {
             }
         }
     }
-    // Clicking a settings category dispatches the existing typed action.
-    let destination = NavDestination::Settings(SettingsPage::Storage);
-    let key = format!("{destination:?}");
-    let center = cx.update(|_, cx| {
-        view.read(cx).hints.anchors.borrow()[&key]
+    // Settings categories outside the dock open from its application grid.
+    let launcher = cx.update(|_, cx| {
+        view.read(cx).hints.anchors.borrow()["dock-launcher"]
             .bounds
             .get()
             .center()
     });
-    cx.simulate_click(center, Modifiers::default());
-    cx.update(|_, cx| assert_eq!(view.read(cx).settings_page, SettingsPage::Storage));
+    cx.simulate_click(launcher, Modifiers::default());
+    cx.run_until_parked();
+    let storage = cx.debug_bounds("dock-app-Storage").unwrap();
+    cx.simulate_click(storage.center(), Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        let shell = view.read(cx);
+        assert_eq!(shell.route, Route::Settings);
+        assert_eq!(shell.settings_page, SettingsPage::Storage);
+    });
     // Verify real keyboard dispatch, not only direct typed navigation.
-    let keyboard_target = NavDestination::Settings(SettingsPage::Connections);
+    let keyboard_target = NavDestination::Settings(SettingsPage::Tools);
     view.update(cx, |shell, cx| {
         shell.keyboard_navigation = true;
         cx.notify();
@@ -175,7 +181,7 @@ fn sidebar_mouse_hover_and_tooltip_paint_do_not_panic(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.focus(&view.read(cx).nav_focus[&keyboard_target]));
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
-    cx.update(|_, cx| assert_eq!(view.read(cx).settings_page, SettingsPage::Connections));
+    cx.update(|_, cx| assert_eq!(view.read(cx).settings_page, SettingsPage::Tools));
     drop(fixture);
 }
 
@@ -279,7 +285,8 @@ fn installation_form_submits_to_the_real_registry(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&root).unwrap();
     let executable = root.join("external.exe");
     std::fs::write(&executable, b"MZfixture").unwrap();
-    let runner = root.join("config/PeliGames/runners/proton/GE-fixture");
+    let service = peligames_desktop::DesktopServices::open(root.join("config/PeliGames")).unwrap();
+    let runner = service.runner_root().join("GE-fixture");
     std::fs::create_dir_all(&runner).unwrap();
     std::fs::write(runner.join("proton"), "#!/bin/sh\nexit 0\n").unwrap();
     std::fs::set_permissions(
@@ -287,7 +294,6 @@ fn installation_form_submits_to_the_real_registry(cx: &mut TestAppContext) {
         std::fs::Permissions::from_mode(0o755),
     )
     .unwrap();
-    let service = peligames_desktop::DesktopServices::open(root.join("config/PeliGames")).unwrap();
     let scanned_runners = service.installation_runners(&root.join("home")).unwrap();
     let runner_idx = scanned_runners
         .iter()
@@ -810,14 +816,16 @@ fn library_grid_recents_and_list_keep_original_geometry_and_persist_favorites(
     });
     cx.run_until_parked();
     let favorite = cx.debug_bounds("library-favorite-0").unwrap();
-    assert_eq!(favorite.size, size(px(48.), px(48.)));
+    assert_eq!(favorite.size, size(px(52.), px(52.)));
     let play_target = cx.debug_bounds("library-play-0").unwrap();
-    assert_eq!(play_target.size, size(px(52.), px(52.)));
+    assert_eq!(play_target.size, size(px(56.), px(56.)));
     let target_edge = point(favorite.center().x - px(20.), favorite.center().y);
     cx.simulate_click(target_edge, Modifiers::default());
     cx.run_until_parked();
     assert!(host.library().unwrap()[0].favorite);
+    cx.simulate_keystrokes("tab");
     cx.simulate_keystrokes("enter");
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
     cx.run_until_parked();
     assert!(!host.library().unwrap()[0].favorite);
     cx.update(|_, cx| assert_eq!(view.read(cx).route, Route::Library));
@@ -1101,6 +1109,8 @@ fn titlebar_preferences_credits_and_notification_flows(cx: &mut TestAppContext) 
     let services = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
     let saved = services.clone();
     let (view, cx) = cx.add_window_view(|w, cx| Shell::new(services, root.join("home"), w, cx));
+    // The notification panel slides on the real clock, away from where it is clicked.
+    view.update(cx, |s, _| s.preferences.reduce_motion = true);
     cx.simulate_resize(size(px(1200.), px(1000.)));
     cx.update(|w, _| {
         w.activate_window();
@@ -1853,6 +1863,28 @@ fn prefix_uninstall_modal_toggles_options_and_executes_real_uninstall(cx: &mut T
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The process that owns a session started by a test, as `--monitor-game` is for the launcher.
+const MONITOR_PROFILE: &str = "PELIGAMES_TEST_MONITOR_PROFILE";
+#[test]
+fn execution_monitor_process() {
+    let Some(root) = std::env::var_os(MONITOR_PROFILE).map(std::path::PathBuf::from) else {
+        return;
+    };
+    let services = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
+    services.set_direct_log_capture(true);
+    // The test harness leaves its own line open before the report.
+    println!();
+    peligames_desktop::launch_request::run_monitor(&services, &root.join("home"));
+}
+
+fn execution_monitor(root: &std::path::Path) -> std::process::Command {
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["ui_tests::execution_monitor_process", "--exact", "--nocapture"])
+        .env(MONITOR_PROFILE, root);
+    command
+}
+
 #[gpui::test]
 fn game_execution_starts_displays_timer_stops_and_reports_errors(cx: &mut gpui::TestAppContext) {
     let root = std::env::temp_dir().join(format!(
@@ -1883,7 +1915,6 @@ fn game_execution_starts_displays_timer_stops_and_reports_errors(cx: &mut gpui::
     }
 
     let services = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
-    services.set_direct_log_capture(true);
 
     let dir = root.join("games/exec-fixture");
     let exe = root.join("execgame.exe");
@@ -1918,6 +1949,7 @@ fn game_execution_starts_displays_timer_stops_and_reports_errors(cx: &mut gpui::
     };
 
     // Start game from Details Spotlight button.
+    view.update(cx, |s, _| s.library_execution.test_monitor = Some(execution_monitor(&root)));
     click(cx, "details-play");
     cx.run_until_parked();
 
@@ -1939,7 +1971,11 @@ fn game_execution_starts_displays_timer_stops_and_reports_errors(cx: &mut gpui::
     }
     assert!(
         reached_running,
-        "Details header should display GameRunTimer when running"
+        "Details header should display GameRunTimer when running: {:?}",
+        cx.update(|_, cx| {
+            let s = view.read(cx);
+            (s.library_execution.statuses.clone(), s.chrome_ui.store.items.clone())
+        })
     );
 
     // Stop active execution via #details-play toggle.
@@ -1966,13 +2002,21 @@ fn game_execution_starts_displays_timer_stops_and_reports_errors(cx: &mut gpui::
     });
 
     // Delete executable and try launching again -> surfaces error visibly without crashing.
+    cx.update(|_, cx| {
+        assert!(view.read(cx).chrome_ui.store.items.iter().all(|notice| notice.target != "error"));
+    });
     std::fs::remove_file(&exe).unwrap();
+    view.update(cx, |s, _| s.library_execution.test_monitor = Some(execution_monitor(&root)));
     click(cx, "details-play");
     cx.run_until_parked();
     cx.update(|_, cx| {
         let s = view.read(cx);
         assert!(s.chrome_ui.store.items.iter().any(|notice| notice.target == "error"));
-        assert!(s.chrome_ui.toasts.iter().all(|notice| notice.target != "error"));
+        let toast = s.chrome_ui.toasts.first().expect("the failure is visible");
+        assert_eq!(toast.target, "error");
+        assert_eq!(toast.source.as_deref(), Some("Exec Fixture"));
+        let message = toast.message.as_deref().unwrap();
+        assert!(message.starts_with("Arquivo Windows não encontrado"), "{message}");
     });
 
     let _ = std::fs::remove_dir_all(&root);
@@ -2371,8 +2415,6 @@ fn drop_import_dialog_flows_from_choice_to_name_candidates_and_install_handoff(
 fn external_launcher_games_render_badges_play_actions_and_details_metadata(
     cx: &mut TestAppContext,
 ) {
-    use peligames_desktop::{GameInfo, library::LibraryGame};
-
     let root = std::env::temp_dir().join(format!(
         "peligames-external-launchers-ui-{}",
         std::process::id()
@@ -2380,46 +2422,43 @@ fn external_launcher_games_render_badges_play_actions_and_details_metadata(
     let _ = std::fs::remove_dir_all(&root);
     let home = root.join("home");
     let config = root.join("config");
+    let write = |path: std::path::PathBuf, text: String| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
     let hero_dir = home.join("Games/HeroicSample");
     let hero_pfx = home.join("Prefixes/HeroicSample");
-    let bottle_dir = home.join(".local/share/bottles/bottles/Gaming/drive_c/Games/BottleSample");
-    std::fs::create_dir_all(&hero_dir).unwrap();
+    let bottle = home.join(".local/share/bottles/bottles/Gaming");
     std::fs::create_dir_all(&hero_pfx).unwrap();
-    std::fs::create_dir_all(&bottle_dir).unwrap();
-    std::fs::write(hero_dir.join("game.exe"), b"MZ").unwrap();
-    std::fs::write(bottle_dir.join("sample.exe"), b"MZ").unwrap();
+    write(hero_dir.join("game.exe"), "MZ".into());
+    write(bottle.join("drive_c/Games/BottleSample/sample.exe"), "MZ".into());
+    // The first scan of the library only keeps what the launchers still list.
+    let heroic = home.join(".config/heroic");
+    write(
+        heroic.join("gog_store/installed.json"),
+        serde_json::json!({"installed": [{
+            "appName": "1454587428",
+            "install_path": hero_dir,
+            "executable": "game.exe",
+            "platform": "windows"
+        }]})
+        .to_string(),
+    );
+    write(
+        heroic.join("store_cache/gog_library.json"),
+        serde_json::json!({"games": [{"app_name": "1454587428", "title": "Alpha Heroic"}]})
+            .to_string(),
+    );
+    write(
+        heroic.join("GamesConfig/1454587428.json"),
+        serde_json::json!({"1454587428": {"winePrefix": hero_pfx}}).to_string(),
+    );
+    write(
+        bottle.join("bottle.yml"),
+        "Name: Gaming\nPath: Gaming\nExternal_Programs:\n  prog-1:\n    executable: sample.exe\n    name: Beta Bottles\n    path: 'C:\\Games\\BottleSample\\sample.exe'\n".into(),
+    );
 
     let host = peligames_desktop::DesktopServices::open(config).unwrap();
-    let mut heroic = LibraryGame::from_info(GameInfo {
-        name: "Alpha Heroic".into(),
-        path: hero_dir.to_string_lossy().into_owned(),
-        app_id: Some("1454587428".into()),
-        cover_url: None,
-        launcher: "Heroic".into(),
-    });
-    heroic.external_id = Some("Heroic:native:gog:1454587428".into());
-    heroic.external_store = Some("gog".into());
-    heroic.prefix = Some(hero_pfx.to_string_lossy().into_owned());
-    heroic.directory = Some(hero_dir.to_string_lossy().into_owned());
-    heroic.executable = Some(hero_dir.join("game.exe").to_string_lossy().into_owned());
-    heroic.platform = Some("proton".into());
-
-    let mut bottles = LibraryGame::from_info(GameInfo {
-        name: "Beta Bottles".into(),
-        path: bottle_dir.to_string_lossy().into_owned(),
-        app_id: Some("prog-1".into()),
-        cover_url: None,
-        launcher: "Bottles".into(),
-    });
-    bottles.external_id = Some("Bottles:native:Gaming:prog-1".into());
-    bottles.external_store = Some("Gaming".into());
-    bottles.directory = Some(bottle_dir.to_string_lossy().into_owned());
-    bottles.executable = Some(bottle_dir.join("sample.exe").to_string_lossy().into_owned());
-    bottles.platform = Some("proton".into());
-
-    host.add_library_entry(heroic).unwrap();
-    host.add_library_entry(bottles).unwrap();
-
     let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), home, w, cx));
     cx.update(|w, _| w.activate_window());
     view.update(cx, |s, cx| {
@@ -2431,6 +2470,15 @@ fn external_launcher_games_render_badges_play_actions_and_details_metadata(
 
     assert!(cx.debug_bounds("library-cover-0").is_some());
     assert!(cx.debug_bounds("library-cover-1").is_some());
+    cx.update(|_, cx| {
+        let found: Vec<_> = view
+            .read(cx)
+            .games
+            .iter()
+            .map(|g| (g.info.name.as_str(), g.info.launcher.as_str(), g.is_launchable()))
+            .collect();
+        assert_eq!(found, [("Alpha Heroic", "Heroic", true), ("Beta Bottles", "Bottles", true)]);
+    });
 
     // Open Heroic game details and verify folder + prefix + executable tiles appear.
     let cover = cx.debug_bounds("library-cover-0").unwrap();
@@ -2487,14 +2535,18 @@ fn effects_tab_unlocks_with_discord_benefit_and_hold_to_launch_wires_all_paths(
     launchable.platform = Some("proton".into());
     host.add_library_entry(launchable).unwrap();
 
-    let non_launchable = LibraryGame::from_info(GameInfo {
-        name: "Beta Display Only".into(),
-        path: non_launchable_dir.to_string_lossy().into_owned(),
-        app_id: Some("999".into()),
-        cover_url: None,
-        launcher: "Heroic".into(),
-    });
-    host.add_library_entry(non_launchable).unwrap();
+    // Faugus lists this one without an identifier, so it can be seen but not started.
+    let faugus = home.join(".local/share/faugus-launcher");
+    std::fs::create_dir_all(&faugus).unwrap();
+    std::fs::write(
+        faugus.join("games.json"),
+        serde_json::json!([{
+            "title": "Beta Display Only",
+            "path": non_launchable_dir.join("game.exe")
+        }])
+        .to_string(),
+    )
+    .unwrap();
 
     let (view, cx) = cx.add_window_view(|w, cx| Shell::new(host.clone(), home, w, cx));
     cx.update(|w, _| w.activate_window());
@@ -2585,6 +2637,7 @@ fn effects_tab_unlocks_with_discord_benefit_and_hold_to_launch_wires_all_paths(
     });
 
     // Non-launchable card (index 1) must not enter hold state.
+    cx.update(|_, cx| assert!(!view.read(cx).games[1].is_launchable()));
     let cover_1 = cx.debug_bounds("library-cover-1").unwrap();
     cx.simulate_mouse_down(cover_1.center(), MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
@@ -2677,6 +2730,16 @@ fn effects_tab_unlocks_with_discord_benefit_and_hold_to_launch_wires_all_paths(
         cx.notify();
     });
     cx.run_until_parked();
+    // The service knows no such session, so the stop ends as soon as it is refused.
+    let stopping = std::rc::Rc::new(std::cell::Cell::new(false));
+    let seen = stopping.clone();
+    cx.update(|_, cx| {
+        cx.observe(&view, move |view, cx| {
+            let s = view.read(cx);
+            seen.set(seen.get() || s.library_execution.is_stopping(s.games[0].id()));
+        })
+        .detach();
+    });
     let cover_0 = cx.debug_bounds("library-cover-0").unwrap();
     cx.simulate_mouse_down(cover_0.center(), MouseButton::Left, Modifiers::default());
     cx.run_until_parked();
@@ -2686,11 +2749,8 @@ fn effects_tab_unlocks_with_discord_benefit_and_hold_to_launch_wires_all_paths(
     cx.background_executor
         .advance_clock(std::time::Duration::from_millis(1250));
     cx.run_until_parked();
-    cx.update(|_, cx| {
-        let s = view.read(cx);
-        assert!(s.launch_teleport.is_none());
-        assert!(s.library_execution.is_stopping(s.games[0].id()));
-    });
+    assert!(stopping.get(), "holding the cover of a running game must stop it");
+    cx.update(|_, cx| assert!(view.read(cx).launch_teleport.is_none()));
     view.update(cx, |s, cx| {
         s.library_execution.statuses.clear();
         s.library_execution.cancelling_path = None;

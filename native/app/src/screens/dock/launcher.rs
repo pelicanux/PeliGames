@@ -95,7 +95,8 @@ impl Shell {
                         .child(info.name),
                 );
             let tile = div()
-                .id(SharedString::from(id))
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id)
                 .relative()
                 .min_w_0()
                 .h(px(75.))
