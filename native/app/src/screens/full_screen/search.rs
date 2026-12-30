@@ -13,7 +13,7 @@ use crate::widgets::{
     palette,
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::navigation_sound::Tone;
+use peligames_desktop::{matrix::chat::POST_LETTERS, navigation_sound::Tone};
 
 const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const ACCENTS: &str = "áãçéêíóõú";
@@ -34,7 +34,8 @@ pub(super) enum Purpose {
     Games,
     /// Someone to be a friend.
     People,
-    Caption,
+    /// What a new post says.
+    Post,
     Comment,
     /// A comment that was already sent.
     Edit,
@@ -43,6 +44,15 @@ pub(super) enum Purpose {
 impl Purpose {
     fn searches(self) -> bool {
         matches!(self, Self::Games | Self::People)
+    }
+
+    /// How many letters it may have.
+    fn longest(self) -> usize {
+        match self {
+            Self::Games | Self::People => 80,
+            Self::Post => POST_LETTERS,
+            Self::Comment | Self::Edit => 500,
+        }
     }
 
     /// A search finds the same with small and capital letters.
@@ -55,7 +65,7 @@ impl Purpose {
         match self {
             Self::Games => "search_games",
             Self::People => "search_people",
-            Self::Caption => "write_caption",
+            Self::Post => "write_post",
             Self::Comment | Self::Edit => "write_comment",
         }
     }
@@ -65,7 +75,7 @@ impl Purpose {
         match self {
             Self::Games => "see_games",
             Self::People => "see_people",
-            Self::Caption => "done",
+            Self::Post => "done",
             Self::Comment => "send",
             Self::Edit => "save",
         }
@@ -75,7 +85,7 @@ impl Purpose {
         let more: &[&str] = match self {
             Self::Games => &[],
             Self::People => &[SIGNS],
-            Self::Caption | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
+            Self::Post | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
         };
         LETTERS.iter().chain(more).copied().collect()
     }
@@ -191,7 +201,7 @@ impl FullScreen {
         search.case = Case::Small;
         search.begin_case(text.is_empty());
         search.field.update(cx, |field, cx| {
-            field.set_max_len(Some(if purpose.searches() { 80 } else { 500 }));
+            field.set_max_len(Some(purpose.longest()));
             field.set_content(text, cx);
         });
         let letters = self
@@ -212,7 +222,7 @@ impl FullScreen {
         match self.search.purpose {
             Purpose::Games => self.library.focus_first(),
             Purpose::People => self.library.nav = FocusNav::default(),
-            Purpose::Caption => self.keep_text(cx),
+            Purpose::Post => self.keep_text(cx),
             Purpose::Comment => {
                 self.keep_text(cx);
                 self.send_comment(cx);
@@ -251,7 +261,7 @@ impl FullScreen {
     /// Stops writing because the person went back. What was written about a post waits in its
     /// field, which is in focus to be opened again.
     pub(super) fn close_writing(&mut self, cx: &mut Context<Self>) -> bool {
-        let waits = matches!(self.search.purpose, Purpose::Comment | Purpose::Caption);
+        let waits = matches!(self.search.purpose, Purpose::Comment | Purpose::Post);
         if waits && self.search.writes(self.search.purpose) {
             self.search.letters = None;
             if self.search.purpose == Purpose::Comment {

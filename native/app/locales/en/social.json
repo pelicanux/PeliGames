@@ -1,9 +1,7 @@
 {
   "title": "Community",
   "post": "Post",
-  "choose": "Choose a picture to post",
   "choose_button": "Choose",
-  "pictures": "Pictures",
   "new_post": "New post",
   "online_count": "{n} online",
   "members": "Members",
@@ -56,5 +54,13 @@
   "card_only_here": "Saved. For now, only you see your card.",
   "card_again": "Try again",
   "card_only_members": "A treat for members: special name, frame and background.",
-  "no_comments": "Be the first to comment."
+  "no_comments": "Be the first to comment.",
+  "picture": "Picture",
+  "gif": "GIF",
+  "video": "Video",
+  "choose_picture": "Choose a picture",
+  "choose_gif": "Choose a GIF",
+  "choose_video": "Choose a video",
+  "remove": "Remove",
+  "discard": "Discard"
 }

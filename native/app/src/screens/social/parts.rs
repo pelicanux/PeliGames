@@ -1,7 +1,7 @@
 //! The pieces that the parts of the panel share.
 use super::*;
 use crate::{
-    screens::community::media::avatar_tile,
+    screens::community::{media::avatar_tile, moving::Moving},
     widgets::{
         member_card,
         progress_outline::{Progress, progress_outline},
@@ -14,6 +14,8 @@ use std::time::Instant;
 #[derive(Clone, Copy)]
 pub(super) struct Look {
     pub scale: f32,
+    /// How wide what is being drawn is, before the scale.
+    pub wide: f32,
     pub accent: Hsla,
     pub muted: Hsla,
     pub surface: Hsla,
@@ -26,6 +28,7 @@ impl Look {
         let of = |color| Hsla::from(rgb(color));
         Self {
             scale,
+            wide: WIDTH,
             accent: of(colors.accent),
             muted: of(colors.muted),
             surface: of(colors.surface),
@@ -52,6 +55,11 @@ impl Look {
 
     pub fn note(self, text: String) -> Div {
         div().text_size(self.px(11.5)).line_height(self.px(16.)).text_color(self.muted).child(text)
+    }
+
+    /// The text of a post that has nothing else.
+    pub fn large<E: Styled>(self, element: E) -> E {
+        element.text_size(self.px(16.)).line_height(self.px(24.))
     }
 
     pub fn button(
@@ -117,6 +125,45 @@ impl Look {
         since.map(|since| progress_outline(Progress::Unknown { since }, radius, self.accent, still))
     }
 
+    /// The button of a file that is on its way: how much already went and, under the mouse, the
+    /// way to `cancel` it.
+    pub fn moving_button(
+        self,
+        id: &'static str,
+        moving: &Moving,
+        cancel: String,
+        language: &str,
+        still: bool,
+    ) -> Stateful<Div> {
+        let accent = self.accent;
+        let line = moving.line().map(|line| progress_outline(line, self.px(10.), accent, still));
+        let face = || self.row(7.).justify_center().absolute().inset_0();
+        div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .group(id)
+            .relative()
+            .flex_shrink_0()
+            .h(self.px(32.))
+            .w(self.px(170.))
+            .rounded(self.px(10.))
+            .border_1()
+            .border_color(accent.opacity(0.3))
+            .bg(accent.opacity(0.12))
+            .cursor_pointer()
+            .hover(move |d| d.bg(accent.opacity(0.24)))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(face().group_hover(id, |d| d.invisible()).child(moving.text(language)))
+            .child(
+                face()
+                    .invisible()
+                    .group_hover(id, |d| d.visible())
+                    .child(icon_colored("close", accent).size(self.px(15.)))
+                    .child(cancel),
+            )
+            .children(line)
+    }
+
     /// The picture of someone, with the frame of a member.
     pub fn avatar(self, s: &Shell, user: &str, side: f32) -> Div {
         let frame = s.member_card(user).map_or(Frame::None, |card| card.style.frame);
@@ -150,10 +197,16 @@ impl Look {
     }
 
     /// The size and the text of an empty field, which follow the scale and the language.
-    pub fn settle(self, field: &Entity<TextInput>, placeholder: String, cx: &mut App) {
+    pub fn settle(
+        self,
+        field: &Entity<TextInput>,
+        placeholder: String,
+        letters: f32,
+        cx: &mut App,
+    ) {
         field.update(cx, |field, cx| {
-            field.compact_font_size = 13. * self.scale;
-            field.compact_line_height = Some(20. * self.scale);
+            field.compact_font_size = letters * self.scale;
+            field.compact_line_height = Some((letters + 7.) * self.scale);
             field.set_placeholder(placeholder, cx);
         });
     }
@@ -178,7 +231,7 @@ impl Look {
 }
 
 /// The name of a drawing, for the mouse that stops over it.
-struct Name(SharedString);
+pub(super) struct Name(pub SharedString);
 
 impl Render for Name {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

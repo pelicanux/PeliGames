@@ -5218,9 +5218,11 @@ name = "peligames-core"
 version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
+ "bytes",
  "cpal",
  "dirs 5.0.1",
  "flate2",
+ "http-body",
  "ico",
  "libc",
  "livekit",

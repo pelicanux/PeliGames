@@ -33,6 +33,7 @@ pub(super) fn lines(shell: &Shell, filter: &str, metrics: &Metrics, cx: &App) ->
             note: count.to_string(),
             chosen: model::selected(filter, value),
             busy: None,
+            line: None,
         })
     };
     let all = choice(ALL, shell.i18n.section("full-screen", "all"), shell.games.len());

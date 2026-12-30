@@ -87,16 +87,40 @@ pub struct ChatMessage {
     pub mimetype: Option<String>,
     pub filename: Option<String>,
     pub size: Option<u64>,
-    /// The game that a picture says it is of.
+    /// The game that a post says it is of.
     pub game: Option<String>,
     pub reactions: BTreeMap<String, Vec<(String, String)>>, // key -> Vec<(user_id, event_id)>
 }
 
+/// The file of a message, for who shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    Picture,
+    Gif,
+    Video,
+}
+
 impl ChatMessage {
-    /// What was written with a file, unless it is only the name of the file.
+    /// What was written, unless it is only the name of the file.
     pub fn caption(&self) -> Option<&str> {
         let body = self.body.trim();
-        (!body.is_empty() && self.filename.as_deref() != Some(body)).then_some(body)
+        let name = self.url.is_some() && self.filename.as_deref() == Some(body);
+        (!body.is_empty() && !name).then_some(body)
+    }
+
+    pub fn media(&self) -> Option<MediaKind> {
+        self.url.as_ref()?;
+        match self.msgtype.as_str() {
+            "m.image" if self.mimetype.as_deref() == Some("image/gif") => Some(MediaKind::Gif),
+            "m.image" => Some(MediaKind::Picture),
+            "m.video" => Some(MediaKind::Video),
+            _ => None,
+        }
+    }
+
+    /// The picture that was sent to stand for the file.
+    pub fn preview(&self) -> Option<&str> {
+        self.thumbnail_url.as_deref().filter(|url| self.url.as_deref() != Some(url))
     }
 }
 

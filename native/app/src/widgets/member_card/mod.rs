@@ -19,6 +19,21 @@ pub fn ink(backdrop: Backdrop) -> Option<[Hsla; 2]> {
     (backdrop != Backdrop::None).then(|| [white(), white().opacity(0.82)])
 }
 
+/// What is written over a backdrop, on something dark enough to always be read.
+pub fn label(backdrop: Backdrop, scale: f32) -> Div {
+    let holder = div().min_w_0().max_w_full();
+    if backdrop == Backdrop::None {
+        return holder;
+    }
+    holder.px(px(9. * scale)).py(px(4. * scale)).rounded(px(9. * scale)).bg(rgba(0x0a0c16e0))
+}
+
+/// What is behind a button over a backdrop, for its drawing not to be mixed with it.
+pub fn solid(backdrop: Backdrop, radius: Pixels, cx: &App) -> Div {
+    let colors = super::palette(cx);
+    div().when(backdrop != Backdrop::None, |d| d.rounded(radius).bg(rgb(colors.surface)))
+}
+
 /// How round the picture inside the frame is.
 pub fn picture_radius(frame: Frame, side: f32) -> f32 {
     if frame == Frame::Pixel { side * 0.08 } else { side / 2. }

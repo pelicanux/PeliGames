@@ -83,7 +83,7 @@ impl FullScreen {
             Kind::Arrange => named("arrange", arrange::lines(s, cx)),
             Kind::Filter => named("filter", filter::lines(s, &self.library.filter, metrics, cx)),
             Kind::Status => named("status", self.status_lines(s, cx)),
-            Kind::Compose => self.compose_lines(s, cx).and_then(|lines| named("new_post", lines)),
+            Kind::Compose => named("new_post", self.compose_lines(s, cx)),
             Kind::Person(user) => {
                 self.person_lines(s, user, cx).map(|(name, lines)| ("person", name, lines))
             }
@@ -98,7 +98,7 @@ impl FullScreen {
             return None;
         };
         let picture = match &kind {
-            Kind::Post(id) => self.post_picture(s, id, metrics, cx),
+            Kind::Post(id) => self.post_stage(s, id, metrics, cx),
             _ => None,
         };
         let side = self.side.as_mut()?;

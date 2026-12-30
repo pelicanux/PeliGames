@@ -1,12 +1,13 @@
 //! Pure-Rust Matrix community client split by domain:
-//! `models`, `sync`, `messages`, `media`, `channels`, `membership`,
-//! `member_card`, and `profile`.
+//! `models`, `sync`, `messages`, `media`, `posts`, `channels`,
+//! `membership`, `member_card`, and `profile`.
 mod channels;
 mod media;
 mod member_card;
 mod membership;
 mod messages;
 mod models;
+mod posts;
 mod profile;
 mod sync;
 
@@ -15,7 +16,7 @@ pub use channels::{
     fetch_community_rooms, join_room, joined_members, moderate_user,
     room_state_summary,
 };
-pub use media::{fetch_media, fetch_user_avatar, post_picture, upload_file_message, Picture};
+pub use media::{fetch_media, fetch_user_avatar, upload_file_message};
 pub use member_card::{
     fetch_member_card, publish_member_card, Backdrop, CardStyle, Frame, MemberCard, MemberKind,
     NameStyle,
@@ -29,10 +30,11 @@ pub use models::{
     channel_body, channel_creation_error, channel_name, chat_event, clean_activity, decode_presence, display_name,
     display_names, event_path, list, mxc_parts, now_ms, parse_game_activity_name, power_levels,
     power_of_user, privileged_creators, room_path, user_valid, valid_id, CallMemberEntry,
-    ChatMessage, HistoryPage, MatrixPresence, PremiumAccess, RoomInfo, RoomStateSummary,
+    ChatMessage, HistoryPage, MatrixPresence, MediaKind, PremiumAccess, RoomInfo, RoomStateSummary,
     RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, ChannelKind, GALLERY_ROOM_TYPE, VOICE_ROOM_TYPE,
     VOICE_ROOM_TYPES,
 };
+pub use posts::{fetch_file, send_post, Attachment, Picture, Transfer, POST_LETTERS};
 pub use profile::{
     fetch_profile_name, set_game_activity, set_profile_avatar, set_profile_name, set_user_blocked,
 };

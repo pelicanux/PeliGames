@@ -46,7 +46,16 @@ impl Shell {
                 };
                 self.change_gallery(change, done, cx);
             }
+            Event::CancelPost => {
+                self.community.gallery.cancel_post();
+                cx.notify();
+            }
+            Event::Play(post) => self.play_video(&post, cx),
             Event::Connect => self.leave_social(Route::Community.into(), cx),
+            Event::Width(width) => {
+                self.preferences.matrix.panel_width = width;
+                self.save_preferences(cx);
+            }
             Event::Card(style) => self.choose_card(style, cx),
             Event::SendCard => self.send_card(cx),
             Event::Join => self.activate_navigation(Route::Membership.into(), cx),

@@ -1,7 +1,8 @@
 //! Matrix media upload and MXC download helpers (attachments & avatars).
-use super::models::*;
+use super::{models::*, posts::Transfer};
 use crate::connections::matrix_account::{checked, client, get, session, API};
 use serde_json::{json, Value};
+use std::time::Duration;
 
 /// Keeps a file on the server, for a message to point to.
 async fn upload(filename: &str, mime: &str, bytes: Vec<u8>) -> Result<String, String> {
@@ -9,11 +10,9 @@ async fn upload(filename: &str, mime: &str, bytes: Vec<u8>) -> Result<String, St
         return Err("Envie um arquivo de até 25 MB.".into());
     }
     let data = session().await?;
-    let url =
-        format!("{API}/_matrix/media/v3/upload?filename={}", urlencoding::encode(filename));
     let response = checked(
         client()?
-            .post(url)
+            .post(upload_url(filename))
             .bearer_auth(&data.access_token)
             .header("Content-Type", mime)
             .body(bytes)
@@ -22,6 +21,15 @@ async fn upload(filename: &str, mime: &str, bytes: Vec<u8>) -> Result<String, St
             .map_err(|_| "Não foi possível enviar o arquivo.".to_string())?,
     )
     .await?;
+    uploaded(response).await
+}
+
+pub(super) fn upload_url(filename: &str) -> String {
+    format!("{API}/_matrix/media/v3/upload?filename={}", urlencoding::encode(filename))
+}
+
+/// Where the server says that it kept the file.
+pub(super) async fn uploaded(response: reqwest::Response) -> Result<String, String> {
     if !response.status().is_success() {
         return Err(format!(
             "O servidor recusou o arquivo (HTTP {}).",
@@ -37,7 +45,7 @@ async fn upload(filename: &str, mime: &str, bytes: Vec<u8>) -> Result<String, St
 }
 
 /// Sends the message that shows an uploaded file.
-async fn publish(room: &str, content: &Value) -> Result<String, String> {
+pub(super) async fn publish(room: &str, content: &Value) -> Result<String, String> {
     let data = session().await?;
     let txn = uuid::Uuid::new_v4().simple().to_string();
     let url = format!(
@@ -90,48 +98,20 @@ pub async fn upload_file_message(
     publish(room, &content).await
 }
 
-/// A JPEG picture, ready to be posted.
-pub struct Picture {
-    pub bytes: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-}
-
-const PICTURE_NAME: &str = "gameplay.jpg";
-
-/// Posts a picture in the gallery of the community. The name of the file of the person is not
-/// sent.
-pub async fn post_picture(
-    room: &str,
-    picture: Picture,
-    caption: &str,
-    game: Option<&str>,
-) -> Result<String, String> {
-    let size = picture.bytes.len();
-    let mxc = upload(PICTURE_NAME, "image/jpeg", picture.bytes).await?;
-    let info = json!({
-        "mimetype": "image/jpeg", "size": size, "w": picture.width, "h": picture.height
-    });
-    publish(room, &picture_content(&mxc, info, caption, game)).await
-}
-
-fn picture_content(mxc: &str, info: Value, caption: &str, game: Option<&str>) -> Value {
-    let caption: String = caption.trim().chars().take(500).collect();
-    // Other clients show the body as the caption when it is not the name of the file.
-    let body = if caption.is_empty() { PICTURE_NAME } else { &caption };
-    let mut content = json!({
-        "msgtype": "m.image", "body": body, "filename": PICTURE_NAME, "url": mxc, "info": info
-    });
-    if let Some(game) = game.and_then(clean_activity) {
-        content[GAME_KEY] = json!(game);
-    }
-    content
-}
-
 pub async fn fetch_media(
     mxc: &str,
     thumbnail: Option<(u32, u32)>,
     max_bytes: usize,
+) -> Result<Option<(String, Vec<u8>)>, String> {
+    receive(mxc, thumbnail, max_bytes, None).await
+}
+
+/// `transfer` is told what already came, and says how long it may take.
+pub(super) async fn receive(
+    mxc: &str,
+    thumbnail: Option<(u32, u32)>,
+    max_bytes: usize,
+    transfer: Option<(&Transfer, Duration)>,
 ) -> Result<Option<(String, Vec<u8>)>, String> {
     let Some((server, media_id)) = mxc_parts(mxc) else {
         return Ok(None);
@@ -144,9 +124,11 @@ pub async fn fetch_media(
         ),
         None => format!("{API}/_matrix/client/v1/media/download/{server}/{media_id}"),
     };
-    let mut response = http
-        .get(url)
-        .bearer_auth(&data.access_token)
+    let mut request = http.get(url).bearer_auth(&data.access_token);
+    if let Some((_, longest)) = transfer {
+        request = request.timeout(longest);
+    }
+    let mut response = request
         .send()
         .await
         .map_err(|_| "Mídia indisponível.".to_string())?;
@@ -162,6 +144,9 @@ pub async fn fetch_media(
         .next()
         .unwrap_or("application/octet-stream")
         .to_string();
+    if let Some((transfer, _)) = transfer {
+        transfer.begin(response.content_length().unwrap_or(0));
+    }
     let mut out = Vec::new();
     while let Some(chunk) = response
         .chunk()
@@ -170,6 +155,9 @@ pub async fn fetch_media(
     {
         if out.len() + chunk.len() > max_bytes {
             return Ok(None);
+        }
+        if let Some((transfer, _)) = transfer {
+            transfer.advance(chunk.len());
         }
         out.extend_from_slice(&chunk);
     }
@@ -190,28 +178,4 @@ pub async fn fetch_user_avatar(user: &str) -> Result<Option<(String, Vec<u8>)>, 
         return Ok(None);
     };
     fetch_media(&mxc, Some((96, 96)), 1024 * 1024).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_posted_picture_is_read_with_its_caption_and_its_game() {
-        let read = |caption: &str, game| {
-            let content = picture_content("mxc://x/a", json!({}), caption, game);
-            let event = json!({
-                "type": "m.room.message", "event_id": "$a", "sender": "@ana:x", "content": content
-            });
-            match chat_event(&event) {
-                Some(TimelineItem::Message(message)) => message,
-                other => panic!("{other:?}"),
-            }
-        };
-        let message = read(" Zerei! ", Some("Hades"));
-        assert_eq!((message.caption(), message.game.as_deref()), (Some("Zerei!"), Some("Hades")));
-        assert_eq!(message.url.as_deref(), Some("mxc://x/a"));
-        let message = read("", None);
-        assert_eq!((message.caption(), message.game.as_deref()), (None, None));
-    }
 }

@@ -1,12 +1,14 @@
 // Adapted from GPUI 0.2.2 examples/input.rs. Copyright Zed Industries contributors.
 // SPDX-License-Identifier: Apache-2.0. See LICENSE-GPUI-INPUT.
+mod area;
+
 use std::ops::Range;
 
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
+    SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
     point, prelude::*, px, relative, rgb, size,
 };
 use unicode_segmentation::*;
@@ -28,6 +30,9 @@ actions!(
         Cut,
         Copy,
         Quit,
+        Up,
+        Down,
+        NewLine,
     ]
 );
 
@@ -51,6 +56,10 @@ pub struct TextInput {
     pub compact_line_height: Option<f32>,
     pub masked: bool,
     pub max_len: Option<usize>,
+    /// How many lines are seen in an empty field. With none, there is only one line.
+    pub rows: usize,
+    /// The lines as they were drawn, when there may be many.
+    lines: Option<area::Lines>,
     /// Like `<input readonly>`: the text can be selected and copied, never changed.
     /// Focusing the field selects all of it.
     pub(crate) read_only: bool,
@@ -199,7 +208,8 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace("\n", " "), window, cx);
+            let text = if self.rows > 0 { text.replace('\r', "") } else { text.replace("\n", " ") };
+            self.replace_text_in_range(None, &text, window, cx);
         }
     }
 
@@ -258,6 +268,9 @@ impl TextInput {
     fn index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
         if self.content.is_empty() {
             return 0;
+        }
+        if let Some((lines, bounds)) = self.lines.as_ref().zip(self.last_bounds) {
+            return lines.index(position - bounds.origin).min(self.content.len());
         }
 
         let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
@@ -337,6 +350,62 @@ impl TextInput {
             .grapheme_indices(true)
             .find_map(|(idx, _)| (idx > offset).then_some(idx))
             .unwrap_or(self.content.len())
+    }
+
+    /// The text that is seen and how each part of it is drawn.
+    fn drawn(&self, style: &TextStyle, cx: &App) -> (SharedString, Vec<TextRun>) {
+        let content = self.content.clone();
+        let marked_range = self
+            .marked_range
+            .as_ref()
+            .map(|r| self.display_offset(r.start)..self.display_offset(r.end));
+
+        let (display_text, text_color) = if content.is_empty() {
+            (self.placeholder.clone(), rgb(if super::pixel::active(cx) { super::pixel::NOTE } else { 0x858da5 }).into())
+        } else if self.masked {
+            (
+                SharedString::from("•".repeat(content.chars().count())),
+                style.color,
+            )
+        } else {
+            (content, style.color)
+        };
+
+        let run = TextRun {
+            len: display_text.len(),
+            font: style.font(),
+            color: text_color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let runs = if let Some(marked_range) = marked_range {
+            vec![
+                TextRun {
+                    len: marked_range.start,
+                    ..run.clone()
+                },
+                TextRun {
+                    len: marked_range.end - marked_range.start,
+                    underline: Some(UnderlineStyle {
+                        color: Some(run.color),
+                        thickness: px(1.0),
+                        wavy: false,
+                    }),
+                    ..run.clone()
+                },
+                TextRun {
+                    len: display_text.len() - marked_range.end,
+                    ..run
+                },
+            ]
+            .into_iter()
+            .filter(|run| run.len > 0)
+            .collect()
+        } else {
+            vec![run]
+        };
+        (display_text, runs)
     }
 }
 
@@ -448,9 +517,13 @@ impl EntityInputHandler for TextInput {
         &mut self,
         range_utf16: Range<usize>,
         bounds: Bounds<Pixels>,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
+        if let Some(lines) = &self.lines {
+            let start = lines.place(self.range_from_utf16(&range_utf16).start);
+            return Some(Bounds::new(bounds.origin + start, size(px(2.), window.line_height())));
+        }
         let last_layout = self.last_layout.as_ref()?;
         let range = self.range_from_utf16(&range_utf16);
         Some(Bounds::from_corners(
@@ -471,6 +544,9 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
+        if let Some((lines, bounds)) = self.lines.as_ref().zip(self.last_bounds) {
+            return Some(self.offset_to_utf16(lines.index(point - bounds.origin)));
+        }
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
 
@@ -533,61 +609,11 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
-        let content = input.content.clone();
         let selected_range = input.display_offset(input.selected_range.start)
             ..input.display_offset(input.selected_range.end);
         let cursor = input.display_offset(input.cursor_offset());
-        let marked_range = input
-            .marked_range
-            .as_ref()
-            .map(|r| input.display_offset(r.start)..input.display_offset(r.end));
         let style = window.text_style();
-
-        let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), rgb(if super::pixel::active(cx) { super::pixel::NOTE } else { 0x858da5 }).into())
-        } else if input.masked {
-            (
-                SharedString::from("•".repeat(content.chars().count())),
-                style.color,
-            )
-        } else {
-            (content, style.color)
-        };
-
-        let run = TextRun {
-            len: display_text.len(),
-            font: style.font(),
-            color: text_color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let runs = if let Some(marked_range) = marked_range {
-            vec![
-                TextRun {
-                    len: marked_range.start,
-                    ..run.clone()
-                },
-                TextRun {
-                    len: marked_range.end - marked_range.start,
-                    underline: Some(UnderlineStyle {
-                        color: Some(run.color),
-                        thickness: px(1.0),
-                        wavy: false,
-                    }),
-                    ..run.clone()
-                },
-                TextRun {
-                    len: display_text.len() - marked_range.end,
-                    ..run
-                },
-            ]
-            .into_iter()
-            .filter(|run| run.len > 0)
-            .collect()
-        } else {
-            vec![run]
-        };
+        let (display_text, runs) = input.drawn(&style, cx);
 
         let font_size = style.font_size.to_pixels(window.rem_size());
         let line = window
@@ -734,7 +760,7 @@ impl Render for TextInput {
             .flex()
             .w_full()
             .min_w_0()
-            .key_context("TextInput")
+            .key_context(if self.rows > 0 { "TextInput TextArea" } else { "TextInput" })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
@@ -750,6 +776,11 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::cut))
             .on_action(cx.listener(Self::copy))
+            .when(self.rows > 0, |b| {
+                b.on_action(cx.listener(Self::up))
+                    .on_action(cx.listener(Self::down))
+                    .on_action(cx.listener(Self::new_line))
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -770,7 +801,9 @@ impl Render for TextInput {
             } else {
                 13.
             }))
-            .child(
+            .child(if self.rows > 0 {
+                div().w_full().child(area::TextArea { input: cx.entity() })
+            } else {
                 div()
                     // The box grows with the line, for the text to stay in its middle.
                     .h(px(if self.compact_chrome {
@@ -782,8 +815,8 @@ impl Render for TextInput {
                     .when(!self.compact_chrome, |b| {
                         b.p(px(4.)).bg(rgb(super::palette(cx).surface))
                     })
-                    .child(TextElement { input: cx.entity() }),
-            )
+                    .child(TextElement { input: cx.entity() })
+            })
     }
 }
 
@@ -812,6 +845,8 @@ impl TextInput {
             compact_line_height: None,
             masked: false,
             max_len: None,
+            rows: 0,
+            lines: None,
             read_only: false,
             was_focused: false,
             emit_blur: false,
@@ -840,5 +875,9 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
         KeyBinding::new("home", Home, Some("TextInput")),
         KeyBinding::new("end", End, Some("TextInput")),
+        KeyBinding::new("up", Up, Some("TextArea")),
+        KeyBinding::new("down", Down, Some("TextArea")),
+        KeyBinding::new("enter", NewLine, Some("TextArea")),
+        KeyBinding::new("shift-enter", NewLine, Some("TextArea")),
     ]);
 }

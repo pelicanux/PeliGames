@@ -29,6 +29,7 @@ pub mod theme;
 pub mod typography;
 pub mod theme_sample;
 pub mod toggle;
+pub(crate) mod transfer;
 pub mod window_control;
 use gpui::{prelude::*, *};
 pub use theme::palette;

@@ -1,14 +1,17 @@
 //! The panel of the community in the window: the posts and who is around. It slides in from the
 //! side where the dock is not. What is shown and done belongs to `screens::community`; this only
 //! draws it and asks for it.
+mod button;
 mod card;
 mod comments;
 mod compose;
 mod editor;
+mod feed;
 mod host;
 mod members;
 mod parts;
 mod post;
+mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 
@@ -16,7 +19,10 @@ pub(crate) use host::attach;
 
 use crate::{
     screens::{
-        community::gallery::{Gallery, GalleryChange, Needs, Post, Work},
+        community::{
+            gallery::{Gallery, GalleryChange, Needs, Post, Work},
+            media::post::PostMedia,
+        },
         titlebar,
     },
     state::Shell,
@@ -32,11 +38,17 @@ use crate::{
 use compose::Draft;
 use gpui::{prelude::*, *};
 use parts::Look;
-use peligames_desktop::{dock::Position, matrix::chat::CardStyle};
-use std::time::Duration;
+use peligames_desktop::{
+    dock::Position,
+    matrix::chat::{CardStyle, POST_LETTERS},
+};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
+use stretch::{WIDTH, Widths};
 
 const SLIDE: Duration = Duration::from_millis(260);
-const WIDTH: f32 = 430.;
+const PADDING: f32 = 14.;
+/// What has no columns does not get wider than this.
+const WIDEST: f32 = 640.;
 /// How many posts are shown at first, and how many more when the last ones are near.
 const PAGE: usize = 8;
 
@@ -48,8 +60,14 @@ pub(crate) enum Event {
     Load,
     Like(String),
     Change(GalleryChange),
+    /// Gives up on the post that is on its way.
+    CancelPost,
+    /// Brings the video of a post to be seen, or cancels it.
+    Play(String),
     /// Goes to the page where the account is connected.
     Connect,
+    /// How wide the person wants the panel, or `None` for as it was.
+    Width(Option<f32>),
     /// The look that was chosen. Only a member keeps it.
     Card(CardStyle),
     /// Shows the look to the others again, after a failure.
@@ -64,7 +82,7 @@ enum View {
     #[default]
     Posts,
     Members,
-    Compose(Draft),
+    Compose,
     Card,
 }
 
@@ -83,15 +101,24 @@ pub(crate) struct Social {
     sure: Option<String>,
     /// What was asked of the server by one of those.
     asked: Option<String>,
-    /// The post that is open over the window.
+    /// The post that is open, for which the panel gets wider.
     opened: Option<String>,
+    /// The last one that was open, which is still seen while the panel goes back.
+    closing: Option<String>,
+    spread: Glide,
+    /// The width while the edge is held.
+    stretching: Option<f32>,
     talk_scroll: ScrollbarState,
     comment: Entity<TextInput>,
     edit: Entity<TextInput>,
-    caption: Entity<TextInput>,
+    /// What a new post says.
+    text: Entity<TextInput>,
+    draft: Draft,
     picking: Option<Task<()>>,
     /// The look that is being tried by who cannot keep one.
     trial: Option<CardStyle>,
+    /// The GIFs that are in sight, which are the ones that move.
+    seen: Rc<RefCell<BTreeSet<String>>>,
     needs: Needs,
 }
 
@@ -109,7 +136,11 @@ impl Social {
             cx.observe(&field, |_, _, cx| cx.notify()).detach();
             field
         };
-        let (comment, edit, caption) = (field(), field(), field());
+        let (comment, edit, text) = (field(), field(), field());
+        text.update(cx, |field, _| {
+            field.set_max_len(Some(POST_LETTERS));
+            field.rows = 4;
+        });
         Self {
             shell,
             slide: Glide::default(),
@@ -122,12 +153,17 @@ impl Social {
             sure: None,
             asked: None,
             opened: None,
+            closing: None,
+            spread: Glide::default(),
+            stretching: None,
             talk_scroll: ScrollbarState::new(),
             comment,
             edit,
-            caption,
+            text,
+            draft: Draft::default(),
             picking: None,
             trial: None,
+            seen: Rc::default(),
             needs: Needs::default(),
         }
     }
@@ -139,7 +175,8 @@ impl Social {
     fn turn(&mut self, open: bool, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         self.slide.turn(f32::from(u8::from(open)), (!self.still).then_some(SLIDE), now);
-        self.leave_post();
+        self.leave_post(cx);
+        self.stretching = None;
         if open {
             cx.emit(Event::Opened);
         }
@@ -156,10 +193,10 @@ impl Social {
         if !self.is_open() {
             return false;
         }
-        if self.editing.take().is_none() && !self.leave_post() {
+        if self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
                 View::Posts => self.close(cx),
-                View::Members | View::Compose(_) | View::Card => self.show(View::Posts, cx),
+                View::Members | View::Compose | View::Card => self.show(View::Posts, cx),
             }
         }
         cx.notify();
@@ -167,10 +204,15 @@ impl Social {
     }
 
     /// Closes the open post. Returns whether there was one.
-    fn leave_post(&mut self) -> bool {
+    fn leave_post(&mut self, cx: &App) -> bool {
         self.editing = None;
         self.sure = None;
-        self.opened.take().is_some()
+        let open = self.opened.is_some();
+        if open {
+            self.closing = self.opened.take();
+            self.spread_out(false, cx);
+        }
+        open
     }
 
     fn show(&mut self, view: View, cx: &mut Context<Self>) {
@@ -192,13 +234,16 @@ impl Social {
     /// Ends the step that asked for `change`, now that it was done.
     fn changed(&mut self, change: &GalleryChange, cx: &mut Context<Self>) {
         match change {
-            GalleryChange::Post { .. } => self.show(View::Posts, cx),
+            GalleryChange::Post { .. } => {
+                self.forget_draft(cx);
+                self.show(View::Posts, cx);
+            }
             GalleryChange::Comment { .. } => {
                 self.comment.update(cx, |field, cx| field.clear(cx));
                 self.talk_scroll.scroll.scroll_to_bottom();
             }
             GalleryChange::Delete { post } if self.opened.as_ref() == Some(post) => {
-                self.leave_post();
+                self.leave_post(cx);
             }
             GalleryChange::Edit { .. } => self.editing = None,
             _ => {}
@@ -210,7 +255,7 @@ impl Social {
         let title = match self.view {
             View::Posts => "title",
             View::Members => "members",
-            View::Compose(_) => "new_post",
+            View::Compose => "new_post",
             View::Card => "my_card",
         };
         let inside = !matches!(self.view, View::Posts);
@@ -240,81 +285,12 @@ impl Social {
             })
             .when(!inside && s.gallery() == Gallery::Open, |d| {
                 let post = look.button("social-post", "library-edit", look.text(s, "post"), true);
-                d.child(post.on_click(cx.listener(|s, _, _, cx| s.pick(cx))))
+                d.child(post.on_click(cx.listener(|s, _, window, cx| s.compose(window, cx))))
             })
             .child(
                 look.icon_button("social-close", "close", look.text(s, "close"))
                     .on_click(cx.listener(|s, _, _, cx| s.close(cx))),
             )
-    }
-
-    /// Why there are no posts, with what to do about it.
-    fn message(
-        &self,
-        s: &Shell,
-        key: &str,
-        button: Option<(&str, Event)>,
-        look: Look,
-        cx: &Context<Self>,
-    ) -> Div {
-        let opening = s.community.gallery.working(&Work::Open);
-        div()
-            .py(look.px(70.))
-            .px(look.px(24.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(look.px(18.))
-            .text_center()
-            .text_color(look.muted)
-            .child(icon_colored("matrix-people", look.accent).size(look.px(40.)))
-            .child(look.shared(s, key))
-            .children(button.map(|(label, event)| {
-                look.button("social-action", "matrix-people", look.shared(s, label), true)
-                    .children(look.working(opening, 10., self.still))
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(event.clone())))
-            }))
-    }
-
-    fn posts(&mut self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
-        let change = Event::Change;
-        let (key, button) = match s.gallery() {
-            Gallery::Open => return self.feed(s, needs, look, cx),
-            Gallery::Disconnected => ("connect_matrix", Some(("open_matrix", Event::Connect))),
-            Gallery::Loading => ("community_loading", None),
-            Gallery::Missing { can_create: false } => ("gallery_missing", None),
-            Gallery::Missing { can_create: true } => {
-                ("gallery_create", Some(("create_gallery", change(GalleryChange::Create))))
-            }
-            Gallery::Outside => {
-                ("gallery_outside", Some(("join_gallery", change(GalleryChange::Join))))
-            }
-        };
-        self.message(s, key, button, look, cx)
-    }
-
-    fn feed(&mut self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
-        let posts = s.posts();
-        let list = &self.scroll.scroll;
-        let (end, here) = (list.max_offset().height, -list.offset().y);
-        if end > px(0.) && end - here < look.px(900.) && self.shown <= posts.len() {
-            self.shown += PAGE;
-        }
-        needs.posts = self.shown + PAGE;
-        let list = div().flex().flex_col().gap(look.px(16.)).child(self.around(s, look, needs, cx));
-        if posts.is_empty() {
-            return list.child(self.message(s, "no_posts", None, look, cx));
-        }
-        let all = self.shown > posts.len();
-        list.children(posts.iter().take(self.shown).map(|post| {
-            needs.pictures.push(post.picture.clone());
-            needs.people.push(post.author.clone());
-            self.card(s, post, needs, look, cx)
-        }))
-        .when(all, |d| {
-            let end = look.text(s, "end");
-            d.child(look.note(end).py(look.px(10.)).text_center())
-        })
     }
 
     /// What moves the thumb of a scrollbar that `of` keeps.
@@ -348,20 +324,21 @@ impl Render for Social {
         let Some(shell) = self.shell.upgrade().filter(|_| open > 0. || self.is_open()) else {
             return div();
         };
-        if self.slide.moving(now) {
+        if self.slide.moving(now) || self.spread.moving(now) {
             window.request_animation_frame();
         }
         let s = shell.read(cx);
         self.still = s.preferences.reduce_motion;
         let look = Look::of(s.preferences.scale, cx);
         let placeholders = [
-            (&self.comment, "write_comment"),
-            (&self.edit, "write_comment"),
-            (&self.caption, "write_caption"),
+            (&self.comment, "write_comment", 13.),
+            (&self.edit, "write_comment", 13.),
+            (&self.text, "write_post", 15.),
         ];
-        let placeholders = placeholders.map(|(field, key)| (field.clone(), look.shared(s, key)));
-        for (field, placeholder) in placeholders {
-            look.settle(&field, placeholder, cx);
+        let placeholders =
+            placeholders.map(|(field, key, letters)| (field.clone(), look.shared(s, key), letters));
+        for (field, placeholder, letters) in placeholders {
+            look.settle(&field, placeholder, letters, cx);
         }
         let bar = vertical_scrollbar(
             "social-scroll",
@@ -383,17 +360,41 @@ impl Render for Social {
         );
         let s = shell.read(cx);
         let mut needs = Needs::default();
+        let on_left = s.dock_position() == Position::Right;
+        let posts = s.posts();
+        if self.opened.as_ref().is_some_and(|open| !posts.iter().any(|post| post.id == *open)) {
+            // It was deleted.
+            self.leave_post(cx);
+        }
+        let spread = self.spread.value(now);
+        let seen = self.opened.as_ref().or(self.closing.as_ref().filter(|_| spread > 0.));
+        let seen = seen.and_then(|open| posts.into_iter().find(|post| post.id == *open));
+        let chosen = self.stretching.or(s.preferences.matrix.panel_width);
+        let words = seen.as_ref().is_some_and(|post| post.media.is_none());
+        let view = f32::from(window.viewport_size().width);
+        let widths = Widths::of(view, look.scale, chosen, words, spread);
+        let look = Look { wide: widths.list / look.scale - 2. * PADDING, ..look };
+        let narrow = Look { wide: look.wide.min(WIDEST), ..look };
+        let middle = |content: Div| {
+            div().flex().justify_center().child(content.w_full().max_w(look.px(WIDEST)))
+        };
         let content = match &self.view {
             View::Posts => self.posts(s, &mut needs, look, cx),
-            View::Members => self.members(s, &mut needs, look, cx),
-            View::Compose(draft) => self.composer(s, draft, &mut needs, look, cx),
-            View::Card => self.card_editor(s, &mut needs, look, cx),
+            View::Members => middle(self.members(s, &mut needs, narrow, cx)),
+            View::Compose => middle(self.composer(s, &mut needs, narrow, cx)),
+            View::Card => middle(self.card_editor(s, &mut needs, narrow, cx)),
         };
-        let opened = self.opened_post(s, &mut needs, talk_bar, window, look, cx);
-        let on_left = s.dock_position() == Position::Right;
-        let room = f32::from(window.viewport_size().width) - 40.;
-        let width = (WIDTH * look.scale).min(room);
-        let hidden = px(-width * (1. - open));
+        let opened = seen.map(|post| {
+            let high = f32::from(window.viewport_size().height) - titlebar::HEIGHT;
+            let size = size(px(widths.post), px(high));
+            self.opened_post(s, &post, &mut needs, talk_bar, size, look, cx)
+        });
+        let hidden = px(-widths.now * (1. - open));
+        // What is inside keeps its width, and the panel uncovers it.
+        let inside = |width: f32| {
+            let layer = div().absolute().top_0().bottom_0().w(px(width));
+            if on_left { layer.left_0() } else { layer.right_0() }
+        };
         let colors = palette(cx);
         let header = self.header(s, look, cx);
         if self.needs != needs {
@@ -408,6 +409,18 @@ impl Render for Social {
             .left_0()
             .right_0()
             .overflow_hidden()
+            .when(spread > 0., |d| {
+                d.child(
+                    div()
+                        .id("social-around-post")
+                        .debug_selector(|| "social-around-post".into())
+                        .occlude()
+                        .absolute()
+                        .inset_0()
+                        .bg(black().opacity(0.55 * spread))
+                        .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx))),
+                )
+            })
             .child(
                 div()
                     .id("social-panel")
@@ -417,7 +430,7 @@ impl Render for Social {
                     .absolute()
                     .top_0()
                     .bottom_0()
-                    .w(px(width))
+                    .w(px(widths.now))
                     .map(|d| {
                         if on_left {
                             d.left(hidden).border_r_1()
@@ -426,8 +439,6 @@ impl Render for Social {
                         }
                     })
                     .border_color(colors.line)
-                    .flex()
-                    .flex_col()
                     .backdrop_blur(backdrop_blur(cx))
                     .bg(Hsla::from(rgb(colors.background)).opacity(0.94))
                     .shadow(vec![BoxShadow {
@@ -439,26 +450,41 @@ impl Render for Social {
                     .text_color(rgb(colors.text))
                     .text_size(look.px(13.))
                     .line_height(look.px(19.))
-                    .map(|d| Self::moves_thumb(d, |s| &mut s.scroll, cx))
-                    .child(header)
                     .child(
                         div()
-                            .relative()
-                            .flex_1()
-                            .min_h_0()
+                            .absolute()
+                            .inset_0()
+                            .overflow_hidden()
                             .child(
-                                div()
-                                    .id("social-content")
-                                    .size_full()
-                                    .overflow_y_scroll()
-                                    .track_scroll(&self.scroll.scroll)
-                                    .p(look.px(14.))
-                                    .child(content),
+                                inside(widths.list)
+                                    .id("social-list")
+                                    .map(|d| Self::moves_thumb(d, |s| &mut s.scroll, cx))
+                                    .flex()
+                                    .flex_col()
+                                    .child(header)
+                                    .child(
+                                        div()
+                                            .relative()
+                                            .flex_1()
+                                            .min_h_0()
+                                            .child(
+                                                div()
+                                                    .id("social-content")
+                                                    .size_full()
+                                                    .overflow_y_scroll()
+                                                    .track_scroll(&self.scroll.scroll)
+                                                    .p(look.px(PADDING))
+                                                    .child(content),
+                                            )
+                                            .children(bar),
+                                    ),
                             )
-                            .children(bar),
-                    ),
+                            .children(opened.map(|post| {
+                                inside(widths.post).opacity((spread * 1.8).min(1.)).child(post)
+                            })),
+                    )
+                    .when(spread == 0. && open == 1., |d| d.child(self.edge(on_left, look, cx))),
             )
-            // Over the panel too.
-            .children(opened)
+            .children(self.stretcher(on_left, look, cx))
     }
 }

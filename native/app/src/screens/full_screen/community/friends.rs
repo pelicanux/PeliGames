@@ -318,11 +318,11 @@ impl FullScreen {
             .when_some(ink, |d, [ink, _]| d.text_color(ink))
             .child(picture)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(styled_name(s, face.name, card, BODY, metrics, cx))
-                    .child(line),
+                div().flex_1().min_w_0().flex().child(
+                    member_card::label(backdrop, metrics.of(1.))
+                        .child(styled_name(s, face.name, card, BODY, metrics, cx))
+                        .child(line),
+                ),
             )
             .children(face.since.map(|since| {
                 progress_outline(

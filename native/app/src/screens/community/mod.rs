@@ -13,6 +13,7 @@ pub mod gallery;
 #[cfg(all(test, feature = "ui-tests"))]
 pub(crate) mod made_up;
 pub mod media;
+pub mod moving;
 pub mod session;
 pub mod settings;
 pub mod sharing;

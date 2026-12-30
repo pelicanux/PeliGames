@@ -98,11 +98,11 @@ pub(super) fn row(
         .when_some(member_card::ink(backdrop), |d, [ink, _]| d.text_color(ink))
         .child(face(&member, picture, 34., look))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(look.name(s, member.name, card, cx))
-                .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
+            div().flex_1().min_w_0().flex().child(
+                member_card::label(backdrop, look.scale)
+                    .child(look.name(s, member.name, card, cx))
+                    .children(doing.map(|doing| look.note(doing).truncate().text_color(quiet))),
+            ),
         )
 }
 

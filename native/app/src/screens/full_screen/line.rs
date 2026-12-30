@@ -25,6 +25,8 @@ pub(super) struct Choice {
     pub note: String,
     pub chosen: bool,
     pub busy: Option<Instant>,
+    /// How much is done, when it is known.
+    pub line: Option<Progress>,
 }
 
 pub(super) enum Line {
@@ -69,7 +71,7 @@ fn text_height(text: &str) -> f32 {
     let lines: usize = text.lines().map(|line| line.chars().count().div_ceil(LETTERS).max(1)).sum();
     lines.clamp(1, MOST) as f32 * TEXT
 }
-const MOST: usize = 8;
+const MOST: usize = 30;
 
 /// A choice with only an icon and a name. The rest is said over it.
 pub(super) fn choice(id: impl Into<SharedString>, icon: &str, label: String, cx: &App) -> Choice {
@@ -80,6 +82,7 @@ pub(super) fn choice(id: impl Into<SharedString>, icon: &str, label: String, cx:
         note: String::new(),
         chosen: false,
         busy: None,
+        line: None,
     }
 }
 
@@ -89,6 +92,9 @@ impl Line {
             Self::Heading(_) => 34.,
             Self::Text(text) => text_height(text) + 8.,
             Self::Said { text, .. } => text_height(text) + 44.,
+            Self::Field { purpose: Purpose::Post, text, .. } => {
+                (text_height(text) + 24.).max(CONTROL)
+            }
             Self::Picture(_) => 198.,
             Self::Tiles(_) => tile::HEIGHT,
             _ => CONTROL,
@@ -143,9 +149,9 @@ impl FullScreen {
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let places = line.places(area);
-        let working = |busy: Option<Instant>| {
-            let progress = Progress::Unknown { since: busy? };
-            Some(progress_outline(progress, metrics.px(RADIUS), accent, self.reduced))
+        let since = |busy: Option<Instant>| busy.map(|since| Progress::Unknown { since });
+        let working = |busy: Option<Progress>| {
+            Some(progress_outline(busy?, metrics.px(RADIUS), accent, self.reduced))
         };
         let block = || {
             div()
@@ -167,7 +173,7 @@ impl FullScreen {
                     .child(name);
                 vec![heading.into_any_element()]
             }
-            Line::Choice(Choice { id, icon, label, note, chosen, busy }) => {
+            Line::Choice(Choice { id, icon, label, note, chosen, busy, line }) => {
                 let face = div()
                     .relative()
                     .size_full()
@@ -192,7 +198,7 @@ impl FullScreen {
                     .when(chosen, |d| {
                         d.child(icon_colored("interface-check", accent).size(metrics.px(18.)))
                     })
-                    .children(working(busy));
+                    .children(working(line.or(since(busy))));
                 let lit = focused == Some(&id);
                 vec![self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()]
             }
@@ -241,8 +247,21 @@ impl FullScreen {
                     plate(false, metrics, cx)
                         .relative()
                         .child(icon_colored("library-edit", ink).size(metrics.px(18.)))
-                        .child(div().flex_1().min_w_0().truncate().text_color(ink).child(shown))
-                        .children(working(busy))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_color(ink)
+                                .map(|d| {
+                                    if purpose == Purpose::Post {
+                                        d.line_height(metrics.px(TEXT)).line_clamp(MOST)
+                                    } else {
+                                        d.truncate()
+                                    }
+                                })
+                                .child(shown),
+                        )
+                        .children(working(since(busy)))
                 };
                 let lit = focused == Some(&id);
                 vec![self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()]

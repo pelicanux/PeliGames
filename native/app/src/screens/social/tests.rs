@@ -1,5 +1,5 @@
 //! The panel of the community in the window.
-use super::{Event, Social, View, compose::Draft};
+use super::{Event, Social};
 use crate::{
     screens::{
         appimage::tests::{Computer, Profile, click, launcher},
@@ -13,7 +13,7 @@ use peligames_desktop::{
     dock::Position,
     matrix::chat::{Backdrop, CardStyle, Frame, MemberKind, NameStyle},
 };
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 const PANEL: &str = "social-panel";
 
@@ -132,28 +132,159 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn a_chosen_picture_is_described_and_posted(cx: &mut TestAppContext) {
+fn a_post_may_be_only_a_text_and_waits_until_it_is_sent(cx: &mut TestAppContext) {
     let mut window = window("social-compose", cx);
     window.click("social");
-    let picture = PathBuf::from("/fixture/print.png");
-    window.social(|social, cx| social.compose(picture.clone(), cx));
+    window.click("social-post");
     assert!(window.shows("social-publish") && !window.shows("social-post"));
+    for add in ["social-add-picture", "social-add-gif", "social-add-video"] {
+        assert!(window.shows(add), "{add}");
+    }
+    window.click("social-publish");
+    assert_eq!(window.last(), None, "there is nothing to post");
+    window.cx.simulate_input("Zerei");
+    window.press("enter");
+    window.cx.simulate_input("de novo!");
     window.press("escape");
     assert!(!window.shows("social-publish") && window.shows(PANEL), "one step at a time");
 
-    window.social(|social, cx| {
-        social.compose(picture.clone(), cx);
-        if let View::Compose(Draft { game, .. }) = &mut social.view {
-            *game = Some("Game 01".into());
-        }
-    });
-    window.click("social-caption");
-    window.cx.simulate_input("Cheguei");
+    window.click("social-post");
     window.click("social-publish");
-    let (caption, game) = ("Cheguei".into(), Some("Game 01".into()));
-    let post = GalleryChange::Post { picture, caption, game };
+    let text = String::from("Zerei\nde novo!");
+    let post = GalleryChange::Post { text, file: None, game: None };
     assert_eq!(window.last(), Some(Event::Change(post)));
     assert!(window.shows("social-post"), "back to the posts");
+    assert!(window.social(|social, cx| social.text.read(cx).content.is_empty()));
+}
+
+#[gpui::test]
+fn a_file_goes_with_the_post_and_can_be_taken_out(cx: &mut TestAppContext) {
+    let mut window = window("social-attach", cx);
+    window.click("social");
+    window.click("social-post");
+    let file = PathBuf::from("/fixture/clip.mp4");
+    window.social(|social, cx| social.attach(Some(file.clone()), cx));
+    assert!(!window.shows("social-add-video"));
+    window.click("social-remove-file");
+    assert!(window.shows("social-add-video"));
+    window.social(|social, cx| {
+        social.draft.game = Some("Game 01".into());
+        social.attach(Some(file.clone()), cx);
+    });
+    window.click("social-publish");
+    let game = Some("Game 01".into());
+    let post = GalleryChange::Post { text: String::new(), file: Some(file), game };
+    assert_eq!(window.last(), Some(Event::Change(post)));
+}
+
+#[gpui::test]
+fn texts_and_videos_are_shown_and_a_video_is_played(cx: &mut TestAppContext) {
+    let mut window = window("social-kinds", cx);
+    window.shell.update(window.cx, |shell, _| {
+        made_up::becomes(shell, 0, None);
+        made_up::becomes(shell, 1, Some(("m.video", "video/mp4")));
+    });
+    window.click("social");
+    assert!(window.shows("social-words-$post0") && !window.shows("social-open-$post0"));
+    window.click("social-play-$post1");
+    assert_eq!(window.last(), Some(Event::Play("$post1".into())));
+    assert!(!window.shows("social-opened"), "the card under it is not pressed too");
+    window.shell.read_with(window.cx, |shell, _| assert!(shell.playing("$post1").is_some()));
+    window.click("social-play-$post1");
+    window.shell.read_with(window.cx, |shell, _| assert!(shell.playing("$post1").is_none()));
+
+    let panel = |window: &mut Window| window.cx.debug_bounds(PANEL).unwrap().size;
+    let list = panel(&mut window);
+    window.click("social-words-$post0");
+    assert!(window.shows("social-opened") && window.shows("social-write"));
+    let text = panel(&mut window);
+    window.press("escape");
+    // The middle of the picture is the button that plays.
+    window.click("social-comment-$post1");
+    let picture = panel(&mut window);
+    assert!(list.width < text.width && text.width < picture.width);
+    assert!(list.height == text.height && text.height == picture.height);
+}
+
+#[gpui::test]
+fn the_panel_grows_little_by_little_and_keeps_the_post_while_it_goes_back(cx: &mut TestAppContext) {
+    let mut window = window("social-spread", cx);
+    window.click("social");
+    window.shell.update(window.cx, |shell, cx| {
+        shell.preferences.reduce_motion = false;
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    let mut later = |window: &mut Window| {
+        window.cx.executor().advance_clock(Duration::from_millis(120));
+        window.social(|_, cx| cx.notify());
+        window.cx.debug_bounds(PANEL).unwrap().size.width
+    };
+    let mut widths = vec![later(&mut window)];
+    window.click("social-comment-$post0");
+    widths.extend((0..4).map(|_| later(&mut window)));
+    assert!(widths[0] < widths[1] && widths[1] < widths[2] && widths[2] < widths[4], "{widths:?}");
+    window.press("escape");
+    let back = later(&mut window);
+    assert!(widths[0] < back && back < widths[4], "{back:?}");
+    assert!(window.shows("social-opened"), "it is still seen on the way");
+    for _ in 0..4 {
+        later(&mut window);
+    }
+    assert!(!window.shows("social-opened"));
+    assert_eq!(later(&mut window), widths[0]);
+}
+
+#[gpui::test]
+fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppContext) {
+    let mut window = window("social-edge", cx);
+    window.click("social");
+    let width = |window: &mut Window| window.cx.debug_bounds(PANEL).unwrap().size.width;
+    let before = width(&mut window);
+    let edge = window.cx.debug_bounds("social-edge").unwrap().center();
+    let to = gpui::point(edge.x - px(300.), edge.y);
+    let left = gpui::MouseButton::Left;
+    window.cx.simulate_mouse_down(edge, left, Default::default());
+    window.cx.simulate_mouse_move(to, left, Default::default());
+    window.cx.simulate_mouse_up(to, left, Default::default());
+    window.cx.run_until_parked();
+    let wide = width(&mut window);
+    assert!((wide - before - px(300.)).abs() < px(12.), "{before:?} {wide:?}");
+    let kept = |window: &mut Window| {
+        window.shell.read_with(window.cx, |shell, _| shell.preferences.matrix.panel_width)
+    };
+    assert!(kept(&mut window).is_some());
+    let first = window.cx.debug_bounds("social-post-$post0").unwrap();
+    let second = window.cx.debug_bounds("social-post-$post1").unwrap();
+    assert!(first.top() == second.top() || first.right() > second.left());
+
+    let edge = window.cx.debug_bounds("social-edge").unwrap().center();
+    let event = gpui::MouseDownEvent {
+        button: left,
+        position: edge,
+        modifiers: Default::default(),
+        click_count: 2,
+        first_mouse: false,
+    };
+    window.cx.simulate_event(event);
+    window.cx.run_until_parked();
+    assert_eq!((width(&mut window), kept(&mut window)), (before, None));
+}
+
+#[gpui::test]
+fn the_button_floats_on_the_side_without_the_dock(cx: &mut TestAppContext) {
+    let mut window = window("social-button", cx);
+    let button = window.cx.debug_bounds("social").unwrap();
+    assert!(button.left() > px(1100.) && button.top() > px(700.));
+    window.shell.update(window.cx, |shell, cx| {
+        made_up::entitle(shell, "owner");
+        shell.preferences.dock.position = Position::Right;
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    assert!(window.cx.debug_bounds("social").unwrap().right() < px(100.));
+    window.click("social");
+    assert!(!window.shows("social") && window.shows(PANEL));
 }
 
 #[gpui::test]
@@ -179,14 +310,14 @@ fn a_post_opens_over_the_panel_and_goes_back_to_it(cx: &mut TestAppContext) {
         window.click("social-open-$post0");
         let post = window.cx.debug_bounds("social-opened").expect("opened");
         let panel = window.cx.debug_bounds(PANEL).unwrap();
-        assert!(post.right() > panel.left(), "over the panel");
+        assert!(panel.size.width > px(1000.), "the panel gets wider for it");
+        assert!(post.size.height > panel.size.height - px(4.), "as high as the panel");
         match leave {
             "back" => window.click("social-close-post"),
             "escape" => window.press("escape"),
             _ => {
-                // Beside the post, where the panel is under it: nothing of the panel is reached.
                 let asked = window.asked.borrow().len();
-                let beside = gpui::point(post.right() + px(8.), post.center().y);
+                let beside = gpui::point(panel.left() - px(8.), panel.center().y);
                 window.cx.simulate_click(beside, Default::default());
                 window.cx.run_until_parked();
                 assert_eq!(window.asked.borrow().len(), asked);

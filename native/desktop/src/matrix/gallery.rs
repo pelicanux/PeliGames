@@ -1,25 +1,23 @@
-//! The pictures of games: the ones that are in this computer and the ones that are posted.
-use crate::{DesktopServices, chosen_image, proton::runtime};
-use image::{DynamicImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
+//! The pictures and the videos of games that are in this computer, and the posts with them.
+use super::attachment::{kind_of, prepare};
+use crate::{DesktopServices, proton::runtime};
 use peligames_core::{
     game_activity::STEAM_ROOTS,
-    matrix::chat::{Picture, post_picture},
+    matrix::chat::{Transfer, send_post},
 };
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
     time::SystemTime,
 };
 
-const LIMITS: chosen_image::Limits = chosen_image::Limits { megabytes: 60, side: 8192 };
-const SIZE: u32 = 1920;
-const QUALITY: u8 = 86;
 /// The newest ones are what a person has just played.
 const MOST: usize = 60;
 /// Folders inside the one of the pictures are read too, but not the whole disk.
 const DEPTH: usize = 2;
 
-/// A picture in this computer that may be posted.
+/// A picture, a GIF or a video in this computer that may be posted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screenshot {
     pub path: PathBuf,
@@ -28,7 +26,7 @@ pub struct Screenshot {
     modified: SystemTime,
 }
 
-/// The newest pictures of the Steam and of the folder of pictures. Slow: not for the thread of
+/// The newest ones of the Steam and of the folders of pictures and videos. Slow: not for the thread of
 /// the interface.
 pub fn screenshots(home: &Path) -> Vec<Screenshot> {
     let mut found = vec![];
@@ -43,7 +41,9 @@ pub fn screenshots(home: &Path) -> Vec<Screenshot> {
             seen.push(users);
         }
     }
-    collect(&pictures(home), DEPTH, None, &mut found);
+    for (key, usual) in [("XDG_PICTURES_DIR", "Pictures"), ("XDG_VIDEOS_DIR", "Videos")] {
+        collect(&chosen_folder(home, key, usual), DEPTH, None, &mut found);
+    }
     found.sort_by(|a, b| b.modified.cmp(&a.modified));
     found.dedup_by(|a, b| a.path == b.path);
     found.truncate(MOST);
@@ -73,7 +73,7 @@ fn collect(folder: &Path, depth: usize, app: Option<&str>, found: &mut Vec<Scree
             collect(&path, depth - 1, app, found);
         } else if kind.is_file()
             && !hidden
-            && is_picture(&path)
+            && kind_of(&path).is_some()
             && let Ok(modified) = entry.metadata().and_then(|metadata| metadata.modified())
         {
             found.push(Screenshot { path, steam_app: app.map(str::to_owned), modified });
@@ -81,16 +81,11 @@ fn collect(folder: &Path, depth: usize, app: Option<&str>, found: &mut Vec<Scree
     }
 }
 
-fn is_picture(path: &Path) -> bool {
-    let extension = path.extension().map(|extension| extension.to_ascii_lowercase());
-    extension
-        .is_some_and(|extension| ["png", "jpg", "jpeg", "webp"].iter().any(|e| extension == *e))
-}
-
-/// The folder of pictures that the desktop of the person uses.
-fn pictures(home: &Path) -> PathBuf {
+/// A folder as the desktop of the person has it.
+fn chosen_folder(home: &Path, key: &str, usual: &str) -> PathBuf {
     let chosen = fs::read_to_string(home.join(".config/user-dirs.dirs")).ok().and_then(|text| {
-        let value = text.lines().find_map(|line| line.trim().strip_prefix("XDG_PICTURES_DIR="))?;
+        let value =
+            text.lines().find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))?;
         let value = value.trim().trim_matches('"');
         Some(match value.strip_prefix("$HOME") {
             Some(inside) => home.join(inside.trim_start_matches('/')),
@@ -98,42 +93,22 @@ fn pictures(home: &Path) -> PathBuf {
         })
     });
     // Some desktops point it to the home when there is no such folder.
-    chosen
-        .filter(|path| path.is_absolute() && path != home)
-        .unwrap_or_else(|| home.join("Pictures"))
-}
-
-/// What is posted: smaller, and without what the file says about where and how it was taken.
-fn prepare(path: &Path) -> Result<Picture, String> {
-    let picture = chosen_image::read(path, LIMITS)?;
-    let big = picture.width().max(picture.height()) > SIZE;
-    jpeg(if big { picture.resize(SIZE, SIZE, FilterType::Lanczos3) } else { picture })
-}
-
-/// A small copy, as a JPEG, to choose the picture by.
-pub fn thumbnail(path: &Path) -> Result<Vec<u8>, String> {
-    Ok(jpeg(chosen_image::read(path, LIMITS)?.thumbnail(640, 640))?.bytes)
-}
-
-fn jpeg(picture: DynamicImage) -> Result<Picture, String> {
-    let picture = picture.into_rgb8();
-    let mut bytes = vec![];
-    picture
-        .write_with_encoder(JpegEncoder::new_with_quality(&mut bytes, QUALITY))
-        .map_err(|error| error.to_string())?;
-    Ok(Picture { bytes, width: picture.width(), height: picture.height() })
+    chosen.filter(|path| path.is_absolute() && path != home).unwrap_or_else(|| home.join(usual))
 }
 
 impl DesktopServices {
-    pub fn matrix_post_picture(
+    /// Posts `text` and, when there is one, the file at `path`.
+    pub fn matrix_post(
         &self,
         room: &str,
-        path: &Path,
-        caption: &str,
+        text: &str,
+        path: Option<&Path>,
         game: Option<&str>,
+        transfer: Arc<Transfer>,
     ) -> Result<String, String> {
-        let picture = prepare(path)?;
-        runtime()?.block_on(post_picture(room, picture, caption, game))
+        let file = path.map(prepare).transpose()?;
+        transfer.check()?;
+        runtime()?.block_on(send_post(room, text, file, game, transfer))
     }
 }
 
@@ -161,25 +136,13 @@ mod tests {
             .unwrap();
         picture(&home.join("Imagens/Capturas/b.PNG"), (8, 8), 10);
         picture(&home.join("Imagens/.cache/c.png"), (8, 8), 5);
+        fs::create_dir_all(home.join("Videos")).unwrap();
+        fs::write(home.join("Videos/c.mkv"), "video").unwrap();
         fs::write(home.join("Imagens/notes.txt"), "text").unwrap();
         let found = screenshots(home);
         let names: Vec<_> =
             found.iter().map(|one| one.path.file_name().unwrap().to_str().unwrap()).collect();
-        assert_eq!(names, ["b.PNG", "a.jpg"]);
-        assert_eq!(found[1].steam_app.as_deref(), Some("620"));
-    }
-
-    #[test]
-    fn a_picture_is_posted_smaller_and_another_file_is_refused() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("big.png");
-        picture(&path, (3840, 2160), 0);
-        let ready = prepare(&path).unwrap();
-        assert_eq!((ready.width, ready.height), (1920, 1080));
-        assert!(ready.bytes.starts_with(&[0xff, 0xd8]));
-        assert!(thumbnail(&path).unwrap().len() < ready.bytes.len());
-        let text = folder.path().join("text.png");
-        fs::write(&text, "text").unwrap();
-        assert!(prepare(&text).is_err());
+        assert_eq!(names, ["c.mkv", "b.PNG", "a.jpg"]);
+        assert_eq!(found[2].steam_app.as_deref(), Some("620"));
     }
 }

@@ -1,4 +1,5 @@
 //! Visual media helpers, decoded media caches, and avatar/preview builders for Matrix community UI.
+pub mod post;
 pub mod state;
 pub use state::*;
 

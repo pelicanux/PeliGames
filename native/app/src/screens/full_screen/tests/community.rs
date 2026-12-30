@@ -242,7 +242,7 @@ fn posts_are_liked_and_commented(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_picture_is_chosen_described_and_posted(cx: &mut TestAppContext) {
+fn a_post_is_written_and_a_picture_is_only_for_who_wants_it(cx: &mut TestAppContext) {
     let (mut mode, asked) = open("community-new-post", cx);
     mode.change(|shell, _| made_up::open_gallery(shell, &[]));
     let folder =
@@ -250,19 +250,51 @@ fn a_picture_is_chosen_described_and_posted(cx: &mut TestAppContext) {
     std::fs::create_dir_all(&folder).unwrap();
     image::RgbImage::new(16, 9).save(folder.join("one.png")).unwrap();
     click(mode.cx, "full-screen-community-new");
-    mode.settle();
-    assert_eq!(mode.focused(), "full-screen-picture-0", "ready to be chosen");
-    click(mode.cx, "full-screen-picture-0");
     assert!(mode.shows("full-screen-side-new_post"));
-    click(mode.cx, "full-screen-caption");
+    click(mode.cx, "full-screen-post-text");
     mode.cx.simulate_input("Cheguei!");
     // The click takes the text as it is.
     click(mode.cx, "full-screen-publish");
-    let picture = folder.join("one.png");
-    let post = GalleryChange::Post { picture, caption: "Cheguei!".into(), game: None };
-    assert_eq!(asked.borrow()[..], [Ask::Change(post)]);
+    let text = String::from("Cheguei!");
+    let post = GalleryChange::Post { text: text.clone(), file: None, game: None };
+    assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
     mode.settle();
-    assert!(!mode.shows("full-screen-side-new_post") && !mode.shows("full-screen-picture-0"));
+    assert!(!mode.shows("full-screen-side-new_post"));
+
+    click(mode.cx, "full-screen-community-new");
+    click(mode.cx, "full-screen-post-text");
+    mode.cx.simulate_input("Cheguei!");
+    click(mode.cx, "full-screen-post-file");
+    mode.settle();
+    assert_eq!(mode.focused(), "full-screen-picture-0", "ready to be chosen");
+    mode.press("escape");
+    assert!(mode.shows("full-screen-side-new_post"), "back to the post");
+    click(mode.cx, "full-screen-post-file");
+    mode.settle();
+    click(mode.cx, "full-screen-picture-0");
+    assert!(mode.shows("full-screen-post-file-remove"));
+    click(mode.cx, "full-screen-publish");
+    let post = GalleryChange::Post { text, file: Some(folder.join("one.png")), game: None };
+    assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
+}
+
+#[gpui::test]
+fn texts_and_videos_are_opened(cx: &mut TestAppContext) {
+    let (mut mode, asked) = open("community-kinds", cx);
+    mode.change(|shell, _| {
+        made_up::open_gallery(shell, &[("ana", "Só um texto", None), ("bruno", "Veja", None)]);
+        made_up::becomes(shell, 0, None);
+        made_up::becomes(shell, 1, Some(("m.video", "video/mp4")));
+    });
+    let height = |mode: &mut Mode, id| mode.cx.debug_bounds(id).unwrap().size.height;
+    let text = height(&mut mode, "full-screen-post-$post0");
+    assert!(text < height(&mut mode, "full-screen-post-$post1"));
+    click(mode.cx, "full-screen-post-$post0");
+    assert!(mode.shows("full-screen-post-picture") && !mode.shows("full-screen-play"));
+    mode.press("escape");
+    mode.press("down enter");
+    click(mode.cx, "full-screen-play");
+    assert_eq!(asked.borrow().last(), Some(&Ask::Play("$post1".into())));
 }
 
 #[gpui::test]

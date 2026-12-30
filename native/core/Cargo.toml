@@ -21,6 +21,8 @@ walkdir = "2"
 libc = "0.2"
 peligames-mod-config = {path = "../../addons/_infra/shared/config"}
 uuid = {version = "1", features = ["v4"]}
+bytes = "1"
+http-body = "1"
 reqwest = {version = "0.13.5", features = ["json", "rustls", "form"]}
 flate2 = "1"
 xz2 = "0.1"

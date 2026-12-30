@@ -1,12 +1,11 @@
-//! A post opened over the window: the picture, and beside it what was said about it.
+//! The open post, in all of the panel, which gets wider for it: what it shows, and beside it what was said about it.
 use super::*;
+use peligames_desktop::matrix::chat::MediaKind;
 
 /// The column with the comments, beside the picture.
 const TALK: f32 = 360.;
-/// A window with less room than this has the comments under the picture.
+/// A panel with less room than this has the comments under the picture.
 const BESIDE: f32 = 820.;
-const LOWEST: f32 = 460.;
-const AROUND: f32 = 28.;
 
 impl Social {
     /// Opens `post`. With `write`, a comment can be written at once.
@@ -18,6 +17,7 @@ impl Social {
         cx: &mut Context<Self>,
     ) {
         self.opened = Some(post.to_owned());
+        self.spread_out(true, cx);
         self.editing = None;
         self.sure = None;
         self.comment.update(cx, |field, cx| field.clear(cx));
@@ -27,108 +27,75 @@ impl Social {
         cx.notify();
     }
 
+    /// The post in a place of this `room`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn opened_post(
         &self,
         s: &Shell,
+        post: &Post,
         needs: &mut Needs,
         bar: Option<AnyElement>,
-        window: &Window,
+        room: Size<Pixels>,
         look: Look,
         cx: &Context<Self>,
-    ) -> Option<AnyElement> {
-        let post = self.opened.as_ref()?;
-        let post = s.posts().into_iter().find(|p| p.id == *post)?;
-        needs.whole = Some(post.picture.clone());
+    ) -> Stateful<Div> {
+        let media = post.media.as_ref();
+        if let Some(media) = media {
+            let picture = media.picture().cloned();
+            if media.kind == MediaKind::Video {
+                needs.pictures.extend(picture);
+            } else {
+                needs.whole.extend(picture);
+            }
+        }
         needs.people.push(post.author.clone());
-
-        let picture = s.community.media.picture(&post.picture);
-        let shape = picture.map_or(16. / 9., |picture| {
-            let size = picture.size(0);
-            size.width.0 as f32 / size.height.0.max(1) as f32
-        });
-        let view = window.viewport_size();
-        let around = AROUND * look.scale;
-        let width = f32::from(view.width) - 2. * around;
-        let height = f32::from(view.height) - titlebar::HEIGHT - 2. * around;
-        let beside = width > BESIDE * look.scale;
-        let talk = TALK * look.scale;
-        // As large as the window lets the whole picture be.
-        let (wide, high) = if beside {
-            let wide = (width - talk).min(height * shape);
-            (wide + talk, (wide / shape).max(LOWEST * look.scale).min(height))
-        } else {
-            (width, height)
-        };
-
-        let round = look.px(16.);
-        let corners = if beside {
-            Corners { top_left: round, bottom_left: round, ..Default::default() }
-        } else {
-            Corners { top_left: round, top_right: round, ..Default::default() }
-        };
-        let frame = div()
-            .rounded_tl(corners.top_left)
-            .rounded_tr(corners.top_right)
-            .rounded_bl(corners.bottom_left)
-            .clip_corners()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(black())
-            .map(|d| {
-                if beside {
-                    d.flex_1().min_w_0().h_full()
-                } else {
-                    d.flex_shrink_0().w_full().h(px((wide / shape).min(high * 0.45)))
-                }
-            })
-            .child(match picture {
-                Some(picture) => img(picture.clone())
-                    .size_full()
-                    .object_fit(ObjectFit::Contain)
-                    .into_any_element(),
-                None => loading_ring(cx, look.px(40.), s.preferences.reduce_motion),
+        let beside = media.is_some() && room.width > look.px(BESIDE);
+        let frame = |media: &PostMedia| {
+            let picture = media.picture().and_then(|url| s.community.media.picture(url));
+            // As high as the picture is in this width, and never most of the panel.
+            let shape = picture.map_or(9. / 16., |picture| {
+                let size = picture.size(0);
+                size.height.0 as f32 / size.width.0.max(1) as f32
             });
-        let column = self.column(s, &post, needs, bar, look, cx);
-        let dialog = div()
+            div()
+                .relative()
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(black())
+                .map(|d| {
+                    if beside {
+                        d.flex_1().min_w_0().h_full()
+                    } else {
+                        d.flex_shrink_0().w_full().h((room.width * shape).min(room.height * 0.45))
+                    }
+                })
+                .child(s.post_picture(media, ObjectFit::Contain, look.px(48.), cx))
+                .children(self.player(s, post, "social-opened", look, cx))
+        };
+        let column = self.column(s, post, needs, bar, look, cx);
+        div()
             .id("social-opened")
             .debug_selector(|| "social-opened".into())
             .occlude()
             .map(|d| Self::moves_thumb(d, |s| &mut s.talk_scroll, cx))
+            .size_full()
             .flex()
             .when(!beside, |d| d.flex_col())
-            .w(px(wide))
-            .h(px(high))
-            .rounded(round)
-            .border_1()
-            .border_color(look.border)
             .bg(rgb(palette(cx).background))
-            .child(frame)
+            .children(media.map(frame))
             .child(column.map(|d| {
-                if beside { d.flex_shrink_0().w(px(talk)).h_full() } else { d.flex_1().min_h_0() }
-            }));
-        Some(
-            div()
-                .id("social-around-post")
-                .debug_selector(|| "social-around-post".into())
-                .occlude()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(rgba(0x000000d8))
-                .text_color(rgb(palette(cx).text))
-                .text_size(look.px(13.))
-                .line_height(look.px(19.))
-                .child(dialog)
-                .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)))
-                .into_any_element(),
-        )
+                if beside {
+                    d.flex_shrink_0().w(look.px(TALK)).h_full()
+                } else {
+                    d.w_full().flex_1().min_h_0()
+                }
+            }))
     }
 
-    fn close_post(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.leave_post();
+    pub(super) fn close_post(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_post(cx);
         window.focus(&self.focus);
         cx.notify();
     }
@@ -148,7 +115,7 @@ impl Social {
             .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)));
         let comments = s.comments(&post.id);
         needs.people.extend(comments.iter().map(|comment| comment.sender.clone()));
-        let nothing = (comments.is_empty() && post.caption.is_none())
+        let nothing = (comments.is_empty() && post.text.is_none())
             .then(|| look.note(look.text(s, "no_comments")));
         let talk = div()
             .id("social-talk")
@@ -159,7 +126,10 @@ impl Social {
             .flex()
             .flex_col()
             .gap(look.px(12.))
-            .children(post.caption.clone().map(|caption| div().child(caption)))
+            .children(post.text.clone().map(|text| {
+                let words = div().child(text);
+                if post.media.is_none() { look.large(words) } else { words }
+            }))
             .children(nothing)
             .children(comments.into_iter().map(|c| self.said(s, c, true, look, cx)));
         let line = || div().flex_shrink_0().border_color(look.border);

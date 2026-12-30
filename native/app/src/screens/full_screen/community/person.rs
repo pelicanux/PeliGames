@@ -165,6 +165,7 @@ impl FullScreen {
                     note: String::new(),
                     chosen: presence == now,
                     busy: None,
+                    line: None,
                 })
             })
             .collect();

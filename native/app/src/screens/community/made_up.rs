@@ -159,3 +159,22 @@ pub fn member(shell: &mut Shell, name: &str, style: CardStyle, left: i64) {
     let card = MemberCard { style, kind: MemberKind::Member, until_ms };
     shell.community.cards.know(user(name), card);
 }
+
+/// Changes the post number `index` into one with another kind of file, or with none.
+pub fn becomes(shell: &mut Shell, index: usize, file: Option<(&str, &str)>) {
+    let room = shell.community.channels.rooms.get_mut(GALLERY).unwrap();
+    let id = format!("$post{index}");
+    let post = room.messages.iter_mut().find(|message| message.id == id).unwrap();
+    match file {
+        Some((kind, mime)) => {
+            post.msgtype = kind.into();
+            post.mimetype = Some(mime.into());
+            // The preview is what the picture was.
+            post.thumbnail_url = post.url.replace(format!("mxc://example.org/file-{index}"));
+        }
+        None => {
+            post.msgtype = "m.text".into();
+            post.url = None;
+        }
+    }
+}

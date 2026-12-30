@@ -1,4 +1,4 @@
-//! The pictures that the community posted, one under the other.
+//! What the community posted, one under the other.
 use super::*;
 use crate::screens::{
     community::gallery::{Gallery, Post},
@@ -10,6 +10,11 @@ const POST: &str = "full-screen-post-";
 /// The like and the comments of a post, pressed in its card.
 const LIKE: &str = "full-screen-like-";
 const COMMENT: &str = "full-screen-comment-";
+/// How many letters of a post without a picture fit in a line, counting on wide ones, how high
+/// the line is, and how many there are before the post is opened.
+const LETTERS: usize = 46;
+const WORDS: f32 = 30.;
+const MOST: usize = 8;
 /// With it a whole post fits in the screen, under the buttons.
 const WIDTH: f32 = 560.;
 /// The parts of a card, from its top.
@@ -80,7 +85,7 @@ impl FullScreen {
         let posts = s.posts();
         needs.posts = PAGE;
         if posts.is_empty() {
-            let button = (NEW, "interface-image", self.text("post_picture", cx));
+            let button = (NEW, "library-edit", self.text("new_post_button", cx));
             return message(page, "no_posts", Some(button));
         }
         let scroll = -f32::from(self.community.roll.scroll.offset().y);
@@ -93,14 +98,20 @@ impl FullScreen {
                     comment.body.replace('\n', " ")
                 )
             });
-            let lines = [post.caption.clone(), comment];
+            let content = content_height(post);
+            // Under a picture there is only one line of the text.
+            let under = post.text.as_ref().filter(|_| post.media.is_some());
+            let lines = [under.map(|text| text.replace('\n', " ")), comment];
             let written = lines.iter().flatten().count() as f32 * LINE;
-            let area = page.column(WIDTH, AUTHOR + PICTURE + ACTIONS + written + END, metrics);
+            let area = page.column(WIDTH, AUTHOR + content + ACTIONS + written + END, metrics);
             let (top, bottom) = (f32::from(area.top()), f32::from(area.bottom()));
             // One before and after, to be ready before it is seen.
             let near = bottom > scroll - view && top < scroll + 2. * view;
             if near {
-                needs.pictures.push(post.picture.clone());
+                let media = post.media.as_ref();
+                needs.pictures.extend(media.and_then(PostMedia::picture).cloned());
+                let gif = media.filter(|media| media.kind == MediaKind::Gif);
+                needs.whole.extend(gif.map(|media| media.url.clone()));
                 needs.people.push(post.author.clone());
                 needs.posts = needs.posts.max((index / PAGE + 2) * PAGE);
             }
@@ -114,7 +125,7 @@ impl FullScreen {
             ];
             for (index, (id, icon, ink, count)) in actions.into_iter().enumerate() {
                 let left = metrics.px(SIDE + index as f32 * (ACTION + 4.));
-                let top = metrics.px(AUTHOR + PICTURE + 5.);
+                let top = metrics.px(AUTHOR + content + 5.);
                 let place = Bounds::new(
                     area.origin + point(left, top),
                     size(metrics.px(ACTION), metrics.px(ACTIONS - 10.)),
@@ -122,7 +133,7 @@ impl FullScreen {
                 page.spot(format!("{id}{}", post.id), place, action(icon, ink, count, metrics));
             }
         }
-        Some(("interface-image", "post_picture"))
+        Some(("library-edit", "new_post_button"))
     }
 
     /// The mouse pressed something inside a card.
@@ -147,11 +158,10 @@ impl FullScreen {
         cx: &App,
     ) -> Div {
         let colors = palette(cx);
-        let picture = near.then(|| s.community.media.picture(&post.picture).cloned()).flatten();
         let muted = Hsla::from(rgb(colors.muted));
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
-        let [caption, comment] = lines;
+        let [under, comment] = lines;
         let author = s.community.short_name(&post.author);
         let card = s.member_card(&post.author);
         let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
@@ -187,18 +197,19 @@ impl FullScreen {
                     .when_some(ink, |d, [ink, _]| d.text_color(ink))
                     .child(avatar(s, &post.author, 42., metrics, cx))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(styled_name(s, author, card, BODY, metrics, cx))
-                            .child(
-                                note(about.join(" · "), metrics, cx)
-                                    .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
-                            ),
+                        div().flex_1().min_w_0().flex().child(
+                            member_card::label(backdrop, metrics.of(1.))
+                                .child(styled_name(s, author, card, BODY, metrics, cx))
+                                .child(
+                                    note(about.join(" · "), metrics, cx)
+                                        .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
+                                ),
+                        ),
                     ),
             )
-            .child(
-                div()
+            .child(match &post.media {
+                Some(media) => div()
+                    .relative()
                     .flex_shrink_0()
                     .w_full()
                     .h(metrics.px(PICTURE))
@@ -207,21 +218,40 @@ impl FullScreen {
                     .justify_center()
                     .overflow_hidden()
                     .bg(colors.card2)
-                    .map(|d| match picture {
-                        Some(picture) => {
-                            d.child(img(picture).size_full().object_fit(ObjectFit::Cover))
-                        }
-                        None => d.child(
-                            icon_colored("interface-image", muted.opacity(0.5))
-                                .size(metrics.px(44.)),
-                        ),
-                    }),
-            )
+                    .when(near, |d| {
+                        d.child(s.post_picture(media, ObjectFit::Cover, metrics.px(44.), cx))
+                    })
+                    // It is pressed in the open post.
+                    .children(s.play_button(post, "full-screen-card", metrics.px(64.), cx).map(
+                        |button| {
+                            let middle = div().absolute().inset_0().flex();
+                            middle.items_center().justify_center().child(button)
+                        },
+                    )),
+                None => div()
+                    .flex_shrink_0()
+                    .h(metrics.px(content_height(post)))
+                    .px(metrics.px(SIDE + 8.))
+                    .py(metrics.px(8.))
+                    .text_size(metrics.px(BODY + 3.))
+                    .line_height(metrics.px(WORDS))
+                    .children(post.text.clone().map(|text| div().line_clamp(MOST).child(text))),
+            })
             // What can be pressed is drawn over it.
             .child(div().flex_shrink_0().h(metrics.px(ACTIONS)))
-            .children(caption.map(&line))
+            .children(under.map(&line))
             .children(comment.map(|text| line(text).text_color(muted)))
     }
+}
+
+/// How high the picture of a post is, or its text when there is no picture.
+fn content_height(post: &Post) -> f32 {
+    if post.media.is_some() {
+        return PICTURE;
+    }
+    let lines = post.text.iter().flat_map(|text| text.lines());
+    let lines: usize = lines.map(|line| line.chars().count().div_ceil(LETTERS).max(1)).sum();
+    lines.clamp(1, MOST) as f32 * WORDS + 16.
 }
 
 /// An icon with how many there are of it.

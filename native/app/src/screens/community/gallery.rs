@@ -1,12 +1,20 @@
-//! The pictures of games that the community posts, with their likes and comments. They are the
-//! messages of one of its rooms: a like is a reaction and a comment is a reply.
-use super::{channels::CommunityRoom, media::decode_render_image};
+//! What the community posts, with its likes and comments. They are the messages of one of its
+//! rooms: a like is a reaction and a comment is a reply.
+use super::{
+    channels::CommunityRoom,
+    media::{
+        decode_render_image,
+        post::{Playing, PostMedia},
+    },
+    moving::Moving,
+};
 use crate::{screens::library::model, state::Shell};
 use gpui::*;
 use peligames_desktop::matrix::{
     ChannelKind, ChatMessage, ROOM,
+    attachment::preview,
     chat::now_ms,
-    gallery::{Screenshot, screenshots, thumbnail},
+    gallery::{Screenshot, screenshots},
 };
 use std::{
     collections::{BTreeSet, HashMap},
@@ -19,10 +27,10 @@ const LIKE: &str = "❤️";
 
 #[derive(Default)]
 pub struct GalleryState {
-    /// The pictures of this computer, once they were looked for.
+    /// The pictures and videos of this computer, once they were looked for.
     pub screenshots: Option<Vec<Screenshot>>,
     looking: Option<Task<()>>,
-    /// Small copies of them, or `None` for a file that is not a picture.
+    /// Small copies of them, or `None` for a file that has none.
     thumbnails: HashMap<PathBuf, Option<Arc<RenderImage>>>,
     /// The ones that are still to be read, one at a time.
     waiting: Vec<PathBuf>,
@@ -30,6 +38,9 @@ pub struct GalleryState {
     /// How many posts the screen has room for.
     wish: usize,
     work: Option<(Work, Instant, Task<()>)>,
+    /// The post that is on its way.
+    pub posting: Option<Moving>,
+    pub(super) playing: Option<Playing>,
     /// Likes given or taken back that the server has not said yet.
     likes: HashMap<String, bool>,
 }
@@ -50,9 +61,10 @@ pub enum GalleryChange {
     /// Creates the room of the posts, for who runs the community.
     Create,
     Join,
+    /// With a text, a file, or both.
     Post {
-        picture: PathBuf,
-        caption: String,
+        text: String,
+        file: Option<PathBuf>,
         game: Option<String>,
     },
     Comment {
@@ -89,8 +101,8 @@ impl GalleryChange {
 pub struct Needs {
     pub people: Vec<String>,
     pub pictures: Vec<String>,
-    /// The picture of the open post, as it was sent.
-    pub whole: Option<String>,
+    /// The pictures that are wanted as they were sent: the one of the open post, and the GIFs.
+    pub whole: Vec<String>,
     pub files: Vec<PathBuf>,
     pub posts: usize,
 }
@@ -100,8 +112,8 @@ pub struct Post {
     pub id: String,
     pub author: String,
     pub sent_ms: i64,
-    pub picture: String,
-    pub caption: Option<String>,
+    pub text: Option<String>,
+    pub media: Option<PostMedia>,
     pub game: Option<String>,
     pub likes: usize,
     pub liked: bool,
@@ -136,6 +148,19 @@ impl GalleryState {
         self.wish = 0;
     }
 
+    /// Whether a small copy of `path` was already tried and there is none.
+    pub fn has_no_thumbnail(&self, path: &Path) -> bool {
+        self.thumbnails.get(path).is_some_and(Option::is_none)
+    }
+
+    /// Gives up on the post that is on its way.
+    pub fn cancel_post(&mut self) {
+        if self.working(&Work::Post).is_some() {
+            self.work = None;
+            self.posting = None;
+        }
+    }
+
     pub fn working(&self, work: &Work) -> Option<Instant> {
         self.work.as_ref().filter(|(current, ..)| current == work).map(|(_, since, _)| *since)
     }
@@ -146,7 +171,8 @@ fn hearts(message: &ChatMessage) -> impl Iterator<Item = &(String, String)> {
 }
 
 fn is_post(message: &ChatMessage) -> bool {
-    message.msgtype == "m.image" && message.url.is_some() && message.reply_to.is_none()
+    let text = message.msgtype == "m.text" && message.caption().is_some();
+    message.reply_to.is_none() && (text || message.media().is_some())
 }
 
 impl Shell {
@@ -191,20 +217,25 @@ impl Shell {
                 Some(false) => drop(fans.remove(me)),
                 None => {}
             }
-            Some(Post {
+            let media = message.media().zip(message.url.clone()).map(|(kind, url)| PostMedia {
+                kind,
+                url,
+                preview: message.preview().map(str::to_owned),
+            });
+            Post {
                 id: message.id.clone(),
                 author: message.sender.clone(),
                 sent_ms: message.ts,
-                picture: message.url.clone()?,
-                caption: message.caption().map(str::to_owned),
+                text: message.caption().map(str::to_owned),
+                media,
                 game: message.game.clone(),
                 likes: fans.len(),
                 liked: fans.contains(me),
                 comments: comments.get(message.id.as_str()).copied().unwrap_or_default(),
-            })
+            }
         };
         let mut posts: Vec<_> =
-            room.messages.iter().filter(shown).filter(|m| is_post(m)).filter_map(post).collect();
+            room.messages.iter().filter(shown).filter(|m| is_post(m)).map(post).collect();
         posts.sort_by_key(|post| std::cmp::Reverse(post.sent_ms));
         posts
     }
@@ -225,19 +256,19 @@ impl Shell {
         for picture in needs.pictures {
             self.fetch_matrix_picture(picture, false, cx);
         }
-        self.community.media.keep_whole(needs.whole.as_deref(), &mut self.retired_images);
-        if let Some(picture) = needs.whole {
+        self.community.media.keep_whole(&needs.whole, &mut self.retired_images);
+        for picture in needs.whole {
             self.fetch_matrix_picture(picture, true, cx);
         }
         self.show_thumbnails(needs.files, cx);
         self.wish_posts(needs.posts, cx);
     }
 
-    /// The names of the games that `picture` may be of: its own, when it is known, and then the
-    /// ones that were played last.
-    pub fn games_of_picture(&self, picture: &Path) -> Vec<String> {
+    /// The names of the games that a post may be of: the one of its `picture`, when it is known,
+    /// and then the ones that were played last.
+    pub fn games_of_post(&self, picture: Option<&Path>) -> Vec<String> {
         let shots = self.community.gallery.screenshots.iter().flatten();
-        let app = shots.filter(|shot| shot.path == picture).find_map(|s| s.steam_app.as_ref());
+        let app = shots.filter(|shot| Some(shot.path.as_path()) == picture).find_map(|s| s.steam_app.as_ref());
         let own = app.and_then(|app| {
             self.games.iter().find(|game| game.info.app_id.as_ref() == Some(app))
         });
@@ -323,7 +354,7 @@ impl Shell {
             let (path, picture) = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = thumbnail(&path).ok();
+                    let bytes = preview(&path).ok();
                     (path, bytes.and_then(|bytes| decode_render_image(&bytes)))
                 })
                 .await;
@@ -431,6 +462,11 @@ impl Shell {
         let (room, in_community) = (self.gallery_id().cloned(), inside(ROOM));
         let name = self.i18n.section("full-screen", "gallery_name");
         let host = self.services.clone();
+        self.community.gallery.posting = (work == Work::Post).then(|| {
+            let phase = self.i18n.section("full-screen", "publishing");
+            Moving::begin(phase, |community| community.gallery.posting.as_mut(), cx)
+        });
+        let posting = self.community.gallery.posting.as_ref().map(Moving::transfer);
         let task = cx.spawn(async move |this, cx| {
             let opened = matches!(change, GalleryChange::Create | GalleryChange::Join);
             let result = cx
@@ -448,9 +484,17 @@ impl Shell {
                             }
                             host.matrix_join_room(&room)
                         }
-                        GalleryChange::Post { picture, caption, game } => host
-                            .matrix_post_picture(&room, &picture, &caption, game.as_deref())
-                            .map(drop),
+                        GalleryChange::Post { text, file, game } => {
+                            let transfer = posting.unwrap_or_default();
+                            host.matrix_post(
+                                &room,
+                                &text,
+                                file.as_deref(),
+                                game.as_deref(),
+                                transfer,
+                            )
+                            .map(drop)
+                        }
                         GalleryChange::Comment { post, text } => host
                             .matrix_send_message(&room, &text, Some(post), false, false)
                             .map(drop),
@@ -468,6 +512,7 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |shell, cx| {
                 shell.community.gallery.work = None;
+                shell.community.gallery.posting = None;
                 match result {
                     Ok(()) => done(shell, cx),
                     Err(error) => shell.gallery_failed(error, cx),

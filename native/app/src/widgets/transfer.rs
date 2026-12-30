@@ -1,4 +1,4 @@
-//! What the running job of a panel reports, and how fast its download goes.
+//! What a job that takes time reports, and how fast its files go.
 use crate::widgets::{format_transfer_bytes, progress_outline::Progress};
 use std::{
     collections::VecDeque,
@@ -12,10 +12,10 @@ const SHORTEST: Duration = Duration::from_millis(500);
 
 /// One report, as the service sends it.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Report {
-    pub(super) phase: String,
-    pub(super) done: u64,
-    pub(super) total: Option<u64>,
+pub(crate) struct Report {
+    pub(crate) phase: String,
+    pub(crate) done: u64,
+    pub(crate) total: Option<u64>,
 }
 
 impl Report {
@@ -25,13 +25,13 @@ impl Report {
     }
 
     /// These phases of a mod installation count files: their numbers are not bytes.
-    pub(super) fn counts_files(&self) -> bool {
+    pub(crate) fn counts_files(&self) -> bool {
         matches!(self.phase.as_str(), "extract" | "copy" | "link")
     }
 }
 
 #[derive(Default)]
-pub(super) struct Transfer {
+pub(crate) struct Transfer {
     report: Report,
     samples: VecDeque<(Instant, u64)>,
     /// Bytes per second.
@@ -41,7 +41,7 @@ pub(super) struct Transfer {
 
 impl Transfer {
     /// Whether the person sees something different.
-    pub(super) fn update(&mut self, report: Report, now: Instant) -> bool {
+    pub(crate) fn update(&mut self, report: Report, now: Instant) -> bool {
         if report.phase != self.report.phase || report.done < self.report.done {
             self.samples.clear();
         }
@@ -61,17 +61,17 @@ impl Transfer {
         changed
     }
 
-    pub(super) fn report(&self) -> &Report {
+    pub(crate) fn report(&self) -> &Report {
         &self.report
     }
 
     /// `None` while the end is not known.
-    pub(super) fn percent(&self) -> Option<u64> {
+    pub(crate) fn percent(&self) -> Option<u64> {
         self.report.fraction().map(|fraction| (fraction * 100.) as u64)
     }
 
     /// `None` before the first report.
-    pub(super) fn line(&self) -> Option<Progress> {
+    pub(crate) fn line(&self) -> Option<Progress> {
         self.line
     }
 
@@ -91,7 +91,7 @@ impl Transfer {
 
     /// The percentage and the speed, or what is being done to the files. Without a known end, the
     /// phase and how much has arrived.
-    pub(super) fn text(&self, portuguese: bool) -> String {
+    pub(crate) fn text(&self, portuguese: bool) -> String {
         if self.report.counts_files() {
             let phase = phase(&self.report.phase, portuguese);
             return self.percent().map_or(phase.into(), |percent| format!("{percent}% · {}", phase.trim_end_matches('…')));
@@ -107,16 +107,16 @@ impl Transfer {
 }
 
 /// The longest text of a transfer, to keep the width of a button while the numbers change.
-pub(super) const WIDEST: &str = "100% · 888.8 MB/s";
+pub(crate) const WIDEST: &str = "100% · 888.8 MB/s";
 
-pub(super) fn size(bytes: u64, portuguese: bool) -> String {
+pub(crate) fn size(bytes: u64, portuguese: bool) -> String {
     let text = format_transfer_bytes(bytes as f64);
     if portuguese { text.replace('.', ",") } else { text }
 }
 
 /// The name of a phase in the language of the person. Services send either a text of theirs or
 /// one of the names that the protocol suggests.
-pub(super) fn phase(name: &str, portuguese: bool) -> &str {
+pub(crate) fn phase(name: &str, portuguese: bool) -> &str {
     let [pt, en] = match name {
         "" => ["Aguarde…", "Please wait…"],
         "checking" => ["Verificando…", "Checking…"],

@@ -1,4 +1,4 @@
-//! What is under the title of the community: the pictures that people post of their games, and
+//! What is under the title of the community: the posts of the people, and
 //! the friends. What is shown and done belongs to `screens::community`; this only draws it and
 //! asks for it.
 mod answers;
@@ -20,13 +20,14 @@ use super::{
     parts::RADIUS,
     roll::Roll,
     search::Purpose,
+    side::Kind,
     tools::{self, plate},
 };
 use crate::{
     navigation::Route,
     screens::community::{
         gallery::{GalleryChange, Needs},
-        media::avatar_tile,
+        media::{avatar_tile, post::PostMedia},
     },
     state::Shell,
     widgets::{icons::icon_colored, member_card, palette},
@@ -34,14 +35,14 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::{
     full_screen::Title,
-    matrix::chat::{Backdrop, Frame, MemberCard, MemberKind},
+    matrix::chat::{Backdrop, Frame, MediaKind, MemberCard, MemberKind},
 };
 use std::path::PathBuf;
 
 pub(super) const MATRIX: &str = "full-screen-community-matrix";
 const POSTS: &str = "full-screen-community-posts";
 const FRIENDS: &str = "full-screen-community-friends";
-/// Posts a picture or looks for a friend, as what is being shown.
+/// Makes a post or looks for a friend, as what is being shown.
 const NEW: &str = "full-screen-community-new";
 const CREATE: &str = "full-screen-community-create";
 const JOIN: &str = "full-screen-community-join";
@@ -54,7 +55,7 @@ pub(crate) enum View {
     Friends,
     /// Looking for someone to be a friend.
     Adding,
-    /// Choosing the picture to post.
+    /// Choosing what goes with a post.
     Picking,
 }
 
@@ -72,7 +73,7 @@ impl View {
 pub(super) struct Community {
     view: View,
     roll: Roll,
-    draft: Option<Draft>,
+    draft: Draft,
     /// The comment being written for the open post.
     comment: String,
     /// What was pressed once and only happens when pressed again.
@@ -94,11 +95,7 @@ struct Edit {
 impl Community {
     pub fn keep(&mut self, purpose: Purpose, text: String) {
         match purpose {
-            Purpose::Caption => {
-                if let Some(draft) = &mut self.draft {
-                    draft.caption = text;
-                }
-            }
+            Purpose::Post => self.draft.text = text,
             Purpose::Comment => self.comment = text,
             Purpose::Edit => {
                 if let Some(edit) = &mut self.edit {
@@ -154,6 +151,9 @@ impl FullScreen {
         let inside = self.in_community() && view != view.tab();
         if inside {
             self.show_view(view.tab(), cx);
+            if view == View::Picking {
+                self.open_side(Kind::Compose, cx);
+            }
         }
         inside
     }
@@ -169,8 +169,11 @@ impl FullScreen {
             POSTS => self.show_view(View::Posts, cx),
             FRIENDS => self.show_view(View::Friends, cx),
             NEW => {
-                let adding = self.community.view == View::Friends;
-                self.show_view(if adding { View::Adding } else { View::Picking }, cx);
+                if self.community.view == View::Friends {
+                    self.show_view(View::Adding, cx);
+                } else {
+                    self.open_side(Kind::Compose, cx);
+                }
             }
             MATRIX => cx.emit(Event::Go(Route::Community.into())),
             CREATE => cx.emit(change(GalleryChange::Create)),
@@ -180,7 +183,7 @@ impl FullScreen {
                 self.begin_writing(Purpose::People, text, cx);
             }
             id if self.press_in_call(id, cx) || self.press_person(id, cx) => {}
-            id if self.press_post(id, cx) || self.press_picture(id, cx) => {}
+            id if self.press_post(id, cx) || self.press_file(id, cx) => {}
             _ => return None,
         }
         Some(true)
@@ -215,9 +218,7 @@ impl FullScreen {
             }
         };
         self.community_tools(&mut page, action, metrics, cx);
-        needs.whole = self.open_post().and_then(|id| {
-            s.posts().into_iter().find(|post| post.id == id).map(|post| post.picture)
-        });
+        self.open_post_needs(s, &mut needs);
         self.compose_needs(&mut needs);
         if self.community.needs != needs {
             self.community.needs = needs;

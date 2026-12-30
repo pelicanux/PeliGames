@@ -1,9 +1,7 @@
 {
   "title": "Comunidade",
   "post": "Postar",
-  "choose": "Escolha uma imagem para postar",
   "choose_button": "Escolher",
-  "pictures": "Imagens",
   "new_post": "Novo post",
   "online_count": "{n} online",
   "members": "Membros",
@@ -56,5 +54,13 @@
   "card_only_here": "Salvo. Por enquanto, só você vê seu cartão.",
   "card_again": "Tentar de novo",
   "card_only_members": "Um mimo para quem é membro: nome, moldura e fundo especiais.",
-  "no_comments": "Seja o primeiro a comentar."
+  "no_comments": "Seja o primeiro a comentar.",
+  "picture": "Imagem",
+  "gif": "GIF",
+  "video": "Vídeo",
+  "choose_picture": "Escolha uma imagem",
+  "choose_gif": "Escolha um GIF",
+  "choose_video": "Escolha um vídeo",
+  "remove": "Remover",
+  "discard": "Descartar"
 }

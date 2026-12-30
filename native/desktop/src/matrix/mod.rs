@@ -2,7 +2,9 @@
 //! screen sharing, audio routing, and XDG GlobalShortcuts.
 
 mod friends;
+pub mod attachment;
 pub mod gallery;
+mod videos;
 
 use crate::{DesktopServices, proton::runtime};
 pub use peligames_core::matrix::{
@@ -88,6 +90,8 @@ pub struct Preferences {
     pub user_volumes: BTreeMap<String, UserAudioPreference>,
     /// How the person appears to others while a member, once it was chosen.
     pub card: Option<chat::CardStyle>,
+    /// How wide the panel of the community is, once it was stretched.
+    pub panel_width: Option<f32>,
 }
 
 impl Default for Preferences {
@@ -112,6 +116,7 @@ impl Default for Preferences {
             presence: BTreeMap::new(),
             user_volumes: BTreeMap::new(),
             card: None,
+            panel_width: None,
         }
     }
 }

@@ -1,7 +1,13 @@
-//! A post: who, the picture, the like and what was said about it.
+//! A post: who, what it says and shows, the like and what was said about it.
 use super::*;
 use crate::widgets::member_card;
-use peligames_desktop::matrix::chat::Backdrop;
+use peligames_desktop::matrix::chat::{Backdrop, MediaKind};
+
+/// How many GIFs move at the same time. Each one is whole in the memory.
+const MOVING: usize = 3;
+/// How many lines of the text are in the list, alone and with a picture. The opened post has all.
+const ALONE: usize = 10;
+const UNDER: usize = 4;
 
 impl Social {
     pub(super) fn card(
@@ -15,27 +21,9 @@ impl Social {
         let selector = format!("social-post-{}", post.id);
         let round = look.px(15.);
         let corners = Corners { top_left: round, top_right: round, ..Default::default() };
-        let picture = s.community.media.picture(&post.picture).cloned();
-        let id = post.id.clone();
-        let frame = div()
-            .id(SharedString::from(format!("social-open-{}", post.id)))
-            .debug_selector({
-                let id = format!("social-open-{}", post.id);
-                move || id
-            })
-            .w_full()
-            .h(look.px((WIDTH - 30.) * 9. / 16.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .bg(palette(cx).card2)
-            .cursor_pointer()
-            .on_click(cx.listener(move |s, _, window, cx| s.open_post(&id, false, window, cx)))
-            .map(|d| match picture {
-                Some(picture) => d.child(img(picture).size_full().object_fit(ObjectFit::Cover)),
-                None => d.child(loading_ring(cx, look.px(28.), s.preferences.reduce_motion)),
-            });
+        let text = post.text.clone().map(|text| self.words(post, text, look, cx));
+        let (alone, under) = if post.media.is_some() { (None, text) } else { (text, None) };
+        let frame = post.media.as_ref().map(|media| self.frame(s, post, media, look, cx));
         div()
             .debug_selector(move || selector)
             .w_full()
@@ -46,14 +34,102 @@ impl Social {
             .border_color(look.border)
             .bg(look.surface)
             .child(self.author(s, post, corners, look, cx))
-            .child(frame)
+            .children(alone)
+            .children(frame)
             .child(self.actions(post, look, cx))
-            .children(
-                post.caption
-                    .clone()
-                    .map(|caption| div().px(look.px(14.)).pb(look.px(8.)).child(caption)),
-            )
+            .children(under)
             .children(self.last_said(s, post, needs, look, cx))
+    }
+
+    /// The text of a post in the list, which opens it.
+    fn words(&self, post: &Post, text: String, look: Look, cx: &Context<Self>) -> Stateful<Div> {
+        let alone = post.media.is_none();
+        let id = format!("social-words-{}", post.id);
+        let (selector, post) = (id.clone(), post.id.clone());
+        div()
+            .id(SharedString::from(id))
+            .debug_selector(move || selector)
+            .w_full()
+            .px(look.px(14.))
+            .pb(look.px(8.))
+            .cursor_pointer()
+            .on_click(cx.listener(move |s, _, window, cx| s.open_post(&post, false, window, cx)))
+            .map(|d| if alone { look.large(d).pt(look.px(6.)) } else { d })
+            .child(div().line_clamp(if alone { ALONE } else { UNDER }).child(text))
+    }
+
+    /// The picture, the GIF or the video of a post in the list.
+    fn frame(
+        &self,
+        s: &Shell,
+        post: &Post,
+        media: &PostMedia,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let id = format!("social-open-{}", post.id);
+        let (selector, open) = (id.clone(), post.id.clone());
+        div()
+            .id(SharedString::from(id))
+            .debug_selector(move || selector)
+            .relative()
+            .w_full()
+            .h(look.px(look.wide * 9. / 16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .overflow_hidden()
+            .bg(palette(cx).card2)
+            .cursor_pointer()
+            .on_click(cx.listener(move |s, _, window, cx| s.open_post(&open, false, window, cx)))
+            .child(s.post_picture(media, ObjectFit::Cover, look.px(40.), cx))
+            .children((media.kind == MediaKind::Gif).then(|| self.watch(&media.url, cx)))
+            .children(self.player(s, post, "social", look, cx))
+    }
+
+    /// The button that plays the video of `post`, in the middle of what it is in.
+    pub(super) fn player(
+        &self,
+        s: &Shell,
+        post: &Post,
+        prefix: &str,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
+        let play = post.id.clone();
+        let button = s.play_button(post, prefix, look.px(58.), cx)?;
+        let button = button.on_click(cx.listener(move |_, _, _, cx| {
+            cx.stop_propagation();
+            cx.emit(Event::Play(play.clone()));
+        }));
+        let middle = div().absolute().inset_0().flex().items_center().justify_center();
+        Some(middle.child(button))
+    }
+
+    /// Notes whether a GIF is in sight, to be there whole only then.
+    fn watch(&self, url: &str, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let (seen, url, social) = (self.seen.clone(), url.to_owned(), cx.weak_entity());
+        canvas(
+            move |bounds, window, cx| {
+                let here = window.content_mask().bounds.intersects(&bounds);
+                let mut seen = seen.borrow_mut();
+                if if here { seen.insert(url) } else { seen.remove(&url) } {
+                    cx.defer(move |cx| {
+                        let _ = social.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    }
+
+    pub(super) fn gifs_in_sight<'a>(&self, posts: impl Iterator<Item = &'a Post>) -> Vec<String> {
+        let seen = self.seen.borrow();
+        let media = posts.filter_map(|post| post.media.as_ref());
+        let gifs = media.filter(|media| media.kind == MediaKind::Gif && seen.contains(&media.url));
+        gifs.take(MOVING).map(|media| media.url.clone()).collect()
     }
 
     /// Who posted. `corners` are the ones of what it is on top of.
@@ -84,17 +160,26 @@ impl Social {
             .when_some(ink, |d, [ink, _]| d.text_color(ink))
             .child(look.avatar(s, &post.author, 38.))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(look.name(s, s.community.short_name(&post.author), card, cx))
-                    .child(
-                        look.note(about.join(" · "))
-                            .truncate()
-                            .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
-                    ),
+                div().flex_1().min_w_0().flex().child(
+                    member_card::label(backdrop, look.scale)
+                        .child(look.name(s, s.community.short_name(&post.author), card, cx))
+                        .child(
+                            look.note(about.join(" · "))
+                                .truncate()
+                                .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
+                        ),
+                ),
             )
-            .child(self.risky(s, format!("social-{key}-{}", post.id), key, change, look, cx))
+            .child(
+                member_card::solid(backdrop, look.px(10.), cx).flex_shrink_0().child(self.risky(
+                    s,
+                    format!("social-{key}-{}", post.id),
+                    key,
+                    change,
+                    look,
+                    cx,
+                )),
+            )
     }
 
     /// Something that is only done when it is pressed twice.

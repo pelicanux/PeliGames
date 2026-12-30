@@ -384,6 +384,7 @@ impl Render for Shell {
                     })),
             )
             .children(bottom_dock)
+            .children((!visiting).then(|| self.community_button(cx)).flatten())
             .children(dock_layer)
             .children(self.dock_placement_zones(cx))
             .children(self.library_toolbar_popup(window, cx))

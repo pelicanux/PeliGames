@@ -64,7 +64,7 @@ pub fn decode_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
             for frame_res in decoder.into_frames().take(120) {
                 if let Ok(frame) = frame_res {
                     let delay = frame.delay();
-                    let mut buf = frame.into_buffer();
+                    let mut buf = smaller(frame.into_buffer());
                     for pixel in buf.pixels_mut() {
                         pixel.0.swap(0, 2);
                     }
@@ -84,6 +84,18 @@ pub fn decode_render_image(bytes: &[u8]) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(smallvec::smallvec![
         image::Frame::new(rgba)
     ])))
+}
+
+/// All the frames of a GIF stay in memory, so each one has a limit of points.
+fn smaller(frame: image::RgbaImage) -> image::RgbaImage {
+    const POINTS: f32 = 640. * 420.;
+    let (width, height) = frame.dimensions();
+    let ratio = (POINTS / (width as f32 * height as f32)).sqrt();
+    if ratio >= 1. {
+        return frame;
+    }
+    let side = |side: u32| ((side as f32 * ratio) as u32).max(1);
+    image::imageops::thumbnail(&frame, side(width), side(height))
 }
 
 pub fn user_of_identity(identity: &str) -> &str {
@@ -141,10 +153,10 @@ impl MediaState {
 }
 
 impl MediaState {
-    /// Lets go of the pictures as they were sent, which are big, except the one of `mxc`.
-    pub fn keep_whole(&mut self, mxc: Option<&str>, retired: &mut Vec<Arc<RenderImage>>) {
-        let kept = mxc.map(whole_picture);
-        let goes = |key: &String| key.starts_with(WHOLE) && Some(key) != kept.as_ref();
+    /// Lets go of the pictures as they were sent, which are big, except the `wanted` ones.
+    pub fn keep_whole(&mut self, wanted: &[String], retired: &mut Vec<Arc<RenderImage>>) {
+        let kept: Vec<_> = wanted.iter().map(|mxc| whole_picture(mxc)).collect();
+        let goes = |key: &String| key.starts_with(WHOLE) && !kept.contains(key);
         self.media_loading.retain(|key| !goes(key));
         self.tasks.retain(|key, _| {
             !key.strip_prefix("media:")

@@ -69,6 +69,7 @@ pub(super) fn lines(shell: &Shell, cx: &App) -> Vec<Line> {
         note: String::new(),
         chosen: false,
         busy: None,
+        line: None,
     });
     if !missing.is_empty() {
         lines.push(Line::Heading(shell.i18n.section("full-screen", "add")));

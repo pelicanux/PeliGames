@@ -23,6 +23,10 @@ pub(crate) enum Ask {
     /// The look of the person, while a member.
     Card(CardStyle),
     Like(String),
+    /// Gives up on the post that is on its way.
+    CancelPost,
+    /// Brings the video of a post to be seen, or cancels it.
+    Play(String),
     Change(GalleryChange),
 }
 
@@ -48,6 +52,11 @@ impl Shell {
             Ask::ShareGame => self.set_connection_preference("sharing", cx),
             Ask::Card(style) => self.choose_card(style, cx),
             Ask::Like(post) => self.toggle_like(post, cx),
+            Ask::CancelPost => {
+                self.community.gallery.cancel_post();
+                cx.notify();
+            }
+            Ask::Play(post) => self.play_video(&post, cx),
             Ask::Change(change) => {
                 let asked = change.clone();
                 self.change_gallery(change, move |shell, cx| shell.gallery_changed(asked, cx), cx);
@@ -69,7 +78,7 @@ impl Shell {
                 GalleryChange::Edit { .. } => screen.community.edit = None,
                 GalleryChange::Post { .. } => {
                     screen.side = None;
-                    screen.community.draft = None;
+                    screen.community.draft = Default::default();
                     if screen.community.view == View::Picking {
                         screen.show_view(View::Posts, cx);
                     }

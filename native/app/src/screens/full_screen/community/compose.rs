@@ -1,5 +1,5 @@
-//! Posting a picture: it is chosen among the ones of this computer, and then the panel asks for
-//! the caption and the game.
+//! A new post: the panel asks for what the person wants to say and for the game, and a picture, a
+//! GIF or a video is chosen, when wanted, among the ones of this computer.
 use super::{
     super::{
         line::{Choice, Line, choice},
@@ -8,33 +8,43 @@ use super::{
     *,
 };
 use crate::screens::community::gallery::Work;
+use peligames_desktop::matrix::attachment::kind_of;
 
-const PICTURE: &str = "full-screen-picture-";
-const CAPTION: &str = "full-screen-caption";
+const FILE: &str = "full-screen-picture-";
+const TEXT: &str = "full-screen-post-text";
+const ADD: &str = "full-screen-post-file";
+const REMOVE: &str = "full-screen-post-file-remove";
 const GAME: &str = "full-screen-post-game-";
 const NO_GAME: &str = "full-screen-post-game-none";
 const PUBLISH: &str = "full-screen-publish";
 const COLUMNS: usize = 4;
 
-#[derive(Clone, Debug, PartialEq)]
+/// It waits here while the person looks at something else.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Draft {
-    pub picture: PathBuf,
-    pub caption: String,
+    pub text: String,
+    pub file: Option<PathBuf>,
     /// The name of the game, when the person says which one it is.
     pub game: Option<String>,
+}
+
+impl Draft {
+    fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.file.is_none()
+    }
 }
 
 impl FullScreen {
     pub(super) fn compose_needs(&self, needs: &mut Needs) {
         if matches!(self.side.as_ref().map(|side| &side.kind), Some(Kind::Compose))
-            && let Some(draft) = &self.community.draft
+            && let Some(file) = &self.community.draft.file
         {
-            needs.files.insert(0, draft.picture.clone());
+            needs.files.insert(0, file.clone());
         }
     }
 
-    pub(super) fn press_picture(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
-        let index = id.strip_prefix(PICTURE).and_then(|index| index.parse::<usize>().ok());
+    pub(super) fn press_file(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let index = id.strip_prefix(FILE).and_then(|index| index.parse::<usize>().ok());
         let Some((index, shell)) = index.zip(self.shell.upgrade()) else {
             return false;
         };
@@ -43,16 +53,15 @@ impl FullScreen {
         else {
             return false;
         };
-        // What was written for the same picture is still there.
-        if self.community.draft.as_ref().is_none_or(|draft| draft.picture != shot.path) {
-            let of_steam = |app: &String| {
-                let game = s.games.iter().find(|game| game.info.app_id.as_ref() == Some(app))?;
-                Some(game.info.name.clone())
-            };
-            let game = shot.steam_app.as_ref().and_then(of_steam);
-            let picture = shot.path.clone();
-            self.community.draft = Some(Draft { picture, caption: String::new(), game });
-        }
+        let of_steam = |app: &String| {
+            let game = s.games.iter().find(|game| game.info.app_id.as_ref() == Some(app))?;
+            Some(game.info.name.clone())
+        };
+        let game = shot.steam_app.as_ref().and_then(of_steam);
+        let draft = &mut self.community.draft;
+        draft.file = Some(shot.path.clone());
+        draft.game = game.or(draft.game.take());
+        self.show_view(View::Posts, cx);
         self.open_side(Kind::Compose, cx);
         true
     }
@@ -85,7 +94,20 @@ impl FullScreen {
                 needs.files.push(shot.path.clone());
             }
             let picture = s.community.gallery.thumbnail(&shot.path);
+            // A picture says by itself what it is.
+            let badge = kind_of(&shot.path).filter(|kind| *kind != MediaKind::Picture);
+            let badge = badge.map(|kind| {
+                div()
+                    .absolute()
+                    .right(metrics.px(8.))
+                    .bottom(metrics.px(8.))
+                    .p(metrics.px(6.))
+                    .rounded(metrics.px(8.))
+                    .bg(black().opacity(0.72))
+                    .child(icon_colored(file_icon(kind), white()).size(metrics.px(22.)))
+            });
             let face = div()
+                .relative()
                 .size_full()
                 .flex()
                 .items_center()
@@ -103,63 +125,85 @@ impl FullScreen {
                     None => d.child(
                         icon_colored("interface-image", rgb(colors.muted)).size(metrics.px(32.)),
                     ),
-                });
-            page.put(format!("{PICTURE}{index}"), "pictures", area, RADIUS, face);
+                })
+                .children(badge);
+            page.put(format!("{FILE}{index}"), "pictures", area, RADIUS, face);
         }
     }
 
-    pub(in super::super) fn compose_lines(&self, s: &Shell, cx: &App) -> Option<Vec<Line>> {
-        let draft = self.community.draft.as_ref()?;
+    pub(in super::super) fn compose_lines(&self, s: &Shell, cx: &App) -> Vec<Line> {
+        let draft = &self.community.draft;
         let text = |key: &str| self.text(key, cx);
         let gallery = &s.community.gallery;
-        let mut lines = vec![
-            Line::Picture(gallery.thumbnail(&draft.picture)),
-            Line::Field {
-                id: CAPTION.into(),
-                purpose: Purpose::Caption,
-                text: draft.caption.clone(),
-                busy: None,
+        let mut lines = vec![Line::Field {
+            id: TEXT.into(),
+            purpose: Purpose::Post,
+            text: draft.text.clone(),
+            busy: None,
+        }];
+        match &draft.file {
+            Some(file) => {
+                let icon = kind_of(file).map_or("interface-image", file_icon);
+                lines.push(Line::Picture(gallery.thumbnail(file)));
+                lines.push(Line::Choice(choice(ADD, icon, text("change_file"), cx)));
+                lines.push(Line::Choice(choice(REMOVE, "close", text("remove_file"), cx)));
+            }
+            None => lines.push(Line::Choice(choice(ADD, "plus", text("add_file"), cx))),
+        }
+        let publish = choice(PUBLISH, "check", text("publish"), cx);
+        lines.push(Line::Choice(match &gallery.posting {
+            Some(posting) => Choice {
+                label: posting.text(&s.preferences.language),
+                note: text("cancel"),
+                line: posting.line(),
+                ..publish
             },
-            Line::Choice(Choice {
-                busy: gallery.working(&Work::Post),
-                ..choice(PUBLISH, "matrix-people", text("publish"), cx)
-            }),
-            Line::Text(text("publish_notice")),
-            Line::Heading(text("which_game")),
-        ];
+            None => Choice { busy: gallery.working(&Work::Post), ..publish },
+        }));
+        let notice = if draft.is_empty() { "empty_post" } else { "publish_notice" };
+        lines.push(Line::Text(text(notice)));
+        lines.push(Line::Heading(text("which_game")));
         let game = |id: String, icon, label: String, chosen| {
             Line::Choice(Choice { chosen, ..choice(id, icon, label, cx) })
         };
-        lines.extend(s.games_of_picture(&draft.picture).into_iter().enumerate().map(
-            |(index, name)| {
-                let chosen = draft.game.as_ref() == Some(&name);
-                game(format!("{GAME}{index}"), "menu-gamepad", name, chosen)
-            },
-        ));
+        let games = s.games_of_post(draft.file.as_deref());
+        lines.extend(games.into_iter().enumerate().map(|(index, name)| {
+            let chosen = draft.game.as_ref() == Some(&name);
+            game(format!("{GAME}{index}"), "menu-gamepad", name, chosen)
+        }));
         lines.push(game(NO_GAME.into(), "close", text("no_game"), draft.game.is_none()));
-        Some(lines)
+        lines
     }
 
     pub(in super::super) fn confirm_compose(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let Some(shell) = self.shell.upgrade() else {
             return false;
         };
-        let Some(draft) = &mut self.community.draft else {
-            return false;
-        };
-        let games = shell.read(cx).games_of_picture(&draft.picture);
+        let draft = &mut self.community.draft;
         match id {
-            CAPTION => {
-                let caption = draft.caption.clone();
-                self.begin_writing(Purpose::Caption, caption, cx);
+            TEXT => {
+                let text = draft.text.clone();
+                self.begin_writing(Purpose::Post, text, cx);
             }
+            ADD => {
+                self.side = None;
+                self.show_view(View::Picking, cx);
+            }
+            REMOVE => draft.file = None,
             NO_GAME => draft.game = None,
+            PUBLISH if shell.read(cx).community.gallery.posting.is_some() => {
+                cx.emit(Event::Community(Ask::CancelPost));
+            }
+            PUBLISH if draft.is_empty() => {
+                self.begin_writing(Purpose::Post, String::new(), cx);
+            }
             PUBLISH => {
-                let Draft { picture, caption, game } = draft.clone();
-                let change = GalleryChange::Post { picture, caption, game };
+                let Draft { text, file, game } = draft.clone();
+                let change = GalleryChange::Post { text, file, game };
                 cx.emit(Event::Community(Ask::Change(change)));
             }
             id => {
+                let games = shell.read(cx).games_of_post(draft.file.as_deref());
                 let index = id.strip_prefix(GAME).and_then(|index| index.parse::<usize>().ok());
                 let Some(name) = index.and_then(|index| games.get(index)) else {
                     return false;
@@ -168,5 +212,13 @@ impl FullScreen {
             }
         }
         true
+    }
+}
+
+fn file_icon(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Picture => "interface-image",
+        MediaKind::Gif => "community-gif",
+        MediaKind::Video => "community-video",
     }
 }

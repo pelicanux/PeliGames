@@ -1,4 +1,4 @@
-//! An open post: its picture as it was sent and, in the panel, the like and the comments.
+//! An open post: what it shows, as it was sent, and, in the panel, the like and the comments.
 use super::{
     super::{
         line::{Choice, Line, choice},
@@ -7,11 +7,9 @@ use super::{
     posts::heart,
     *,
 };
-use crate::{
-    screens::community::gallery::{Post, Work},
-    widgets::icons::loading_ring,
-};
+use crate::screens::community::gallery::{Post, Work};
 
+const PLAY: &str = "full-screen-play";
 const LIKE: &str = "full-screen-like";
 const COMMENT: &str = "full-screen-comment";
 const SAID: &str = "full-screen-said-";
@@ -60,7 +58,21 @@ impl FullScreen {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let mut lines = vec![Line::Heading(about.join(" · "))];
-        lines.extend(post.caption.clone().map(Line::Text));
+        let video = post.media.as_ref().is_some_and(|media| media.kind == MediaKind::Video);
+        if video {
+            let watch = choice(PLAY, "library-play", text("watch_video"), cx);
+            lines.push(Line::Choice(match s.playing(id) {
+                Some(playing) => Choice {
+                    label: playing.text(&s.preferences.language),
+                    note: text("cancel"),
+                    line: playing.line(),
+                    ..watch
+                },
+                None => watch,
+            }));
+        }
+        // Without anything else, the text is in the place of the picture.
+        lines.extend(post.text.clone().filter(|_| post.media.is_some()).map(Line::Text));
         let (icon, ink) = heart(&post, cx);
         lines.push(Line::Choice(Choice {
             icon: icon_colored(icon, ink).size(metrics.px(20.)).into_any_element(),
@@ -128,6 +140,10 @@ impl FullScreen {
         cx: &mut Context<Self>,
     ) -> bool {
         let change = match id.as_ref() {
+            PLAY => {
+                cx.emit(Event::Community(Ask::Play(post)));
+                return true;
+            }
             LIKE => return self.like_chosen_post(cx),
             COMMENT => {
                 let text = self.community.comment.clone();
@@ -199,21 +215,51 @@ impl FullScreen {
         }
     }
 
-    /// The picture of the open post, beside the panel.
-    pub(in super::super) fn post_picture(
+    pub(super) fn open_post_needs(&self, s: &Shell, needs: &mut Needs) {
+        let post = self.open_post().and_then(|id| post(s, &id));
+        let Some(media) = post.and_then(|post| post.media) else {
+            return;
+        };
+        let picture = media.picture().cloned();
+        if media.kind == MediaKind::Video {
+            needs.pictures.extend(picture);
+        } else {
+            needs.whole.extend(picture);
+        }
+    }
+
+    /// What the open post shows, beside the panel.
+    pub(in super::super) fn post_stage(
         &self,
         s: &Shell,
         id: &str,
         metrics: &Metrics,
-        cx: &App,
+        cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let post = post(s, id)?;
-        let content = match s.community.media.picture(&post.picture) {
-            Some(picture) => {
-                img(picture.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element()
-            }
-            None => loading_ring(cx, metrics.px(40.), self.reduced),
+        let content = match (&post.media, &post.text) {
+            (Some(media), _) => s.post_picture(media, ObjectFit::Contain, metrics.px(64.), cx),
+            (None, Some(text)) => div()
+                .id("full-screen-post-words")
+                .max_w(metrics.px(900.))
+                .max_h_full()
+                .overflow_y_scroll()
+                .p(metrics.px(40.))
+                .rounded(metrics.px(RADIUS))
+                .bg(rgb(palette(cx).surface))
+                .text_size(metrics.px(28.))
+                .line_height(metrics.px(42.))
+                .child(text.clone())
+                .into_any_element(),
+            (None, None) => return None,
         };
+        let play = s.play_button(&post, "full-screen", metrics.px(96.), cx).map(|button| {
+            let button = button.on_click(cx.listener(move |_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(Event::Community(Ask::Play(post.id.clone())));
+            }));
+            div().absolute().inset_0().flex().items_center().justify_center().child(button)
+        });
         Some(
             div()
                 .debug_selector(|| "full-screen-post-picture".into())
@@ -228,6 +274,7 @@ impl FullScreen {
                 .justify_center()
                 .bg(rgba(0x000000d8))
                 .child(content)
+                .children(play)
                 .into_any_element(),
         )
     }

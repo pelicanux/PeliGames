@@ -6,6 +6,8 @@ pub const ADDON_STATE: &str = "settings/addons.json";
 pub const ADDON_CATALOG: &str = "cache/addons/catalog.json";
 pub const ADDON_COMPONENTS: &str = "components/addons";
 pub const DOCK_LAUNCHER_ICON: &str = "settings/dock/launcher-icon.png";
+/// The videos of the community that were opened last.
+pub const POSTED_VIDEOS: &str = "cache/community/videos";
 pub const FULL_SCREEN_PICTURE: &str = "settings/full-screen/background.jpg";
 pub const MOVES: &[(&str, &str)] = &[
     ("config.json", "settings/config.json"),
