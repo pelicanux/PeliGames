@@ -1,7 +1,6 @@
 //! The panel of the community in the window: the posts and who is around. It slides in from the
 //! side where the dock is not. What is shown and done belongs to `screens::community`; this only
 //! draws it and asks for it.
-mod button;
 mod card;
 mod comments;
 mod compose;
@@ -12,6 +11,7 @@ mod parts;
 mod people;
 mod post;
 mod stretch;
+mod tag;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 mod tray;
@@ -45,6 +45,7 @@ pub(crate) use parts::Look;
 use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
 use stretch::{WIDTH, Widths};
+use tag::Tag;
 use tray::Tray;
 
 const SLIDE: Duration = Duration::from_millis(260);
@@ -88,6 +89,7 @@ enum View {
 
 pub(crate) struct Social {
     shell: WeakEntity<Shell>,
+    tag: Entity<Tag>,
     slide: Glide,
     /// Whether the person prefers no movement, as the last frame knew.
     still: bool,
@@ -145,8 +147,10 @@ impl Social {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
         });
+        let tag = cx.new(|cx| Tag::new(shell.clone(), cx));
         Self {
             shell,
+            tag,
             slide: Glide::default(),
             still: false,
             focus: cx.focus_handle(),

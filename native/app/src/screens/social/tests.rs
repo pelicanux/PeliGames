@@ -374,24 +374,38 @@ fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_button_is_in_the_toolbar_or_on_the_side_without_the_dock(cx: &mut TestAppContext) {
-    let mut window = window("social-button", cx);
-    let button = window.cx.debug_bounds("social").unwrap();
-    assert!(button.left() > px(1100.) && button.top() < px(150.), "in the toolbar");
-    window.shell.update(window.cx, |shell, cx| {
-        shell.navigate(crate::navigation::Route::Settings, cx);
-    });
-    window.cx.run_until_parked();
-    let button = window.cx.debug_bounds("social").unwrap();
-    assert!(button.left() > px(1100.) && button.top() > px(700.), "over the other pages");
+fn the_label_is_moved_along_the_edge_and_pulled_to_open(cx: &mut TestAppContext) {
+    let mut window = window("social-tag", cx);
+    let place = |window: &mut Window| window.cx.debug_bounds("social").expect("the label");
+    let drag = |window: &mut Window, x: f32, y: f32| {
+        let from = place(window).center();
+        let to = from + gpui::point(px(x), px(y));
+        window.cx.simulate_mouse_down(from, gpui::MouseButton::Left, Default::default());
+        window.cx.run_until_parked();
+        window.cx.simulate_mouse_move(to, gpui::MouseButton::Left, Default::default());
+        window.cx.run_until_parked();
+        window.cx.simulate_mouse_up(to, gpui::MouseButton::Left, Default::default());
+        window.cx.run_until_parked();
+    };
+    let before = place(&mut window);
+    assert!(before.right() > px(1270.) && before.top() > px(200.));
+    drag(&mut window, 0., -120.);
+    assert!(!window.shows(PANEL), "it was only moved");
+    let moved = f32::from(before.top() - place(&mut window).top());
+    assert!((moved - 120.).abs() < 1., "{moved}");
+    drag(&mut window, 0., -3000.);
+    assert!(place(&mut window).top() > px(0.));
+    let kept = window.shell.read_with(window.cx, |shell, _| shell.preferences.matrix.tag_place);
+    assert_eq!(kept, 0.);
+
     window.shell.update(window.cx, |shell, cx| {
         made_up::entitle(shell, "owner");
         shell.preferences.dock.position = Position::Right;
         cx.notify();
     });
     window.cx.run_until_parked();
-    assert!(window.cx.debug_bounds("social").unwrap().right() < px(100.));
-    window.click("social");
+    assert!(place(&mut window).left() < px(10.), "away from the dock");
+    drag(&mut window, 80., 0.);
     assert!(!window.shows("social") && window.shows(PANEL));
 }
 

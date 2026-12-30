@@ -102,7 +102,7 @@ fn message(id: &str, sender: &str, minutes: i64) -> ChatMessage {
 /// Opens the room of the posts, with one of each of `posts`: who, what and the game. The first is
 /// the newest and has a like of Ana and a comment of Bruno.
 pub fn open_gallery(shell: &mut Shell, posts: &[(&str, &str, Option<&str>)]) {
-    add_room(shell, GALLERY, "Social Post", Some(GALLERY_ROOM_TYPE));
+    add_room(shell, GALLERY, "PeliSocial", Some(GALLERY_ROOM_TYPE));
     let room = shell.community.channels.rooms.get_mut(GALLERY).unwrap();
     for (index, (sender, caption, game)) in posts.iter().enumerate() {
         let mut post = message(&format!("$post{index}"), sender, 5 + index as i64 * 95);
