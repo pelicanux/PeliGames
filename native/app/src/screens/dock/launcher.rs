@@ -29,7 +29,6 @@ impl Shell {
         let term = query.read(cx).content.trim().to_lowercase();
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
-        let reduce_motion = self.preferences.reduce_motion;
         let mut tiles = div().grid().grid_cols(4).gap(px(10.)).p(px(4.));
         let mut count = 0;
         for app in self.dock_unpinned() {
@@ -43,72 +42,54 @@ impl Shell {
             count += 1;
             let target = info.target;
             let id = format!("dock-app-{app:?}");
+            let over = self.dock.launcher_hover == Some(app);
             let hover = self.nav_motion.borrow_mut().sample(
                 &id,
-                self.dock.launcher_hover == Some(app),
-                self.animation_epoch.elapsed().as_secs_f64(),
-                reduce_motion,
+                over,
+                self.motion_time(),
+                self.preferences.reduce_motion,
             );
-            // The card grows inside a fixed grid cell so nearby hover targets stay put.
-            let scale = if reduce_motion { 1. } else { hover.scale };
-            let inset = relative((1. - scale) / 2.);
-            let lit = hover.background;
-            let card = div()
-                .absolute()
-                .top(inset)
-                .right(inset)
-                .bottom(inset)
-                .left(inset)
-                .rounded(px(13. * scale))
-                .border_1()
-                .border_color(glass::tile_border(colors).blend(accent.opacity(0.72 * lit)))
-                .bg(glass::tile_fill(colors, 0.18))
-                .when(lit > 0., |card| {
-                    card.shadow(vec![glass::shadow(accent.opacity(0.18 * lit), 0., 0., 6.)])
-                        .child(
-                            div()
-                                .absolute()
-                                .inset_0()
-                                .rounded(px(12. * scale))
-                                .bg(accent.opacity(0.20 * lit)),
-                        )
-                });
-            // Keep the icon's raster origin fixed while its paint transform animates.
-            let contents = div()
-                .absolute()
-                .inset_0()
+            // The icon and its line are the ones of the dock at the bottom.
+            let (ink, underline) = self.dock_highlight(&id, over, false, cx);
+            let icon = div()
+                .relative()
+                .w(px(46.))
+                .h(px(48.))
                 .flex()
-                .flex_col()
                 .items_center()
                 .justify_center()
-                .gap(px(7.))
-                .px(px(4.))
-                .child(self.dock_badge(info.icon, false, 1.10, scale, lit, cx))
-                .child(
-                    div()
-                        .max_w_full()
-                        .truncate()
-                        .text_center()
-                        .h(px(18.))
-                        .line_height(px(18.))
-                        .text_size(px(12. * scale))
-                        .child(info.name),
-                );
+                .child(underline)
+                .child(self.dock_badge(info.icon, false, 1.10, hover.scale, hover.background, cx));
             let tile = div()
                 .id(SharedString::from(id.clone()))
                 .debug_selector(move || id)
                 .relative()
                 .min_w_0()
-                .h(px(75.))
+                .h(px(78.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(5.))
                 .rounded(px(13.))
                 .border_1()
                 .border_color(transparent_black())
                 .cursor_pointer()
                 .focusable()
                 .tab_index(0)
-                .focus(|d| d.border_color(accent))
-                .child(card)
-                .child(contents)
+                .when(self.keyboard_navigation, |d| d.focus(|d| d.border_color(accent)))
+                .text_color(ink)
+                .child(icon)
+                .child(
+                    div()
+                        .max_w_full()
+                        .px(px(4.))
+                        .truncate()
+                        .text_center()
+                        .line_height(px(18.))
+                        .text_size(px(12.))
+                        .child(info.name),
+                )
                 .on_hover(cx.listener(move |s, over, _, cx| {
                     if *over {
                         s.dock.launcher_hover = Some(app);
