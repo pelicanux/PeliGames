@@ -8,6 +8,7 @@ mod editor;
 mod host;
 mod members;
 mod parts;
+mod post;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 
@@ -76,16 +77,15 @@ pub(crate) struct Social {
     scroll: ScrollbarState,
     view: View,
     shown: usize,
-    /// The post whose comments are all open.
-    thread: Option<String>,
     /// The comment that is being written again.
     editing: Option<String>,
     /// What was already pressed once and waits for the second.
     sure: Option<String>,
     /// What was asked of the server by one of those.
     asked: Option<String>,
-    /// The post whose picture is open over the window.
-    whole: Option<String>,
+    /// The post that is open over the window.
+    opened: Option<String>,
+    talk_scroll: ScrollbarState,
     comment: Entity<TextInput>,
     edit: Entity<TextInput>,
     caption: Entity<TextInput>,
@@ -118,11 +118,11 @@ impl Social {
             scroll: ScrollbarState::new(),
             view: View::Posts,
             shown: PAGE,
-            thread: None,
             editing: None,
             sure: None,
             asked: None,
-            whole: None,
+            opened: None,
+            talk_scroll: ScrollbarState::new(),
             comment,
             edit,
             caption,
@@ -139,8 +139,7 @@ impl Social {
     fn turn(&mut self, open: bool, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
         self.slide.turn(f32::from(u8::from(open)), (!self.still).then_some(SLIDE), now);
-        self.whole = None;
-        self.sure = None;
+        self.leave_post();
         if open {
             cx.emit(Event::Opened);
         }
@@ -157,7 +156,7 @@ impl Social {
         if !self.is_open() {
             return false;
         }
-        if self.whole.take().is_none() && self.editing.take().is_none() {
+        if self.editing.take().is_none() && !self.leave_post() {
             match self.view {
                 View::Posts => self.close(cx),
                 View::Members | View::Compose(_) | View::Card => self.show(View::Posts, cx),
@@ -165,6 +164,13 @@ impl Social {
         }
         cx.notify();
         true
+    }
+
+    /// Closes the open post. Returns whether there was one.
+    fn leave_post(&mut self) -> bool {
+        self.editing = None;
+        self.sure = None;
+        self.opened.take().is_some()
     }
 
     fn show(&mut self, view: View, cx: &mut Context<Self>) {
@@ -187,7 +193,13 @@ impl Social {
     fn changed(&mut self, change: &GalleryChange, cx: &mut Context<Self>) {
         match change {
             GalleryChange::Post { .. } => self.show(View::Posts, cx),
-            GalleryChange::Comment { .. } => self.comment.update(cx, |field, cx| field.clear(cx)),
+            GalleryChange::Comment { .. } => {
+                self.comment.update(cx, |field, cx| field.clear(cx));
+                self.talk_scroll.scroll.scroll_to_bottom();
+            }
+            GalleryChange::Delete { post } if self.opened.as_ref() == Some(post) => {
+                self.leave_post();
+            }
             GalleryChange::Edit { .. } => self.editing = None,
             _ => {}
         }
@@ -305,36 +317,27 @@ impl Social {
         })
     }
 
-    /// The picture of a post as it was sent, over the window.
-    fn whole_picture(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let post = self.whole.as_ref()?;
-        let post = s.posts().into_iter().find(|p| p.id == *post)?;
-        let content = match s.community.media.picture(&post.picture) {
-            Some(picture) => {
-                img(picture.clone()).size_full().object_fit(ObjectFit::Contain).into_any_element()
-            }
-            None => loading_ring(cx, look.px(40.), s.preferences.reduce_motion),
-        };
-        Some(
-            div()
-                .id("social-picture")
-                .debug_selector(|| "social-picture".into())
-                .occlude()
-                .absolute()
-                .inset_0()
-                .p(look.px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(rgba(0x000000d8))
-                .cursor_pointer()
-                .child(content)
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.whole = None;
+    /// What moves the thumb of a scrollbar that `of` keeps.
+    fn moves_thumb<E: InteractiveElement>(
+        element: E,
+        of: fn(&mut Self) -> &mut ScrollbarState,
+        cx: &Context<Self>,
+    ) -> E {
+        element
+            .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
+                if of(s).drag.is_some() {
+                    of(s).drag_to(f32::from(event.position.y));
                     cx.notify();
-                }))
-                .into_any_element(),
-        )
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |s, _, _, cx| {
+                    if of(s).end_thumb_drag() {
+                        cx.notify();
+                    }
+                }),
+            )
     }
 }
 
@@ -360,6 +363,24 @@ impl Render for Social {
         for (field, placeholder) in placeholders {
             look.settle(&field, placeholder, cx);
         }
+        let bar = vertical_scrollbar(
+            "social-scroll",
+            &self.scroll,
+            2.,
+            |s: &mut Self, hover, _| s.scroll.hover = hover,
+            |s, y, _| s.scroll.start_thumb_drag(y),
+            self.still,
+            cx,
+        );
+        let talk_bar = vertical_scrollbar(
+            "social-talk-scroll",
+            &self.talk_scroll,
+            2.,
+            |s: &mut Self, hover, _| s.talk_scroll.hover = hover,
+            |s, y, _| s.talk_scroll.start_thumb_drag(y),
+            self.still,
+            cx,
+        );
         let s = shell.read(cx);
         let mut needs = Needs::default();
         let content = match &self.view {
@@ -368,10 +389,7 @@ impl Render for Social {
             View::Compose(draft) => self.composer(s, draft, &mut needs, look, cx),
             View::Card => self.card_editor(s, &mut needs, look, cx),
         };
-        let whole = self.whole_picture(s, look, cx);
-        needs.whole = self.whole.as_ref().and_then(|id| {
-            s.posts().into_iter().find(|post| post.id == *id).map(|post| post.picture)
-        });
+        let opened = self.opened_post(s, &mut needs, talk_bar, window, look, cx);
         let on_left = s.dock_position() == Position::Right;
         let room = f32::from(window.viewport_size().width) - 40.;
         let width = (WIDTH * look.scale).min(room);
@@ -383,15 +401,6 @@ impl Render for Social {
             // The shell looks at them before the next frame.
             cx.emit(Event::Load);
         }
-        let bar = vertical_scrollbar(
-            "social-scroll",
-            &self.scroll,
-            2.,
-            |s: &mut Self, hover, _| s.scroll.hover = hover,
-            |s, y, _| s.scroll.start_thumb_drag(y),
-            self.still,
-            cx,
-        );
         div()
             .absolute()
             .top(px(titlebar::HEIGHT))
@@ -430,20 +439,7 @@ impl Render for Social {
                     .text_color(rgb(colors.text))
                     .text_size(look.px(13.))
                     .line_height(look.px(19.))
-                    .on_mouse_move(cx.listener(|s, event: &MouseMoveEvent, _, cx| {
-                        if s.scroll.drag.is_some() {
-                            s.scroll.drag_to(f32::from(event.position.y));
-                            cx.notify();
-                        }
-                    }))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|s, _, _, cx| {
-                            if s.scroll.end_thumb_drag() {
-                                cx.notify();
-                            }
-                        }),
-                    )
+                    .map(|d| Self::moves_thumb(d, |s| &mut s.scroll, cx))
                     .child(header)
                     .child(
                         div()
@@ -463,6 +459,6 @@ impl Render for Social {
                     ),
             )
             // Over the panel too.
-            .children(whole)
+            .children(opened)
     }
 }

@@ -18,7 +18,6 @@
   "save": "Salvar",
   "cancel": "Cancelar",
   "see_comments": "Ver os {n} comentários",
-  "hide_comments": "Esconder comentários",
   "nobody": "Ninguém online agora.",
   "loading": "Carregando a comunidade…",
   "end": "Você viu todos os posts.",
@@ -56,5 +55,6 @@
   "card_to_all": "Salvo. A comunidade já vê seu cartão.",
   "card_only_here": "Salvo. Por enquanto, só você vê seu cartão.",
   "card_again": "Tentar de novo",
-  "card_only_members": "Um mimo para quem é membro: nome, moldura e fundo especiais."
+  "card_only_members": "Um mimo para quem é membro: nome, moldura e fundo especiais.",
+  "no_comments": "Seja o primeiro a comentar."
 }

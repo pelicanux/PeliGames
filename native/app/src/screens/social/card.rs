@@ -13,6 +13,8 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let selector = format!("social-post-{}", post.id);
+        let round = look.px(15.);
+        let corners = Corners { top_left: round, top_right: round, ..Default::default() };
         let picture = s.community.media.picture(&post.picture).cloned();
         let id = post.id.clone();
         let frame = div()
@@ -29,10 +31,7 @@ impl Social {
             .overflow_hidden()
             .bg(palette(cx).card2)
             .cursor_pointer()
-            .on_click(cx.listener(move |s, _, _, cx| {
-                s.whole = Some(id.clone());
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |s, _, window, cx| s.open_post(&id, false, window, cx)))
             .map(|d| match picture {
                 Some(picture) => d.child(img(picture).size_full().object_fit(ObjectFit::Cover)),
                 None => d.child(loading_ring(cx, look.px(28.), s.preferences.reduce_motion)),
@@ -46,7 +45,7 @@ impl Social {
             .border_1()
             .border_color(look.border)
             .bg(look.surface)
-            .child(self.author(s, post, look, cx))
+            .child(self.author(s, post, corners, look, cx))
             .child(frame)
             .child(self.actions(post, look, cx))
             .children(
@@ -54,10 +53,18 @@ impl Social {
                     .clone()
                     .map(|caption| div().px(look.px(14.)).pb(look.px(8.)).child(caption)),
             )
-            .child(self.talk(s, post, needs, look, cx))
+            .children(self.last_said(s, post, needs, look, cx))
     }
 
-    fn author(&self, s: &Shell, post: &Post, look: Look, cx: &Context<Self>) -> Div {
+    /// Who posted. `corners` are the ones of what it is on top of.
+    pub(super) fn author(
+        &self,
+        s: &Shell,
+        post: &Post,
+        corners: Corners<Pixels>,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Div {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let mine = s.community.session.user_id.as_deref() == Some(&post.author);
@@ -70,8 +77,6 @@ impl Social {
         let card = s.member_card(&post.author);
         let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
         let ink = member_card::ink(backdrop);
-        let round = look.px(15.);
-        let corners = Corners { top_left: round, top_right: round, ..Default::default() };
         look.row(12.)
             .relative()
             .p(look.px(12.))
@@ -123,7 +128,7 @@ impl Social {
         }))
     }
 
-    fn actions(&self, post: &Post, look: Look, cx: &Context<Self>) -> Div {
+    pub(super) fn actions(&self, post: &Post, look: Look, cx: &Context<Self>) -> Div {
         let action = |id: String, icon: &str, ink: Hsla, count: usize| {
             let accent = look.accent;
             let selector = id.clone();
@@ -144,7 +149,7 @@ impl Social {
         } else {
             ("library-heart", look.muted)
         };
-        let (like, thread) = (post.id.clone(), post.id.clone());
+        let (like, talk) = (post.id.clone(), post.id.clone());
         look.row(4.)
             .px(look.px(6.))
             .py(look.px(4.))
@@ -160,7 +165,7 @@ impl Social {
                     post.comments,
                 )
                 .on_click(cx.listener(move |s, _, window, cx| {
-                    s.toggle_thread(&thread, window, cx);
+                    s.open_post(&talk, true, window, cx);
                 })),
             )
     }

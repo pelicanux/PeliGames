@@ -18,7 +18,6 @@
   "save": "Save",
   "cancel": "Cancel",
   "see_comments": "See all {n} comments",
-  "hide_comments": "Hide comments",
   "nobody": "Nobody is online now.",
   "loading": "Loading the community…",
   "end": "You have seen every post.",
@@ -56,5 +55,6 @@
   "card_to_all": "Saved. The community sees your card.",
   "card_only_here": "Saved. For now, only you see your card.",
   "card_again": "Try again",
-  "card_only_members": "A treat for members: special name, frame and background."
+  "card_only_members": "A treat for members: special name, frame and background.",
+  "no_comments": "Be the first to comment."
 }

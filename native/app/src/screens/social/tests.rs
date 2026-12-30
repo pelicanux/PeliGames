@@ -172,20 +172,53 @@ fn the_members_who_are_around_come_first(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_picture_opens_whole_and_escape_leaves_only_it(cx: &mut TestAppContext) {
-    let mut window = window("social-picture", cx);
+fn a_post_opens_over_the_panel_and_goes_back_to_it(cx: &mut TestAppContext) {
+    let mut window = window("social-opened", cx);
     window.click("social");
-    window.click("social-open-$post0");
-    assert!(window.shows("social-picture"));
+    for leave in ["back", "escape", "outside"] {
+        window.click("social-open-$post0");
+        let post = window.cx.debug_bounds("social-opened").expect("opened");
+        let panel = window.cx.debug_bounds(PANEL).unwrap();
+        assert!(post.right() > panel.left(), "over the panel");
+        match leave {
+            "back" => window.click("social-close-post"),
+            "escape" => window.press("escape"),
+            _ => {
+                // Beside the post, where the panel is under it: nothing of the panel is reached.
+                let asked = window.asked.borrow().len();
+                let beside = gpui::point(post.right() + px(8.), post.center().y);
+                window.cx.simulate_click(beside, Default::default());
+                window.cx.run_until_parked();
+                assert_eq!(window.asked.borrow().len(), asked);
+            }
+        }
+        assert!(!window.shows("social-opened") && window.shows(PANEL), "{leave}");
+    }
     window.press("escape");
-    assert!(!window.shows("social-picture") && window.shows(PANEL));
+    assert!(!window.shows(PANEL));
+}
 
-    // It is over the panel: a click where the posts are closes it and reaches nothing under it.
-    window.click("social-open-$post0");
-    let asked = window.asked.borrow().len();
-    window.click("social-like-$post0");
-    assert!(!window.shows("social-picture") && window.shows(PANEL));
-    assert_eq!(window.asked.borrow().len(), asked);
+#[gpui::test]
+fn the_list_shows_the_last_comments_and_the_post_all_of_them(cx: &mut TestAppContext) {
+    let mut window = window("social-many", cx);
+    window.click("social");
+    assert!(!window.shows("social-more-$post0"), "two are all there");
+    let height =
+        |window: &mut Window| window.cx.debug_bounds("social-post-$post0").unwrap().size.height;
+    let few = height(&mut window);
+    window.shell.update(window.cx, |shell, cx| {
+        for index in 0..30 {
+            made_up::comment(shell, "ana", &format!("{index} {}", "muito longo ".repeat(40)));
+        }
+        cx.notify();
+    });
+    window.cx.run_until_parked();
+    assert!(height(&mut window) < few + px(150.), "the post does not grow without end");
+    window.click("social-more-$post0");
+    assert!(window.shows("social-opened") && window.shows("social-write"));
+    let opened = window.cx.debug_bounds("social-opened").unwrap();
+    let field = window.cx.debug_bounds("social-write").unwrap();
+    assert!(field.bottom() < opened.bottom(), "the field is always in sight");
 }
 
 #[gpui::test]

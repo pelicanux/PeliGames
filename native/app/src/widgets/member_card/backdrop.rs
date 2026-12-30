@@ -72,7 +72,7 @@ impl Canvas<'_> {
     /// Where the moon and the sun are: before the button that ends the wide cards.
     fn sky(&self) -> f32 {
         let (width, height) = self.size();
-        width - height * if width > height * 6. { 1.45 } else { 0.55 }
+        width - height * if width > height * 5.5 { 1.45 } else { 0.55 }
     }
 
     fn circle(&mut self, x: f32, y: f32, radius: f32, color: impl Into<Background>) {

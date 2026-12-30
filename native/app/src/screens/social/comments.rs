@@ -2,26 +2,13 @@
 use super::*;
 use peligames_desktop::matrix::ChatMessage;
 
-impl Social {
-    pub(super) fn toggle_thread(
-        &mut self,
-        post: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let open = self.thread.as_deref() != Some(post);
-        self.thread = open.then(|| post.to_owned());
-        self.editing = None;
-        self.sure = None;
-        self.comment.update(cx, |field, cx| field.clear(cx));
-        let focus = if open { self.comment.focus_handle(cx) } else { self.focus.clone() };
-        window.focus(&focus);
-        cx.notify();
-    }
+/// How many comments a post of the list shows.
+const LAST: usize = 3;
 
+impl Social {
     fn send_comment(&mut self, cx: &mut Context<Self>) {
         let text = self.comment.read(cx).content.trim().to_owned();
-        if let Some(post) = self.thread.clone().filter(|_| !text.is_empty()) {
+        if let Some(post) = self.opened.clone().filter(|_| !text.is_empty()) {
             cx.emit(Event::Change(GalleryChange::Comment { post, text }));
         }
     }
@@ -47,28 +34,25 @@ impl Social {
         }
     }
 
-    /// The last comment or, with the post open, all of them and the field.
-    pub(super) fn talk(
+    /// The last comments, for the list of the posts. All of them are in the opened post.
+    pub(super) fn last_said(
         &self,
         s: &Shell,
         post: &Post,
         needs: &mut Needs,
         look: Look,
         cx: &Context<Self>,
-    ) -> Div {
+    ) -> Option<Div> {
         let comments = s.comments(&post.id);
-        let open = self.thread.as_ref() == Some(&post.id);
-        let hidden = if open { 0 } else { comments.len().saturating_sub(1) };
         let count = comments.len();
-        let block = div().px(look.px(14.)).pb(look.px(12.)).flex().flex_col().gap(look.px(10.));
-        if count == 0 && !open {
-            return block.pb(look.px(4.));
+        if count == 0 {
+            return None;
         }
-        needs.people.extend(comments.iter().skip(hidden).map(|c| c.sender.clone()));
-        let more = (count > 1).then(|| {
-            let key = if open { "hide_comments" } else { "see_comments" };
-            let label = look.text(s, key).replace("{n}", &count.to_string());
-            let (id, thread) = (format!("social-more-{}", post.id), post.id.clone());
+        let last = &comments[count.saturating_sub(LAST)..];
+        needs.people.extend(last.iter().map(|comment| comment.sender.clone()));
+        let more = (count > LAST).then(|| {
+            let label = look.text(s, "see_comments").replace("{n}", &count.to_string());
+            let (id, post) = (format!("social-more-{}", post.id), post.id.clone());
             let selector = id.clone();
             look.note(label)
                 .id(SharedString::from(id))
@@ -76,19 +60,18 @@ impl Social {
                 .cursor_pointer()
                 .hover(move |d| d.text_color(look.accent))
                 .on_click(cx.listener(move |s, _, window, cx| {
-                    s.toggle_thread(&thread, window, cx);
+                    s.open_post(&post, false, window, cx);
                 }))
         });
-        let still = s.preferences.reduce_motion;
+        let block = div().px(look.px(14.)).pb(look.px(12.)).flex().flex_col().gap(look.px(10.));
+        Some(block.children(more).children(last.iter().map(|c| self.said(s, c, false, look, cx))))
+    }
+
+    /// The field to say something about the opened post.
+    pub(super) fn write(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
         let since = s.community.gallery.working(&Work::Comment).filter(|_| self.editing.is_none());
-        let field = open.then(|| {
-            self.writer("social-write", &self.comment, look, cx, Self::send_comment)
-                .children(look.working(since, 10., still))
-        });
-        block
-            .children(more)
-            .children(comments.into_iter().skip(hidden).map(|c| self.said(s, c, open, look, cx)))
-            .children(field)
+        self.writer("social-write", &self.comment, look, cx, Self::send_comment)
+            .children(look.working(since, 10., s.preferences.reduce_motion))
     }
 
     /// A field that sends with Enter or with its button.
@@ -116,7 +99,8 @@ impl Social {
             ))
     }
 
-    fn said(
+    /// A comment. With the post open it is whole, and the own ones can be changed.
+    pub(super) fn said(
         &self,
         s: &Shell,
         comment: &ChatMessage,
@@ -150,7 +134,7 @@ impl Social {
                         ))
                         .child(look.note(when.join(" · ")).flex_shrink_0()),
                 )
-                .child(div().child(comment.body.clone())),
+                .child(div().when(!open, |d| d.line_clamp(2)).child(comment.body.clone())),
         )
         .when(mine && open, |d| {
             let erase = GalleryChange::Delete { post: id.clone() };
