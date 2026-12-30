@@ -5215,7 +5215,7 @@ dependencies = [
 
 [[package]]
 name = "peligames-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -5251,7 +5251,7 @@ dependencies = [
 
 [[package]]
 name = "peligames-desktop"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dirs 5.0.1",
  "gilrs",
@@ -5275,7 +5275,7 @@ dependencies = [
 
 [[package]]
 name = "peligames-native"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "gpui",
@@ -5293,7 +5293,7 @@ dependencies = [
 
 [[package]]
 name = "peligames-scene"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "bytemuck",
  "image",
