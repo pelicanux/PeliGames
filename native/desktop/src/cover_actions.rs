@@ -89,6 +89,12 @@ impl DesktopServices {
         sources: &Sources,
         game: &LibraryGame,
     ) -> Result<(), String> {
+        // The add-on starts the game by itself and reads the options of the game from there. Steam
+        // games have them since they were saved.
+        if game.info.launcher != "Steam" {
+            let options = self.export_pelirun_profile(sources, game).map(drop);
+            self.log_result(&format!("Opções de {}", game.info.name), &options);
+        }
         let result = self.follow_cover_action(offer, language, sources, game);
         let label = format!("{} ({}): {}", offer.action.label, offer.session.id, game.info.name);
         self.log_result(&label, &result);
