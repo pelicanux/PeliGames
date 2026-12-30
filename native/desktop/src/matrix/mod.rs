@@ -21,7 +21,7 @@ pub use peligames_core::matrix::{
         self, CallMemberEntry, ChannelKind, ChatMessage, HistoryPage, MatrixPresence, PREMIUM_ROOM,
         PremiumAccess, ROOM, RoomInfo, RoomStateSummary, RoomSyncDelta, SyncError, SyncResult,
         VOICE_ROOM_TYPES, community_rooms_from_state, create_channel, delete_channel, display_name,
-        edit_message, fetch_community_rooms, fetch_media, fetch_profile_name, fetch_user_avatar,
+        edit_message, fetch_community_rooms, fetch_media, fetch_profile_name,
         join_room, joined_members,
         moderate_user, parse_game_activity_name, premium_access, react_to_message, redact_event,
         report_event, room_history, room_state_summary, send_message, send_read_receipt,
@@ -293,8 +293,23 @@ impl DesktopServices {
         runtime()?.block_on(fetch_media(mxc, thumbnail, max_bytes))
     }
 
-    pub fn matrix_fetch_user_avatar(&self, user: &str) -> Result<Option<(String, Vec<u8>)>, String> {
-        runtime()?.block_on(fetch_user_avatar(user))
+    fn avatars_folder(&self) -> std::path::PathBuf {
+        peligames_core::paths::layout::join(self.root(), "cache/community/avatars")
+    }
+
+    /// The picture of `user` that is kept in this computer.
+    pub fn matrix_kept_avatar(&self, user: &str) -> Option<Vec<u8>> {
+        chat::kept_avatar(&self.avatars_folder(), user)
+    }
+
+    pub fn matrix_refresh_avatar(&self, user: &str) -> Result<chat::AvatarNews, String> {
+        runtime()?.block_on(chat::refresh_avatar(&self.avatars_folder(), user))
+    }
+
+    pub(crate) fn forget_matrix_avatars(&self) {
+        if let Err(error) = chat::forget_avatars(&self.avatars_folder()) {
+            self.log_launcher("ERROR", &format!("Fotos da comunidade não removidas: {error}"));
+        }
     }
 
     pub fn matrix_gif_media(&self, url: &str) -> Result<Option<GifMedia>, String> {

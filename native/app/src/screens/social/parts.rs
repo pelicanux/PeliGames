@@ -89,6 +89,37 @@ impl Look {
             .child(label)
     }
 
+    /// What sends something, full of color once there is something to send.
+    pub fn sender(
+        self,
+        id: impl Into<SharedString>,
+        label: Option<String>,
+        ready: bool,
+    ) -> Stateful<Div> {
+        let (id, accent) = (id.into(), self.accent);
+        let selector = id.to_string();
+        let ink = match ready {
+            true if accent.l > 0.66 => black().opacity(0.85),
+            true => white(),
+            false => self.muted,
+        };
+        let labelled = label.is_some();
+        self.row(8.)
+            .id(id)
+            .debug_selector(move || selector)
+            .justify_center()
+            .flex_shrink_0()
+            .h(self.px(32.))
+            .map(|d| if labelled { d.px(self.px(16.)) } else { d.w(self.px(32.)) })
+            .rounded_full()
+            .bg(if ready { accent } else { self.muted.opacity(0.14) })
+            .when(ready, |d| d.cursor_pointer().hover(move |d| d.bg(accent.opacity(0.82))))
+            .text_color(ink)
+            .font_weight(FontWeight::SEMIBOLD)
+            .children(label)
+            .child(icon_colored("community-send", ink).size(self.px(16.)))
+    }
+
     /// A small drawing to press, whose name is seen under the mouse.
     pub fn icon_button(
         self,
@@ -96,9 +127,23 @@ impl Look {
         icon: &str,
         name: String,
     ) -> Stateful<Div> {
-        self.drawing(id.into(), name, 28.)
+        self.drawing(id.into(), name, 28., 0.18)
             .rounded(self.px(8.))
             .child(icon_colored(icon, self.muted).size(self.px(15.)))
+    }
+
+    /// A round button over a picture of any color.
+    pub fn over_picture(
+        self,
+        id: impl Into<SharedString>,
+        icon: &str,
+        name: String,
+        side: f32,
+    ) -> Stateful<Div> {
+        self.drawing(id.into(), name, side, 0.5)
+            .rounded_full()
+            .bg(black().opacity(0.58))
+            .child(icon_colored(icon, white()).size(self.px(side * 0.53)))
     }
 
     /// Something that is added to what is being written.
@@ -110,7 +155,7 @@ impl Look {
         open: bool,
     ) -> Stateful<Div> {
         let accent = self.accent;
-        self.drawing(id.into(), name, 34.)
+        self.drawing(id.into(), name, 34., 0.18)
             .rounded_full()
             .when(open, |d| d.bg(accent.opacity(0.22)))
             .child(icon_colored(icon, accent).size(self.px(19.)))
@@ -122,7 +167,7 @@ impl Look {
         move |_, cx| cx.new(|_| Name(name.clone())).into()
     }
 
-    fn drawing(self, id: SharedString, name: String, side: f32) -> Stateful<Div> {
+    fn drawing(self, id: SharedString, name: String, side: f32, lit: f32) -> Stateful<Div> {
         let accent = self.accent;
         let (selector, name) = (id.to_string(), SharedString::from(name));
         div()
@@ -134,7 +179,7 @@ impl Look {
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .hover(move |d| d.bg(accent.opacity(0.18)))
+            .hover(move |d| d.bg(accent.opacity(lit)))
             .when(!name.is_empty(), |d| d.tooltip(self.hint(name)))
     }
 

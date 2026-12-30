@@ -77,7 +77,7 @@ impl Shell {
         side: Pixels,
         cx: &App,
     ) -> Option<Stateful<Div>> {
-        post.media.as_ref().filter(|media| media.kind == MediaKind::Video)?;
+        post.cover().filter(|media| media.kind == MediaKind::Video)?;
         let accent = rgb(palette(cx).accent);
         let id = SharedString::from(format!("{prefix}-play-{}", post.id));
         let (selector, group) = (id.to_string(), id.clone());
@@ -139,7 +139,8 @@ impl Shell {
         let Some(post) = self.posts().into_iter().find(|found| found.id == post) else {
             return;
         };
-        let Some(media) = post.media.filter(|media| media.kind == MediaKind::Video) else {
+        let Some(media) = post.cover().cloned().filter(|media| media.kind == MediaKind::Video)
+        else {
             return;
         };
         let phase = self.i18n.section("full-screen", "opening_video");

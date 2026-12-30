@@ -1,4 +1,6 @@
 {
+  "next_picture": "Next picture",
+  "another_file": "Add another picture",
   "edited": "edited",
   "edit_comment": "Edit comment",
   "delete_comment": "Delete comment",
@@ -177,7 +179,6 @@
   "video": "Video",
   "watch_video": "Watch the video",
   "add_file": "Picture, GIF or video",
-  "change_file": "Change",
   "remove_file": "Remove",
   "new_post_button": "New post",
   "at_start": "Open in full screen"

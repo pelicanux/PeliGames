@@ -126,6 +126,7 @@ impl DesktopServices {
                     Service::Discord => core::discord_account::disconnect_discord_account().await?,
                     Service::Matrix => {
                         core::matrix_account::disconnect_matrix_chat().await?;
+                        self.forget_matrix_avatars();
                     }
                 },
             }

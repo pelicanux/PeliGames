@@ -84,6 +84,8 @@ pub(super) struct Community {
     edit: Option<Edit>,
     /// A step was just opened, and its first thing takes the focus as soon as there is one.
     entering: bool,
+    /// Which picture of the open post is seen.
+    pub(super) turned: usize,
 }
 
 /// A comment that is being written again.
@@ -112,6 +114,7 @@ impl Community {
         self.sure = None;
         self.picked = None;
         self.edit = None;
+        self.turned = 0;
         self.comment.clear();
     }
 

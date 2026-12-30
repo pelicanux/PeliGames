@@ -64,7 +64,12 @@ impl Social {
             self.shown += PAGE;
         }
         needs.posts = self.shown + PAGE;
-        let list = div().flex().flex_col().gap(look.px(GAP)).child(self.around(s, look, needs, cx));
+        let list = div()
+            .flex()
+            .flex_col()
+            .gap(look.px(GAP))
+            .child(self.invitation(s, look, cx))
+            .child(self.around(s, look, needs, cx));
         if posts.is_empty() {
             return list.child(self.message(s, "no_posts", None, look, cx));
         }
@@ -79,7 +84,7 @@ impl Social {
             .map(|_| div().flex_1().min_w_0().flex().flex_col().gap(look.px(GAP)))
             .collect();
         for (index, post) in shown().enumerate() {
-            needs.pictures.extend(post.media.as_ref().and_then(PostMedia::picture).cloned());
+            needs.pictures.extend(self.shown_of(post).and_then(PostMedia::picture).cloned());
             needs.people.push(post.author.clone());
             let card = self.card(s, post, needs, look, cx);
             columns[index % count].extend([card.into_any_element()]);

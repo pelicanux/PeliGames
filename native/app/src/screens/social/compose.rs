@@ -1,18 +1,20 @@
 //! A new post: what the person wants to say and, when wanted, a picture, a GIF or a video that
 //! comes from the file manager, and the game.
 use super::*;
+use crate::screens::community::album::add_files;
 use peligames_desktop::matrix::{
     attachment::{extensions, kind_of},
-    chat::MediaKind,
+    chat::{MediaKind, POST_PICTURES},
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// With fewer letters left than this, the person is told how many.
 const FEW: usize = 200;
 /// What is besides the text. It waits here while the person looks at something else.
 #[derive(Default)]
 pub(super) struct Draft {
-    pub file: Option<PathBuf>,
+    /// One video or some pictures.
+    pub files: Vec<PathBuf>,
     pub game: Option<String>,
 }
 
@@ -37,7 +39,7 @@ impl Social {
             file_filter: Some((text(name).into(), patterns.collect())),
             files: true,
             directories: false,
-            multiple: false,
+            multiple: kind != MediaKind::Video,
             accept_label: Some(text("choose_button").into()),
             title: Some(text(title).into()),
         };
@@ -47,7 +49,7 @@ impl Social {
             let _ = this.update(cx, |s, cx| {
                 s.picking = None;
                 match picked {
-                    Ok(Ok(Some(paths))) => s.attach(paths.into_iter().next(), cx),
+                    Ok(Ok(Some(paths))) => s.attach(paths, cx),
                     Ok(Err(error)) => {
                         let _ = s.shell.update(cx, |shell, cx| {
                             shell.push_notice("error", None, error.to_string(), None, cx);
@@ -59,8 +61,14 @@ impl Social {
         }));
     }
 
-    pub(super) fn attach(&mut self, file: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.draft.file = file;
+    pub(super) fn attach(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if !add_files(&mut self.draft.files, files) {
+            let _ = self.shell.update(cx, |shell, cx| {
+                let most = shell.i18n.section("social", "most_pictures");
+                let most = most.replace("{n}", &POST_PICTURES.to_string());
+                shell.push_notice("info", None, most, None, cx);
+            });
+        }
         cx.notify();
     }
 
@@ -70,6 +78,37 @@ impl Social {
         window.focus(&self.text.focus_handle(cx));
     }
 
+    /// The line over the posts that begins a new one.
+    pub(super) fn invitation(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
+        let me = s.community.session.user_id.clone().unwrap_or_default();
+        let accent = look.accent;
+        look.row(11.)
+            .id("social-post")
+            .debug_selector(|| "social-post".into())
+            .px(look.px(12.))
+            .py(look.px(11.))
+            .rounded(look.px(14.))
+            .border_1()
+            .border_color(look.border)
+            .bg(look.surface)
+            .cursor_pointer()
+            .hover(move |d| d.border_color(accent.opacity(0.6)))
+            .child(look.avatar(s, &me, 36.))
+            .child(
+                look.row(0.)
+                    .flex_1()
+                    .min_w_0()
+                    .h(look.px(36.))
+                    .px(look.px(15.))
+                    .rounded_full()
+                    .bg(look.muted.opacity(0.12))
+                    .text_color(look.muted)
+                    .child(div().truncate().child(look.shared(s, "write_post"))),
+            )
+            .child(icon_colored("interface-image", accent).size(look.px(21.)).flex_shrink_0())
+            .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
+    }
+
     pub(super) fn forget_draft(&mut self, cx: &mut Context<Self>) {
         self.draft = Draft::default();
         self.text.update(cx, |field, cx| field.clear(cx));
@@ -77,12 +116,12 @@ impl Social {
 
     fn publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.text.read(cx).content.trim().to_owned();
-        let Draft { file, game } = &self.draft;
-        if text.is_empty() && file.is_none() {
+        let Draft { files, game } = &self.draft;
+        if text.is_empty() && files.is_empty() {
             window.focus(&self.text.focus_handle(cx));
             return;
         }
-        let post = GalleryChange::Post { text, file: file.clone(), game: game.clone() };
+        let post = GalleryChange::Post { text, files: files.clone(), game: game.clone() };
         cx.emit(Event::Change(post));
     }
 
@@ -95,7 +134,7 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let written = self.text.read(cx).content.clone();
-        let empty = self.draft.file.is_none() && written.trim().is_empty();
+        let empty = self.draft.files.is_empty() && written.trim().is_empty();
         let (focus, accent) = (self.text.focus_handle(cx), look.accent);
         let me = s.community.session.user_id.clone().unwrap_or_default();
         needs.people.push(me.clone());
@@ -109,7 +148,7 @@ impl Social {
             .child(self.text.clone());
         let left = POST_LETTERS.saturating_sub(written.chars().count());
         let left = (left < FEW).then(|| look.note(left.to_string()).flex_shrink_0());
-        let file = self.draft.file.as_ref();
+        let files = &self.draft.files;
         let discard = look
             .icon_button("social-cancel", "library-trash", look.text(s, "discard"))
             .on_click(cx.listener(|s, _, _, cx| {
@@ -147,7 +186,10 @@ impl Social {
                             .flex_col()
                             .gap(look.px(12.))
                             .child(field)
-                            .children(file.map(|file| self.attached(s, file, needs, look, cx)))
+                            .children(
+                                (!files.is_empty())
+                                    .then(|| self.attached(s, files, needs, look, cx)),
+                            )
                             .children(self.tagged(s, look, cx)),
                     ),
             )
@@ -174,8 +216,7 @@ impl Social {
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::CancelPost))),
             None => look
-                .button("social-publish", "check", look.shared(s, "publish"), true)
-                .when(empty, |d| d.opacity(0.5))
+                .sender("social-publish", Some(look.shared(s, "publish")), !empty)
                 .on_click(cx.listener(|s, _, window, cx| s.publish(window, cx))),
         }
     }
@@ -197,55 +238,79 @@ impl Social {
         files.into_iter().chain(trays).collect()
     }
 
-    /// The chosen file, which can be taken out.
+    /// The chosen files, which can be taken out: one in all of the width, or some side by side.
     fn attached(
         &self,
         s: &Shell,
-        file: &PathBuf,
+        files: &[PathBuf],
         needs: &mut Needs,
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        needs.files.push(file.clone());
+        needs.files.extend(files.iter().cloned());
+        let whole = look.wide - 78.;
+        let gap = 8.;
+        let (width, height) = if files.len() == 1 {
+            (whole, whole * 9. / 16.)
+        } else {
+            // Rounded down, for the three of them to be in one line.
+            let side = ((whole - 2. * gap) / 3.).floor() - 1.;
+            (side, side)
+        };
+        let files = files.iter().enumerate().map(|(index, file)| {
+            let remove = look
+                .over_picture(
+                    format!("social-remove-file-{index}"),
+                    "close",
+                    look.text(s, "remove"),
+                    30.,
+                )
+                .absolute()
+                .top(look.px(7.))
+                .right(look.px(7.))
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.draft.files.remove(index);
+                    cx.notify();
+                }));
+            div()
+                .relative()
+                .w(look.px(width))
+                .h(look.px(height))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(look.px(14.))
+                .clip_corners()
+                .bg(palette(cx).card2)
+                .child(self.small_copy(s, file, look, cx))
+                .child(remove)
+        });
+        div().flex().flex_wrap().gap(look.px(gap)).children(files)
+    }
+
+    /// `file` as it is seen here or, when it cannot be, its name.
+    fn small_copy(&self, s: &Shell, file: &Path, look: Look, cx: &App) -> AnyElement {
         let gallery = &s.community.gallery;
-        let kind = KINDS.iter().find(|(kind, ..)| kind_of(file) == Some(*kind));
-        let icon = kind.map_or("interface-image", |(_, _, icon, _)| icon);
-        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        div()
-            .relative()
-            .h(look.px((look.wide - 78.) * 9. / 16.))
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(look.px(14.))
-            .clip_corners()
-            .bg(palette(cx).card2)
-            .child(match gallery.thumbnail(file) {
-                Some(picture) => {
-                    img(picture).size_full().object_fit(ObjectFit::Contain).into_any_element()
-                }
-                None if gallery.has_no_thumbnail(file) => {
-                    icon_colored(icon, look.muted).size(look.px(44.)).into_any_element()
-                }
-                None => loading_ring(cx, look.px(28.), s.preferences.reduce_motion),
-            })
-            .child(
-                look.row(8.)
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .p(look.px(8.))
-                    .bg(black().opacity(0.62))
-                    .text_color(white())
-                    .child(icon_colored(icon, white()).size(look.px(16.)))
-                    .child(div().flex_1().min_w_0().truncate().child(name))
-                    .child(
-                        look.button("social-remove-file", "close", look.text(s, "remove"), false)
-                            .text_color(rgb(palette(cx).text))
-                            .on_click(cx.listener(|s, _, _, cx| s.attach(None, cx))),
-                    ),
-            )
+        match gallery.thumbnail(file) {
+            Some(picture) => {
+                img(picture).size_full().object_fit(ObjectFit::Cover).into_any_element()
+            }
+            None if gallery.has_no_thumbnail(file) => {
+                let kind = KINDS.iter().find(|(kind, ..)| kind_of(file) == Some(*kind));
+                let icon = kind.map_or("interface-image", |(_, _, icon, _)| icon);
+                let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                div()
+                    .w_full()
+                    .px(look.px(12.))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(look.px(8.))
+                    .child(icon_colored(icon, look.muted).size(look.px(36.)))
+                    .child(look.note(name).max_w_full().truncate())
+                    .into_any_element()
+            }
+            None => loading_ring(cx, look.px(28.), s.preferences.reduce_motion),
+        }
     }
 }

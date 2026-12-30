@@ -22,8 +22,8 @@ impl Social {
         let round = look.px(15.);
         let corners = Corners { top_left: round, top_right: round, ..Default::default() };
         let text = post.text.clone().map(|text| self.words(post, text, look, cx));
-        let (alone, under) = if post.media.is_some() { (None, text) } else { (text, None) };
-        let frame = post.media.as_ref().map(|media| self.frame(s, post, media, look, cx));
+        let (alone, under) = if post.cover().is_some() { (None, text) } else { (text, None) };
+        let frame = self.shown_of(post).map(|media| self.frame(s, post, media, look, cx));
         div()
             .debug_selector(move || selector)
             .w_full()
@@ -43,7 +43,7 @@ impl Social {
 
     /// The text of a post in the list, which opens it.
     fn words(&self, post: &Post, text: String, look: Look, cx: &Context<Self>) -> Stateful<Div> {
-        let alone = post.media.is_none();
+        let alone = post.media.is_empty();
         let id = format!("social-words-{}", post.id);
         let (selector, post) = (id.clone(), post.id.clone());
         div()
@@ -85,6 +85,7 @@ impl Social {
             .child(s.post_picture(media, ObjectFit::Cover, look.px(40.), cx))
             .children((media.kind == MediaKind::Gif).then(|| self.watch(&media.url, cx)))
             .children(self.player(s, post, "social", look, cx))
+            .children(self.turns(s, post, "social", 36., look, cx))
             .child(self.menu_over(s, post, "social", look, cx))
     }
 
@@ -98,7 +99,7 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let corner = div().absolute().top(look.px(10.)).right(look.px(10.));
-        corner.child(self.menu(s, post, prefix, look, cx))
+        corner.child(self.post_menu(s, post, prefix, look, cx))
     }
 
     /// The button that plays the video of `post`, in the middle of what it is in.
@@ -141,7 +142,7 @@ impl Social {
 
     pub(super) fn gifs_in_sight<'a>(&self, posts: impl Iterator<Item = &'a Post>) -> Vec<String> {
         let seen = self.seen.borrow();
-        let media = posts.filter_map(|post| post.media.as_ref());
+        let media = posts.filter_map(|post| self.shown_of(post));
         let gifs = media.filter(|media| media.kind == MediaKind::Gif && seen.contains(&media.url));
         gifs.take(MOVING).map(|media| media.url.clone()).collect()
     }
@@ -160,7 +161,7 @@ impl Social {
     ) -> Div {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
-        let menu = post.media.is_none().then(|| self.menu(s, post, prefix, look, cx));
+        let menu = post.media.is_empty().then(|| self.post_menu(s, post, prefix, look, cx));
         let card = s.member_card(&post.author);
         let backdrop = card.map_or(Backdrop::None, |card| card.style.backdrop);
         let ink = member_card::ink(backdrop);

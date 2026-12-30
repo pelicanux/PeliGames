@@ -115,8 +115,9 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
     assert_eq!(window.last(), Some(Event::Change(said)));
     assert!(window.social(|social, cx| social.comment.read(cx).content.is_empty()));
 
-    assert!(!window.shows("social-rewrite-$comment"), "it is of someone else");
+    assert!(!window.shows("social-said-menu-$comment"), "it is of someone else");
     window.social(|social, _| social.scroll.scroll.scroll_to_bottom());
+    window.click("social-said-menu-$comment-jogador");
     window.click("social-rewrite-$comment-jogador");
     window.cx.simulate_input("!");
     window.press("enter");
@@ -126,6 +127,7 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
     assert!(!window.shows("social-edit"));
 
     let asked = window.asked.borrow().len();
+    window.click("social-said-menu-$comment-jogador");
     window.click("social-erase-$comment-jogador");
     assert_eq!(window.asked.borrow().len(), asked, "the first time only asks");
     window.click("social-erase-$comment-jogador");
@@ -152,7 +154,7 @@ fn a_post_may_be_only_a_text_and_waits_until_it_is_sent(cx: &mut TestAppContext)
     window.click("social-post");
     window.click("social-publish");
     let text = String::from("Zerei\nde novo!");
-    let post = GalleryChange::Post { text, file: None, game: None };
+    let post = GalleryChange::Post { text, files: vec![], game: None };
     assert_eq!(window.last(), Some(Event::Change(post)));
     assert!(window.shows("social-post"), "back to the posts");
     assert!(window.social(|social, cx| social.text.read(cx).content.is_empty()));
@@ -164,16 +166,20 @@ fn a_file_goes_with_the_post_and_can_be_taken_out(cx: &mut TestAppContext) {
     window.click("social");
     window.click("social-post");
     let file = PathBuf::from("/fixture/clip.mp4");
-    window.social(|social, cx| social.attach(Some(file.clone()), cx));
-    window.click("social-remove-file");
-    assert!(!window.shows("social-remove-file"));
+    window.social(|social, cx| social.attach(vec![file.clone()], cx));
+    window.click("social-remove-file-0");
+    assert!(!window.shows("social-remove-file-0"));
+    let pictures = ["a.png", "b.png"].map(PathBuf::from);
+    window.social(|social, cx| social.attach(pictures.to_vec(), cx));
+    window.click("social-remove-file-0");
+    window.social(|social, _| assert_eq!(social.draft.files, pictures[1..]));
     window.social(|social, cx| {
         social.draft.game = Some("Game 01".into());
-        social.attach(Some(file.clone()), cx);
+        social.attach(vec![file.clone()], cx);
     });
     window.click("social-publish");
     let game = Some("Game 01".into());
-    let post = GalleryChange::Post { text: String::new(), file: Some(file), game };
+    let post = GalleryChange::Post { text: String::new(), files: vec![file], game };
     assert_eq!(window.last(), Some(Event::Change(post)));
 }
 
@@ -200,6 +206,11 @@ fn texts_and_videos_are_shown_and_a_video_is_played(cx: &mut TestAppContext) {
     let text = panel(&mut window);
     window.press("escape");
     // The middle of the picture is the button that plays.
+    window.social(|social, cx| {
+        social.scroll.scroll.scroll_to_bottom();
+        cx.notify();
+    });
+    window.cx.run_until_parked();
     window.click("social-comment-$post1");
     let picture = panel(&mut window);
     assert!(list.width < text.width && text.width < picture.width);
@@ -424,6 +435,35 @@ fn a_post_is_deleted_from_its_menu(cx: &mut TestAppContext) {
     window.click("social-delete-$post0");
     let post = "$post0".to_owned();
     assert_eq!(window.last(), Some(Event::Change(GalleryChange::Delete { post })));
+}
+
+#[gpui::test]
+fn the_pictures_of_a_post_are_turned_at_its_sides(cx: &mut TestAppContext) {
+    let mut window = window("social-turns", cx);
+    window.shell.update(window.cx, |shell, _| made_up::more_pictures(shell, 2));
+    window.click("social");
+    let place =
+        |window: &mut Window| window.social(|social, _| social.turned.get("$post0").copied());
+    assert!(!window.shows("social-next-$post1"), "it has only one");
+    assert!(!window.shows("social-previous-$post0"));
+    window.click("social-next-$post0");
+    assert_eq!(place(&mut window), Some(1));
+    assert!(!window.shows("social-opened"), "the post under the button was not opened");
+
+    window.click("social-open-$post0");
+    let post = window.cx.debug_bounds("social-opened").unwrap();
+    let menu = window.cx.debug_bounds("social-opened-menu-$post0").unwrap();
+    assert!(menu.top() - post.top() < px(20.), "the picture goes up to the top");
+    window.click("social-opened-next-$post0");
+    assert_eq!(place(&mut window), Some(2));
+    assert!(!window.shows("social-opened-next-$post0"), "it is the last one");
+    window.press("left");
+    assert_eq!(place(&mut window), Some(1));
+
+    window.click("social-write");
+    window.cx.simulate_input("oi");
+    window.press("right");
+    assert_eq!(place(&mut window), Some(1), "the arrows are of who is writing");
 }
 
 #[gpui::test]

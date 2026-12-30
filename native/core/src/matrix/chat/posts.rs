@@ -167,7 +167,6 @@ async fn send_file(
     transfer: &Arc<Transfer>,
 ) -> Result<String, String> {
     let data = session().await?;
-    transfer.begin(bytes.len() as u64);
     let body = Outgoing { left: bytes.into(), transfer: transfer.clone() };
     let sending = client()?
         .post(upload_url(name))
@@ -180,23 +179,46 @@ async fn send_file(
     super::media::uploaded(checked(response).await?).await
 }
 
-/// Posts `text`, with a file when there is one.
+/// Sends the bytes of `file`, which are not needed after it. Returns where it is and its size.
+async fn send_attachment(
+    file: &mut Attachment,
+    transfer: &Arc<Transfer>,
+) -> Result<(String, usize), String> {
+    let bytes = std::mem::take(&mut file.bytes);
+    let size = bytes.len();
+    let name = file.name();
+    let sending = send_file(&name, file.mime, bytes, transfer);
+    Ok((transfer.or_cancel(sending).await?, size))
+}
+
+/// Posts `text`, with a file or some pictures when there are any.
 pub async fn send_post(
     room: &str,
     text: &str,
-    file: Option<Attachment>,
+    files: Vec<Attachment>,
     game: Option<&str>,
     transfer: Arc<Transfer>,
 ) -> Result<String, String> {
     let text: String = text.trim().chars().take(POST_LETTERS).collect();
-    if text.is_empty() && file.is_none() {
+    if text.is_empty() && files.is_empty() {
         return Err("Escreva algo ou adicione uma imagem, um GIF ou um vídeo.".into());
     }
-    let content = match file {
+    if files.len() > POST_PICTURES {
+        return Err(format!("Um post pode ter até {POST_PICTURES} imagens."));
+    }
+    if files.len() > 1 && files.iter().any(|file| file.kind == MediaKind::Video) {
+        return Err("Um vídeo vai sozinho no post.".into());
+    }
+    let mut files = files.into_iter();
+    let content = match files.next() {
         None => text_content(&text, game),
         Some(mut file) => {
             let limit = transfer.or_cancel(limit()).await?;
-            if let Some(error) = too_big(file.bytes.len() as u64, limit) {
+            let sizes: Vec<_> = std::iter::once(&file)
+                .chain(files.as_slice())
+                .map(|file| file.bytes.len() as u64)
+                .collect();
+            if let Some(error) = sizes.iter().find_map(|size| too_big(*size, limit)) {
                 return Err(error);
             }
             // A video without its picture is still a video.
@@ -210,16 +232,36 @@ pub async fn send_post(
                 None => None,
             };
             transfer.check()?;
-            let bytes = std::mem::take(&mut file.bytes);
-            let size = bytes.len();
-            let name = file.name();
-            let sending = send_file(&name, file.mime, bytes, &transfer);
-            let url = transfer.or_cancel(sending).await?;
-            file_content(&file, size, &url, preview.as_deref(), &text, game)
+            transfer.begin(sizes.iter().sum());
+            let (url, size) = send_attachment(&mut file, &transfer).await?;
+            let first = file_content(&file, size, &url, preview.as_deref(), &text, game);
+            let mut more = vec![];
+            for mut file in files {
+                let (url, size) = send_attachment(&mut file, &transfer).await?;
+                more.push(json!({ "url": url, "info": file_info(&file, size) }));
+            }
+            with_more(first, more)
         }
     };
     transfer.check()?;
     publish(room, &content).await
+}
+
+/// `sent` has the first file, and gets the other pictures.
+fn with_more(mut sent: Value, more: Vec<Value>) -> Value {
+    if !more.is_empty() {
+        sent[MORE_KEY] = json!(more);
+    }
+    sent
+}
+
+fn file_info(file: &Attachment, size: usize) -> Value {
+    let mut info = json!({ "mimetype": file.mime, "size": size });
+    if let Some((width, height)) = file.size {
+        info["w"] = json!(width);
+        info["h"] = json!(height);
+    }
+    info
 }
 
 fn with_game(mut content: Value, game: Option<&str>) -> Value {
@@ -241,11 +283,7 @@ fn file_content(
     text: &str,
     game: Option<&str>,
 ) -> Value {
-    let mut info = json!({ "mimetype": file.mime, "size": size });
-    if let Some((width, height)) = file.size {
-        info["w"] = json!(width);
-        info["h"] = json!(height);
-    }
+    let mut info = file_info(file, size);
     if let Some((url, picture)) = preview.zip(file.preview.as_ref()) {
         info["thumbnail_url"] = json!(url);
         info["thumbnail_info"] = json!({
@@ -302,6 +340,7 @@ mod tests {
         assert_eq!(message.url.as_deref(), Some("mxc://x/a"));
         let message = read(file_content(&picture, 9, "mxc://x/a", None, "", None));
         assert_eq!((message.caption(), message.game.as_deref()), (None, None));
+        assert_eq!(message.more, vec![]);
 
         let gif = file(MediaKind::Gif, "image/gif", "gif");
         let message = read(file_content(&gif, 9, "mxc://x/a", None, "", None));
@@ -313,6 +352,26 @@ mod tests {
         assert_eq!((message.caption(), message.preview()), (None, Some("mxc://x/b")));
         let message = read(file_content(&video, 9, "mxc://x/a", None, "", None));
         assert_eq!(message.preview(), None, "the video is not a picture");
+    }
+
+    #[test]
+    fn a_post_has_other_pictures_after_the_first() {
+        let first = file(MediaKind::Picture, "image/jpeg", "jpg");
+        let first = file_content(&first, 9, "mxc://x/a", None, "", None);
+        let one = |url: &str, mime: &str| json!({ "url": url, "info": { "mimetype": mime } });
+        let more = vec![
+            one("mxc://x/b", "image/jpeg"),
+            one("https://x/c", "image/jpeg"),
+            one("mxc://x/d", "video/mp4"),
+            one("mxc://x/e", "image/gif"),
+        ];
+        let message = read(with_more(first.clone(), more));
+        assert_eq!(message.url.as_deref(), Some("mxc://x/a"));
+        let picture = |kind, url: &str| MorePicture { kind, url: url.into() };
+        let seen = [picture(MediaKind::Picture, "mxc://x/b"), picture(MediaKind::Gif, "mxc://x/e")];
+        assert_eq!(message.more, seen);
+        let many = vec![one("mxc://x/b", "image/png"); 40];
+        assert_eq!(read(with_more(first, many)).more.len(), POST_PICTURES - 1);
     }
 
     #[test]

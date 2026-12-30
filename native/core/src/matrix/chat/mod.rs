@@ -1,6 +1,7 @@
 //! Pure-Rust Matrix community client split by domain:
 //! `models`, `sync`, `messages`, `media`, `posts`, `channels`,
 //! `membership`, `member_card`, and `profile`.
+mod avatars;
 mod channels;
 mod media;
 mod member_card;
@@ -11,12 +12,13 @@ mod posts;
 mod profile;
 mod sync;
 
+pub use avatars::{forget_avatars, kept_avatar, refresh_avatar, AvatarNews};
 pub use channels::{
     community_rooms_from_hierarchy, community_rooms_from_state, create_channel, delete_channel,
     fetch_community_rooms, join_room, joined_members, moderate_user,
     room_state_summary,
 };
-pub use media::{fetch_media, fetch_user_avatar, upload_file_message};
+pub use media::{fetch_media, upload_file_message};
 pub use member_card::{
     fetch_member_card, publish_member_card, Backdrop, CardStyle, Frame, MemberCard, MemberKind,
     NameStyle,
@@ -32,7 +34,7 @@ pub use models::{
     power_of_user, privileged_creators, room_path, user_valid, valid_id, CallMemberEntry,
     ChatMessage, HistoryPage, MatrixPresence, MediaKind, PremiumAccess, RoomInfo, RoomStateSummary,
     RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, ChannelKind, GALLERY_ROOM_TYPE, VOICE_ROOM_TYPE,
-    VOICE_ROOM_TYPES,
+    VOICE_ROOM_TYPES, MorePicture, POST_PICTURES,
 };
 pub use posts::{fetch_file, send_post, Attachment, Picture, Transfer, POST_LETTERS};
 pub use profile::{

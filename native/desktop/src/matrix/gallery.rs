@@ -97,18 +97,18 @@ fn chosen_folder(home: &Path, key: &str, usual: &str) -> PathBuf {
 }
 
 impl DesktopServices {
-    /// Posts `text` and, when there is one, the file at `path`.
+    /// Posts `text` with the files at `paths`: a video, or some pictures.
     pub fn matrix_post(
         &self,
         room: &str,
         text: &str,
-        path: Option<&Path>,
+        paths: &[PathBuf],
         game: Option<&str>,
         transfer: Arc<Transfer>,
     ) -> Result<String, String> {
-        let file = path.map(prepare).transpose()?;
+        let files = paths.iter().map(|path| prepare(path)).collect::<Result<_, _>>()?;
         transfer.check()?;
-        runtime()?.block_on(send_post(room, text, file, game, transfer))
+        runtime()?.block_on(send_post(room, text, files, game, transfer))
     }
 }
 

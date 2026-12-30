@@ -1,6 +1,7 @@
 //! What the community posts, with its likes and comments. They are the messages of one of its
 //! rooms: a like is a reaction and a comment is a reply.
 use super::{
+    album::files_of,
     channels::CommunityRoom,
     media::{
         decode_render_image,
@@ -61,10 +62,10 @@ pub enum GalleryChange {
     /// Creates the room of the posts, for who runs the community.
     Create,
     Join,
-    /// With a text, a file, or both.
+    /// With a text, some files, or both.
     Post {
         text: String,
-        file: Option<PathBuf>,
+        files: Vec<PathBuf>,
         game: Option<String>,
     },
     Comment {
@@ -113,7 +114,8 @@ pub struct Post {
     pub author: String,
     pub sent_ms: i64,
     pub text: Option<String>,
-    pub media: Option<PostMedia>,
+    /// One video or some pictures.
+    pub media: Vec<PostMedia>,
     pub game: Option<String>,
     pub likes: usize,
     pub liked: bool,
@@ -217,17 +219,12 @@ impl Shell {
                 Some(false) => drop(fans.remove(me)),
                 None => {}
             }
-            let media = message.media().zip(message.url.clone()).map(|(kind, url)| PostMedia {
-                kind,
-                url,
-                preview: message.preview().map(str::to_owned),
-            });
             Post {
                 id: message.id.clone(),
                 author: message.sender.clone(),
                 sent_ms: message.ts,
                 text: message.caption().map(str::to_owned),
-                media,
+                media: files_of(message),
                 game: message.game.clone(),
                 likes: fans.len(),
                 liked: fans.contains(me),
@@ -486,12 +483,12 @@ impl Shell {
                             }
                             host.matrix_join_room(&room)
                         }
-                        GalleryChange::Post { text, file, game } => {
+                        GalleryChange::Post { text, files, game } => {
                             let transfer = posting.unwrap_or_default();
                             host.matrix_post(
                                 &room,
                                 &text,
-                                file.as_deref(),
+                                &files,
                                 game.as_deref(),
                                 transfer,
                             )

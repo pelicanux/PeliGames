@@ -10,6 +10,7 @@ use super::{
 use crate::screens::community::gallery::{Post, Work};
 
 const PLAY: &str = "full-screen-play";
+const TURN: &str = "full-screen-post-turn";
 const LIKE: &str = "full-screen-like";
 const COMMENT: &str = "full-screen-comment";
 const SAID: &str = "full-screen-said-";
@@ -58,7 +59,7 @@ impl FullScreen {
         let about = [post.game.clone(), Some(s.time_since(post.sent_ms))];
         let about: Vec<_> = about.into_iter().flatten().collect();
         let mut lines = vec![Line::Heading(about.join(" · "))];
-        let video = post.media.as_ref().is_some_and(|media| media.kind == MediaKind::Video);
+        let video = post.cover().is_some_and(|media| media.kind == MediaKind::Video);
         if video {
             let watch = choice(PLAY, "library-play", text("watch_video"), cx);
             lines.push(Line::Choice(match s.playing(id) {
@@ -71,8 +72,12 @@ impl FullScreen {
                 None => watch,
             }));
         }
+        if let Some(count) = post.count(self.community.turned) {
+            let turn = choice(TURN, "hub-right", text("next_picture"), cx);
+            lines.push(Line::Choice(Choice { note: count, ..turn }));
+        }
         // Without anything else, the text is in the place of the picture.
-        lines.extend(post.text.clone().filter(|_| post.media.is_some()).map(Line::Text));
+        lines.extend(post.text.clone().filter(|_| post.cover().is_some()).map(Line::Text));
         let (icon, ink) = heart(&post, cx);
         lines.push(Line::Choice(Choice {
             icon: icon_colored(icon, ink).size(metrics.px(20.)).into_any_element(),
@@ -142,6 +147,17 @@ impl FullScreen {
         let change = match id.as_ref() {
             PLAY => {
                 cx.emit(Event::Community(Ask::Play(post)));
+                return true;
+            }
+            TURN => {
+                let shell = self.shell.upgrade();
+                let post = shell.and_then(|shell| self::post(shell.read(cx), &post));
+                if let Some(post) = post.filter(|post| !post.media.is_empty()) {
+                    // After the last one comes the first.
+                    let here = post.place(self.community.turned);
+                    self.community.turned = (here + 1) % post.media.len();
+                    cx.notify();
+                }
                 return true;
             }
             LIKE => return self.like_chosen_post(cx),
@@ -217,9 +233,13 @@ impl FullScreen {
 
     pub(super) fn open_post_needs(&self, s: &Shell, needs: &mut Needs) {
         let post = self.open_post().and_then(|id| post(s, &id));
-        let Some(media) = post.and_then(|post| post.media) else {
+        let Some(post) = post else {
             return;
         };
+        let Some(media) = post.media.get(post.place(self.community.turned)) else {
+            return;
+        };
+        needs.pictures.extend(post.media.iter().filter_map(PostMedia::picture).cloned());
         let picture = media.picture().cloned();
         if media.kind == MediaKind::Video {
             needs.pictures.extend(picture);
@@ -237,7 +257,7 @@ impl FullScreen {
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let post = post(s, id)?;
-        let content = match (&post.media, &post.text) {
+        let content = match (post.media.get(post.place(self.community.turned)), &post.text) {
             (Some(media), _) => s.post_picture(media, ObjectFit::Contain, metrics.px(64.), cx),
             (None, Some(text)) => div()
                 .id("full-screen-post-words")

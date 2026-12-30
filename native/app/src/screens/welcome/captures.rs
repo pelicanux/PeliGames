@@ -310,6 +310,7 @@ fn conversation() -> SyncResult {
                 filename: None,
                 size: None,
                 game: None,
+                more: vec![],
                 reactions: BTreeMap::new(),
             })
         })

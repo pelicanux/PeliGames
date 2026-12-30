@@ -2,6 +2,7 @@
 //! one of them to be tagged.
 use super::*;
 use crate::screens::library::artwork::cached_cover;
+use std::path::PathBuf;
 
 const ROW: f32 = 48.;
 /// How many games are seen without scrolling.
@@ -63,7 +64,7 @@ impl Social {
     /// The games with what was written in their names.
     fn found(&self, s: &Shell, cx: &App) -> Vec<String> {
         let words = self.game.read(cx).content.trim().to_lowercase();
-        let mut games = s.games_of_post(self.draft.file.as_deref());
+        let mut games = s.games_of_post(self.draft.files.first().map(PathBuf::as_path));
         games.retain(|name| name.to_lowercase().contains(&words));
         games
     }

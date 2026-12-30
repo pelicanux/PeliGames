@@ -155,17 +155,15 @@ fn who(s: &Shell, member: Member, card: Option<MemberCard>, look: Look, cx: &App
     )
 }
 
-/// What the buttons take of the end of the profile.
-const SIDE: f32 = 116.;
+/// What the button takes of the end of the profile.
+const SIDE: f32 = 52.;
 
 impl Social {
     /// The top of the panel: how the person appears to the others, which leads to where it is
-    /// changed, with the buttons that
-    /// `post` and `close` over it.
+    /// changed, with the button that `close`s over it.
     pub(super) fn profile(
         &self,
         s: &Shell,
-        post: Option<Stateful<Div>>,
         close: Stateful<Div>,
         look: Look,
         needs: &mut Needs,
@@ -175,11 +173,9 @@ impl Social {
         needs.people.push(user.clone());
         let member = member(s, &s.matrix_friends(), &user);
         let card = s.member_card(&user);
-        let solid = |button: Stateful<Div>| {
-            member_card::solid(member_card::backdrop_of(card), look.px(8.), cx)
-                .flex_shrink_0()
-                .child(button)
-        };
+        let close = member_card::solid(member_card::backdrop_of(card), look.px(8.), cx)
+            .flex_shrink_0()
+            .child(close);
         let profile = div()
             .id("social-profile")
             .debug_selector(|| "social-profile".into())
@@ -192,17 +188,7 @@ impl Social {
             .tooltip(look.hint(look.text(s, "edit_profile")))
             .child(who(s, member, card, look, cx))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
-        let side = div()
-            .flex_shrink_0()
-            .h_full()
-            .py(look.px(11.))
-            .flex()
-            .flex_col()
-            .items_end()
-            .justify_between()
-            .child(solid(close))
-            .children(post.map(solid));
-        dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(side)
+        dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(close)
     }
 
     /// The line over the posts with who is around, which opens the list.

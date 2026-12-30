@@ -4,6 +4,7 @@
 //! owns its own state and async `Task<()>` handles. `CommunityState` coordinates navigation,
 //! sync distribution, escape handling, and full session/shutdown cleanup.
 pub mod call;
+pub mod album;
 mod card_editor;
 pub mod cards;
 pub mod channels;

@@ -100,7 +100,7 @@ impl FullScreen {
             });
             let content = content_height(post);
             // Under a picture there is only one line of the text.
-            let under = post.text.as_ref().filter(|_| post.media.is_some());
+            let under = post.text.as_ref().filter(|_| post.cover().is_some());
             let lines = [under.map(|text| text.replace('\n', " ")), comment];
             let written = lines.iter().flatten().count() as f32 * LINE;
             let area = page.column(WIDTH, AUTHOR + content + ACTIONS + written + END, metrics);
@@ -108,7 +108,7 @@ impl FullScreen {
             // One before and after, to be ready before it is seen.
             let near = bottom > scroll - view && top < scroll + 2. * view;
             if near {
-                let media = post.media.as_ref();
+                let media = post.cover();
                 needs.pictures.extend(media.and_then(PostMedia::picture).cloned());
                 let gif = media.filter(|media| media.kind == MediaKind::Gif);
                 needs.whole.extend(gif.map(|media| media.url.clone()));
@@ -207,7 +207,7 @@ impl FullScreen {
                         ),
                     ),
             )
-            .child(match &post.media {
+            .child(match post.cover() {
                 Some(media) => div()
                     .relative()
                     .flex_shrink_0()
@@ -221,6 +221,18 @@ impl FullScreen {
                     .when(near, |d| {
                         d.child(s.post_picture(media, ObjectFit::Cover, metrics.px(44.), cx))
                     })
+                    .children(post.count(0).map(|count| {
+                        div()
+                            .absolute()
+                            .right(metrics.px(12.))
+                            .top(metrics.px(12.))
+                            .px(metrics.px(12.))
+                            .py(metrics.px(4.))
+                            .rounded_full()
+                            .bg(black().opacity(0.62))
+                            .text_color(white())
+                            .child(count)
+                    }))
                     // It is pressed in the open post.
                     .children(s.play_button(post, "full-screen-card", metrics.px(64.), cx).map(
                         |button| {
@@ -246,7 +258,7 @@ impl FullScreen {
 
 /// How high the picture of a post is, or its text when there is no picture.
 fn content_height(post: &Post) -> f32 {
-    if post.media.is_some() {
+    if post.cover().is_some() {
         return PICTURE;
     }
     let lines = post.text.iter().flat_map(|text| text.lines());

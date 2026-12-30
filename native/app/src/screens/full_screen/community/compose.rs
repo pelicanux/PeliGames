@@ -7,13 +7,13 @@ use super::{
     },
     *,
 };
-use crate::screens::community::gallery::Work;
-use peligames_desktop::matrix::attachment::kind_of;
+use crate::screens::community::{album::add_files, gallery::Work};
+use peligames_desktop::matrix::{attachment::kind_of, chat::POST_PICTURES};
 
 const FILE: &str = "full-screen-picture-";
 const TEXT: &str = "full-screen-post-text";
 const ADD: &str = "full-screen-post-file";
-const REMOVE: &str = "full-screen-post-file-remove";
+const REMOVE: &str = "full-screen-post-file-remove-";
 const GAME: &str = "full-screen-post-game-";
 const SEARCH: &str = "full-screen-post-search";
 const NO_GAME: &str = "full-screen-post-game-none";
@@ -24,7 +24,7 @@ const COLUMNS: usize = 4;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Draft {
     pub text: String,
-    pub file: Option<PathBuf>,
+    pub files: Vec<PathBuf>,
     /// The name of the game, when the person says which one it is.
     pub game: Option<String>,
     /// What is looked for among the names of the games.
@@ -33,16 +33,14 @@ pub(super) struct Draft {
 
 impl Draft {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.file.is_none()
+        self.text.is_empty() && self.files.is_empty()
     }
 }
 
 impl FullScreen {
     pub(super) fn compose_needs(&self, needs: &mut Needs) {
-        if matches!(self.side.as_ref().map(|side| &side.kind), Some(Kind::Compose))
-            && let Some(file) = &self.community.draft.file
-        {
-            needs.files.insert(0, file.clone());
+        if matches!(self.side.as_ref().map(|side| &side.kind), Some(Kind::Compose)) {
+            needs.files.splice(0..0, self.community.draft.files.iter().cloned());
         }
     }
 
@@ -62,7 +60,8 @@ impl FullScreen {
         };
         let game = shot.steam_app.as_ref().and_then(of_steam);
         let draft = &mut self.community.draft;
-        draft.file = Some(shot.path.clone());
+        // One that has no place is not kept, and the panel shows the ones that are.
+        add_files(&mut draft.files, [shot.path.clone()]);
         draft.game = game.or(draft.game.take());
         self.show_view(View::Posts, cx);
         self.open_side(Kind::Compose, cx);
@@ -144,14 +143,14 @@ impl FullScreen {
             text: draft.text.clone(),
             busy: None,
         }];
-        match &draft.file {
-            Some(file) => {
-                let icon = kind_of(file).map_or("interface-image", file_icon);
-                lines.push(Line::Picture(gallery.thumbnail(file)));
-                lines.push(Line::Choice(choice(ADD, icon, text("change_file"), cx)));
-                lines.push(Line::Choice(choice(REMOVE, "close", text("remove_file"), cx)));
-            }
-            None => lines.push(Line::Choice(choice(ADD, "plus", text("add_file"), cx))),
+        for (index, file) in draft.files.iter().enumerate() {
+            lines.push(Line::Picture(gallery.thumbnail(file)));
+            let id = format!("{REMOVE}{index}");
+            lines.push(Line::Choice(choice(id, "close", text("remove_file"), cx)));
+        }
+        if draft.files.len() < POST_PICTURES {
+            let add = if draft.files.is_empty() { "add_file" } else { "another_file" };
+            lines.push(Line::Choice(choice(ADD, "plus", text(add), cx)));
         }
         let publish = choice(PUBLISH, "check", text("publish"), cx);
         lines.push(Line::Choice(match &gallery.posting {
@@ -178,7 +177,7 @@ impl FullScreen {
             text: search,
             busy: None,
         });
-        let games = s.games_of_post(draft.file.as_deref());
+        let games = s.games_of_post(draft.files.first().map(PathBuf::as_path));
         lines.extend(games.into_iter().enumerate().filter_map(|(index, name)| {
             let chosen = draft.game.as_ref() == Some(&name);
             let found = chosen || name.to_lowercase().contains(&words);
@@ -206,7 +205,6 @@ impl FullScreen {
                 self.side = None;
                 self.show_view(View::Picking, cx);
             }
-            REMOVE => draft.file = None,
             NO_GAME => draft.game = None,
             PUBLISH if shell.read(cx).community.gallery.posting.is_some() => {
                 cx.emit(Event::Community(Ask::CancelPost));
@@ -215,12 +213,18 @@ impl FullScreen {
                 self.begin_writing(Purpose::Post, String::new(), cx);
             }
             PUBLISH => {
-                let Draft { text, file, game, .. } = draft.clone();
-                let change = GalleryChange::Post { text, file, game };
+                let Draft { text, files, game, .. } = draft.clone();
+                let change = GalleryChange::Post { text, files, game };
                 cx.emit(Event::Community(Ask::Change(change)));
             }
+            id if id.starts_with(REMOVE) => {
+                let index = id[REMOVE.len()..].parse::<usize>().ok();
+                if let Some(index) = index.filter(|index| *index < draft.files.len()) {
+                    draft.files.remove(index);
+                }
+            }
             id => {
-                let games = shell.read(cx).games_of_post(draft.file.as_deref());
+                let games = shell.read(cx).games_of_post(draft.files.first().map(PathBuf::as_path));
                 let index = id.strip_prefix(GAME).and_then(|index| index.parse::<usize>().ok());
                 let Some(name) = index.and_then(|index| games.get(index)) else {
                     return false;

@@ -1,6 +1,7 @@
 //! The panel of the community in the window: the posts and who is around. It slides in from the
 //! side where the dock is not. What is shown and done belongs to `screens::community`; this only
 //! draws it and asks for it.
+mod album;
 mod card;
 mod comments;
 mod compose;
@@ -44,7 +45,12 @@ use gpui::{prelude::*, *};
 pub(crate) use members::{Member, row as member_row};
 pub(crate) use parts::Look;
 use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
-use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashMap},
+    rc::Rc,
+    time::Duration,
+};
 use stretch::{WIDTH, Widths};
 use tray::Tray;
 
@@ -128,6 +134,8 @@ pub(crate) struct Social {
     picking: Option<Task<()>>,
     /// The GIFs that are in sight, which are the ones that move.
     seen: Rc<RefCell<BTreeSet<String>>>,
+    /// Which picture is seen of the posts that were turned.
+    turned: HashMap<String, usize>,
     needs: Needs,
 }
 
@@ -178,6 +186,7 @@ impl Social {
             games: ScrollbarState::new(),
             picking: None,
             seen: Rc::default(),
+            turned: HashMap::new(),
             needs: Needs::default(),
         }
     }
@@ -287,10 +296,6 @@ impl Social {
             View::Compose => "new_post",
         };
         let inside = !matches!(self.view, View::Posts);
-        let post = (!inside && s.gallery() == Gallery::Open).then(|| {
-            look.button("social-post", "library-edit", look.text(s, "post"), true)
-                .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
-        });
         let close = look
             .icon_button("social-close", "close", look.text(s, "close"))
             .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
@@ -303,7 +308,7 @@ impl Social {
                 .border_color(palette(cx).line)
         };
         if !inside && s.community.session.user_id.is_some() {
-            return frame(self.profile(s, post, close, look, needs, cx), 94.);
+            return frame(self.profile(s, close, look, needs, cx), 60.);
         }
         let back = inside.then(|| {
             look.icon_button("social-back", "installer-back", look.text(s, "back"))
@@ -316,7 +321,7 @@ impl Social {
             .text_size(look.px(17.))
             .font_weight(FontWeight::BOLD)
             .child(look.text(s, title));
-        frame(look.row(12.), 58.).children(back).child(title).children(post).child(close)
+        frame(look.row(12.), 58.).children(back).child(title).child(close)
     }
 
     /// What moves the thumb of a scrollbar that `of` keeps.
@@ -411,7 +416,7 @@ impl Render for Social {
         let seen = self.opened.as_ref().or(self.closing.as_ref().filter(|_| spread > 0.));
         let seen = seen.and_then(|open| posts.into_iter().find(|post| post.id == *open));
         let chosen = self.stretching.or(s.preferences.matrix.panel_width);
-        let words = seen.as_ref().is_some_and(|post| post.media.is_none());
+        let words = seen.as_ref().is_some_and(|post| post.media.is_empty());
         let view = f32::from(window.viewport_size().width);
         let widths = Widths::of(view, look.scale, chosen, words, spread);
         let look = Look { wide: widths.list / look.scale - 2. * PADDING, ..look };
@@ -467,6 +472,7 @@ impl Render for Social {
                     .id("social-panel")
                     .debug_selector(|| "social-panel".into())
                     .track_focus(&self.focus)
+                    .on_key_down(cx.listener(|s, event, window, cx| s.turn_with(event, window, cx)))
                     .occlude()
                     .absolute()
                     .top_0()

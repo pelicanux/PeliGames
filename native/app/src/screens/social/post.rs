@@ -4,7 +4,7 @@ use peligames_desktop::matrix::chat::MediaKind;
 
 /// The column with the comments, beside the picture.
 const TALK: f32 = 360.;
-/// The height of what is over the post, with the way back.
+/// The height of what is over a post that is only a text, with the way back.
 const TOP: f32 = 58.;
 /// A panel with less room than this has the comments under the picture.
 const BESIDE: f32 = 820.;
@@ -41,7 +41,7 @@ impl Social {
         look: Look,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let media = post.media.as_ref();
+        let media = self.shown_of(post);
         if let Some(media) = media {
             let picture = media.picture().cloned();
             if media.kind == MediaKind::Video {
@@ -50,6 +50,8 @@ impl Social {
                 needs.whole.extend(picture);
             }
         }
+        // The others are there, small, as soon as they are turned to.
+        needs.pictures.extend(post.media.iter().filter_map(PostMedia::picture).cloned());
         needs.people.push(post.author.clone());
         let beside = media.is_some() && room.width > look.px(BESIDE);
         let frame = |media: &PostMedia| {
@@ -75,25 +77,34 @@ impl Social {
                 })
                 .child(s.post_picture(media, ObjectFit::Contain, look.px(48.), cx))
                 .children(self.player(s, post, "social-opened", look, cx))
+                .children(self.turns(s, post, "social-opened", 46., look, cx))
+                .child(
+                    div().absolute().top(look.px(14.)).left(look.px(14.)).child(
+                        look.over_picture("social-close-post", "close", look.text(s, "back"), 40.)
+                            .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx))),
+                    ),
+                )
                 .child(self.menu_over(s, post, "social-opened", look, cx))
         };
         let column = self.column(s, post, needs, bar, look, cx);
-        let back = look
-            .button("social-close-post", "installer-back", look.text(s, "back"), false)
-            .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)));
-        let close = look
-            .icon_button("social-close-all", "close", look.text(s, "close"))
-            .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
-        let top = look
-            .row(0.)
-            .justify_between()
-            .flex_shrink_0()
-            .h(look.px(TOP))
-            .px(look.px(12.))
-            .border_b_1()
-            .border_color(look.border)
-            .child(back)
-            .child(close);
+        // Over a picture there are only round buttons.
+        let top = media.is_none().then(|| {
+            let back = look
+                .button("social-close-post", "installer-back", look.text(s, "back"), false)
+                .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx)));
+            let close = look
+                .icon_button("social-close-all", "close", look.text(s, "close"))
+                .on_click(cx.listener(|s, _, _, cx| s.close(cx)));
+            look.row(0.)
+                .justify_between()
+                .flex_shrink_0()
+                .h(look.px(TOP))
+                .px(look.px(12.))
+                .border_b_1()
+                .border_color(look.border)
+                .child(back)
+                .child(close)
+        });
         div()
             .id("social-opened")
             .debug_selector(|| "social-opened".into())
@@ -103,7 +114,7 @@ impl Social {
             .flex()
             .flex_col()
             .bg(rgb(palette(cx).background))
-            .child(top)
+            .children(top)
             .child(
                 div()
                     .flex_1()
@@ -139,8 +150,8 @@ impl Social {
     ) -> Div {
         let comments = s.comments(&post.id);
         needs.people.extend(comments.iter().map(|comment| comment.sender.clone()));
-        let nothing = (comments.is_empty() && post.text.is_none())
-            .then(|| look.note(look.text(s, "no_comments")));
+        let nothing = comments.is_empty().then(|| look.note(look.text(s, "no_comments")));
+        let me = s.community.session.user_id.clone().unwrap_or_default();
         let talk = div()
             .id("social-talk")
             .debug_selector(|| "social-talk".into())
@@ -153,8 +164,15 @@ impl Social {
             .gap(look.px(12.))
             .children(post.text.clone().map(|text| {
                 let words = div().child(text);
-                if post.media.is_none() { look.large(words) } else { words }
+                if post.media.is_empty() { look.large(words) } else { words }
             }))
+            .child(
+                self.actions(post, look, cx)
+                    .mx(look.px(-8.))
+                    .pb(look.px(8.))
+                    .border_b_1()
+                    .border_color(look.border),
+            )
             .children(nothing)
             .children(comments.into_iter().map(|c| self.said(s, c, true, look, cx)));
         let line = || div().flex_shrink_0().border_color(look.border);
@@ -170,16 +188,15 @@ impl Social {
                 cx,
             )))
             .child(div().relative().flex_1().min_h_0().child(talk).children(bar))
-            .child(line().border_t_1().child(self.actions(post, look, cx)))
             .child(
-                div()
-                    .flex_shrink_0()
+                line()
+                    .border_t_1()
                     .px(look.px(12.))
-                    .pb(look.px(12.))
+                    .py(look.px(10.))
                     .children(self.tray(s, None, look, cx).map(|tray| tray.mb(look.px(10.))))
                     .child(
-                        look.row(6.)
-                            .child(self.emoji_button(s, look, cx))
+                        look.row(10.)
+                            .child(look.avatar(s, &me, 32.))
                             .child(self.write(s, look, cx).flex_1().min_w_0()),
                     ),
             )

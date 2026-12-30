@@ -1,6 +1,6 @@
 //! Matrix media upload and MXC download helpers (attachments & avatars).
 use super::{models::*, posts::Transfer};
-use crate::connections::matrix_account::{checked, client, get, session, API};
+use crate::connections::matrix_account::{checked, client, session, API};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -162,20 +162,4 @@ pub(super) async fn receive(
         out.extend_from_slice(&chunk);
     }
     Ok(Some((mime, out)))
-}
-
-pub async fn fetch_user_avatar(user: &str) -> Result<Option<(String, Vec<u8>)>, String> {
-    if !user_valid(user) {
-        return Ok(None);
-    }
-    let data = session().await?;
-    let profile = get(
-        &format!("/_matrix/client/v3/profile/{}", urlencoding::encode(user)),
-        &data.access_token,
-    )
-    .await?;
-    let Some(mxc) = profile.and_then(|v| v["avatar_url"].as_str().map(str::to_string)) else {
-        return Ok(None);
-    };
-    fetch_media(&mxc, Some((96, 96)), 1024 * 1024).await
 }

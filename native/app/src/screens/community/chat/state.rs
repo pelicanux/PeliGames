@@ -279,6 +279,7 @@ impl Shell {
                     filename: None,
                     size: None,
                     game: None,
+                    more: vec![],
                     reactions: Default::default(),
                 });
             }

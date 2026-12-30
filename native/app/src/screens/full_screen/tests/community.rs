@@ -256,7 +256,7 @@ fn a_post_is_written_and_a_picture_is_only_for_who_wants_it(cx: &mut TestAppCont
     // The click takes the text as it is.
     click(mode.cx, "full-screen-publish");
     let text = String::from("Cheguei!");
-    let post = GalleryChange::Post { text: text.clone(), file: None, game: None };
+    let post = GalleryChange::Post { text: text.clone(), files: vec![], game: None };
     assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
     mode.settle();
     assert!(!mode.shows("full-screen-side-new_post"));
@@ -272,10 +272,28 @@ fn a_post_is_written_and_a_picture_is_only_for_who_wants_it(cx: &mut TestAppCont
     click(mode.cx, "full-screen-post-file");
     mode.settle();
     click(mode.cx, "full-screen-picture-0");
-    assert!(mode.shows("full-screen-post-file-remove"));
+    assert!(mode.shows("full-screen-post-file-remove-0"));
     click(mode.cx, "full-screen-publish");
-    let post = GalleryChange::Post { text, file: Some(folder.join("one.png")), game: None };
+    let post = GalleryChange::Post { text, files: vec![folder.join("one.png")], game: None };
     assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
+}
+
+#[gpui::test]
+fn the_pictures_of_a_post_come_one_after_the_other(cx: &mut TestAppContext) {
+    let (mut mode, _) = open("community-turns", cx);
+    mode.change(|shell, _| {
+        made_up::open_gallery(shell, &[("ana", "Fotos", None)]);
+        made_up::more_pictures(shell, 1);
+    });
+    click(mode.cx, "full-screen-post-$post0");
+    mode.settle();
+    for place in [1, 0] {
+        click(mode.cx, "full-screen-post-turn");
+        mode.settle();
+        let turned =
+            mode.shell.read_with(mode.cx, |shell, cx| shell.full_screen.read(cx).community.turned);
+        assert_eq!(turned, place);
+    }
 }
 
 #[gpui::test]
@@ -297,7 +315,7 @@ fn the_game_of_a_post_is_found_by_its_name(cx: &mut TestAppContext) {
     assert!(!mode.shows("full-screen-post-game-0"), "and after it");
     click(mode.cx, "full-screen-publish");
     let game = Some("Zebra Racing".into());
-    let post = GalleryChange::Post { text: "oi".into(), file: None, game };
+    let post = GalleryChange::Post { text: "oi".into(), files: vec![], game };
     assert_eq!(asked.borrow().last(), Some(&Ask::Change(post)));
 }
 

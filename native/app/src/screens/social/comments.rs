@@ -13,7 +13,7 @@ impl Social {
         }
     }
 
-    fn begin_edit(
+    pub(super) fn begin_edit(
         &mut self,
         comment: &str,
         body: &str,
@@ -21,7 +21,7 @@ impl Social {
         cx: &mut Context<Self>,
     ) {
         self.editing = Some(comment.to_owned());
-        self.sure = None;
+        self.leave_menu();
         self.edit.update(cx, |field, cx| field.set_content(body.to_owned(), cx));
         window.focus(&self.edit.focus_handle(cx));
         cx.notify();
@@ -70,12 +70,15 @@ impl Social {
     /// The field to say something about the opened post.
     pub(super) fn write(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
         let since = s.community.gallery.working(&Work::Comment).filter(|_| self.editing.is_none());
-        self.writer("social-write", &self.comment, look, cx, Self::send_comment)
-            .children(look.working(since, 10., s.preferences.reduce_motion))
+        let emojis = self.emoji_button(s, look, cx);
+        self.writer("social-write", &self.comment, Some(emojis), look, cx, Self::send_comment)
+            .h(look.px(42.))
+            .rounded_full()
+            .children(look.working(since, 21., s.preferences.reduce_motion))
     }
 
     /// The button of the emojis, for the comment that is being written.
-    pub(super) fn emoji_button(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
+    fn emoji_button(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
         let open = self.tray == Some(Tray::Emojis);
         look.tool("social-comment-emoji", "matrix-emoji", look.text(s, "emoji"), open)
             .on_click(cx.listener(|s, _, window, cx| s.turn_tray(Tray::Emojis, window, cx)))
@@ -86,10 +89,12 @@ impl Social {
         &self,
         id: &'static str,
         field: &Entity<TextInput>,
+        tool: Option<Stateful<Div>>,
         look: Look,
         cx: &Context<Self>,
         send: fn(&mut Self, &mut Context<Self>),
     ) -> Stateful<Div> {
+        let ready = !field.read(cx).content.trim().is_empty();
         look.field(id, field, cx)
             .pr(look.px(5.))
             .on_key_down(cx.listener(move |s, event: &KeyDownEvent, _, cx| {
@@ -98,12 +103,13 @@ impl Social {
                     cx.stop_propagation();
                 }
             }))
-            .child(look.icon_button(format!("{id}-send"), "check", String::new()).on_click(
-                cx.listener(move |s, _, _, cx| {
+            .children(tool)
+            .child(look.sender(format!("{id}-send"), None, ready).on_click(cx.listener(
+                move |s, _, _, cx| {
                     send(s, cx);
                     cx.stop_propagation();
-                }),
-            ))
+                },
+            )))
     }
 
     /// A comment. With the post open it is whole, and the own ones can be changed.
@@ -119,14 +125,13 @@ impl Social {
         if self.editing.as_ref() == Some(&comment.id) {
             let since = s.community.gallery.working(&Work::Comment);
             let field = self
-                .writer("social-edit", &self.edit, look, cx, Self::send_edit)
+                .writer("social-edit", &self.edit, None, look, cx, Self::send_edit)
                 .children(look.working(since, 10., s.preferences.reduce_motion));
             return row.child(div().flex_1().min_w_0().child(field));
         }
         let mine = s.community.session.user_id.as_ref() == Some(&comment.sender);
         let edited = comment.edited.then(|| look.shared(s, "edited"));
         let when: Vec<_> = Some(s.time_since(comment.ts)).into_iter().chain(edited).collect();
-        let (id, body) = (comment.id.clone(), comment.body.clone());
         row.child(
             div()
                 .flex_1()
@@ -144,43 +149,7 @@ impl Social {
                 .child(div().when(!open, |d| d.line_clamp(2)).child(comment.body.clone())),
         )
         .when(mine && open, |d| {
-            let erase = GalleryChange::Delete { post: id.clone() };
-            let trash = format!("social-erase-{id}");
-            d.child(
-                look.icon_button(
-                    format!("social-rewrite-{id}"),
-                    "library-edit",
-                    look.text(s, "edit"),
-                )
-                .on_click(cx.listener(move |s, _, window, cx| {
-                    s.begin_edit(&id, &body, window, cx);
-                })),
-            )
-            .child(self.eraser(s, trash, erase, look, cx))
+            d.group(menu::comment_group(&comment.id)).child(self.comment_menu(s, comment, look, cx))
         })
-    }
-
-    /// Deletes a comment when it is pressed twice.
-    fn eraser(
-        &self,
-        s: &Shell,
-        id: String,
-        change: GalleryChange,
-        look: Look,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        const ICON: &str = "library-trash";
-        let asked = |_: &_| self.asked.as_ref() == Some(&id);
-        let since = s.community.gallery.working(&Work::Delete).filter(asked);
-        let button = if self.sure.as_ref() == Some(&id) {
-            look.button(id.clone(), ICON, look.text(s, "sure"), true)
-        } else {
-            look.icon_button(id.clone(), ICON, look.text(s, "delete"))
-        };
-        let since = look.working(since, 8., s.preferences.reduce_motion);
-        button
-            .relative()
-            .children(since)
-            .on_click(cx.listener(move |s, _, _, cx| s.press_risky(&id, &change, cx)))
     }
 }

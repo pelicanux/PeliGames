@@ -6,7 +6,9 @@ use peligames_desktop::{
     matrix::{
         CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
         ROOM, RoomInfo, RoomNews, Signal,
-        chat::{CardStyle, GALLERY_ROOM_TYPE, MemberCard, MemberKind, now_ms},
+        chat::{
+            CardStyle, GALLERY_ROOM_TYPE, MediaKind, MemberCard, MemberKind, MorePicture, now_ms,
+        },
     },
 };
 
@@ -95,6 +97,7 @@ fn message(id: &str, sender: &str, minutes: i64) -> ChatMessage {
         filename: None,
         size: None,
         game: None,
+        more: vec![],
         reactions: Default::default(),
     }
 }
@@ -116,6 +119,16 @@ pub fn open_gallery(shell: &mut Shell, posts: &[(&str, &str, Option<&str>)]) {
         room.messages.push(post);
     }
     comment(shell, "bruno", "Que lugar lindo!");
+}
+
+/// The first post gets `count` more pictures.
+pub fn more_pictures(shell: &mut Shell, count: usize) {
+    let post = &mut shell.community.channels.rooms.get_mut(GALLERY).unwrap().messages[0];
+    let picture = |index| MorePicture {
+        kind: MediaKind::Picture,
+        url: format!("mxc://example.org/0-{index}"),
+    };
+    post.more = (1..=count).map(picture).collect();
 }
 
 /// `sender` says something about the first post.

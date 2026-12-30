@@ -14,6 +14,11 @@ pub const VOICE_ROOM_TYPE: &str = "org.matrix.msc3417.call";
 pub const GALLERY_ROOM_TYPE: &str = "io.github.pelicanux.peligames.gallery";
 /// Where a picture says which game it is of.
 pub(super) const GAME_KEY: &str = "io.github.pelicanux.peligames.game";
+/// Where a post has its other pictures. The first one is the file of the message, which is what
+/// other clients show.
+pub(super) const MORE_KEY: &str = "io.github.pelicanux.peligames.more";
+/// How many pictures a post may have.
+pub const POST_PICTURES: usize = 10;
 pub const VOICE_ROOM_TYPES: [&str; 2] = ["org.matrix.msc3417.call", "io.element.video"];
 pub(super) const UNLIMITED: i64 = 1_000_000;
 pub(super) const DND_MARKER: char = '\u{200b}';
@@ -89,11 +94,20 @@ pub struct ChatMessage {
     pub size: Option<u64>,
     /// The game that a post says it is of.
     pub game: Option<String>,
+    /// The pictures of a post after the first one.
+    #[serde(default)]
+    pub more: Vec<MorePicture>,
     pub reactions: BTreeMap<String, Vec<(String, String)>>, // key -> Vec<(user_id, event_id)>
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MorePicture {
+    pub kind: MediaKind,
+    pub url: String,
+}
+
 /// The file of a message, for who shows it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MediaKind {
     Picture,
     Gif,
@@ -448,6 +462,23 @@ fn strip_reply_quote(body: &str) -> String {
     }
 }
 
+/// The pictures after the first one, without what is not a picture of a server.
+fn more_pictures(content: &Value) -> Vec<MorePicture> {
+    if content["msgtype"] != "m.image" {
+        return vec![];
+    }
+    let picture = |one: &Value| {
+        let url = one["url"].as_str().filter(|url| mxc_parts(url).is_some())?;
+        let kind = match one["info"]["mimetype"].as_str()? {
+            "image/gif" => MediaKind::Gif,
+            mime if mime.starts_with("image/") => MediaKind::Picture,
+            _ => return None,
+        };
+        Some(MorePicture { kind, url: url.to_owned() })
+    };
+    list(&content[MORE_KEY]).iter().filter_map(picture).take(POST_PICTURES - 1).collect()
+}
+
 pub fn chat_event(event: &Value) -> Option<TimelineItem> {
     if event["unsigned"]["redacted_because"].is_object() {
         return None;
@@ -496,6 +527,7 @@ pub fn chat_event(event: &Value) -> Option<TimelineItem> {
                 filename: None,
                 size: content["info"]["size"].as_u64(),
                 game: content[GAME_KEY].as_str().and_then(clean_activity),
+                more: vec![],
                 reactions: BTreeMap::new(),
             }))
         }
@@ -542,6 +574,7 @@ pub fn chat_event(event: &Value) -> Option<TimelineItem> {
                     .map(str::to_string),
                 size: content["info"]["size"].as_u64(),
                 game: content[GAME_KEY].as_str().and_then(clean_activity),
+                more: more_pictures(content),
                 reactions: BTreeMap::new(),
             }))
         }

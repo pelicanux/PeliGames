@@ -1,4 +1,6 @@
 {
+  "next_picture": "Próxima imagem",
+  "another_file": "Adicionar outra imagem",
   "edited": "editado",
   "edit_comment": "Editar comentário",
   "delete_comment": "Apagar comentário",
@@ -177,7 +179,6 @@
   "video": "Vídeo",
   "watch_video": "Assistir ao vídeo",
   "add_file": "Imagem, GIF ou vídeo",
-  "change_file": "Trocar",
   "remove_file": "Remover",
   "new_post_button": "Novo post",
   "at_start": "Abrir em tela cheia"

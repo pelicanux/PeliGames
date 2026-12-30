@@ -2,7 +2,7 @@
 use crate::state::Shell;
 use gpui::*;
 use image::AnimationDecoder;
-use peligames_desktop::matrix::GifMedia;
+use peligames_desktop::matrix::{GifMedia, chat::AvatarNews};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -319,27 +319,56 @@ impl Shell {
         }
     }
 
+    /// Shows the picture of `user` that is kept here, and then the one of the server when it is
+    /// another.
     fn fetch_matrix_avatar(&mut self, user: String, cx: &mut Context<Self>) {
         let host = self.services.clone();
         let task_key = format!("avatar:{user}");
         let key_done = task_key.clone();
         let task = cx.spawn(async move |this, cx| {
-            let decoded = cx
-                .background_executor()
-                .spawn(async move {
-                    let bytes = host.matrix_fetch_user_avatar(&user).ok()??.1;
-                    decode_render_image(&bytes).map(|img| (user, img))
-                })
-                .await;
+            let kept = cx.background_executor().spawn({
+                let (host, user) = (host.clone(), user.clone());
+                async move { decode_render_image(&host.matrix_kept_avatar(&user)?) }
+            });
+            if let Some(picture) = kept.await {
+                let _ = this.update(cx, |s, cx| s.show_avatar(&user, Some(picture), cx));
+            }
+            let news = cx.background_executor().spawn({
+                let user = user.clone();
+                async move {
+                    Ok::<_, String>(match host.matrix_refresh_avatar(&user)? {
+                        AvatarNews::Same => None,
+                        AvatarNews::Gone => Some(None),
+                        AvatarNews::New(bytes) => Some(decode_render_image(&bytes)),
+                    })
+                }
+            });
+            let news = news.await;
             let _ = this.update(cx, |s, cx| {
                 s.community.media.tasks.remove(&key_done);
-                if let Some((u, img)) = decoded {
-                    s.community.media.avatars.insert(u, Some(img));
-                    cx.notify();
+                match news {
+                    Ok(Some(picture)) => s.show_avatar(&user, picture, cx),
+                    Ok(None) => {}
+                    // Asked again the next time that it is needed.
+                    Err(_) => drop(s.community.media.avatar_loading.remove(&user)),
                 }
             });
         });
         self.community.media.tasks.insert(task_key, task);
+    }
+
+    fn show_avatar(
+        &mut self,
+        user: &str,
+        picture: Option<Arc<RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        let before = match picture {
+            Some(picture) => self.community.media.avatars.insert(user.to_owned(), Some(picture)),
+            None => self.community.media.avatars.remove(user),
+        };
+        self.retired_images.extend(before.flatten());
+        cx.notify();
     }
 
     fn fetch_external_gif_image(&mut self, url: String, cx: &mut Context<Self>) {
