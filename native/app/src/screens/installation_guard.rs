@@ -9,7 +9,6 @@ use gpui::{prelude::*, *};
 #[derive(Default)]
 pub(crate) struct State {
     pending: Option<NavDestination>,
-    discarding: bool,
     focus: Option<[FocusHandle; 2]>,
     return_focus: Option<FocusHandle>,
     focus_requested: bool,
@@ -28,7 +27,7 @@ impl Shell {
             || !self.game_path.read(cx).content.trim().is_empty()
             || !self.game_directory.read(cx).content.trim().is_empty()
             || !self.installation_proton.is_empty()
-            || self.installation_reserved.is_some()
+            || self.installation_folder.is_chosen()
     }
     pub(crate) fn guard_installation_exit(
         &mut self,
@@ -55,9 +54,6 @@ impl Shell {
         true
     }
     fn keep_installation_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.installation_guard.discarding {
-            return;
-        }
         self.installation_guard.pending = None;
         if let Some(focus) = self.installation_guard.return_focus.take() {
             window.focus(&focus);
@@ -65,52 +61,42 @@ impl Shell {
         cx.notify();
     }
     fn discard_installation_draft(&mut self, cx: &mut Context<Self>) {
-        if self.installation_guard.discarding || self.installation_busy {
+        if self.installation_busy {
             return;
         }
         let Some(target) = self.installation_guard.pending else {
             return;
         };
-        self.installation_guard.discarding = true;
-        let reserved = self.installation_reserved.clone();
-        let service = self.services.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    if let Some(path) = reserved {
-                        service.release_installation_destination(&path)?;
-                    }
-                    Ok::<(), String>(())
-                })
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                s.installation_guard.discarding = false;
-                if let Err(error) = result {
-                    s.message = Some(error);
-                    cx.notify();
-                    return;
-                }
-                s.installation_guard.pending = None;
-                s.installation_guard.return_focus = None;
-                let finish = move |s: &mut Shell, cx: &mut Context<Shell>| {
-                    s.clear_installation_draft(cx);
-                    s.route = Route::Library;
-                    s.activate_navigation(target, cx);
-                    cx.notify();
-                };
-                if target == NavDestination::Page(Route::Library) {
-                    s.leave_installation_panel(cx, finish);
-                } else {
-                    finish(s, cx);
-                }
-            });
-        })
-        .detach();
+        self.installation_guard.pending = None;
+        self.installation_guard.return_focus = None;
+        let finish = move |s: &mut Shell, cx: &mut Context<Shell>| {
+            s.clear_installation_draft(cx);
+            s.route = Route::Library;
+            s.activate_navigation(target, cx);
+            cx.notify();
+        };
+        if target == NavDestination::Page(Route::Library) {
+            self.leave_installation_panel(cx, finish);
+        } else {
+            finish(self, cx);
+        }
         cx.notify();
     }
+    /// Closing in the middle of an installation would leave half of a game in the disk.
+    pub(crate) fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
+        let wizard = self.launcher_wizard.as_ref().and_then(|wizard| wizard.cancel.as_ref());
+        let running = self
+            .installation_cancel
+            .iter()
+            .chain(wizard)
+            .any(|cancel| !cancel.load(std::sync::atomic::Ordering::Relaxed));
+        if running {
+            self.push_notice("info", None, self.entry_text("closeWhileInstalling"), None, cx);
+        }
+        !running
+    }
     pub(crate) fn clear_installation_draft(&mut self, cx: &mut Context<Self>) {
-        self.installation_reserved = None;
+        self.installation_folder = Default::default();
         self.installation_proton.clear();
         self.game_name.update(cx, |i, cx| i.clear(cx));
         self.game_path.update(cx, |i, cx| i.clear(cx));
@@ -130,7 +116,6 @@ impl Shell {
             window.focus(&focus[0]);
             self.installation_guard.focus_requested = false;
         }
-        let busy = self.installation_guard.discarding;
         let cancel = button(
             cx,
             "installation-keep-editing",
@@ -249,7 +234,6 @@ impl Shell {
                                 .flex()
                                 .justify_end()
                                 .gap(px(8.))
-                                .when(busy, |d| d.opacity(0.5))
                                 .child(cancel)
                                 .child(confirm),
                         ),

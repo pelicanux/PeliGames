@@ -184,7 +184,7 @@ fn closing_with_choices_made_asks_first(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn adding_registers_the_file_in_the_reserved_folder(cx: &mut TestAppContext) {
+fn adding_registers_the_file_in_the_default_folder(cx: &mut TestAppContext) {
     let fixture = Fixture::new("add");
     let (view, cx) = fixture.open_file(cx);
     review(&fixture, &view, "installer-add", cx);
@@ -202,12 +202,12 @@ fn adding_registers_the_file_in_the_reserved_folder(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn leaving_releases_the_folder_that_was_only_reserved(cx: &mut TestAppContext) {
+fn no_folder_is_created_before_the_installation(cx: &mut TestAppContext) {
     let fixture = Fixture::new("release");
     let (view, cx) = fixture.open_file(cx);
     review(&fixture, &view, "installer-install", cx);
     let folder = fixture.home().join("Games/PeliGames/Fixture");
-    assert!(folder.is_dir());
+    assert!(!folder.exists());
     click("installer-close", cx);
     click("installer-question-accept", cx);
     assert!(!folder.exists());

@@ -25,42 +25,6 @@ impl Shell {
         })
         .detach();
     }
-    pub fn select_default_destination(&mut self, cx: &mut Context<Self>) {
-        if self.installation_busy {
-            return;
-        }
-        self.installation_busy = true;
-        let service = self.services.clone();
-        let home = self.isolated_home.clone();
-        let name = self.game_name.read(cx).content.to_string();
-        let old = self.installation_reserved.clone();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    service.validate_installation_name(&name)?;
-                    if let Some(path) = old {
-                        service.release_installation_destination(&path)?;
-                    }
-                    service.reserve_installation_destination(&home, &name)
-                })
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                s.installation_busy = false;
-                match result {
-                    Ok(path) => {
-                        s.game_directory.update(cx, |input, cx| {
-                            input.set_content(path.to_string_lossy().into_owned(), cx)
-                        });
-                        s.installation_reserved = Some(path);
-                    }
-                    Err(e) => s.message = Some(e),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
     pub fn installation_ready(&self, cx: &Context<Self>) -> bool {
         !self.installation_busy
             && !self.installation_panel_closing()

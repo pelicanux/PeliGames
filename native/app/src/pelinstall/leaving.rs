@@ -98,10 +98,7 @@ impl Assistant {
 
     pub(super) fn close(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.closing = true;
-        let folders = self.location.reset();
-        let released = self.release(folders, cx);
         cx.spawn_in(window, async move |_, cx| {
-            released.await;
             let _ = cx.update(|window, _| window.remove_window());
         })
         .detach();

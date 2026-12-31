@@ -13,6 +13,7 @@ pub mod steam;
 pub mod steam_installation;
 pub mod steam_shortcut;
 
+pub mod installation_destination;
 pub mod installation_paths;
 pub mod installation_records;
 pub mod installation_registry;

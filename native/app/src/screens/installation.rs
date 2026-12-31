@@ -187,10 +187,12 @@ impl Shell {
                 .bg(rgba(CARD))
                 .child(
                     control(cx, "default-install-directory")
+                        .debug_selector(|| "installation-default-folder".into())
                         .flex_1()
+                        .when(self.installation_folder.is_chosen(), |d| d.bg(palette(cx).line))
                         .text_size(px(12. * scale))
                         .child(self.entry_text("defaultLocation"))
-                        .on_click(cx.listener(|s, _, _, cx| s.select_default_destination(cx))),
+                        .on_click(cx.listener(|s, _, _, cx| s.choose_default_folder(cx))),
                 )
                 .child(
                     control(cx, "choose-install-directory")
@@ -202,6 +204,16 @@ impl Shell {
         } else {
             self.installation_path(true, cx)
         };
+        let waits_for_name = self.installation_folder.is_chosen() && name.trim().is_empty();
+        let locations = div().flex().flex_col().gap(px(6.)).child(locations).when(waits_for_name, |d| {
+            d.child(
+                div()
+                    .debug_selector(|| "installation-folder-hint".into())
+                    .text_size(px(11.5 * scale))
+                    .text_color(rgb(palette(cx).muted))
+                    .child(self.entry_text("defaultLocationHint")),
+            )
+        });
         let proton_hint = self.hints.register(
             "installation-proton-info".into(),
             self.entry_text("protonHint"),

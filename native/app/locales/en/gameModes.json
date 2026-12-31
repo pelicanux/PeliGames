@@ -20,6 +20,8 @@
   "gameName": "Game / program name",
   "genericName": "Game / Program",
   "installationLocation": "Installation location",
+  "defaultLocationHint": "The folder gets the name of the game and is only created at the end.",
+  "closeWhileInstalling": "An installation is in progress. Cancel it or wait for it to end before closing PeliGames.",
   "defaultLocation": "Default",
   "chooseLocation": "Choose",
   "installerRunning": "Running…",

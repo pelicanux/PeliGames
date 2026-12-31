@@ -187,7 +187,7 @@ impl Assistant {
         let Some(program) = self.target().map(|target| target.program.clone()) else {
             return;
         };
-        self.release_location(cx);
+        self.location.reset();
         self.set_name(program.name, cx);
         self.proton.value = program.proton;
         self.file = program.executable;
@@ -223,7 +223,7 @@ impl Assistant {
         let Some(target) = self.target().cloned() else {
             return;
         };
-        self.release_location(cx);
+        self.location.reset();
         self.set_name(copy_name(&target.program.name), cx);
         self.proton.value = target.program.proton;
         self.mode = Some(if target.installer.is_some() {
@@ -248,7 +248,7 @@ impl Assistant {
         self.mode = None;
         self.set_name(String::new(), cx);
         self.proton.value.clear();
-        self.release_location(cx);
+        self.location.reset();
         self.file = self
             .opened
             .as_ref()

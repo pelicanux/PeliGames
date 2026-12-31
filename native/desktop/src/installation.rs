@@ -3,7 +3,8 @@ mod artwork;
 pub use artwork::{DraftArtwork, GameSuggestion};
 use super::{DesktopServices, GameInfo, library::LibraryGame};
 use peligames_core::{
-    game_installation, installation_records as records, installation_registry as registry, paths,
+    game_installation, installation_paths, installation_records as records,
+    installation_registry as registry, paths,
 };
 pub use peligames_core::{
     game_installation::{
@@ -24,6 +25,9 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, atomic::AtomicBool},
 };
+
+/// Where the games go by default, in the home folder.
+pub(crate) const LIBRARY: &str = "Games/PeliGames";
 /// Preserve fields whose owning feature has not been ported; never erase them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -118,27 +122,14 @@ impl DesktopServices {
             paths,
         )
     }
-    pub fn validate_installation_name(&self, name: &str) -> Result<(), String> {
-        records::validate_available_name::<Settings, GameProfile, ProfileKind>(
-            &index(self.root()),
-            name,
-            None,
-        )
-    }
-
-    pub fn reserve_installation_destination(
-        &self,
-        home: &Path,
-        name: &str,
-    ) -> Result<PathBuf, String> {
-        peligames_core::installation_paths::reserve_directory(
-            &home.join("Games/PeliGames"),
-            &peligames_core::installation_paths::folder_name(name),
+    /// Where the game called `name` goes when no other folder is chosen. It is created only by
+    /// the installation.
+    pub fn default_installation_folder(&self, home: &Path, name: &str) -> Result<PathBuf, String> {
+        installation_paths::free_directory(
+            &home.join(LIBRARY),
+            &installation_paths::folder_name(name),
             false,
         )
-    }
-    pub fn release_installation_destination(&self, path: &Path) -> Result<bool, String> {
-        peligames_core::installation_paths::release_directory(path)
     }
     pub fn add_existing_game(
         &self,
@@ -179,7 +170,6 @@ impl DesktopServices {
             &index(self.root()),
             &self.execution_paths(home),
             request,
-            None,
             cancel,
         )
     }

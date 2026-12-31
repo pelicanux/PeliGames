@@ -1,6 +1,6 @@
 //! Read installation hints without executing shortcuts, registry commands or installers.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -334,7 +334,7 @@ fn resolve_hint(prefix: &Path, value: &str) -> Option<PathBuf> {
     if parts.iter().any(|p| *p == "..") {
         return None;
     }
-    let mut matches = std::collections::BTreeSet::new();
+    let mut matches = BTreeSet::new();
     // Restrict relocation to an application's directory under Program Files.
     if !parts
         .first()?
@@ -540,6 +540,18 @@ pub fn shortcut_files(prefix: &Path) -> Vec<Shortcut> {
         }
     }
     shortcut_files_in(&prefix.join("drive_c/ProgramData/Microsoft/Windows/Start Menu"), prefix, &mut found, 0, &mut visited);
+    found
+}
+/// The programs that Windows knows how to uninstall.
+pub fn uninstallers(prefix: &Path) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for file in ["system.reg", "user.reg"] {
+        let data = read(&prefix.join(file), 16 * 1024 * 1024).unwrap_or_default();
+        found.extend(String::from_utf8_lossy(&data).lines().filter_map(|line| {
+            let section = line.strip_prefix('[')?.split_once(']')?.0.to_ascii_lowercase();
+            section.contains("\\\\uninstall\\\\").then_some(section)
+        }));
+    }
     found
 }
 pub fn discover(prefix: &Path) -> BTreeMap<PathBuf, Target> {

@@ -20,6 +20,8 @@
   "gameName": "Nome",
   "genericName": "Jogo / Programa",
   "installationLocation": "Local de instalação",
+  "defaultLocationHint": "A pasta recebe o nome do jogo e só é criada ao concluir.",
+  "closeWhileInstalling": "Uma instalação está em andamento. Cancele ou espere terminar antes de fechar o PeliGames.",
   "defaultLocation": "Padrão",
   "chooseLocation": "Escolher",
   "installerRunning": "Em execução…",

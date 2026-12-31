@@ -10,7 +10,6 @@ use peligames_desktop::installation::{
 };
 use std::{
     collections::BTreeSet,
-    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -41,7 +40,6 @@ pub struct LauncherWizardState {
     pub runners: Vec<InstalledProton>,
     pub selected_proton: String,
     pub destination: Entity<TextInput>,
-    pub reserved_destination: Option<PathBuf>,
     pub selected_deps: BTreeSet<String>,
     pub runner_loading: bool,
     pub busy: bool,
@@ -90,7 +88,6 @@ impl Shell {
             runners: self.installation_runners.clone(),
             selected_proton: self.installation_proton.clone(),
             destination,
-            reserved_destination: None,
             selected_deps: BTreeSet::new(),
             runner_loading: true,
             busy: false,
@@ -111,40 +108,30 @@ impl Shell {
                 .background_executor()
                 .spawn(async move {
                     let runners = service.installation_runners(&home)?;
-                    let reserved = service
-                        .reserve_installation_destination(&home, &recipe_name)
-                        .ok();
-                    Ok::<_, String>((runners, reserved))
+                    let folder = service.default_installation_folder(&home, &recipe_name)?;
+                    Ok::<_, String>((runners, folder))
                 })
                 .await;
             let _ = this.update(cx, |s, cx| {
-                let mut reserved_to_set = None;
                 let Some(wizard) = s.launcher_wizard.as_mut() else {
                     return;
                 };
                 wizard.runner_loading = false;
                 match result {
-                    Ok((runners, reserved)) => {
+                    Ok((runners, folder)) => {
                         if wizard.selected_proton.is_empty()
                             && let Some(first) = runners.first()
                         {
                             wizard.selected_proton = first.path.clone();
                         }
                         wizard.runners = runners;
-                        if let Some(path) = reserved {
-                            wizard.reserved_destination = Some(path.clone());
-                            reserved_to_set = Some(path.to_string_lossy().into_owned());
-                        }
+                        wizard.destination.clone().update(cx, |input, cx| {
+                            if input.content.trim().is_empty() {
+                                input.set_content(folder.to_string_lossy().into_owned(), cx);
+                            }
+                        });
                     }
                     Err(err) => wizard.error = Some(err),
-                }
-                if let Some(dest) = reserved_to_set {
-                    let entity = wizard.destination.clone();
-                    entity.update(cx, |input, cx| {
-                        if input.content.trim().is_empty() {
-                            input.set_content(dest, cx);
-                        }
-                    });
                 }
                 cx.notify();
             });
@@ -156,11 +143,7 @@ impl Shell {
         if self.launcher_wizard.as_ref().is_some_and(|w| w.busy) {
             return;
         }
-        if let Some(wizard) = self.launcher_wizard.take()
-            && let Some(path) = wizard.reserved_destination
-        {
-            let _ = self.services.release_installation_destination(&path);
-        }
+        self.launcher_wizard = None;
         cx.notify();
     }
 
@@ -193,9 +176,6 @@ impl Shell {
                 let Some(wizard) = s.launcher_wizard.as_mut() else {
                     return;
                 };
-                if let Some(reserved) = wizard.reserved_destination.take() {
-                    let _ = s.services.release_installation_destination(&reserved);
-                }
                 let entity = wizard.destination.clone();
                 let next = chosen.to_string_lossy().into_owned();
                 entity.update(cx, |input, cx| input.set_content(next, cx));
@@ -226,7 +206,6 @@ impl Shell {
         wizard.cancel = Some(cancel.clone());
         wizard.error = None;
         wizard.completed = None;
-        wizard.reserved_destination = None;
 
         let request = LauncherInstallRequest {
             recipe_id: wizard.recipe.id.clone(),

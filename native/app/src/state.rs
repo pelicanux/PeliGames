@@ -58,7 +58,7 @@ pub struct Shell {
     pub installation_busy: bool,
     pub installation_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub installation_proton_open: bool,
-    pub installation_reserved: Option<PathBuf>,
+    pub(crate) installation_folder: crate::screens::installation_folder::State,
     pub game_entry_open: bool,
     pub game_entry_focus: FocusHandle,
     pub game_entry_material: crate::widgets::dialog::Material,
@@ -173,9 +173,13 @@ impl Shell {
             cx.observe(&query, |_, _, cx| cx.notify()),
             cx.observe(&game_name, |s, _, cx| {
                 s.refresh_installation_artwork(cx);
+                s.follow_game_name(cx);
                 cx.notify();
             }),
-            cx.observe(&game_directory, |_, _, cx| cx.notify()),
+            cx.observe(&game_directory, |s, _, cx| {
+                s.follow_game_name(cx);
+                cx.notify();
+            }),
         ];
         let nav_focus: std::collections::HashMap<_, _> = [
             Route::Library,
@@ -288,7 +292,7 @@ impl Shell {
             installation_busy: false,
             installation_cancel: None,
             installation_proton_open: false,
-            installation_reserved: None,
+            installation_folder: Default::default(),
             game_entry_open: false,
             game_entry_focus: cx.focus_handle(),
             game_entry_material: Default::default(),
@@ -591,13 +595,4 @@ fn matching_nav_game_index(
                     })
             })
         })
-}
-
-impl Drop for Shell {
-    fn drop(&mut self) {
-        if let Some(path) = self.installation_reserved.take() {
-            // Only this process's original, still-empty folder can be released.
-            let _ = self.services.release_installation_destination(&path);
-        }
-    }
 }

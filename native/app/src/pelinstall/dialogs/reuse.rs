@@ -63,13 +63,9 @@ impl Assistant {
             move |services, home| {
                 services
                     .recreate_destination(home, &removed, Path::new(&file))
-                    .map(|()| removed.directory)
             },
             |assistant, recreated, window, cx| match recreated {
-                Ok(directory) => {
-                    assistant.location.track(directory);
-                    assistant.accept_reuse(window, cx);
-                }
+                Ok(()) => assistant.accept_reuse(window, cx),
                 Err(error) => {
                     if let Some(Dialog::Reuse(reuse)) = assistant.dialogs.open.as_mut() {
                         reuse.busy = false;

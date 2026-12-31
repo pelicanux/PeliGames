@@ -35,15 +35,8 @@ impl Shell {
         cover: Option<(Arc<DraftArtwork>, String)>,
         cx: &mut Context<Self>,
     ) {
-        // The folder was reserved with the previous name.
-        let folder = self.game_directory.read(cx).content.to_string();
-        let reserved =
-            self.installation_reserved.as_ref().is_some_and(|path| path.as_os_str() == &*folder);
         self.look_up_artwork(title.into(), cover, cx);
         self.game_name.update(cx, |input, cx| input.set_content(title.into(), cx));
-        if reserved {
-            self.select_default_destination(cx);
-        }
     }
 
     fn look_up_artwork(

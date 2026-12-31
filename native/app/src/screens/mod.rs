@@ -16,6 +16,7 @@ mod install;
 pub(crate) mod installation;
 pub(crate) mod installation_artwork;
 mod installation_backend;
+pub(crate) mod installation_folder;
 pub(crate) mod installation_guard;
 pub(crate) mod interface;
 pub(crate) mod launcher_wizard;

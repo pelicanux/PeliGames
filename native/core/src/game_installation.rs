@@ -2,6 +2,7 @@
 //! recipes, and drag-and-drop executable inspection.
 use crate::{
     execution::ExecutionPaths,
+    installation_destination::Destination,
     installation_layout,
     installation_records::{
         self, InstallationRecord, InstalledEntry, destinations, write_json,
@@ -28,6 +29,8 @@ use walkdir::WalkDir;
 
 /// Hidden marker inside a launcher prefix so the library classifies it under `Launchers`.
 pub const LAUNCHER_MARKER: &str = ".peligames-launcher.json";
+const NOTHING_INSTALLED: &str =
+    "O instalador foi fechado sem instalar nada. Nenhum arquivo ficou na pasta escolhida.";
 pub const NO_EXECUTABLE: &str =
     "Nenhum executável instalado foi encontrado no prefixo após a instalação.";
 const HELPER_TOKENS: &[&str] = &[
@@ -693,7 +696,6 @@ pub fn run_installer_at<S, P, K>(
     index: &Path,
     paths: &ExecutionPaths,
     request: InstallationRequest,
-    launcher: Option<&LauncherRecipe>,
     cancel: &AtomicBool,
 ) -> Result<InstallationOutcome, String>
 where
@@ -712,60 +714,54 @@ where
         return Err("Informe uma pasta de destino absoluta.".into());
     }
     let proton = validate_proton(request.proton.trim())?;
-    if launcher.is_none() {
-        installation_records::validate_available_name::<S, P, K>(index, name, Some(&directory))?;
-    }
-    let owned_before = directory.exists()
-        && !crate::installation_paths::is_empty_reservation(&directory);
-    installation_layout::claim(&directory)?;
-    let prefix = installation_layout::prefix_for(&directory);
-    use std::os::unix::fs::MetadataExt;
-    let created_identity = fs::symlink_metadata(&directory)
-        .map(|m| (m.dev(), m.ino())).map_err(|e| e.to_string())?;
-    let log_path = directory.join("logs/installer.log");
-    // What the runner itself put in a new prefix, known only once the installer starts.
-    let mut runner_files = None;
-    let preparation = (|| -> Result<BTreeSet<PathBuf>, String> {
+    installation_records::validate_available_name::<S, P, K>(index, name, Some(&directory))?;
+    let mut destination = Destination::prepare(&directory)?;
+    let result = install_in::<S, P, K>(
+        index, paths, &mut destination, &directory, name, &executable, &proton,
+        request.cover_url, None, cancel,
+    );
+    destination.conclude(result)
+}
+
+/// Runs the installer in a folder that is already prepared.
+#[allow(clippy::too_many_arguments)]
+fn install_in<S, P, K>(
+    index: &Path,
+    paths: &ExecutionPaths,
+    destination: &mut Destination,
+    directory: &Path,
+    name: &str,
+    executable: &Path,
+    proton: &Path,
+    cover_url: Option<String>,
+    launcher: Option<&LauncherRecipe>,
+    cancel: &AtomicBool,
+) -> Result<InstallationOutcome, String>
+where
+    S: installation_records::Metadata + Default,
+    P: installation_records::Metadata,
+    K: installation_records::Metadata + Default,
+{
+    let prefix = installation_layout::prefix_for(directory);
     let logs = directory.join("logs");
+    let log_path = logs.join("installer.log");
     fs::create_dir_all(&prefix)
         .and_then(|_| fs::create_dir_all(&logs))
         .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
     // A new prefix is first created silently, so what Proton itself adds never looks like
     // the installed game.
     if !prefix_preparation::initialized(&prefix) {
-        prefix_preparation::update(paths, &proton, &prefix, &log_path, name, cancel)?;
+        prefix_preparation::update(paths, proton, &prefix, &log_path, name, cancel)?;
     }
-    let mut baseline = prefix_executables(&prefix);
-    if directory != prefix {
-        baseline.extend(prefix_executables(&directory));
-    }
-    runner_files = Some(baseline.clone());
+    let baseline = destination.installer_starts();
     let mut command =
-        build_install_command(paths, &proton, &executable, &prefix, &logs, name, cancel)?;
-    prefix_preparation::log_to(&mut command, &log_path, name, &proton, &prefix, &executable)?;
-    run_cancellable(command, &prefix, &executable, cancel)?;
+        build_install_command(paths, proton, executable, &prefix, &logs, name, cancel)?;
+    prefix_preparation::log_to(&mut command, &log_path, name, proton, &prefix, executable)?;
+    run_cancellable(command, &prefix, executable, cancel)?;
     check_cancelled(cancel)?;
-    Ok(baseline)
-    })();
-    let baseline = match preparation {
-        Ok(baseline) => baseline,
-        Err(error) => {
-            // Preserve the original cleanup policy, including wizard reservations:
-            // only our unchanged new prefix, with no installed executable.
-            let unchanged = fs::symlink_metadata(&directory).is_ok_and(|m| {
-                m.is_dir() && !m.file_type().is_symlink()
-                    && (m.dev(), m.ino()) == created_identity
-            });
-            let nothing_installed = runner_files
-                .is_none_or(|files| prefix_executables(&prefix).is_subset(&files));
-            if !owned_before && unchanged && installation_layout::owned(&directory)
-                && nothing_installed
-            {
-                let _ = fs::remove_dir_all(&directory);
-            }
-            return Err(error);
-        }
-    };
+    if destination.unused() {
+        return Err(NOTHING_INSTALLED.into());
+    }
     let program = match launcher {
         Some(recipe) => Some((
             recipe,
@@ -785,7 +781,7 @@ where
             directory: directory.to_string_lossy().into_owned(),
             executable: executable.to_string_lossy().into_owned(),
             proton: proton.to_string_lossy().into_owned(),
-            cover_url: request.cover_url.clone(),
+            cover_url,
         },
         &baseline,
         program.as_ref().map(|(recipe, path)| (*recipe, path.as_path())),
@@ -892,24 +888,19 @@ where
         }
     };
     check_cancelled(cancel)?;
-    installation_layout::claim(&directory)?;
-    let prefix = installation_layout::prefix_for(&directory);
-    fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
-    installer.record(&directory, &recipe.id, &request.proton)?;
-    apply_winetricks_dependencies(&prefix, &proton, &request.dependencies, cancel)?;
-    run_installer_at::<S, P, K>(
-        index,
-        paths,
-        InstallationRequest {
-            name: recipe.name.clone(),
-            directory: directory.to_string_lossy().into_owned(),
-            executable: installer.path.to_string_lossy().into_owned(),
-            proton: proton.to_string_lossy().into_owned(),
-            cover_url: None,
-        },
-        Some(&recipe),
-        cancel,
-    )
+    let mut destination = Destination::prepare(&directory)?;
+    let result = (|| {
+        let prefix = installation_layout::prefix_for(&directory);
+        fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
+        installer.record(&directory, &recipe.id, &request.proton)?;
+        apply_winetricks_dependencies(&prefix, &proton, &request.dependencies, cancel)?;
+        let executable = validate_executable(&installer.path.to_string_lossy())?;
+        install_in::<S, P, K>(
+            index, paths, &mut destination, &directory, &recipe.name, &executable, &proton,
+            None, Some(&recipe), cancel,
+        )
+    })();
+    destination.conclude(result)
 }
 
 #[cfg(test)]
@@ -1006,7 +997,6 @@ printf 'installed\n'
                 proton: runner.to_string_lossy().into_owned(),
                 cover_url: None,
             },
-            None,
             &cancel,
         )
         .unwrap();
@@ -1068,7 +1058,6 @@ printf 'installed\n'
                 proton: runner.to_string_lossy().into_owned(),
                 cover_url: None,
             },
-            None,
             &cancel,
         )
         .unwrap_err();
@@ -1100,7 +1089,7 @@ printf 'installed\n'
     }
 
     #[test]
-    fn failed_preparation_removes_a_reserved_prefix_but_preserves_an_existing_folder() {
+    fn failed_preparation_removes_a_new_prefix_but_preserves_an_existing_folder() {
         let root = std::env::temp_dir().join(format!("peligames-preparation-cleanup-{}", uuid::Uuid::new_v4()));
         let home = root.join("home");
         let config = root.join("config/PeliGames");
@@ -1110,10 +1099,10 @@ printf 'installed\n'
         make_executable(&runner.join("bin/wine"), "#!/peligames-missing-interpreter\n");
         make_executable(&runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n");
         fs::write(&installer, b"MZfixture").unwrap();
-        let reserved = crate::installation_paths::reserve_directory(&root.join("games"), "Reserved", false).unwrap();
+        let created = root.join("games/New");
         let existing = root.join("Existing");
         fs::create_dir(&existing).unwrap();
-        for destination in [&reserved, &existing] {
+        for destination in [&created, &existing] {
             let result = run_installer_at::<AdvancedSettings, GameProfile, ProfileKind>(
                 &crate::paths::layout::join(&config, "installed-destinations.json"),
                 &ExecutionPaths::at(&config, &home),
@@ -1121,12 +1110,26 @@ printf 'installed\n'
                     name: "Fixture".into(), directory: destination.to_string_lossy().into_owned(),
                     executable: installer.to_string_lossy().into_owned(),
                     proton: runner.to_string_lossy().into_owned(), cover_url: None,
-                }, None, &AtomicBool::new(false),
+                }, &AtomicBool::new(false),
             );
             assert!(result.is_err());
         }
-        assert!(!reserved.exists());
+        assert!(!created.exists());
         assert!(existing.is_dir());
+
+        // The installer was closed before it installed anything.
+        make_executable(&runner.join("bin/wine"), "#!/bin/sh\nmkdir -p \"$WINEPREFIX/drive_c\"\n");
+        let error = run_installer_at::<AdvancedSettings, GameProfile, ProfileKind>(
+            &crate::paths::layout::join(&config, "installed-destinations.json"),
+            &ExecutionPaths::at(&config, &home),
+            InstallationRequest {
+                name: "Fixture".into(), directory: created.to_string_lossy().into_owned(),
+                executable: installer.to_string_lossy().into_owned(),
+                proton: runner.to_string_lossy().into_owned(), cover_url: None,
+            }, &AtomicBool::new(false),
+        ).unwrap_err();
+        assert_eq!(error, NOTHING_INSTALLED);
+        assert!(!created.exists());
         let _ = fs::remove_dir_all(root);
     }
 

@@ -99,6 +99,10 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
                 } = launcher;
                 let mut shell = Shell::new(services, profile.home, window, cx);
                 shell.library_sources = profile.library_sources;
+                let closing = cx.weak_entity();
+                window.on_window_should_close(cx, move |_, cx| {
+                    closing.update(cx, |shell, cx| shell.may_close(cx)).unwrap_or(true)
+                });
                 shell.ensure_execution_poller(cx);
                 shell.preload_addon_overview(cx);
                 shell._subscriptions.push(cx.observe_window_activation(

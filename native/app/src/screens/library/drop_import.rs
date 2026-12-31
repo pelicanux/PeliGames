@@ -148,7 +148,7 @@ impl Shell {
         self.game_path
             .update(cx, |input, cx| input.set_content(candidate.path, cx));
         self.refresh_installation_runners(cx);
-        self.select_default_destination(cx);
+        self.choose_default_folder(cx);
         cx.notify();
     }
 

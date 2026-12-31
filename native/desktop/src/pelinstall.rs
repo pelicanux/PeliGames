@@ -4,7 +4,7 @@ mod shortcuts;
 
 use crate::{
     DesktopServices,
-    installation::{DraftArtwork, Entry, GameProfile, ProfileKind, Record, Settings, index},
+    installation::{DraftArtwork, Entry, GameProfile, LIBRARY, ProfileKind, Record, Settings, index},
 };
 use peligames_core::{
     executable_icon, installation_paths, installation_records as records,
@@ -193,13 +193,13 @@ impl DesktopServices {
         Ok(peligames_core::config::read_launcher_config_at(self.root())?.preferred_proton_family)
     }
 
-    /// Reserves the default folder of a game. A folder whose game left the library is offered
+    /// The default folder of a game, not created yet. A folder whose game left the library is offered
     /// again, for `removed_destination` to explain.
-    pub fn reserve_game_folder(&self, home: &Path, name: &str) -> Result<PathBuf, String> {
-        let root = home.join("Games/PeliGames");
+    pub fn default_game_folder(&self, home: &Path, name: &str) -> Result<PathBuf, String> {
+        let root = home.join(LIBRARY);
         let folder = game_folder_name(name);
         let reusable = self.removed_destination(&root.join(&folder))?.is_some();
-        installation_paths::reserve_directory(&root, &folder, reusable)
+        installation_paths::free_directory(&root, &folder, reusable)
     }
 
     pub fn removed_destination(

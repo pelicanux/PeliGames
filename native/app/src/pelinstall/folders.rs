@@ -1,35 +1,16 @@
-//! Choices of files and folders, and the folders reserved for this window.
-use super::{
-    Assistant, Mode, Step,
-    location::{Place, Release},
-};
+//! Choices of files and folders.
+use super::{Assistant, Mode, Step, location::Place};
 use crate::widgets::{file_filter, input::TextInput};
 use gpui::*;
 use peligames_desktop::pelinstall::validate_file;
 use std::path::PathBuf;
 
 impl Assistant {
-    pub(super) fn release(&self, folders: Release, cx: &App) -> Task<()> {
-        let services = self.services.clone();
-        cx.background_executor().spawn(async move {
-            for folder in folders {
-                if let Err(error) = services.release_installation_destination(&folder) {
-                    eprintln!("Pasta reservada: {error}");
-                }
-            }
-        })
-    }
-
-    pub(super) fn release_location(&mut self, cx: &mut Context<Self>) {
-        let folders = self.location.reset();
-        self.release(folders, cx).detach();
-    }
-
     pub(super) fn choose_default_folder(&mut self, window: &Window, cx: &mut Context<Self>) {
         let name = self.name(cx);
-        let reserved = self.location.place() == Some(Place::Default)
+        let chosen = self.location.place() == Some(Place::Default)
             && self.location.directory(&name).is_some();
-        if reserved {
+        if chosen {
             return;
         }
         self.error = None;
@@ -38,11 +19,10 @@ impl Assistant {
         self.run(
             window,
             cx,
-            move |services, home| services.reserve_game_folder(home, &folder),
-            move |assistant, reserved, _, cx| match reserved {
+            move |services, home| services.default_game_folder(home, &folder),
+            move |assistant, found, _, cx| match found {
                 Ok(path) => {
-                    let released = assistant.location.finish_default(revision, &name, path);
-                    assistant.release(released, cx).detach();
+                    assistant.location.finish_default(revision, &name, path);
                     assistant.show_directory(cx);
                 }
                 Err(error) => assistant.error = Some(error),
@@ -62,8 +42,7 @@ impl Assistant {
         let typed = input.read(cx).content.to_string();
         let current = self.location.directory(&self.name(cx));
         if self.step == Step::Location && current.is_some_and(|current| current != typed) {
-            let released = self.location.choose(typed);
-            self.release(released, cx).detach();
+            self.location.choose(typed);
         }
         cx.notify();
     }
@@ -83,10 +62,7 @@ impl Assistant {
             "/mnt".into(),
         );
         self.receive_path(picked, window, cx, |assistant, folder, _, cx| {
-            let released = assistant
-                .location
-                .choose(folder.to_string_lossy().into_owned());
-            assistant.release(released, cx).detach();
+            assistant.location.choose(folder.to_string_lossy().into_owned());
             assistant.show_directory(cx);
         });
     }

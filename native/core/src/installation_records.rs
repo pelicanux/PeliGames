@@ -247,12 +247,24 @@ pub fn add_at<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
         }
     }
     validate_available_name::<A, P, K>(index, name, None)?;
-    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    let destination = crate::installation_destination::Destination::prepare(&directory)?;
+    destination.conclude(add_in(index, &directory, name, &executable, &proton, request.cover_url, existing))
+}
+
+/// Registers the program in a folder that is already prepared.
+fn add_in<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
+    index: &Path,
+    directory: &Path,
+    name: &str,
+    executable: &Path,
+    proton: &Path,
+    cover_url: Option<String>,
+    existing: Option<InstallationRecord<A, P, K>>,
+) -> Result<InstalledEntry<A, P>, String> {
     let directory = directory.canonicalize().map_err(|e| e.to_string())?;
     if directory.parent().is_none() {
         return Err("Escolha uma pasta dedicada ao jogo.".into());
     }
-    crate::installation_layout::claim(&directory)?;
     let prefix = crate::installation_layout::prefix_for(&directory);
     if fs::symlink_metadata(&prefix).is_ok_and(|m| m.file_type().is_symlink() || !m.is_dir()) {
         return Err("O prefixo deve ser uma pasta real dentro do destino.".into());
@@ -275,7 +287,7 @@ pub fn add_at<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
         executable: executable.to_string_lossy().into_owned(),
         prefix: prefix.to_string_lossy().into_owned(),
         proton: proton.to_string_lossy().into_owned(),
-        cover_url: request.cover_url,
+        cover_url,
         launcher: "PeliGames".into(),
     };
     let mut record = existing.unwrap_or_else(|| InstallationRecord {

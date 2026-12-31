@@ -2,7 +2,6 @@
 //! after an explicit confirmation of exactly what was shown.
 use crate::{
     game_profiles::GameProfile,
-    installation_paths::track_created_directory,
     installation_records::{InstallationRecord, Metadata, destinations, with_library_lock},
     installation_registry,
     prefix_processes::{lock_prefix, prefix_in_use},
@@ -150,10 +149,7 @@ pub fn recreate_at<A: Metadata + Default, K: Metadata + Default>(
         }
         fs::remove_dir_all(&directory)
             .map_err(|e| format!("Não foi possível apagar o prefixo: {e}"))?;
-        fs::create_dir(&directory).map_err(|e| {
-            format!("O prefixo foi removido, mas não foi possível recriar a pasta: {e}")
-        })?;
-        track_created_directory(&directory)
+        Ok(())
     })
 }
 
@@ -251,8 +247,7 @@ mod tests {
         assert!(save.is_file());
 
         recreate(&removed.token, &installer).unwrap();
-        assert!(fs::read_dir(&directory).unwrap().next().is_none());
-        assert!(crate::installation_paths::is_empty_reservation(&directory));
+        assert!(!directory.exists());
         assert!(installer.is_file() && other.join("installation.json").is_file());
         fs::remove_dir_all(root).unwrap();
     }

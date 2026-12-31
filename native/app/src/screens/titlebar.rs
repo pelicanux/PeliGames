@@ -219,7 +219,8 @@ fn chrome(
                 match id {
                     "minimize" => w.minimize_window(),
                     "maximize" => w.zoom_window(),
-                    "close" => w.remove_window(),
+                    "close" if s.may_close(cx) => w.remove_window(),
+                    "close" => {}
                     FULL_SCREEN => s.toggle_full_screen(w, cx),
                     _ => s.activate_chrome(id, w, cx),
                 }
@@ -234,7 +235,7 @@ fn chrome(
             match id {
                 "minimize" => window.minimize_window(),
                 "maximize" => window.zoom_window(),
-                "close" => window.remove_window(),
+                "close" if s.may_close(cx) => window.remove_window(),
                 FULL_SCREEN => s.toggle_full_screen(window, cx),
                 "update" | "credits" | "quick-settings" | "notifications" => {
                     s.activate_chrome(id, window, cx)

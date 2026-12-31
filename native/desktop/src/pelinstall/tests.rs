@@ -69,7 +69,7 @@ fn an_installed_file_is_recognized_by_its_programs_and_by_its_installer() {
     let fixture = Fixture::new();
     let directory = fixture
         .services
-        .reserve_game_folder(&fixture.home, "Fixture")
+        .default_game_folder(&fixture.home, "Fixture")
         .unwrap();
     assert_eq!(directory, fixture.home.join("Games/PeliGames/Fixture"));
     let outcome = fixture
@@ -98,13 +98,13 @@ fn an_installer_without_programs_is_registered_for_its_folder_to_be_reused() {
     let fixture = Fixture::new();
     let services = &fixture.services;
     let directory = services
-        .reserve_game_folder(&fixture.home, "Fixture")
+        .default_game_folder(&fixture.home, "Fixture")
         .unwrap();
     let outcome = fixture
         .install(fixture.request(
             "Fixture",
             directory.clone(),
-            "mkdir -p \"$WINEPREFIX/drive_c\"",
+            "[ \"$1\" = wineboot ] && exit 0\nprintf '[Software\\\\\\\\Uninstall\\\\\\\\Fixture] 1\n' > \"$WINEPREFIX/system.reg\"",
         ))
         .unwrap();
     assert!(outcome.programs.is_empty());
@@ -113,7 +113,7 @@ fn an_installer_without_programs_is_registered_for_its_folder_to_be_reused() {
     // The same name offers that folder again instead of a second one.
     assert_eq!(
         services
-            .reserve_game_folder(&fixture.home, "Fixture")
+            .default_game_folder(&fixture.home, "Fixture")
             .unwrap(),
         directory
     );
@@ -122,7 +122,7 @@ fn an_installer_without_programs_is_registered_for_its_folder_to_be_reused() {
     services
         .recreate_destination(&fixture.home, &removed, &fixture.file("setup.exe"))
         .unwrap();
-    assert!(fs::read_dir(&directory).unwrap().next().is_none());
+    assert!(!directory.exists());
     assert_eq!(services.removed_destination(&directory).unwrap(), None);
     // Nor does it hold the name of the game that is no longer in the library.
     fixture
@@ -139,7 +139,7 @@ fn a_cancelled_installation_leaves_the_library_and_the_folder_as_they_were() {
     let fixture = Fixture::new();
     let directory = fixture
         .services
-        .reserve_game_folder(&fixture.home, "Fixture")
+        .default_game_folder(&fixture.home, "Fixture")
         .unwrap();
     let started = fixture.file("started");
     let script = format!(

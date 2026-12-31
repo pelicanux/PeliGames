@@ -62,7 +62,7 @@ fn only_one_of_the_virtual_and_the_real_controller_counts() {
 #[cfg(feature = "gamepad")]
 #[test]
 fn the_buttons_follow_their_position() {
-    use super::{Button::{North, Start}, reader::translate_button};
+    use super::{Button::{LeftShoulder, North, Start}, reader::translate_button};
     use gilrs::Button as B;
     let action = |button, crossed| match translate_button(button, 7, true, crossed).as_slice() {
         [Input::Button { action, .. }] => *action,
@@ -73,7 +73,8 @@ fn the_buttons_follow_their_position() {
     }
     assert_eq!(action(B::North, false), Some(North));
     assert_eq!((action(B::West, true), action(B::North, true)), (Some(North), None));
-    assert_eq!(action(B::LeftTrigger, false), None, "held, but without an action");
+    assert_eq!(action(B::LeftTrigger, false), Some(LeftShoulder));
+    assert_eq!(action(B::LeftTrigger2, false), None, "held, but without an action");
     assert_eq!(translate_button(B::Mode, 7, true, false), []);
 }
 
