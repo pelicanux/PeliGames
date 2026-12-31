@@ -148,44 +148,11 @@ fn chrome(
                     ),
             )
         })
-        .when_some(download, |d, progress| {
-            // .launcher-download-ring and .launcher-download-speed.
-            d.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .debug_selector(|| "launcher-download-ring".into())
-                            .child(progress_ring::progress_ring(
-                                progress.percent,
-                                28.,
-                                rgb(colors.text),
-                            )),
-                    ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(-16.))
-                    .right(px(-16.))
-                    .bottom(px(-7.))
-                    .flex()
-                    .justify_center()
-                    .text_size(px(8.))
-                    .line_height(px(10.))
-                    .text_color(rgb(colors.text))
-                    .whitespace_nowrap()
-                    .child(crate::screens::chrome::updates::speed(
-                        progress.bytes_per_second,
-                        &shell.preferences.language,
-                    )),
-            )
+        .map(|d| match download {
+            // The speed is beside the ring, so the tag gets wider for it.
+            Some(_) => d.px(px(5.)).gap(px(5.)),
+            None => d.w(px(if control { 28. } else { 34. })),
         })
-        .w(px(if control { 28. } else { 34. }))
         .h(px(if control { 26. } else { 30. }))
         .rounded(px(if control { 8. } else { 10. }))
         .flex()
@@ -249,15 +216,46 @@ fn chrome(
             None => button,
         })
         .text_color(ink)
-        .child(
-            crate::widgets::icons::icon_colored(drawing, ink).size(px(if control {
-                14.
-            } else {
-                16.
-            })),
-        )
+        .map(|d| match download {
+            Some(progress) => {
+                let speed = crate::screens::chrome::updates::speed(
+                    progress.bytes_per_second,
+                    &shell.preferences.language,
+                );
+                d.children(download_progress(drawing, progress.percent, speed, cx))
+            }
+            None => {
+                let size = px(if control { 14. } else { 16. });
+                d.child(icons::icon_colored(drawing, ink).size(size))
+            }
+        })
         .into_any_element()
 }
+
+/// The ring that fills around the icon, and the speed.
+fn download_progress(drawing: &str, percent: u64, speed: String, cx: &App) -> [Div; 2] {
+    let ink = rgb(palette(cx).text);
+    let ring = div()
+        .debug_selector(|| "launcher-download-ring".into())
+        .relative()
+        .flex_shrink_0()
+        .size(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(div().absolute().inset_0().child(progress_ring::progress_ring(percent, 26., ink)))
+        .child(icons::icon_colored(drawing, ink).size(px(12.)));
+    let speed = div()
+        .debug_selector(|| "launcher-download-speed".into())
+        // Room for the longest one, so that the tag does not move with each number.
+        .min_w(px(60.))
+        .text_size(px(11.))
+        .text_color(ink)
+        .whitespace_nowrap()
+        .child(speed);
+    [ring, speed]
+}
+
 const BRAND: &str = "titlebar-brand";
 
 fn brand_glow(colors: theme::Palette, text_size: f32, amount: f32) -> impl IntoElement {

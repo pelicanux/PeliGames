@@ -256,7 +256,11 @@ fn a_running_operation_holds_the_dialog_and_only_the_download_can_be_cancelled(
         total: 100,
     }));
     assert!(f.cx.debug_bounds("launcher-update-progress").is_some());
-    assert!(f.cx.debug_bounds("launcher-download-ring").is_some());
+    let tag = f.cx.debug_bounds("titlebar-tag").unwrap();
+    for part in ["launcher-download-ring", "launcher-download-speed"] {
+        let part = f.cx.debug_bounds(part).unwrap();
+        assert!(tag.contains(&part.origin) && tag.contains(&part.bottom_right()));
+    }
     assert_eq!(
         f.buttons(),
         [
