@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     scene_bridge::{CoverSurface, paint_cover_scene},
-    screens::library::{artwork, running::{running_frame, running_glow}, status_badge},
+    screens::library::{artwork, in_the_middle, running::{running_frame, running_glow}, status_badge},
     state::Shell,
     widgets::{cover_frame::CoverFrame, focus_nav::Target, icons::icon_colored, palette},
 };
@@ -56,18 +56,20 @@ impl FullScreen {
                 .or_else(|| artwork::generic_cover(&game.info.name, radius))
         };
         let status = s.game_status(game.id());
+        let lifted = (!recent).then(|| s.scene.frame(index, CoverSurface::FullScreen)).flatten();
+        let zoom = lifted.as_ref().map_or(1., |(_, pose)| pose.scale);
         Card {
             focused: !self.covered() && self.library.nav.is(&target.id),
             name: game.info.name.clone(),
             caption: s.status_caption(game.id()).unwrap_or_else(|| s.library_played(game)),
             art,
-            lifted: (!recent).then(|| s.scene.frame(index, CoverSurface::FullScreen)).flatten(),
+            lifted,
             favorite: game.favorite,
             running: status == Some("running"),
             badge: status.map(|key| {
                 let label = s.i18n.section("gameExecution", key);
                 // The badge is drawn with a text of 10 px.
-                status_badge(key, label, metrics.of(SMALL / 10.), cx)
+                status_badge(key, label, metrics.of(SMALL / 10. * zoom), cx)
             }),
             held: s.card_hold_overlay(
                 game,
@@ -174,15 +176,7 @@ impl FullScreen {
             .when(card.running && frame.is_none(), |d| {
                 d.child(running_frame(radius, metrics.scale, cx))
             })
-            .children(card.badge.map(|badge| {
-                div()
-                    .absolute()
-                    .top(metrics.px(8.))
-                    .left(metrics.px(8.))
-                    .right(metrics.px(44.))
-                    .flex()
-                    .child(badge)
-            }));
+            .children(card.badge.map(in_the_middle));
         let (scale, x, y) = card.shake;
         let picture = div()
             .relative()

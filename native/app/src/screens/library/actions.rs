@@ -34,6 +34,11 @@ pub(crate) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Di
         .child(div().min_w_0().truncate().child(label))
 }
 
+/// The badge in the middle of a cover: the point that a tilted cover turns around.
+pub(crate) fn in_the_middle(badge: Div) -> Div {
+    div().absolute().inset_0().px(px(6.)).flex().items_center().justify_center().child(badge)
+}
+
 /// The ink that is read over `color`.
 fn on(color: Hsla) -> Hsla {
     let color = Rgba::from(color);

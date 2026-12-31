@@ -20,15 +20,11 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let games = self.running_games();
-        let first = games.first()?;
+        let summary = self.running_summary()?;
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
-        let name = self.games[first.index].info.name.clone();
-        let progress = match games.len() {
-            1 => first.progress(&self.i18n),
-            several => format!("+{}", several - 1),
-        };
+        let still = self.preferences.reduce_motion;
+        let names = marquee::marquee(summary.names, self.motion_time(), still);
         let anchor = self.hints.register(BUTTON.into(), String::new());
         let width = (f32::from(window.viewport_size().width) * 0.17).clamp(130., 230.);
         let button = div()
@@ -54,8 +50,10 @@ impl Shell {
             .text_size(px(11.52))
             .text_color(rgb(colors.text))
             .child(dot(accent))
-            .child(div().flex_1().min_w_0().truncate().child(name))
-            .child(div().flex_shrink_0().text_color(accent).child(progress))
+            .child(names.flex_1())
+            .children(
+                summary.progress.map(|it| div().flex_shrink_0().text_color(accent).child(it)),
+            )
             .on_hover(cx.listener(|s, over, _, cx| s.point_at_running(*over, cx)))
             .on_click(cx.listener(|s, _, w, cx| s.pin_running(w, cx)))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {

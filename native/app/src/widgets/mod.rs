@@ -33,6 +33,7 @@ pub mod progress_ring;
 pub mod scrollbar;
 pub mod selection;
 pub mod proton_picker;
+pub mod marquee;
 pub mod member_card;
 pub mod sleeper;
 pub mod supporter_badge;

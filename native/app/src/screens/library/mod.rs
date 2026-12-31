@@ -29,7 +29,7 @@ pub(crate) mod turned_cover;
 pub(crate) mod running;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;
-pub(crate) use actions::status_badge;
+pub(crate) use actions::{in_the_middle, status_badge};
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;

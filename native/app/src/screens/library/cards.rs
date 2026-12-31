@@ -411,22 +411,22 @@ impl Shell {
             cover = cover.children(mods);
         }
         if let Some(key) = status.filter(|_| !is_away) {
-            let badge = super::actions::status_badge(
-                key,
-                self.i18n.section("gameExecution", key),
-                scale,
-                cx,
-            );
-            cover = cover.child(
+            // It grows with the cover that is lifted.
+            let zoom = if has_3d { pose.scale } else { 1. };
+            let label = self.i18n.section("gameExecution", key);
+            let badge = status_badge(key, label, scale * zoom, cx);
+            cover = cover.child(if list {
                 div()
                     .absolute()
                     .left(px(7. * scale))
-                    .right(px(if list { 7. } else { 46. } * scale))
+                    .right(px(7. * scale))
+                    .bottom(px(5. * scale))
                     .flex()
-                    .when(list, |d| d.bottom(px(5. * scale)).justify_center())
-                    .when(!list, |d| d.top(px(7. * scale)).justify_end())
-                    .child(badge),
-            );
+                    .justify_center()
+                    .child(badge)
+            } else {
+                in_the_middle(badge)
+            });
         }
         if status == Some("running") && !has_3d && !is_away {
             cover = cover.child(running::running_frame(px(outer_radius), scale, cx));
@@ -595,7 +595,6 @@ impl Shell {
         let scale = self.preferences.scale;
         let status = self.game_status(game.id());
         let active = status.is_some();
-        let status_label = status.map(|key| self.i18n.section("gameExecution", key));
         let focus = &self.library_runtime.focus[&(model::identity(&game), true)].handle;
         let hovered = self.library_runtime.recent_hovered == Some(index)
             || (self.keyboard_navigation && focus.contains_focused(window, cx));
@@ -665,15 +664,9 @@ impl Shell {
                         linear_color_stop(rgba(0x000000d9), 1.),
                     )),
             )
-            .children(status.zip(status_label.as_ref()).map(|(key, label)| {
-                div()
-                    .absolute()
-                    .top(px(7. * scale))
-                    .left(px(7. * scale))
-                    .right(px(7. * scale))
-                    .flex()
-                    .justify_center()
-                    .child(super::actions::status_badge(key, label.clone(), scale, cx))
+            .children(status.map(|key| {
+                let label = self.i18n.section("gameExecution", key);
+                in_the_middle(status_badge(key, label, scale, cx))
             }))
             .when(
                 (!hovered && ease < 0.05 && !active) || !game.is_launchable(),

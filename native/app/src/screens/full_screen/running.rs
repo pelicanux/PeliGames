@@ -10,6 +10,7 @@ use crate::{
     screens::library::model,
     widgets::{
         focus_nav::{Target, ring},
+        marquee::marquee,
         palette,
     },
 };
@@ -38,13 +39,8 @@ impl FullScreen {
     ) -> Option<Stateful<Div>> {
         let shell = self.shell.upgrade()?;
         let s = shell.read(cx);
-        let games = s.running_games();
-        let first = games.first()?;
-        let name = s.games[first.index].info.name.clone();
-        let progress = match games.len() {
-            1 => first.progress(&s.i18n),
-            several => format!("+{}", several - 1),
-        };
+        let summary = s.running_summary()?;
+        let names = marquee(summary.names, s.motion_time(), s.preferences.reduce_motion);
         let accent = Hsla::from(rgb(palette(cx).accent));
         let focused = !self.covered() && !self.visiting && self.library.nav.is(RUNNING);
         Some(
@@ -65,8 +61,10 @@ impl FullScreen {
                 .cursor_pointer()
                 .text_size(metrics.px(SMALL + 1.))
                 .child(div().flex_shrink_0().size(metrics.px(8.)).rounded_full().bg(accent))
-                .child(div().min_w_0().truncate().child(name))
-                .child(div().flex_shrink_0().text_color(accent).child(progress))
+                .child(names)
+                .children(
+                    summary.progress.map(|it| div().flex_shrink_0().text_color(accent).child(it)),
+                )
                 .when(focused, |d| {
                     let ring = ring(metrics.of(RADIUS / 2.), metrics.scale, cx);
                     d.child(ring.debug_selector(|| "full-screen-ring".into()))

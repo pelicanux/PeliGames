@@ -75,6 +75,30 @@ impl Shell {
     }
 }
 
+/// What the indicators say: the names, that go round, and what stays beside them.
+pub(crate) struct Summary {
+    pub names: String,
+    pub progress: Option<String>,
+}
+
+impl Shell {
+    /// `None` without an open game.
+    pub(crate) fn running_summary(&self) -> Option<Summary> {
+        let games = self.running_games();
+        let name = |game: &RunningGame| self.games[game.index].info.name.clone();
+        Some(match games.as_slice() {
+            [] => return None,
+            [game] => Summary { names: name(game), progress: Some(game.progress(&self.i18n)) },
+            several => {
+                let each = several.iter().map(|game| {
+                    format!("{} {}", self.i18n.section("gameExecution", game.status), name(game))
+                });
+                Summary { names: each.collect::<Vec<_>>().join("   /   "), progress: None }
+            }
+        })
+    }
+}
+
 /// The line around the picture of a game that is open.
 pub(crate) fn running_frame(radius: impl Into<Corners<Pixels>>, scale: f32, cx: &App) -> Div {
     let radius = radius.into();
