@@ -19,16 +19,52 @@ pub(crate) struct State {
     /// The game whose button was pressed, until its add-on answers.
     working: Option<String>,
     watch_until: Option<Instant>,
+    /// What was asked for, until the add-on says that it happened.
+    asked: Option<Asked>,
+    /// When each game that is open was first seen so.
+    since: HashMap<String, Instant>,
     reader: Option<Task<()>>,
 }
 
+struct Asked {
+    game: String,
+    stop: bool,
+}
+
 impl State {
+    /// What the game is doing, as a text of `gameExecution`, when an add-on has it open.
+    pub(super) fn status(&self, game: &str) -> Option<&'static str> {
+        let running = self.offers.get(game).is_some_and(|offer| offer.action.running);
+        let asked = self.asked.as_ref().filter(|asked| {
+            let waiting = self.watch_until.is_some_and(|end| Instant::now() < end);
+            asked.game == game && (self.working.is_some() || waiting)
+        });
+        match (running, asked.map(|asked| asked.stop)) {
+            (true, Some(true)) => Some("stopping"),
+            (true, _) => Some("running"),
+            (false, Some(false)) => Some("loading"),
+            (false, _) => None,
+        }
+    }
+
+    pub(super) fn elapsed(&self, game: &str) -> Option<Duration> {
+        (self.status(game) == Some("running")).then(|| self.since.get(game))?.map(Instant::elapsed)
+    }
+
     fn receive(&mut self, offers: HashMap<String, Offer>) -> bool {
         let changed = offers.len() != self.offers.len()
             || offers.iter().any(|(id, offer)| {
                 self.offers.get(id).is_none_or(|known| known.action != offer.action)
             });
         self.offers = offers;
+        let running = |game: &str| self.offers.get(game).is_some_and(|it| it.action.running);
+        self.since.retain(|game, _| running(game));
+        for (game, _) in self.offers.iter().filter(|(_, offer)| offer.action.running) {
+            self.since.entry(game.clone()).or_insert_with(Instant::now);
+        }
+        if self.asked.as_ref().is_some_and(|asked| running(&asked.game) != asked.stop) {
+            self.asked = None;
+        }
         changed
     }
 
@@ -56,12 +92,13 @@ impl Button {
 impl Shell {
     /// `None` when no add-on has mods turned on for the game.
     pub(crate) fn cover_mods(&self, game: &LibraryGame) -> Option<Button> {
-        if !self.preferences.interface.cover_mods {
-            return None;
-        }
+        self.preferences.interface.cover_mods.then(|| self.mods_button(game))?
+    }
+
+    fn mods_button(&self, game: &LibraryGame) -> Option<Button> {
         let state = &self.library_runtime.mods;
         let action = &state.offers.get(game.id())?.action;
-        let working = state.working.as_deref() == Some(game.id());
+        let working = matches!(state.status(game.id()), Some("loading" | "stopping"));
         let free = !self.library_execution.is_active(game.id())
             && !self.installation_busy
             && !self.library_mutation_busy();
@@ -73,16 +110,12 @@ impl Shell {
             },
             running: action.running,
             working,
-            enabled: state.working.is_none() && (action.running || free),
+            enabled: state.working.is_none() && !working && (action.running || free),
         })
     }
 
     /// Asks the add-ons again, and goes on asking while one of the games is open.
     pub(crate) fn refresh_cover_mods(&mut self, cx: &mut Context<Self>) {
-        if !self.preferences.interface.cover_mods {
-            self.library_runtime.mods.reader = None;
-            return;
-        }
         self.library_runtime.mods.reader = Some(cx.spawn(async move |this, cx| {
             loop {
                 let Ok((services, language, games)) = this.update(cx, |s, _| {
@@ -105,17 +138,27 @@ impl Shell {
                 if !watching.unwrap_or(false) {
                     return;
                 }
-                cx.background_executor().timer(WATCH).await;
+                // The time that the game is open for is on the screen.
+                for _ in 0..WATCH.as_secs() {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        return;
+                    }
+                }
             }
         }));
     }
 
     /// Starts the game with its mods or, while it is open, closes it.
     pub(crate) fn press_cover_mods(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(game) = self.games.get(index).cloned() else {
-            return;
-        };
-        if !self.cover_mods(&game).is_some_and(|button| button.enabled) {
+        if let Some(game) = self.games.get(index).cloned() {
+            self.press_mods(&game, cx);
+        }
+    }
+
+    pub(super) fn press_mods(&mut self, game: &LibraryGame, cx: &mut Context<Self>) {
+        let game = game.clone();
+        if !self.mods_button(&game).is_some_and(|button| button.enabled) {
             return;
         }
         let state = &mut self.library_runtime.mods;
@@ -123,6 +166,7 @@ impl Shell {
             return;
         };
         state.working = Some(game.id().to_owned());
+        state.asked = Some(Asked { game: game.id().to_owned(), stop: offer.action.running });
         cx.notify();
         let (services, sources) = (self.services.clone(), self.library_sources.clone());
         let (language, games) = (self.preferences.language.clone(), self.games.clone());
@@ -141,7 +185,10 @@ impl Shell {
                 state.receive(offers);
                 match result {
                     Ok(()) => state.watch_until = Some(Instant::now() + OPENING),
-                    Err(error) => s.push_notice("error", Some(&name), error, None, cx),
+                    Err(error) => {
+                        state.asked = None;
+                        s.push_notice("error", Some(&name), error, None, cx);
+                    }
                 }
                 s.refresh_cover_mods(cx);
                 cx.notify();
@@ -154,7 +201,6 @@ impl Shell {
         let shown = &mut self.preferences.interface.cover_mods;
         *shown = !*shown;
         self.save_preferences(cx);
-        self.refresh_cover_mods(cx);
     }
 
     /// The button over the cover of `index`, for whoever is pointing at it. `lift` is how far

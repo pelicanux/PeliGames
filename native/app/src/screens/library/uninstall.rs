@@ -90,6 +90,8 @@ impl Shell {
     }
 
     fn confirm_game_uninstall(&mut self, cx: &mut Context<Self>) {
+        let path = self.library_uninstall.modal.as_ref().map(|modal| &modal.path);
+        let open = path.is_some_and(|path| self.game_status(path).is_some());
         let Some(modal) = self.library_uninstall.modal.as_mut() else {
             return;
         };
@@ -99,7 +101,7 @@ impl Shell {
         {
             return;
         }
-        if !modal.remove_only && self.library_execution.is_active(&modal.path) {
+        if !modal.remove_only && open {
             modal.error = Some(
                 self.i18n
                     .section("ui-prefix-uninstall-modal", "close_game_first"),

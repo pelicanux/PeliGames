@@ -226,6 +226,7 @@ impl FullScreen {
         self.community_tools(&mut page, action, metrics, cx);
         self.open_post_needs(s, &mut needs);
         self.compose_needs(&mut needs);
+        let playing = !s.running_games().is_empty();
         if self.community.needs != needs {
             self.community.needs = needs;
             // The shell looks at them before the next frame.
@@ -237,7 +238,7 @@ impl FullScreen {
             self.library.nav = Default::default();
         }
         let library = &mut self.library;
-        library.settle(page.targets(), top, metrics, window);
+        library.settle(page.targets(), top, playing, metrics, window);
         let (roll, view) = (&mut self.community.roll, metrics.body_height());
         match library.nav.current() {
             Some(target) if std::mem::take(&mut library.pointed) => roll.leave(target),

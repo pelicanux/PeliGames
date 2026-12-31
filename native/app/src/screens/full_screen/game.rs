@@ -57,7 +57,7 @@ impl FullScreen {
         Some(Page {
             label: state.label(&s.i18n),
             mods: s.cover_mods(&game),
-            elapsed: s.library_execution.formatted_elapsed(game.id()),
+            elapsed: s.game_elapsed(game.id()),
             played: history,
             failure: s.library_execution.failure(game.id()).map(str::to_owned),
             reduced: s.preferences.reduce_motion,

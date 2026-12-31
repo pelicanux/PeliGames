@@ -277,7 +277,7 @@ impl Shell {
             &game.info.launcher,
             hovered || game.favorite,
             game.favorite,
-            game.is_launchable() && (hovered || running),
+            game.is_launchable() && (hovered || running) && !self.open_with_mods(game.id()),
             running,
             self.library_execution.is_stopping(game.id()),
         );

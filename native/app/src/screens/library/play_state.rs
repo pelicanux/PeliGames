@@ -86,13 +86,18 @@ impl Shell {
     /// `metadata` is the one of `game`, once it is read.
     pub(crate) fn play_state(&self, game: &LibraryGame, metadata: Option<&Metadata>) -> PlayState {
         let execution = &self.library_execution;
+        let mods = self.library_runtime.mods.status(game.id());
+        let open = matches!(mods, Some("running" | "stopping"));
         PlayState {
-            active: execution.is_active(game.id()),
-            running: execution.is_running(game.id()),
-            stopping: execution.is_stopping(game.id()),
+            active: execution.is_active(game.id()) || open,
+            running: execution.is_running(game.id()) || open,
+            stopping: execution.is_stopping(game.id()) || mods == Some("stopping"),
             reserved: metadata.is_some_and(|metadata| metadata.copy.reserved()),
             launchable: game.is_launchable(),
-            busy: self.installation_busy || self.library_mutation_busy(),
+            // What an add-on is starting has no way to be stopped yet.
+            busy: self.installation_busy
+                || self.library_mutation_busy()
+                || mods == Some("loading"),
             steam_pending: metadata.is_some_and(|metadata| metadata.steam_pending),
         }
     }

@@ -4,6 +4,7 @@ mod credits;
 mod notice_motion;
 mod notifications;
 mod settings;
+mod running;
 pub(crate) mod updates;
 use crate::{
     navigation::{NavDestination, Route, SettingsPage},
@@ -21,6 +22,7 @@ use std::{
 pub enum Popup {
     Settings,
     Bell,
+    Running,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Modal {
@@ -42,6 +44,7 @@ pub(crate) struct StandingNotice {
 pub struct State {
     loaded: bool,
     pub popup: Option<Popup>,
+    running: running::Running,
     pub modal: Option<Modal>,
     choice: Option<Choice>,
     submenu_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
@@ -453,12 +456,14 @@ impl Shell {
         };
         let settings = (self.chrome_ui.popup == Some(Popup::Settings))
             .then(|| self.chrome_settings(w, cx));
+        let running = self.running_popup(w, cx);
         let notifications = self.notification_layer(w, cx);
         div()
             .absolute()
             .inset_0()
             .children(modal)
             .children(settings)
+            .children(running)
             .child(notifications)
             .into_any_element()
     }
@@ -603,10 +608,10 @@ impl Shell {
             .into_any_element()
     }
     fn close_chrome_popup(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let key = if self.chrome_ui.popup == Some(Popup::Bell) {
-            "notifications"
-        } else {
-            "quick-settings"
+        let key = match self.chrome_ui.popup {
+            Some(Popup::Bell) => "notifications",
+            Some(Popup::Running) => "titlebar-running",
+            _ => "quick-settings",
         };
         self.chrome_ui.popup = None;
         self.chrome_ui.choice = None;

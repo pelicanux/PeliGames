@@ -3,10 +3,11 @@ use super::*;
 use crate::widgets::{icons::icon_colored, neon};
 pub(crate) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Div {
     let accent = Hsla::from(rgb(match key {
-        "preparing" | "starting" => 0xee6675,
+        "preparing" | "loading" | "starting" => 0xee6675,
         "stopping" => 0xf0a54d,
         _ => palette(cx).accent,
     }));
+    let running = key == "running";
     div()
         .min_w_0()
         .max_w_full()
@@ -18,19 +19,26 @@ pub(crate) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Di
         .rounded(px(6. * scale))
         .border_1()
         .border_color(accent.opacity(0.5))
-        .bg(rgba(0x0a0e18e0))
+        .bg(if running { accent } else { rgba(0x0a0e18e0).into() })
         .text_size(px(10. * scale))
         .line_height(px(12. * scale))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(white().blend(accent.opacity(0.38)))
+        .text_color(if running { on(accent) } else { white().blend(accent.opacity(0.38)) })
         .child(
             div()
                 .size(px(5. * scale))
                 .flex_shrink_0()
                 .rounded_full()
-                .bg(accent),
+                .bg(if running { on(accent) } else { accent }),
         )
         .child(div().min_w_0().truncate().child(label))
+}
+
+/// The ink that is read over `color`.
+fn on(color: Hsla) -> Hsla {
+    let color = Rgba::from(color);
+    let light = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b > 0.5;
+    if light { rgb(0x0a0e18).into() } else { white() }
 }
 
 pub(super) fn quick_play(

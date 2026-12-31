@@ -102,16 +102,7 @@ impl State {
         if !self.is_running(path) {
             return None;
         }
-        let started = self.started_at.get(path)?;
-        let secs = started.elapsed().as_secs();
-        let hours = secs / 3600;
-        let minutes = (secs % 3600) / 60;
-        let seconds = secs % 60;
-        Some(if hours > 0 {
-            format!("{hours}:{minutes:02}:{seconds:02}")
-        } else {
-            format!("{minutes:02}:{seconds:02}")
-        })
+        self.started_at.get(path).map(|started| running::clock(started.elapsed()))
     }
 }
 
@@ -127,6 +118,10 @@ impl Shell {
         }
         if let Some(active) = self.library_execution.active_status_for(game.id()).cloned() {
             self.stop_game_execution(active.id, active.path, cx);
+            return;
+        }
+        if self.open_with_mods(game.id()) {
+            self.press_mods(game, cx);
             return;
         }
         if self.installation_busy || self.library_mutation_busy() {

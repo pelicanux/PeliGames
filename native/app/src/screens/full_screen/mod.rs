@@ -29,6 +29,7 @@ mod options;
 mod pad;
 mod parts;
 mod roll;
+mod running;
 mod search;
 mod side;
 mod spotlight;

@@ -394,6 +394,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    .children(self.running_indicator(window, cx))
                     .children(self.matrix_call_indicator(cx))
                     // As high as the bar, for the tag to begin at the top of the window.
                     .child(div().h(px(HEIGHT - 1.)).mr(px(6.)).child(self.titlebar_tag(cx)))

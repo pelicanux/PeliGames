@@ -117,9 +117,9 @@ impl Shell {
         let keyboard_focus = self.keyboard_navigation && focus.contains_focused(window, cx);
         let hovered = pointer_over || keyboard_focus;
         let (wave, frame) = (neon::active(cx), CoverFrame::of(cx));
-        let status = self.library_execution.display_status(game.id());
-        let caption = if let Some(key) = status {
-            self.i18n.section("gameExecution", key)
+        let status = self.game_status(game.id());
+        let caption = if let Some(caption) = self.status_caption(game.id()) {
+            caption
         } else {
             let caption = self.library_played(&game);
             if caption.is_empty() {
@@ -313,6 +313,9 @@ impl Shell {
                     }])
                 },
             )
+            .when(status == Some("running") && !has_3d && !is_away, |d| {
+                d.shadow(running::running_glow(scale, cx))
+            })
             .cursor_pointer()
             .when(list, |d| d.overflow_hidden())
             .when(!has_3d && !is_away && !wave, |d| {
@@ -390,7 +393,7 @@ impl Shell {
                     cx.stop_propagation();
                 }
             }));
-        if launchable && !is_away && (active || hovered) {
+        if launchable && !is_away && (active || hovered) && !self.open_with_mods(game.id()) {
             cover = cover.child(super::actions::quick_play(
                 index,
                 false,
@@ -408,7 +411,12 @@ impl Shell {
             cover = cover.children(mods);
         }
         if let Some(key) = status.filter(|_| !is_away) {
-            let badge = super::actions::status_badge(key, caption.clone(), scale, cx);
+            let badge = super::actions::status_badge(
+                key,
+                self.i18n.section("gameExecution", key),
+                scale,
+                cx,
+            );
             cover = cover.child(
                 div()
                     .absolute()
@@ -419,6 +427,9 @@ impl Shell {
                     .when(!list, |d| d.top(px(7. * scale)).justify_end())
                     .child(badge),
             );
+        }
+        if status == Some("running") && !has_3d && !is_away {
+            cover = cover.child(running::running_frame(px(outer_radius), scale, cx));
         }
         if wave && !has_3d {
             cover = cover.child(neon::frame(if hovered && !is_away { 1. } else { 0. }));
@@ -582,8 +593,8 @@ impl Shell {
     ) -> AnyElement {
         let game = self.games[index].clone();
         let scale = self.preferences.scale;
-        let active = self.library_execution.is_active(game.id());
-        let status = self.library_execution.display_status(game.id());
+        let status = self.game_status(game.id());
+        let active = status.is_some();
         let status_label = status.map(|key| self.i18n.section("gameExecution", key));
         let focus = &self.library_runtime.focus[&(model::identity(&game), true)].handle;
         let hovered = self.library_runtime.recent_hovered == Some(index)
@@ -637,6 +648,7 @@ impl Shell {
             .border_color(border_color)
             .bg(palette(cx).card2)
             .overflow_hidden()
+            .when(status == Some("running"), |d| d.shadow(running::running_glow(scale, cx)))
             .when(wave, |d| neon::card(d, ease, cx))
             .when_some(frame, |d, frame| frame.card(d))
             .cursor_pointer()
@@ -694,9 +706,15 @@ impl Shell {
                             .line_height(px(20. * scale))
                             .opacity(0.82)
                             .children(library_launcher(cx, &game.info.launcher, 12. * scale))
-                            .child(status_label.unwrap_or_else(|| self.library_played(&game))),
+                            .child(
+                                self.status_caption(game.id())
+                                    .unwrap_or_else(|| self.library_played(&game)),
+                            ),
                     ),
             )
+            .when(status == Some("running"), |d| {
+                d.child(running::running_frame(art_corners, scale, cx))
+            })
             .when(wave, |d| d.child(neon::frame(ease)))
             .children(frame.map(|frame| frame.draw(ease)))
             .on_hover(cx.listener(move |s, over, _, cx| {
@@ -715,7 +733,7 @@ impl Shell {
                     index,
                     true,
                     active,
-                    self.library_execution.is_stopping(game.id()),
+                    matches!(status, Some("stopping" | "loading")),
                     if active { 1. } else { ease },
                     scale,
                     None,

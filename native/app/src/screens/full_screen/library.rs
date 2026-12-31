@@ -7,6 +7,7 @@ use super::{
     layout::{Layout, TOOLS},
     metrics::{CONTROL, HEADER, MARGIN, Metrics, SECTION},
     parts::Button,
+    running,
     spotlight::Spotlight,
     titles, tools,
 };
@@ -134,6 +135,7 @@ impl Library {
         &mut self,
         places: Vec<Target>,
         top: &[Title],
+        playing: bool,
         metrics: &Metrics,
         window: &Window,
     ) {
@@ -146,6 +148,7 @@ impl Library {
         }
         let around =
             titles.into_iter().chain([bar::target(metrics)]).chain(bar::end_targets(metrics));
+        let around = around.chain(playing.then(|| running::target(metrics)));
         self.nav.sync(places.into_iter().chain(around).collect());
         if self.nav.current() != before.as_ref() {
             // What the shell lifts is the focus of the last frame.
@@ -195,6 +198,7 @@ impl FullScreen {
         let id = |group: &str, game: usize| {
             SharedString::from(format!("{group}:{}", model::identity(&s.games[game])))
         };
+        let playing = !s.running_games().is_empty();
         let now = cx.background_executor().now();
         let library = &mut self.library;
         let recent_ids: Vec<_> = recents.iter().map(|&game| id(RECENTS, game)).collect();
@@ -217,7 +221,7 @@ impl FullScreen {
         }));
         // The last ones, for the focus not to start there.
         let places = targets.iter().cloned().chain(tools::targets(&title, metrics)).collect();
-        library.settle(places, &top, metrics, window);
+        library.settle(places, &top, playing, metrics, window);
         let banner = carousel::chosen_size(metrics);
         let from_game = s.preferences.full_screen.background == Background::Game;
         let identity = library.focused_game().filter(|_| from_game).map(SharedString::from);

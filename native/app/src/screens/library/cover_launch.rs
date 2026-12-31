@@ -131,7 +131,7 @@ impl Shell {
         }
         self.cancel_cover_hold(cx);
         let identity = model::identity(&game);
-        let is_running = self.library_execution.is_running(game.id());
+        let is_running = self.game_status(game.id()) == Some("running");
         let generation = self.launch_effect_generation.wrapping_add(1);
         self.launch_effect_generation = generation;
 
@@ -215,7 +215,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        if hold.is_running || self.library_execution.is_running(hold.game.id()) {
+        if hold.is_running || self.game_status(hold.game.id()).is_some() {
             self.start_or_stop_game(&hold.game, cx);
             return;
         }
@@ -236,7 +236,7 @@ impl Shell {
     /// Brings the cover of a game from `source` to the middle of the window and then starts it.
     pub(crate) fn launch_from(&mut self, game: LibraryGame, source: Source, cx: &mut Context<Self>) {
         let effect = self.effective_launch_effect();
-        if self.library_execution.is_active(game.id())
+        if self.game_status(game.id()).is_some()
             || !game.is_launchable()
             || effect == LaunchEffect::Disabled
         {

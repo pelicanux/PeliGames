@@ -134,8 +134,9 @@ impl Shell {
         let origin = position(menu.cursor, size(px(width), px(estimate)), viewport);
         let measured = menu.height.clone();
         let entity = cx.entity_id();
-        let active = self.library_execution.is_active(game.id());
-        let stopping = self.library_execution.is_stopping(game.id());
+        let status = self.game_status(game.id());
+        let active = status.is_some();
+        let stopping = status == Some("stopping");
         let actions = div()
             .flex()
             .flex_col()
@@ -159,7 +160,7 @@ impl Shell {
                         "start"
                     },
                 ),
-                (blocked && !active) || !rules.start || stopping,
+                (blocked && !active) || !rules.start || stopping || status == Some("loading"),
                 active,
                 cx,
             ))

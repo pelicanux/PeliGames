@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     scene_bridge::{CoverSurface, paint_cover_scene},
-    screens::library::{artwork, status_badge},
+    screens::library::{artwork, running::{running_frame, running_glow}, status_badge},
     state::Shell,
     widgets::{cover_frame::CoverFrame, focus_nav::Target, icons::icon_colored, palette},
 };
@@ -27,6 +27,7 @@ pub(super) struct Card {
     lifted: Option<Frame>,
     favorite: bool,
     badge: Option<Div>,
+    running: bool,
     /// What is drawn over it while it is held, and how it shakes or shrinks.
     held: Option<AnyElement>,
     shake: (f32, f32, f32),
@@ -54,14 +55,15 @@ impl FullScreen {
             artwork::artwork(game.info.cover_url.as_deref(), radius, width, height, false)
                 .or_else(|| artwork::generic_cover(&game.info.name, radius))
         };
-        let status = s.library_execution.display_status(game.id());
+        let status = s.game_status(game.id());
         Card {
             focused: !self.covered() && self.library.nav.is(&target.id),
             name: game.info.name.clone(),
-            caption: s.library_played(game),
+            caption: s.status_caption(game.id()).unwrap_or_else(|| s.library_played(game)),
             art,
             lifted: (!recent).then(|| s.scene.frame(index, CoverSurface::FullScreen)).flatten(),
             favorite: game.favorite,
+            running: status == Some("running"),
             badge: status.map(|key| {
                 let label = s.i18n.section("gameExecution", key);
                 // The badge is drawn with a text of 10 px.
@@ -102,6 +104,9 @@ impl FullScreen {
             .relative()
             .size_full()
             .rounded(radius)
+            .when(card.running && card.lifted.is_none(), |d| {
+                d.shadow(running_glow(metrics.scale, cx))
+            })
             .map(|d| match (card.lifted, card.art) {
                 (Some((image, _)), _) => d.child(
                     canvas(|_, _, _| (), move |area, _, window, _| paint_cover_scene(window, area, image))
@@ -165,6 +170,9 @@ impl FullScreen {
                                 .size(metrics.px(17.)),
                         ),
                 )
+            })
+            .when(card.running && frame.is_none(), |d| {
+                d.child(running_frame(radius, metrics.scale, cx))
             })
             .children(card.badge.map(|badge| {
                 div()

@@ -26,6 +26,7 @@ mod rows;
 #[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
 mod rows_tests;
 pub(crate) mod turned_cover;
+pub(crate) mod running;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;
 pub(crate) use actions::status_badge;

@@ -9,7 +9,7 @@ impl Shell {
         mut state: PlayState,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let timer = self.library_execution.formatted_elapsed(game.id());
+        let timer = self.game_elapsed(game.id());
         state.busy |= self
             .details_runtime
             .addon_panel

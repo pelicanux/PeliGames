@@ -71,7 +71,7 @@ impl Shell {
                     .metadata
                     .as_ref()
                     .is_none_or(|meta| meta.copy.reserved())
-                || target_game.is_some_and(|game| self.library_execution.is_running(game.id()));
+                || target_game.is_some_and(|game| self.game_status(game.id()).is_some());
             let mut card = details_card(cx).gap(px(10.)).child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
