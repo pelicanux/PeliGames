@@ -6,7 +6,7 @@ use crate::{
     widgets::{button, dialog, icons::icon, input::TextInput, palette},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::installation::{DropImportMode, DroppedExecutableCandidate};
+use peligames_desktop::installation::{game_title, DropImportMode, DroppedExecutableCandidate};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,15 +26,6 @@ pub struct DropImportState {
     pub error: Option<String>,
     pub focus: FocusHandle,
     pub material: dialog::Material,
-}
-
-fn suggested_name_from_path(path: &Path) -> String {
-    let raw = if path.is_dir() {
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("")
-    } else {
-        path.file_stem().and_then(|n| n.to_str()).unwrap_or("")
-    };
-    raw.replace(['_', '.'], " ").trim().to_string()
 }
 
 fn looks_like_archive(path: &Path) -> bool {
@@ -72,7 +63,10 @@ impl Shell {
         if !path.exists() {
             return;
         }
-        let suggested = suggested_name_from_path(&path);
+        let suggested = match path.is_dir() {
+            true => game_title::from_folder(&path),
+            false => game_title::from_path(&path, true),
+        };
         let name = cx.new(|cx| {
             let mut input = TextInput::new("Nome do jogo", cx);
             input.set_content(suggested, cx);
@@ -144,7 +138,7 @@ impl Shell {
         };
         let custom_name = state.name.read(cx).content.trim().to_string();
         let final_name = if custom_name.is_empty() {
-            suggested_name_from_path(Path::new(&candidate.path))
+            game_title::from_path(Path::new(&candidate.path), state.mode == DropImportMode::Install)
         } else {
             custom_name
         };

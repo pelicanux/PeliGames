@@ -1,4 +1,6 @@
 //! Public store catalog searches. No launcher installation or account credentials required.
+pub mod suggestions;
+
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{sync::OnceLock, time::Duration};
@@ -171,39 +173,33 @@ async fn fetch_steam_asset_kind(
     app_ids: &[u32],
     kind: &str,
 ) -> std::collections::HashMap<u32, String> {
+    steam_items(app_ids)
+        .await
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|item| {
+            let id = u32::try_from(item["appid"].as_u64()?).ok()?;
+            Some((id, steam_asset_url(item, kind)?))
+        })
+        .collect()
+}
+
+/// What the Steam catalog tells about each program. `None` when it does not answer.
+async fn steam_items(app_ids: &[u32]) -> Option<Vec<Value>> {
     if app_ids.is_empty() {
-        return Default::default();
+        return Some(Vec::new());
     }
     let input = json!({"ids":app_ids.iter().map(|id| json!({"appid":id})).collect::<Vec<_>>(),
         "context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}});
-    let response = client()
-        .get(format!(
-            "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}",
-            urlencoding::encode(&input.to_string())
-        ))
-        .send()
-        .await;
-    let Ok(response) = response else {
-        return Default::default();
-    };
-    let Ok(response) = response.error_for_status() else {
-        return Default::default();
-    };
-    let Ok(data) = response.json::<Value>().await else {
-        return Default::default();
-    };
-    data.pointer("/response/store_items")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| {
-                    let id = u32::try_from(item["appid"].as_u64()?).ok()?;
-                    Some((id, steam_asset_url(item, kind)?))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    let url = format!(
+        "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}",
+        urlencoding::encode(&input.to_string())
+    );
+    let mut data = get_json(&url, None).await?;
+    match data.pointer_mut("/response/store_items").map(Value::take) {
+        Some(Value::Array(items)) => Some(items),
+        _ => Some(Vec::new()),
+    }
 }
 
 async fn get_json(url: &str, bearer: Option<&str>) -> Option<Value> {
@@ -222,14 +218,18 @@ async fn get_json(url: &str, bearer: Option<&str>) -> Option<Value> {
         .ok()
 }
 
+async fn steam_search(query: &str) -> Option<Value> {
+    let url = format!(
+        "https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=US",
+        urlencoding::encode(query)
+    );
+    get_json(&url, None).await
+}
+
 async fn steam_search_ids(name: &str) -> Option<Vec<u32>> {
     let mut had_response = false;
     for query in search_queries(name) {
-        let url = format!(
-            "https://store.steampowered.com/api/storesearch/?term={}&l=english&cc=US",
-            urlencoding::encode(&query)
-        );
-        let Some(response) = get_json(&url, None).await else {
+        let Some(response) = steam_search(&query).await else {
             continue;
         };
         had_response = true;
@@ -281,11 +281,22 @@ fn image_url(value: &Value) -> Option<String> {
     url.starts_with("https://").then(|| url.to_string())
 }
 
+fn epic_portrait(game: &Value) -> Option<String> {
+    let images = game["keyImages"].as_array()?;
+    ["DieselGameBoxTall", "OfferImageTall", "DieselStoreFrontTall"].iter().find_map(|kind| {
+        images
+            .iter()
+            .filter(|image| image["type"].as_str() == Some(kind))
+            .find_map(|image| image_url(&image["url"]))
+    })
+}
+
+fn epic_elements(response: &Value) -> Option<&Vec<Value>> {
+    response.pointer("/data/Catalog/searchStore/elements")?.as_array()
+}
+
 pub fn epic_covers(name: &str, response: &Value) -> Vec<String> {
-    let Some(elements) = response
-        .pointer("/data/Catalog/searchStore/elements")
-        .and_then(Value::as_array)
-    else {
+    let Some(elements) = epic_elements(response) else {
         return Vec::new();
     };
     let mut candidates: Vec<_> = elements
@@ -295,20 +306,7 @@ pub fn epic_covers(name: &str, response: &Value) -> Vec<String> {
             if score == 0 {
                 return None;
             }
-            let images = game["keyImages"].as_array()?;
-            let cover = [
-                "DieselGameBoxTall",
-                "OfferImageTall",
-                "DieselStoreFrontTall",
-            ]
-            .iter()
-            .find_map(|kind| {
-                images
-                    .iter()
-                    .filter(|image| image["type"].as_str() == Some(kind))
-                    .find_map(|image| image_url(&image["url"]))
-            })?;
-            Some((score, cover))
+            Some((score, epic_portrait(game)?))
         })
         .collect();
     candidates.sort_by(|a, b| b.0.cmp(&a.0));
@@ -352,17 +350,19 @@ pub fn gog_cover(name: &str, response: &Value) -> Option<String> {
     gog_covers(name, response).into_iter().next()
 }
 
+async fn epic_search(term: &str) -> Option<Value> {
+    let query = format!(
+        "query {{ Catalog {{ searchStore(keywords:{}, country:\"US\", locale:\"en-US\", count:10) {{ elements {{ title keyImages {{ type url }} }} }} }} }}",
+        json!(term)
+    );
+    let url =
+        format!("https://store.epicgames.com/graphql?query={}", urlencoding::encode(&query));
+    get_json(&url, None).await
+}
+
 pub async fn fetch_epic_covers(name: &str) -> Vec<String> {
     for term in search_queries(name) {
-        let query = format!(
-            "query {{ Catalog {{ searchStore(keywords:{}, country:\"US\", locale:\"en-US\", count:10) {{ elements {{ title keyImages {{ type url }} }} }} }} }}",
-            json!(term)
-        );
-        let url = format!(
-            "https://store.epicgames.com/graphql?query={}",
-            urlencoding::encode(&query)
-        );
-        let Some(response) = get_json(&url, None).await else {
+        let Some(response) = epic_search(&term).await else {
             continue;
         };
         let urls = epic_covers(name, &response);
@@ -377,14 +377,18 @@ pub async fn fetch_epic_cover(name: &str) -> Option<String> {
     fetch_epic_covers(name).await.into_iter().next()
 }
 
+async fn gog_search(term: &str) -> Option<Value> {
+    let query = format!("like:{term}");
+    let url = format!(
+        "https://catalog.gog.com/v1/catalog?query={}&limit=10&productType=in%3Agame%2Cpack&countryCode=US&locale=en-US&currencyCode=USD",
+        urlencoding::encode(&query)
+    );
+    get_json(&url, None).await
+}
+
 pub async fn fetch_gog_covers(name: &str) -> Vec<String> {
     for term in search_queries(name) {
-        let query = format!("like:{term}");
-        let url = format!(
-            "https://catalog.gog.com/v1/catalog?query={}&limit=10&productType=in%3Agame%2Cpack&countryCode=US&locale=en-US&currencyCode=USD",
-            urlencoding::encode(&query)
-        );
-        let Some(response) = get_json(&url, None).await else {
+        let Some(response) = gog_search(&term).await else {
             continue;
         };
         let urls = gog_covers(name, &response);

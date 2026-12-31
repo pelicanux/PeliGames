@@ -1,6 +1,6 @@
 //! Real installation registrations; JSON metadata stays on disk, not in a GUI IPC bridge.
 mod artwork;
-pub use artwork::DraftArtwork;
+pub use artwork::{DraftArtwork, GameSuggestion};
 use super::{DesktopServices, GameInfo, library::LibraryGame};
 use peligames_core::{
     game_installation, installation_records as records, installation_registry as registry, paths,
@@ -11,6 +11,7 @@ pub use peligames_core::{
         LauncherInstallRequest, LauncherRecipe,
     },
     game_profiles::{GameProfile, ProfileKind},
+    game_title,
     installation_validation::{
         InstallationRequest, WINDOWS_INSTALLER_EXTENSIONS, WINDOWS_PROGRAM_EXTENSIONS,
         validate_executable as validate_windows_installer, validate_windows_program,

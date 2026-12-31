@@ -39,6 +39,7 @@ pub struct Shell {
     pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
     pub(crate) full_screen: Entity<crate::screens::full_screen::FullScreen>,
     pub(crate) social: Entity<crate::screens::social::Social>,
+    pub(crate) game_suggestions: Entity<crate::screens::game_suggestions::GameSuggestions>,
     pub(crate) battle_net: Entity<crate::screens::battle_net::BattleNet>,
     pub(crate) launcher_updates: Entity<crate::screens::chrome::updates::Updater>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
@@ -230,6 +231,7 @@ impl Shell {
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
         let social = crate::screens::social::attach(cx);
+        let game_suggestions = crate::screens::game_suggestions::attach(&services, &game_name, cx);
         let battle_net = crate::screens::battle_net::attach(&services, cx);
         let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
         let mut shell = Self {
@@ -266,6 +268,7 @@ impl Shell {
             welcome,
             full_screen,
             social,
+            game_suggestions,
             battle_net,
             launcher_updates,
             disks: crate::screens::disks::State::new(cx),

@@ -10,7 +10,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::{
-    WINDOWS_INSTALLER_EXTENSIONS, WINDOWS_PROGRAM_EXTENSIONS, validate_windows_installer,
+    WINDOWS_INSTALLER_EXTENSIONS, WINDOWS_PROGRAM_EXTENSIONS, game_title, validate_windows_installer,
     validate_windows_program,
 };
 const LINE: u32 = 0xffffff14;
@@ -252,7 +252,7 @@ impl Shell {
             .child(field(
                 palette(cx),
                 self.entry_text("gameName"),
-                frame()
+                self.suggested_name_field(frame()
                     .id("installation-name-field")
                     .debug_selector(|| "installation-name-field".into())
                     .cursor(CursorStyle::IBeam)
@@ -264,7 +264,7 @@ impl Shell {
                             window.prevent_default();
                         }),
                     )
-                    .child(self.game_name.clone()),
+                    .child(self.game_name.clone()), cx),
                 scale,
             ))
             .child(field(
@@ -605,6 +605,10 @@ impl Shell {
                 }
                 match result {
                     Ok(path) => {
+                        if !directory && shell.game_name.read(cx).content.trim().is_empty() {
+                            let title = game_title::from_path(&path, !add);
+                            shell.game_name.update(cx, |input, cx| input.set_content(title, cx));
+                        }
                         let input = if directory { &shell.game_directory } else { &shell.game_path };
                         input.update(cx, |input, cx| input.set_content(path.to_string_lossy().into_owned(), cx));
                         shell.message = None;

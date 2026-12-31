@@ -79,6 +79,7 @@ impl Shell {
         if !self.installation_ready(cx) {
             return;
         }
+        self.game_suggestions.update(cx, |state, cx| state.close(cx));
         let add_mode = self.installation_mode_add;
         let request = InstallationRequest {
             name: self.game_name.read(cx).content.trim().to_string(),

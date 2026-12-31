@@ -64,6 +64,7 @@ pub mod game_overlay;
 pub mod game_profiles;
 pub mod game_reset;
 pub mod game_settings;
+pub mod game_title;
 pub mod installation_targets;
 pub mod launch_command;
 pub mod launch_environment;

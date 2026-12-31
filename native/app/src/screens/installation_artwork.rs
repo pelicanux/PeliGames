@@ -1,13 +1,14 @@
 //! Installation draft artwork follows useInstallationGameDraft: debounce and discard stale results.
 use crate::state::Shell;
 use gpui::*;
-use std::time::Duration;
+use peligames_desktop::installation::DraftArtwork;
+use std::{sync::Arc, time::Duration};
 
 #[derive(Default)]
 pub(crate) struct State {
     query: String,
     generation: u64,
-    pub draft: Option<std::sync::Arc<peligames_desktop::installation::DraftArtwork>>,
+    pub draft: Option<Arc<DraftArtwork>>,
     pub cover: Option<String>,
     pub banner: Option<String>,
     pub height: std::rc::Rc<std::cell::RefCell<super::details::artwork_motion::Height>>,
@@ -24,6 +25,33 @@ impl Shell {
         if self.installation_artwork.query == query {
             return;
         }
+        self.look_up_artwork(query, None, cx);
+    }
+
+    /// The person chose a suggested game: its whole name enters with the cover that was seen.
+    pub(crate) fn use_suggested_game(
+        &mut self,
+        title: &str,
+        cover: Option<(Arc<DraftArtwork>, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        // The folder was reserved with the unfinished name.
+        let folder = self.game_directory.read(cx).content.to_string();
+        let reserved =
+            self.installation_reserved.as_ref().is_some_and(|path| path.as_os_str() == &*folder);
+        self.look_up_artwork(title.into(), cover, cx);
+        self.game_name.update(cx, |input, cx| input.set_content(title.into(), cx));
+        if reserved {
+            self.select_default_destination(cx);
+        }
+    }
+
+    fn look_up_artwork(
+        &mut self,
+        query: String,
+        known: Option<(Arc<DraftArtwork>, String)>,
+        cx: &mut Context<Self>,
+    ) {
         let state = &mut self.installation_artwork;
         state.task.take();
         state.query = query.clone();
@@ -36,39 +64,46 @@ impl Shell {
             cx.notify();
             return;
         }
-        let draft = match peligames_desktop::installation::DraftArtwork::new() {
-            Ok(draft) => std::sync::Arc::new(draft),
-            Err(error) => {
-                self.message = Some(error);
-                cx.notify();
-                return;
-            }
+        let (draft, cover) = match known {
+            Some((draft, cover)) => (draft, Some(cover)),
+            None => match DraftArtwork::new() {
+                Ok(draft) => (Arc::new(draft), None),
+                Err(error) => {
+                    self.message = Some(error);
+                    cx.notify();
+                    return;
+                }
+            },
         };
+        let known = cover.is_some();
+        self.installation_artwork.cover = cover;
         self.installation_artwork.draft = Some(draft.clone());
         let service = self.services.clone();
         self.installation_artwork.task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(650))
-                .await;
+            if !known {
+                cx.background_executor().timer(Duration::from_millis(650)).await;
+            }
             let banner_service = service.clone();
             let banner_draft = draft.clone();
             let banner_query = query.clone();
-            let result = cx
-                .background_executor()
-                .spawn(async move { service.installation_cover(&query, &draft) })
-                .await;
-            let current = this
-                .update(cx, |s, cx| {
-                    if s.installation_artwork.generation != generation {
-                        return false;
-                    }
-                    s.installation_artwork.cover = result.ok().flatten();
-                    cx.notify();
-                    true
-                })
-                .unwrap_or(false);
-            if !current {
-                return;
+            if !known {
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { service.installation_cover(&query, &draft) })
+                    .await;
+                let current = this
+                    .update(cx, |s, cx| {
+                        if s.installation_artwork.generation != generation {
+                            return false;
+                        }
+                        s.installation_artwork.cover = result.ok().flatten();
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !current {
+                    return;
+                }
             }
             let banner = cx
                 .background_executor()

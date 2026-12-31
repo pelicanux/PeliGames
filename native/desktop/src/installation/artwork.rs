@@ -1,5 +1,7 @@
 //! Disposable draft artwork. Only a successful registration promotes it to the library cache.
 use super::*;
+pub use peligames_core::store_artwork::suggestions::GameSuggestion;
+use peligames_core::store_artwork::suggestions;
 
 #[derive(Debug)]
 pub struct DraftArtwork {
@@ -52,6 +54,22 @@ impl DesktopServices {
                 &mut Vec::new(),
             )),
         )
+    }
+    /// Games whose names complete `typed`. Fails only when no store answers.
+    pub fn suggest_games(&self, typed: &str) -> Result<Vec<GameSuggestion>, String> {
+        crate::proton::runtime()?.block_on(suggestions::search(typed))
+    }
+    /// The local path of the cover, which can then be the one of the installation.
+    pub fn suggested_cover(&self, game: &GameSuggestion, draft: &DraftArtwork) -> Option<String> {
+        let directory = paths::layout::join(draft.root(), "covers");
+        let url = game.cover.clone()?;
+        let saved = crate::proton::runtime().ok()?.block_on(peligames_core::artwork::cache(
+            directory,
+            url,
+            Some(game.title.clone()),
+        ));
+        let path = peligames_core::artwork::local_path(&saved.ok()?)?;
+        Some(path.to_string_lossy().into_owned())
     }
     pub fn installation_banner(&self, name: &str, draft: &DraftArtwork) -> Option<String> {
         if name.trim().is_empty() {
