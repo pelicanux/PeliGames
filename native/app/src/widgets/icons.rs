@@ -1,4 +1,5 @@
-//! SVG artwork extracted without changing paths from ModernNavIcon/MenuIcon/MatrixIcon.
+//! The drawings of the launcher. What is an object is solid and fades towards the bottom, which is in
+//! the drawing itself; arrows, marks and what is empty on purpose are lines.
 use super::palette;
 use gpui::{prelude::*, *};
 use std::{borrow::Cow, sync::Arc};
@@ -96,12 +97,6 @@ fn nav_badge(
     // Keep the SVG raster and layout size stable while animating the paint transform.
     // Match the even-sized badge slot when the SVG raster snaps to device pixels.
     let glyph_size = if name == "collapse" { 18. } else { 22. };
-    // Center the visible stroke bounds of the asymmetric 24-unit viewboxes.
-    let vertical_offset = match name {
-        "addonStore" => 0.5,
-        "menu-gamepad" => -1.05,
-        _ => 0.,
-    };
     let svg_name = name.to_owned();
     let decoration = canvas(
         |_, _, _| (),
@@ -167,10 +162,6 @@ fn nav_badge(
                     .text_color(ink)
                     .with_transformation(
                         Transformation::scale(size(scale, scale))
-                            .with_translation(point(
-                                px(0.),
-                                px(vertical_offset * glyph_size * scale / 24.),
-                            ))
                             .with_rotation(percentage(rotation / 360.)),
                     ),
             ),
