@@ -25,23 +25,22 @@ impl Shell {
         ]
     }
 
-    /// The round drawing of a destination, or of the shortcuts when it is `dock-brand`. It is
-    /// `grown` under the mouse.
+    /// The drawing of a destination, or of the shortcuts when it is `dock-brand`. It is `grown`
+    /// under the mouse.
     pub(crate) fn dock_badge(
         &self,
         drawing: &str,
-        selected: bool,
+        ink: Hsla,
         scale: f32,
         grown: f32,
-        hover: f32,
         cx: &App,
     ) -> Div {
         use crate::widgets::icons::{dock_brand_icon, nav_icon};
         let scale = scale * grown;
         if drawing == "dock-brand" {
-            dock_brand_icon(cx, selected, scale * 1.20, hover, self.dock_brand())
+            dock_brand_icon(scale * 1.20, self.dock_brand())
         } else {
-            nav_icon(cx, drawing, selected, scale, hover, 0.)
+            nav_icon(cx, drawing, ink, scale, 0.)
         }
     }
 

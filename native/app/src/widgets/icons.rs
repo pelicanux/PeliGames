@@ -48,124 +48,36 @@ pub fn loading_ring_colored(
     .into_any_element()
 }
 
-pub fn nav_icon(
-    cx: &App,
-    name: &str,
-    selected: bool,
-    scale: f32,
-    hover: f32,
-    rotation: f32,
-) -> Div {
-    nav_badge(cx, name, selected, scale, hover, rotation, None)
+/// The slot of an icon of the dock. The size of the slot stays while the drawing grows.
+fn nav_slot() -> Div {
+    div().relative().size(px(32.)).flex_shrink_0().flex().items_center().justify_center()
 }
 
-/// What the badge of the shortcuts shows.
+pub fn nav_icon(cx: &App, name: &str, ink: Hsla, scale: f32, rotation: f32) -> Div {
+    let size_of_icon = if name == "collapse" { 18. } else { 23. };
+    nav_slot().child(icon(cx, name).size(px(size_of_icon)).text_color(ink).with_transformation(
+        Transformation::scale(size(scale, scale)).with_rotation(percentage(rotation / 360.)),
+    ))
+}
+
+/// What the button of the shortcuts shows.
 pub(crate) enum DockBrand {
     Round { light: bool },
     /// Chosen by the person.
     Picture(Arc<RenderImage>),
 }
 
-pub(crate) fn dock_brand_icon(
-    cx: &App,
-    selected: bool,
-    scale: f32,
-    hover: f32,
-    brand: DockBrand,
-) -> Div {
-    nav_badge(cx, "dock-brand", selected, scale, hover, 0., Some(brand))
-}
-
-fn nav_badge(
-    cx: &App,
-    name: &str,
-    selected: bool,
-    scale: f32,
-    hover: f32,
-    rotation: f32,
-    brand: Option<DockBrand>,
-) -> Div {
-    use super::category_rail::mix_hsla;
-
-    let accent = Hsla::from(rgb(palette(cx).accent));
-    let emphasis = if selected { hover.max(0.75) } else { hover };
-    let low = mix_hsla(rgb(0x151821).into(), accent, 0.025 + 0.035 * emphasis);
-    let high = mix_hsla(rgb(0x2b303b).into(), accent, 0.045 + 0.075 * emphasis);
-    let ink = mix_hsla(accent, white(), 0.26 + 0.22 * emphasis);
-    let rim = accent.opacity(0.20 + 0.43 * emphasis);
-
-    // Keep the SVG raster and layout size stable while animating the paint transform.
-    // Match the even-sized badge slot when the SVG raster snaps to device pixels.
-    let glyph_size = if name == "collapse" { 18. } else { 22. };
-    let svg_name = name.to_owned();
-    let decoration = canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let center = bounds.center();
-            let extent = px(32. * scale);
-            let painted = Bounds::new(
-                center - point(extent / 2., extent / 2.),
-                size(extent, extent),
-            );
-            let radius = extent / 2.;
-            if emphasis > 0.01 {
-                window.paint_shadows(
-                    painted,
-                    Corners::all(radius),
-                    &[BoxShadow {
-                        color: accent.opacity(0.24 * emphasis),
-                        offset: point(px(0.), px(0.)),
-                        blur_radius: px(4. * scale),
-                        spread_radius: px(0.),
-                    }],
-                );
-            }
-            window.paint_quad(
-                fill(
-                    painted,
-                    linear_gradient(
-                        150.,
-                        linear_color_stop(high, 0.),
-                        linear_color_stop(low, 1.),
-                    ),
-                )
-                .corner_radii(radius)
-                .border_widths(Edges::all(px(if selected { 1.5 } else { 1. })))
-                .border_color(rim),
-            );
-        },
-    )
-    .absolute()
-    .inset_0();
-    div()
-        .relative()
-        .size(px(32.))
-        .flex_shrink_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(decoration)
-        .map(|d| match brand {
-            // It is a badge by itself.
-            Some(DockBrand::Round { light }) => {
-                d.child(crate::widgets::brand::round_logo(light, 32. * scale))
-            }
-            Some(DockBrand::Picture(image)) => d.child(
-                img(image)
-                    .size(px(28. * scale))
-                    .object_fit(ObjectFit::Contain)
-                    .flex_shrink_0(),
-            ),
-            None => d.child(
-                icon(cx, &svg_name)
-                    .size(px(glyph_size))
-                    .text_color(ink)
-                    .with_transformation(
-                        Transformation::scale(size(scale, scale))
-                            .with_rotation(percentage(rotation / 360.)),
-                    ),
-            ),
-        })
+pub(crate) fn dock_brand_icon(scale: f32, brand: DockBrand) -> Div {
+    nav_slot().child(match brand {
+        DockBrand::Round { light } => {
+            crate::widgets::brand::round_logo(light, 32. * scale).into_any_element()
+        }
+        DockBrand::Picture(image) => img(image)
+            .size(px(32. * scale))
+            .object_fit(ObjectFit::Contain)
+            .flex_shrink_0()
+            .into_any_element(),
+    })
 }
 
 /// InstallationActionIcon: white artwork over a glossy gradient.

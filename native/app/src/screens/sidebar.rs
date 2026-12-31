@@ -1,13 +1,11 @@
 //! Line-for-line navigation destinations and labels from ModernShell.tsx.
-use super::dock::{BOTTOM_DOCK_ITEM_HEIGHT, SIDE_ICON_INSET, SIDE_TEXT_GAP};
+use super::dock::{
+    BOTTOM_DOCK_ITEM_HEIGHT, SIDE_ICON_INSET, SIDE_ROW_PAD, SIDE_TEXT, SIDE_TEXT_GAP, look,
+};
 use crate::{
     navigation::*,
     state::Shell,
-    widgets::{
-        category_rail::{mix_hsla, render_underline},
-        icons::*,
-        palette,
-    },
+    widgets::{icons::*, palette},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{dock::Position, sidebar::Mode};
@@ -16,47 +14,6 @@ impl Shell {
     /// The time that `nav_motion` is asked with.
     pub(crate) fn motion_time(&self) -> f64 {
         self.animation_epoch.elapsed().as_secs_f64()
-    }
-
-    pub(super) fn dock_highlight(
-        &self,
-        id: &str,
-        hovered: bool,
-        selected: bool,
-        cx: &App,
-    ) -> (Hsla, Div) {
-        let p = palette(cx);
-        let now = self.motion_time();
-        let reduce_motion = self.preferences.reduce_motion;
-        let mut motion = self.nav_motion.borrow_mut();
-        let hover = motion.sample_color(
-            &format!("dock-hover:{id}"),
-            hovered,
-            now,
-            reduce_motion,
-            0.24,
-        );
-        let selected = motion.sample_color(
-            &format!("dock-selected:{id}"),
-            selected,
-            now,
-            reduce_motion,
-            0.26,
-        );
-        let ink = mix_hsla(rgb(p.text).into(), rgb(p.accent).into(), selected);
-        let underline = div()
-            .absolute()
-            .bottom_0()
-            .left(px(5.))
-            .right(px(5.))
-            .child(render_underline(
-                format!("dock-line-{id}"),
-                p,
-                true,
-                hover,
-                selected,
-            ));
-        (ink, underline)
     }
 
     /// Whether `target` is the page that is open.
@@ -81,10 +38,13 @@ impl Shell {
     ) -> Stateful<Div> {
         let hint_key = format!("{target:?}");
         let horizontal = self.dock_position() == Position::Bottom;
-        let hint_text = if horizontal && !hint.is_empty() && hint != label {
-            format!("{label}\n{hint}")
-        } else {
+        let named = !horizontal && self.sidebar_frame.labels > 0.5;
+        let hint_text = if hint.is_empty() || hint == label {
             label.clone()
+        } else if named {
+            hint
+        } else {
+            format!("{label}\n{hint}")
         };
         let hint_anchor = self.hints.register(hint_key.clone(), hint_text);
         let selected = !self.dock_launcher_selected() && self.is_at(target, cx);
@@ -94,9 +54,9 @@ impl Shell {
             self.motion_time(),
             self.preferences.reduce_motion,
         );
-        let (ink, underline) =
+        let look::Highlight { ink, selected: open } =
             self.dock_highlight(&hint_key, self.nav_hover == Some(target), selected, cx);
-        let colors = palette(cx);
+        let arrow = look::arrow(horizontal, if horizontal { 2. } else { 3. }, open, ink);
         div()
             .id(SharedString::from(format!("nav-{target:?}")))
             .track_focus(&self.nav_focus[&target])
@@ -111,7 +71,7 @@ impl Shell {
                     .gap(px(SIDE_TEXT_GAP))
                     .pl(px(SIDE_ICON_INSET))
                     .pr(px(12.))
-                    .py(px(9.))
+                    .py(px(SIDE_ROW_PAD))
             })
             .flex_shrink_0()
             .flex()
@@ -120,12 +80,13 @@ impl Shell {
             .font_family(crate::widgets::typography::BODY)
             .cursor_pointer()
             .text_color(ink)
-            .child(underline)
+            .child(if horizontal {
+                arrow.top(px(5.)).left(px(17.))
+            } else {
+                arrow.left(px(-4.)).top(px(SIDE_ROW_PAD + 7.))
+            })
             .on_hover(cx.listener(move |s, over, _, cx| {
                 if *over {
-                    if s.nav_hover != Some(target) {
-                        s.nav_started.insert(target, std::time::Instant::now());
-                    }
                     s.nav_hover = Some(target);
                     s.begin_hint(&format!("{target:?}"), false, cx);
                 } else if s.nav_hover == Some(target) {
@@ -136,59 +97,24 @@ impl Shell {
             }))
             .child(self.dock_shortcut_icon(
                 drawing,
-                selected,
+                ink,
                 horizontal,
                 hover.scale,
-                hover.background,
                 cx,
             ))
             .when(!horizontal, |d| {
                 d.child(
-                    div()
+                    look::title(label, px(SIDE_TEXT))
                         .flex_1()
                         .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .opacity(self.sidebar_frame.labels)
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(19.))
-                                .h(px(19.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .line_height(px(17.))
-                                .mt(px(1.))
-                                .text_color(rgb(colors.muted))
-                                .child(crate::widgets::nav_subtitle::subtitle(
-                                    hint,
-                                    self.nav_hover == Some(target),
-                                    self.keyboard_navigation,
-                                    self.nav_focus[&target].clone(),
-                                    self.nav_started
-                                        .get(&target)
-                                        .copied()
-                                        .unwrap_or(self.animation_epoch),
-                                    self.preferences.reduce_motion,
-                                )),
-                        ),
+                        .opacity(self.sidebar_frame.labels),
                 )
             })
             .when(!horizontal && badge > 0, |b| {
                 b.child(
-                    div()
-                        .opacity(self.sidebar_frame.labels)
-                        .px(px(7.))
-                        .py(px(2.))
-                        .rounded_full()
-                        .bg(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
-                        .text_size(px(11.))
-                        .child(badge.to_string()),
+                    look::title(badge.to_string(), px(21.))
+                        .flex_shrink_0()
+                        .opacity(0.75 * self.sidebar_frame.labels),
                 )
             })
             .when(self.keyboard_navigation, |b| {
@@ -211,22 +137,18 @@ impl Shell {
     }
 
     pub fn sidebar(&self, mode: Mode, cx: &mut Context<Self>) -> Stateful<Div> {
-        let hover = self.nav_motion.borrow_mut().sample(
-            "toggle",
-            self.toggle_hover,
-            self.motion_time(),
-            self.preferences.reduce_motion,
-        );
+        let look::Highlight { ink: toggle_ink, .. } =
+            self.dock_highlight("toggle", self.toggle_hover, false, cx);
         let toggle_label = self.i18n.modern(if mode == Mode::Rail {
             "expand"
         } else {
             "collapse"
         });
-        let toggle_anchor = self.hints.register("sidebar-toggle".into(), toggle_label);
+        let toggle_anchor = self.hints.register("sidebar-toggle".into(), toggle_label.clone());
         let colors = palette(cx);
         let position = self.dock_position();
         let horizontal = position == Position::Bottom;
-        let list = self.dock_contents(horizontal, mode, cx);
+        let list = self.dock_contents(horizontal, cx);
         super::dock::glass::surface(
             div().id("sidebar"),
             colors,
@@ -306,9 +228,6 @@ impl Shell {
             d.child(
                 div()
                     .flex_shrink_0()
-                    .pt(px(10.))
-                    .border_t_1()
-                    .border_color(palette(cx).line)
                     .child(
                         div()
                             .id("sidebar-toggle")
@@ -323,11 +242,7 @@ impl Shell {
                                     cx.stop_propagation();
                                 }
                             }))
-                            .font_family(crate::widgets::typography::BODY)
-                            .text_size(px(14.))
-                            .line_height(px(19.))
-                            .rounded(px(12.))
-                            .bg(white().opacity(0.045 * hover.background))
+                            .text_color(toggle_ink)
                             .on_hover(cx.listener(|s, over, _, cx| {
                                 s.toggle_hover = *over;
                                 if *over {
@@ -342,25 +257,17 @@ impl Shell {
                             .gap(px(SIDE_TEXT_GAP))
                             .pl(px(SIDE_ICON_INSET))
                             .pr(px(12.))
-                            .py(px(9.))
+                            .py(px(SIDE_ROW_PAD))
                             .cursor_pointer()
                             .child(nav_icon(
                                 cx,
                                 "collapse",
-                                false,
-                                hover.scale,
-                                hover.background,
+                                toggle_ink,
+                                1.,
                                 self.sidebar_frame.rotation,
                             ))
                             .child(
-                                div()
-                                    .whitespace_nowrap()
-                                    .opacity(self.sidebar_frame.labels)
-                                    .child(self.i18n.modern(if mode == Mode::Rail {
-                                        "expand"
-                                    } else {
-                                        "collapse"
-                                    })),
+                                look::title(toggle_label, px(20.)).opacity(self.sidebar_frame.labels),
                             )
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.preferences.sidebar_collapsed = mode.toggle();

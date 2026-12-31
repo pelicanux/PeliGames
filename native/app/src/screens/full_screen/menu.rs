@@ -3,13 +3,13 @@
 //! the library, and the way out of the mode under them.
 use super::{
     Event, FullScreen,
-    metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
+    metrics::{CONTROL, HEADER, Metrics, SMALL},
     parts::RADIUS,
     roll::Roll,
 };
 use crate::{
     navigation::{NavDestination, Route},
-    screens::dock::catalog::AppInfo,
+    screens::dock::{catalog::AppInfo, look},
     state::Shell,
     widgets::{
         focus_nav::{FocusNav, Target},
@@ -29,6 +29,8 @@ const WIDTH: f32 = 424.;
 const PADDING: f32 = 24.;
 const GAP: f32 = 4.;
 const HEADING: f32 = 30.;
+/// The letters of the destinations.
+const TITLE: f32 = 26.;
 /// Space around the way out, at the bottom.
 const FOOT: f32 = 10.;
 const SLIDE: Duration = Duration::from_millis(180);
@@ -364,20 +366,17 @@ fn heading(name: String, area: Bounds<Pixels>, metrics: &Metrics, cx: &App) -> D
 impl Item {
     fn face(self, focused: bool, shell: &Shell, metrics: &Metrics, cx: &App) -> Div {
         let colors = palette(cx);
-        // The motion and the line of the sidebar, with the focus in the place of the mouse.
+        // The motion and the arrow of the dock, with the focus in the place of the mouse.
         let hover = shell.nav_motion.borrow_mut().sample(
             &self.id,
             focused,
             shell.motion_time(),
             shell.preferences.reduce_motion,
         );
-        let (ink, underline) = shell.dock_highlight(&self.id, focused, self.selected, cx);
+        let look::Highlight { ink, selected: open } =
+            shell.dock_highlight(&self.id, focused, self.selected, cx);
         let scale = metrics.scale * 1.1;
-        let (grown, lit) = (hover.scale, hover.background);
-        let badge = shell.dock_badge(self.icon, self.selected, scale, grown, lit, cx);
-        let text = |size: f32, value: String| {
-            div().text_size(metrics.px(size)).line_height(relative(1.35)).truncate().child(value)
-        };
+        let badge = shell.dock_badge(self.icon, ink, scale, hover.scale, cx);
         div()
             .relative()
             .size_full()
@@ -387,7 +386,11 @@ impl Item {
             .gap(metrics.px(14.))
             .rounded(metrics.px(RADIUS))
             .text_color(ink)
-            .child(underline)
+            .child(
+                look::arrow(false, 3. * metrics.scale, open, ink)
+                    .left(metrics.px(3.))
+                    .top(metrics.px((CONTROL - 18.) / 2.)),
+            )
             .child(
                 div()
                     .size(metrics.px(38.))
@@ -401,16 +404,20 @@ impl Item {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(text(BODY, self.label).font_weight(FontWeight::SEMIBOLD))
+                    .child(look::title(self.label, metrics.px(TITLE)))
                     .when(!self.description.is_empty(), |d| {
-                        d.child(text(SMALL, self.description).text_color(rgb(colors.muted)))
+                        d.child(
+                            div()
+                                .text_size(metrics.px(SMALL))
+                                .line_height(relative(1.35))
+                                .text_color(rgb(colors.muted))
+                                .truncate()
+                                .child(self.description),
+                        )
                     }),
             )
             .children(self.badge.map(|count| {
-                text(SMALL, count.to_string())
-                    .flex_shrink_0()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(colors.muted))
+                look::title(count.to_string(), metrics.px(TITLE)).flex_shrink_0().opacity(0.75)
             }))
     }
 }

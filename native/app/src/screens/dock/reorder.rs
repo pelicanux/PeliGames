@@ -15,7 +15,9 @@ impl Render for Handle {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         match *self {
             Self::Pinned { .. } => div().size(px(0.)),
-            Self::Launcher(_, icon) => crate::widgets::icons::nav_icon(cx, icon, false, 1., 0., 0.),
+            Self::Launcher(_, icon) => {
+                crate::widgets::icons::nav_icon(cx, icon, rgb(palette(cx).text).into(), 1., 0.)
+            },
         }
     }
 }
@@ -321,8 +323,8 @@ impl Shell {
                 })
                 .when(!horizontal, |d| {
                     d.top(line)
-                        .left(px(super::layout::LIGHT_ROOM + 4.))
-                        .right(px(super::layout::LIGHT_ROOM + 4.))
+                        .left(px(super::layout::ARROW_ROOM + 4.))
+                        .right(px(super::layout::ARROW_ROOM + 4.))
                         .h(px(2.))
                 }),
         )
@@ -355,7 +357,13 @@ impl Shell {
                 .absolute()
                 .left(center.x - px(16.))
                 .top(center.y - px(16.))
-                .child(self.dock_shortcut_icon(name, false, horizontal, 1., 0., cx)),
+                .child(self.dock_shortcut_icon(
+                    name,
+                    rgb(palette(cx).text).into(),
+                    horizontal,
+                    1.,
+                    cx,
+                )),
         )
     }
 }

@@ -49,8 +49,7 @@ impl Shell {
                 self.motion_time(),
                 self.preferences.reduce_motion,
             );
-            // The icon and its line are the ones of the dock at the bottom.
-            let (ink, underline) = self.dock_highlight(&id, over, false, cx);
+            let look::Highlight { ink, .. } = self.dock_highlight(&id, over, false, cx);
             let icon = div()
                 .relative()
                 .w(px(46.))
@@ -58,8 +57,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(underline)
-                .child(self.dock_badge(info.icon, false, 1.10, hover.scale, hover.background, cx));
+                .child(self.dock_badge(info.icon, ink, 1.10, hover.scale, cx));
             let tile = div()
                 .id(SharedString::from(id.clone()))
                 .debug_selector(move || id)
@@ -86,8 +84,9 @@ impl Shell {
                         .w(relative(if info.name.contains(' ') { 0.92 } else { 1.2 }))
                         .line_clamp(2)
                         .text_center()
-                        .line_height(px(15.))
-                        .text_size(px(11.5))
+                        .font_family(crate::widgets::typography::RETRO)
+                        .line_height(px(16.))
+                        .text_size(px(16.))
                         .child(info.name),
                 )
                 .on_hover(cx.listener(move |s, over, _, cx| {
@@ -135,6 +134,9 @@ impl Shell {
                 div()
                     .id("dock-launcher-scroll")
                     .min_h_0()
+                    // Room for the long names beside the first and the last columns.
+                    .mx(px(-8.))
+                    .px(px(8.))
                     .overflow_y_scroll()
                     .child(tiles),
             )

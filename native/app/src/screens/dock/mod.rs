@@ -6,6 +6,7 @@ mod interactions;
 mod launcher;
 mod launcher_icon;
 mod layout;
+pub(super) mod look;
 mod placement;
 mod reorder;
 mod settings;
@@ -17,10 +18,13 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::dock::{App as DockApp, Entry, Group, LauncherIcon, Position, Preferences};
 
-// Leave room for the underline below the largest selected icon in the 64px dock.
 pub(super) const BOTTOM_DOCK_ITEM_HEIGHT: f32 = 62.;
 pub(super) const SIDE_ICON_INSET: f32 = 9.5;
-pub(super) const SIDE_TEXT_GAP: f32 = 14.5;
+pub(super) const SIDE_TEXT_GAP: f32 = 12.;
+/// The size of the names beside the icons.
+pub(super) const SIDE_TEXT: f32 = 23.;
+/// Above and below an item of the side.
+pub(super) const SIDE_ROW_PAD: f32 = 6.;
 
 #[derive(Default)]
 pub(crate) struct Runtime {
@@ -32,7 +36,6 @@ pub(crate) struct Runtime {
     reorder: Option<reorder::Reorder>,
     launcher_hover: Option<DockApp>,
     button_hover: bool,
-    button_started: Option<std::time::Instant>,
     menu: Option<editor::Menu>,
     menu_anchor: Option<editor::MenuAnchor>,
     launcher_bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
@@ -322,15 +325,13 @@ impl Shell {
     pub(super) fn dock_shortcut_icon(
         &self,
         drawing: &str,
-        selected: bool,
+        ink: Hsla,
         horizontal: bool,
         hover_scale: f32,
-        hover: f32,
         cx: &App,
     ) -> Div {
         let scale = self.dock_icon_scale() * if horizontal { 1. } else { 1.10 };
-        self.dock_badge(drawing, selected, scale, hover_scale, hover, cx)
-            .when(!horizontal, |icon| icon.top(px(-1.5)))
+        self.dock_badge(drawing, ink, scale, hover_scale, cx)
     }
 
     pub(crate) fn dock_menu_button(
@@ -339,19 +340,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let selected = self.dock_launcher_selected();
-        let hover = self.nav_motion.borrow_mut().sample_color(
-            "dock-brand-icon",
-            self.dock.button_hover,
-            self.animation_epoch.elapsed().as_secs_f64(),
-            self.preferences.reduce_motion,
-            0.18,
-        );
         let [label, description] = self.dock_launcher_text();
         let anchor = self
             .hints
             .register("dock-launcher".into(), format!("{label}\n{description}"));
         let shell = cx.entity().downgrade();
-        let (ink, underline) =
+        let look::Highlight { ink, .. } =
             self.dock_highlight("launcher", self.dock.button_hover, selected, cx);
         div()
             .id("dock-launcher")
@@ -375,7 +369,6 @@ impl Shell {
             .flex_shrink_0()
             .rounded(px(12.))
             .text_color(ink)
-            .child(underline)
             .when(horizontal, |d| {
                 d.w(px(46.)).h(px(BOTTOM_DOCK_ITEM_HEIGHT)).justify_center()
             })
@@ -384,49 +377,15 @@ impl Shell {
                     .gap(px(SIDE_TEXT_GAP))
                     .pl(px(SIDE_ICON_INSET))
                     .pr(px(12.))
-                    .py(px(9.))
+                    .py(px(SIDE_ROW_PAD))
             })
             .child(crate::widgets::hint::anchor(anchor))
-            .child(self.dock_shortcut_icon("dock-brand", selected, horizontal, 1., hover, cx))
+            .child(self.dock_shortcut_icon("dock-brand", ink, horizontal, 1., cx))
             .when(!horizontal, |d| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .opacity(self.sidebar_frame.labels)
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(19.))
-                                .h(px(19.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .truncate()
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .line_height(px(17.))
-                                .mt(px(1.))
-                                .text_color(rgb(palette(cx).muted))
-                                .child(crate::widgets::nav_subtitle::subtitle(
-                                    description,
-                                    self.dock.button_hover,
-                                    false,
-                                    self.sidebar_focus.clone(),
-                                    self.dock.button_started.unwrap_or(self.animation_epoch),
-                                    self.preferences.reduce_motion,
-                                )),
-                        ),
-                )
+                d.child(look::title(label, px(SIDE_TEXT)).flex_1().min_w_0().opacity(self.sidebar_frame.labels))
             })
             .on_hover(cx.listener(|s, over, _, cx| {
                 if *over {
-                    if !s.dock.button_hover {
-                        s.dock.button_started = Some(std::time::Instant::now());
-                    }
                     s.dock.button_hover = true;
                     s.begin_hint("dock-launcher", false, cx);
                 } else {

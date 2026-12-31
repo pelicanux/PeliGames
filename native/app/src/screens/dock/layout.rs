@@ -1,7 +1,6 @@
 //! Layout of dock entries and category separators.
 use super::reorder::Handle;
 use super::*;
-use crate::widgets::pixel;
 
 fn drop_marker(colors: crate::widgets::theme::Palette, horizontal: bool) -> Div {
     let accent = Hsla::from(rgb(colors.accent));
@@ -17,63 +16,51 @@ fn drop_marker(colors: crate::widgets::theme::Palette, horizontal: bool) -> Div 
         .border_color(glass::accent_rim(colors))
         .bg(accent.opacity(0.10))
 }
-use peligames_desktop::sidebar::Mode;
 
-/// The padding of the sidebar goes inside the list, which would cut the light around an icon.
-pub(super) const LIGHT_ROOM: f32 = 12.;
+/// The padding of the sidebar goes inside the list, which would cut the arrow beside an icon.
+pub(super) const ARROW_ROOM: f32 = 12.;
 
-fn separator_dot(color: Hsla) -> Div {
-    div().size(px(4.)).rounded_full().bg(color)
+/// Between two groups, where their name does not fit or there is none.
+fn separator_dot(ink: Hsla) -> Div {
+    div().size(px(4.)).rounded_full().bg(ink.opacity(0.52))
 }
 
-fn group(label: String, opacity: f32, first: bool, rail: bool, dot_color: Hsla, ink: u32) -> Div {
-    // ModernShell keeps h6 and its text mounted; opacity must not affect layout.
-    div()
+/// The start of a group: its name, which gives place to a dot as the side gets narrow. The name
+/// keeps its room, for nothing to move as the side opens.
+fn group(name: String, labels: f32, first: bool, ink: Hsla) -> Div {
+    let named = !name.is_empty();
+    let row = div()
         .debug_selector(move || {
-            if first {
-                "sidebar-play-group".into()
-            } else {
-                "sidebar-section-group".into()
-            }
+            if first { "sidebar-play-group" } else { "sidebar-section-group" }.into()
         })
         .relative()
         .flex_shrink_0()
-        .mt(px(if first { 4. } else { 14. }))
-        .mb(px(6.))
-        .mx(px(12.))
-        .h(px(16.5))
+        .h(px(if named { 28. } else { 18. }))
+        .flex()
+        .items_center();
+    if !named {
+        return row.justify_center().child(separator_dot(ink));
+    }
+    row.px(px(SIDE_ICON_INSET))
+        .child(look::title(name.to_uppercase(), px(18.)).text_color(ink).opacity(labels))
         .child(
+            // Under the middle of the icons.
             div()
-                .text_size(px(11.))
-                .line_height(px(16.5))
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(ink))
-                .whitespace_nowrap()
-                .opacity(opacity)
-                .child(label.to_uppercase()),
+                .absolute()
+                .left(px(SIDE_ICON_INSET + 14.))
+                .opacity(1. - labels)
+                .child(separator_dot(ink)),
         )
-        .when(rail, |b| {
-            b.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(separator_dot(dot_color.opacity(1. - opacity))),
-            )
-        })
 }
 
 impl Shell {
     pub(crate) fn dock_contents(
         &self,
         horizontal: bool,
-        mode: Mode,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let colors = palette(cx);
-        let dot_color = Hsla::from(rgb(colors.muted)).opacity(0.52);
+        let quiet = Hsla::from(rgb(colors.muted));
         let entries = self.dock_entries();
         let mut order: Vec<_> = (0..entries.len()).collect();
         let reorder = self.dock.reorder.as_ref();
@@ -96,10 +83,10 @@ impl Shell {
                 .min_h_0()
                 .min_w_0()
                 .flex()
-                .gap(px(4.))
+                .gap(px(2.))
                 .when(horizontal, |d| d.items_center().overflow_x_scroll())
                 .when(!horizontal, |d| {
-                    d.flex_col().overflow_y_scroll().px(px(LIGHT_ROOM))
+                    d.flex_col().overflow_y_scroll().px(px(ARROW_ROOM))
                 }),
             |list, (position, index)| match &entries[index] {
                 Entry::App(app) => {
@@ -153,11 +140,12 @@ impl Shell {
                                 .register(format!("dock-separator-{index}"), name.clone());
                             d.relative()
                                 .w(px(16.))
-                                .h(px(44.))
+                                .h(px(30.))
+                                .mx(px(4.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(separator_dot(dot_color))
+                                .child(separator_dot(quiet))
                                 .child(crate::widgets::hint::anchor(anchor))
                                 .on_hover(cx.listener(move |s, over, _, cx| {
                                     let key = format!("dock-separator-{index}");
@@ -169,21 +157,8 @@ impl Shell {
                                     cx.notify();
                                 }))
                         })
-                        .when(!horizontal && name.is_empty(), |d| {
-                            d.py(px(8.))
-                                .flex()
-                                .justify_center()
-                                .child(separator_dot(dot_color))
-                        })
-                        .when(!horizontal && !name.is_empty(), |d| {
-                            d.child(group(
-                                name,
-                                self.sidebar_frame.labels,
-                                position == 0,
-                                mode == Mode::Rail,
-                                dot_color,
-                                if pixel::active(cx) { pixel::NOTE } else { 0x6b7088 },
-                            ))
+                        .when(!horizontal, |d| {
+                            d.child(group(name, self.sidebar_frame.labels, position == 0, quiet))
                         })
                         .when(self.can_drag_dock(), |d| {
                             self.dock_reorder_handle(
@@ -225,7 +200,7 @@ impl Shell {
             crate::widgets::scrollbar::vertical_scrollbar(
                 "dock-scrollbar",
                 &self.dock.scrollbar,
-                LIGHT_ROOM - 8.,
+                ARROW_ROOM - 8.,
                 |s, over, _| s.dock.scrollbar.hover = over,
                 |s, y, _| s.dock.scrollbar.start_thumb_drag(y),
                 self.preferences.reduce_motion,
@@ -235,7 +210,7 @@ impl Shell {
         div()
             .id("dock-track")
             .relative()
-            .when(!horizontal, |d| d.mx(px(-LIGHT_ROOM)))
+            .when(!horizontal, |d| d.mx(px(-ARROW_ROOM)))
             .flex_1()
             .min_h_0()
             .min_w_0()

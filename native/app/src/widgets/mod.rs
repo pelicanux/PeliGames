@@ -21,7 +21,6 @@ pub mod input;
 pub mod motion;
 #[cfg(all(test, feature = "ui-tests"))]
 mod motion_tests;
-pub mod nav_subtitle;
 pub mod neon;
 pub mod pixel;
 pub mod pelican_loading;

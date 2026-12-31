@@ -75,7 +75,6 @@ pub struct Shell {
     pub(crate) dock: crate::screens::dock::Runtime,
     pub animation_epoch: std::time::Instant,
     pub nav_focus: std::collections::HashMap<NavDestination, FocusHandle>,
-    pub nav_started: std::collections::HashMap<NavDestination, std::time::Instant>,
     pub hints: crate::widgets::hint::Hints,
     pub nav_hover: Option<NavDestination>,
     pub toggle_hover: bool,
@@ -201,7 +200,6 @@ impl Shell {
         .collect();
         for (&target, handle) in &nav_focus {
             subscriptions.push(cx.on_focus(handle, window, move |s, _, cx| {
-                s.nav_started.insert(target, std::time::Instant::now());
                 if s.keyboard_navigation {
                     s.begin_hint(&format!("{target:?}"), true, cx);
                 }
@@ -321,7 +319,6 @@ impl Shell {
             scene: Default::default(),
             chrome_hover: None,
             nav_focus,
-            nav_started: Default::default(),
             hints: Default::default(),
             nav_hover: None,
             toggle_hover: false,
