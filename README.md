@@ -4,6 +4,11 @@
 
 <p align="center"><strong>Português</strong> · <a href="README.en.md">English</a></p>
 
+<p align="center">
+  <a href="https://discord.gg/78XSB9bHst"><img src="https://img.shields.io/discord/1088170837921779812?logo=discord&amp;style=for-the-badge&amp;color=5865F2&amp;label=Discord" alt="Pessoas online no Discord" /></a>
+  <a href="https://matrix.to/#/%23pelicanux%3Amatrix.org"><img src="https://img.shields.io/matrix/pelicanux%3Amatrix.org?fetchMode=summary&amp;logo=matrix&amp;style=for-the-badge&amp;color=0DBD8B&amp;label=Matrix" alt="Membros no Matrix" /></a>
+</p>
+
 Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos e programas do Windows com Proton e aplica mods e melhorias em poucos cliques, sem terminal.
 
 <p align="center">
