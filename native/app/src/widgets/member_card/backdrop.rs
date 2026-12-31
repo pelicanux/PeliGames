@@ -1,7 +1,8 @@
 //! What is behind the card of a member. Everything is drawn here, for the size of the card.
-use super::of;
+use super::{moving, of};
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::chat::Backdrop;
+use peligames_scene::member_art::Motion;
 
 /// The drawing, inside `corners`, to be the first child of the card.
 pub fn backdrop(backdrop: Backdrop, corners: Corners<Pixels>) -> Option<Div> {
@@ -25,19 +26,23 @@ pub fn backdrop_beside(
 }
 
 fn drawing(backdrop: Backdrop, taken: Option<Pixels>) -> Option<gpui::Canvas<()>> {
-    let paint = match backdrop {
+    let paint: fn(&mut Canvas, &mut App) = match backdrop {
         Backdrop::None => return None,
-        Backdrop::Night => night,
-        Backdrop::Arcade => arcade,
-        Backdrop::Tube => tube,
-        Backdrop::Valley => valley,
+        Backdrop::Night => |canvas, _| night(canvas),
+        Backdrop::Arcade => |canvas, _| arcade(canvas),
+        Backdrop::Tube => |canvas, _| tube(canvas),
+        Backdrop::Valley => |canvas, _| valley(canvas),
+        Backdrop::Orbit => |canvas, cx| moves(canvas, Motion::Orbit, cx),
+        Backdrop::BlackHole => |canvas, cx| moves(canvas, Motion::BlackHole, cx),
+        Backdrop::Psychedelic => |canvas, cx| moves(canvas, Motion::Psychedelic, cx),
+        Backdrop::Aura => |canvas, cx| moves(canvas, Motion::Aura, cx),
     };
     Some(canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
             // The corners only cut what is round.
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                paint(&mut Canvas { bounds, taken, window });
+                paint(&mut Canvas { bounds, taken, window }, cx);
                 // The name is always read.
                 let shade = |alpha: f32| black().opacity(alpha);
                 window.paint_quad(fill(bounds, gradient(90., shade(0.38), shade(0.))));
@@ -95,6 +100,11 @@ impl Canvas<'_> {
         let area = self.area(x - radius, y - radius, radius * 2., radius * 2.);
         self.window.paint_quad(fill(area, color).corner_radii(px(radius)));
     }
+}
+
+fn moves(canvas: &mut Canvas, motion: Motion, cx: &mut App) {
+    let focus = canvas.sky();
+    moving::backdrop(motion, canvas.bounds, focus, canvas.window, cx);
 }
 
 /// Stars and a moon.

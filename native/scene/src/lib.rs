@@ -2,6 +2,7 @@
 pub mod digital_rain;
 pub mod game_pad;
 mod generic;
+pub mod member_art;
 pub mod neon_wave;
 mod paint;
 pub mod pixel_valley;

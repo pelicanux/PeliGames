@@ -2,6 +2,7 @@
 //! is behind the card and the cartridge.
 mod backdrop;
 pub mod cartridge;
+mod moving;
 mod name;
 
 pub use backdrop::{backdrop, backdrop_beside};
@@ -70,6 +71,9 @@ pub fn picture_radius(frame: Frame, side: f32) -> f32 {
 /// for the frame to be as wide on every side.
 pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
     let holder = div().relative().flex_shrink_0().size(px(side));
+    if let Some(motion) = moving::of_frame(frame) {
+        return holder.child(picture).child(moving::frame(motion, side));
+    }
     let width = (side * 0.07).round().max(2.);
     let around = |room: f32| {
         div().absolute().inset(px(-room.round())).rounded_full().keep_corners()
@@ -105,6 +109,8 @@ pub fn framed(picture: Div, frame: Frame, side: f32) -> Div {
             )
             .child(picture),
         Frame::Pixel => holder.child(pixels(width)).child(picture),
+        // They were drawn above.
+        Frame::Orbit | Frame::BlackHole | Frame::Psychedelic | Frame::Aura => holder.child(picture),
     }
 }
 

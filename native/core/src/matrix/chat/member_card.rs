@@ -36,6 +36,10 @@ pub enum Frame {
     Coin,
     Neon,
     Pixel,
+    Orbit,
+    BlackHole,
+    Psychedelic,
+    Aura,
     #[default]
     #[serde(other)]
     None,
@@ -48,6 +52,10 @@ pub enum Backdrop {
     Arcade,
     Tube,
     Valley,
+    Orbit,
+    BlackHole,
+    Psychedelic,
+    Aura,
     #[default]
     #[serde(other)]
     None,
@@ -71,7 +79,17 @@ impl NameStyle {
 }
 
 impl Frame {
-    pub const ALL: [Self; 5] = [Self::None, Self::Ring, Self::Coin, Self::Neon, Self::Pixel];
+    pub const ALL: [Self; 9] = [
+        Self::None,
+        Self::Ring,
+        Self::Coin,
+        Self::Neon,
+        Self::Pixel,
+        Self::Orbit,
+        Self::BlackHole,
+        Self::Psychedelic,
+        Self::Aura,
+    ];
 
     /// The same word that is kept.
     pub fn key(self) -> &'static str {
@@ -81,12 +99,26 @@ impl Frame {
             Self::Coin => "coin",
             Self::Neon => "neon",
             Self::Pixel => "pixel",
+            Self::Orbit => "orbit",
+            Self::BlackHole => "black-hole",
+            Self::Psychedelic => "psychedelic",
+            Self::Aura => "aura",
         }
     }
 }
 
 impl Backdrop {
-    pub const ALL: [Self; 5] = [Self::None, Self::Night, Self::Arcade, Self::Tube, Self::Valley];
+    pub const ALL: [Self; 9] = [
+        Self::None,
+        Self::Night,
+        Self::Arcade,
+        Self::Tube,
+        Self::Valley,
+        Self::Orbit,
+        Self::BlackHole,
+        Self::Psychedelic,
+        Self::Aura,
+    ];
 
     /// The same word that is kept.
     pub fn key(self) -> &'static str {
@@ -96,6 +128,10 @@ impl Backdrop {
             Self::Arcade => "arcade",
             Self::Tube => "tube",
             Self::Valley => "valley",
+            Self::Orbit => "orbit",
+            Self::BlackHole => "black-hole",
+            Self::Psychedelic => "psychedelic",
+            Self::Aura => "aura",
         }
     }
 }
@@ -356,6 +392,12 @@ mod tests {
             let kept = serde_json::to_value(name).unwrap();
             assert_eq!(kept, name.key());
             assert_eq!(serde_json::from_value::<NameStyle>(kept).unwrap(), name);
+        }
+        for frame in Frame::ALL {
+            assert_eq!(serde_json::to_value(frame).unwrap(), frame.key());
+        }
+        for backdrop in Backdrop::ALL {
+            assert_eq!(serde_json::to_value(backdrop).unwrap(), backdrop.key());
         }
     }
 }
