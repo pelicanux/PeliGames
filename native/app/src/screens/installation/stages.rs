@@ -218,9 +218,9 @@ impl Shell {
             .border_color(match (current, done) {
                 (true, _) => accent.opacity(0.6),
                 (_, true) => accent.opacity(0.22),
-                _ => rgba(LINE).into(),
+                _ => palette(cx).line.into(),
             })
-            .bg(rgba(CARD))
+            .bg(palette(cx).card)
             .flex()
             .flex_col()
             .gap(px(9.))

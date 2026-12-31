@@ -21,7 +21,7 @@ impl Shell {
                 format!("{} {name}", self.i18n.section("installAction", "install"))
             };
             let anchor = self.hints.register(id.into(), hint);
-            button(cx, id, icon(cx, id).size(px(16.)).text_color(rgb(0xcccccc)))
+            button(cx, id, icon(cx, id).size(px(16.)).text_color(rgb(palette(cx).muted)))
                 .debug_selector(move || format!("launcher-{id}"))
                 .h(px(30.))
                 .px(px(10.))

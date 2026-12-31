@@ -124,7 +124,7 @@ impl Shell {
 
     /// What takes the place of the list in the form.
     pub(super) fn proton_setup_field(&self, cx: &mut Context<Self>) -> Div {
-        let more = frame()
+        let more = frame(cx)
             .id("installation-proton")
             .debug_selector(|| "installation-proton".into())
             .tab_index(0)

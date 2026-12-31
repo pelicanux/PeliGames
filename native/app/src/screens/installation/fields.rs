@@ -3,7 +3,7 @@ use super::{stages::Stage, *};
 use crate::widgets::{button, icons::icon_colored};
 use peligames_desktop::pelinstall::ShortcutPlaces;
 
-pub(super) fn frame() -> Div {
+pub(super) fn frame(cx: &App) -> Div {
     div()
         .min_w_0()
         .min_h(px(38.))
@@ -14,9 +14,9 @@ pub(super) fn frame() -> Div {
         .px(px(11.))
         .py(px(8.))
         .border_1()
-        .border_color(rgba(LINE))
+        .border_color(palette(cx).line)
         .rounded(px(10.))
-        .bg(rgba(CARD))
+        .bg(palette(cx).card)
 }
 
 impl Shell {
@@ -31,7 +31,7 @@ impl Shell {
                 .text_color(rgb(palette(cx).muted))
                 .into_any_element(),
         };
-        let path = frame()
+        let path = frame(cx)
             .child(picture)
             .child(div().flex_1().min_w_0().child(self.game_path.clone()))
             .on_mouse_down(MouseButton::Left, move |_, window, _| {
@@ -72,7 +72,7 @@ impl Shell {
     }
 
     pub(super) fn name_stage(&self, cx: &mut Context<Self>) -> Div {
-        let field = frame()
+        let field = frame(cx)
             .id("installation-name-field")
             .debug_selector(|| "installation-name-field".into())
             .cursor(CursorStyle::IBeam)
@@ -100,9 +100,9 @@ impl Shell {
                 .gap(px(3.))
                 .p(px(3.))
                 .border_1()
-                .border_color(rgba(LINE))
+                .border_color(palette(cx).line)
                 .rounded(px(11.))
-                .bg(rgba(CARD))
+                .bg(palette(cx).card)
                 .child(
                     control(cx, "default-install-directory")
                         .debug_selector(|| "installation-default-folder".into())
@@ -120,7 +120,7 @@ impl Shell {
                 )
         } else {
             let focused = self.game_directory.focus_handle(cx);
-            frame()
+            frame(cx)
                 .child(div().flex_1().min_w_0().child(self.game_directory.clone()))
                 .child(
                     control(cx, "pick-prefix")
@@ -153,8 +153,8 @@ impl Shell {
                 .flex_auto()
                 .h(px(38.))
                 .rounded(px(10.))
-                .border_color(if on { accent.opacity(0.5) } else { rgba(LINE).into() })
-                .bg(if on { accent.opacity(0.14) } else { rgba(CARD).into() })
+                .border_color(if on { accent.opacity(0.5) } else { palette(cx).line.into() })
+                .bg(if on { accent.opacity(0.14) } else { palette(cx).card.into() })
                 .text_size(px(12. * scale))
                 .child(
                     div()

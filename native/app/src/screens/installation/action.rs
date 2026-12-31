@@ -76,11 +76,11 @@ impl Shell {
                 .px(px(13.))
                 .py(px(10.))
                 .rounded(px(13.))
-                .bg(if on { accent.opacity(0.17) } else { rgba(CARD).into() })
+                .bg(if on { accent.opacity(0.17) } else { palette(cx).card.into() })
                 .border_color(match (on, chosen) {
                     (true, _) => accent.opacity(0.75),
                     (_, None) => accent.opacity(0.4),
-                    _ => rgba(LINE).into(),
+                    _ => palette(cx).line.into(),
                 })
                 .when(chosen.is_some() && !on, |option| option.opacity(0.6))
                 .child(icon_colored(action.icon(), ink).size(px(22.)).flex_shrink_0())

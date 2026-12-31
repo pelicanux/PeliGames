@@ -84,8 +84,8 @@ impl Shell {
             .gap(px(9.))
             .rounded(px(13.))
             .border_1()
-            .border_color(if ready { warm.opacity(0.5) } else { rgba(LINE).into() })
-            .bg(if ready { warm.opacity(0.22) } else { rgba(CARD).into() })
+            .border_color(if ready { warm.opacity(0.5) } else { palette(cx).line.into() })
+            .bg(if ready { warm.opacity(0.22) } else { palette(cx).card.into() })
             .text_size(px(14. * self.preferences.scale))
             .font_weight(FontWeight::SEMIBOLD)
             .when(ready, |button| {

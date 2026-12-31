@@ -141,7 +141,7 @@ impl Shell {
             .children(logo)
             .child(self.installation_cover_label(charge, cx))
             .child(div().absolute().inset_0().rounded(px(RADIUS)).border_1().border_color(
-                if answered == ANSWERS { accent.opacity(0.55) } else { rgba(LINE).into() },
+                if answered == ANSWERS { accent.opacity(0.55) } else { palette(cx).line.into() },
             ))
     }
 

@@ -5,7 +5,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 
-fn surface() -> Div {
+fn surface(cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
@@ -13,7 +13,7 @@ fn surface() -> Div {
         .rounded(px(22.))
         .border_1()
         .border_color(rgba(0x96a0b42e))
-        .bg(rgba(0x0c1018f5))
+        .bg(if palette(cx).light { rgba(0xfafafff5) } else { rgba(0x0c1018f5) })
 }
 
 impl Shell {
@@ -60,7 +60,7 @@ impl Shell {
                     }),
                 )
                 .child(
-                    surface()
+                    surface(cx)
                         .id("battle-net-dialog")
                         .track_focus(&state.focus)
                         .debug_selector(|| "battle-net-dialog".into())

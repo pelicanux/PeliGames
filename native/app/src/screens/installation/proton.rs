@@ -56,7 +56,7 @@ impl Shell {
             .find(|runner| runner.path == self.installation_proton)
             .map(|runner| runner.display_name())
             .unwrap_or_else(|| self.entry_text("selectProton"));
-        frame()
+        frame(cx)
             .id("installation-proton")
             .tab_index(0)
             .focus(|style| style.border_color(rgb(palette(cx).accent)))

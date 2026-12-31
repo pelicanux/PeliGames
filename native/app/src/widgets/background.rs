@@ -1,7 +1,7 @@
 //! One cached native image for the workspace background of the standard theme.
 //! The exclusive themes have their own animated background, in `theme_effects`.
 use gpui::*;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub fn standard(palette: super::theme::Palette) -> Arc<RenderImage> {
     let accent = palette.accent;
@@ -44,7 +44,13 @@ pub fn rounded_layer(image: Arc<RenderImage>, radius: f32) -> impl IntoElement {
 }
 
 /// ModernGameDetails ::before --modern-shade: CSS horizontal and bottom veils.
-pub fn installation_shade() -> Arc<RenderImage> {
+pub fn installation_shade(light: bool) -> Arc<RenderImage> {
+    static SHADES: [OnceLock<Arc<RenderImage>>; 2] = [const { OnceLock::new() }; 2];
+    let color = if light { [244., 245., 250.] } else { [8., 9., 15.] };
+    SHADES[usize::from(light)].get_or_init(|| shade(color)).clone()
+}
+
+fn shade(color: [f32; 3]) -> Arc<RenderImage> {
     const SIZE: u32 = 128;
     let mut pixels = image::RgbaImage::new(SIZE, SIZE);
     let inv = 1. / (SIZE - 1) as f32;
@@ -64,12 +70,7 @@ pub fn installation_shade() -> Arc<RenderImage> {
             0.70 * (1. - (y - 0.42) / 0.58)
         };
         let alpha = horizontal + vertical * (1. - horizontal);
-        // CSS first layer is on top: mix colors with premultiplied alpha.
-        let rgb = std::array::from_fn::<_, 3, _>(|i| {
-            let h = [8., 9., 15.][i];
-            let v = [8., 9., 15.][i];
-            ((h * horizontal + v * vertical * (1. - horizontal)) / alpha).round() as u8
-        });
+        let rgb = color.map(|channel| channel as u8);
         *pixel = image::Rgba([rgb[2], rgb[1], rgb[0], (alpha * 255.).round() as u8]);
     }
     Arc::new(RenderImage::new(smallvec::smallvec![image::Frame::new(

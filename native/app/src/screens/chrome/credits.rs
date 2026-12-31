@@ -78,7 +78,7 @@ impl Shell {
                         .rounded(px(9.))
                         .border_1()
                         .border_color(rgba(0x99a3c626))
-                        .bg(rgba(0x070a1466))
+                        .bg(if palette(cx).light { palette(cx).card } else { rgba(0x070a1466) })
                         .font_family("monospace")
                         .text_size(px(12.48 * scale))
                         .line_height(relative(1.65))

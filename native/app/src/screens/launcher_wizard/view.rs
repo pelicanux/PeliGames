@@ -48,7 +48,7 @@ impl Shell {
                 .border_1()
                 .border_color(rgba(0xef444455))
                 .text_size(px(12. * scale))
-                .text_color(rgb(0xfca5a5))
+                .text_color(rgb(if palette(cx).light { 0xb91c1c } else { 0xfca5a5 }))
                 .child(error)
         });
         let content = div()
@@ -144,7 +144,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(icon(cx, drawing).size(px(24.)).text_color(rgb(0xe2e8f0))),
+                    .child(icon(cx, drawing).size(px(24.)).text_color(rgb(palette(cx).text))),
             )
             .child(
                 div()

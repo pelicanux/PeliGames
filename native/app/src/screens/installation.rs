@@ -27,10 +27,8 @@ use peligames_desktop::pelinstall::ShortcutPlaces;
 pub(crate) use {action::Action, program::Program};
 pub(super) use {shortcuts::GameOf, stages::ANSWERS};
 
-const LINE: u32 = 0xffffff14;
 /// The most of the panel that the cover takes.
 const COVER_SHARE: f32 = 0.38;
-const CARD: u32 = 0xffffff0b;
 
 #[derive(Default)]
 pub(crate) struct Layout {
@@ -69,7 +67,7 @@ fn control(cx: &App, id: &'static str) -> Stateful<Div> {
         .border_color(transparent_black())
         .bg(transparent_black())
         .cursor_pointer()
-        .hover(|s| s.bg(palette(cx).line).border_color(rgba(LINE)))
+        .hover(|s| s.bg(palette(cx).line).border_color(palette(cx).line))
 }
 impl Layout {
     pub(super) fn forget_choices(&mut self) {
@@ -128,12 +126,8 @@ impl Shell {
             .p(px(18.))
             .rounded(px(18.))
             .border_1()
-            .border_color(rgba(LINE))
-            .bg(if palette(cx).opaque {
-                palette(cx).card
-            } else {
-                rgba(CARD)
-            })
+            .border_color(palette(cx).line)
+            .bg(palette(cx).card)
             .when(!palette(cx).opaque, |panel| {
                 panel.backdrop_blur(px(palette(cx).panel_blur))
             })
@@ -143,6 +137,7 @@ impl Shell {
             .child(stages)
             .child(self.installation_actions(cx))
             .children(self.stage_spark(cx));
+        let light = palette(cx).light;
         div()
             .id("installation-panel")
             .tab_index(0)
@@ -154,15 +149,15 @@ impl Shell {
             .p(px(20.))
             .rounded(px(24.))
             .border_1()
-            .border_color(rgba(LINE))
-            .bg(rgba(0x0c0d158c))
+            .border_color(palette(cx).line)
+            .bg(if light { palette(cx).overlay } else { rgba(0x0c0d158c) })
             .font_family(crate::widgets::typography::BODY)
             .flex()
             .flex_wrap()
             .items_start()
             .gap(px(20.))
             .child(crate::widgets::background::rounded_layer(
-                self.installation_background.clone(),
+                crate::widgets::background::installation_shade(light),
                 24.,
             ))
             .children(super::details::material::background_artwork(
@@ -201,7 +196,7 @@ impl Shell {
                 control(cx, "close-install-panel")
                     .absolute().top(px(12.)).right(px(12.))
                     .size(px(30.)).p_0().rounded_full()
-                    .border_color(rgba(LINE)).bg(rgba(CARD))
+                    .border_color(palette(cx).line).bg(palette(cx).card)
                     .child(icon(cx, "close").size(px(16.)))
                     .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::Library, cx))),
             )
