@@ -5,6 +5,7 @@ pub mod direct;
 mod friends;
 pub mod attachment;
 pub mod gallery;
+mod pasted;
 mod videos;
 
 use crate::{DesktopServices, proton::runtime};

@@ -31,6 +31,8 @@ pub struct CallState {
     pub voice_error: Option<String>,
     pub voice_started_at: Option<Instant>,
     pub speaking: HashSet<String>,
+    /// Who has the microphone off, as the voice server tells.
+    pub muted: HashSet<String>,
     pub call_chat: bool,
     pub noise_menu_open: bool,
     pub call_join_task: Option<Task<()>>,
@@ -50,6 +52,7 @@ impl CallState {
             voice_error: None,
             voice_started_at: None,
             speaking: HashSet::new(),
+            muted: HashSet::new(),
             call_chat: false,
             noise_menu_open: false,
             call_join_task: None,
@@ -76,6 +79,7 @@ impl CallState {
         self.voice_error = None;
         self.voice_started_at = None;
         self.speaking.clear();
+        self.muted.clear();
         self.call_chat = false;
         self.noise_menu_open = false;
     }
@@ -112,6 +116,7 @@ impl Shell {
             self.community.call.call_poll_task = None;
             self.community.call.audio_route_task = None;
             self.community.call.speaking.clear();
+            self.community.call.muted.clear();
             self.community.call.voice_started_at = None;
             self.community
                 .sharing
@@ -256,6 +261,16 @@ impl Shell {
                                                 .collect();
                                         }
                                     }
+                                    CallEvent::Muted { call_id, identities } => {
+                                        if s.community.call.voice_call_id.as_deref()
+                                            == Some(&call_id)
+                                        {
+                                            s.community.call.muted = identities
+                                                .iter()
+                                                .map(|id| user_of_identity(id).to_string())
+                                                .collect();
+                                        }
+                                    }
                                     CallEvent::Screens {
                                         call_id,
                                         identities,
@@ -358,6 +373,7 @@ impl Shell {
         self.community.call.voice_call_id = None;
         self.community.call.voice_started_at = None;
         self.community.call.speaking.clear();
+        self.community.call.muted.clear();
         self.community
             .sharing
             .clear_call_state(&mut self.retired_images);

@@ -186,6 +186,7 @@ impl Social {
             .border_1()
             .border_color(look.border)
             .hover(move |d| d.border_color(accent.opacity(0.45)))
+            .drag_over::<ExternalPaths>(move |d, _, _, _| d.border_color(accent))
             .bg(look.surface)
             .child(
                 div()

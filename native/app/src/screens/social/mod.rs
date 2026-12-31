@@ -5,6 +5,7 @@ mod album;
 mod card;
 mod chat;
 mod comments;
+mod bring;
 mod compose;
 pub(crate) mod entry;
 mod feed;
@@ -57,6 +58,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 use stretch::{WIDTH, Widths};
@@ -179,7 +181,7 @@ impl Social {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
         });
-        Self {
+        let social = Self {
             shell,
             slide: Glide::default(),
             still: false,
@@ -212,7 +214,9 @@ impl Social {
             seen: Rc::default(),
             turned: HashMap::new(),
             needs: Needs::default(),
-        }
+        };
+        social.receive_pasted(cx);
+        social
     }
 
     pub fn is_open(&self) -> bool {
@@ -497,6 +501,9 @@ impl Render for Social {
                     .track_focus(&self.focus)
                     .on_key_down(cx.listener(|s, event, window, cx| s.turn_with(event, window, cx)))
                     .occlude()
+                    .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
+                        s.bring(files.paths().to_vec(), cx);
+                    }))
                     .absolute()
                     .top_0()
                     .bottom_0()

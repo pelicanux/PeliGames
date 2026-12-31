@@ -15,6 +15,7 @@ use peligames_desktop::{
 };
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
+mod bring;
 mod chat;
 
 const PANEL: &str = "social-panel";

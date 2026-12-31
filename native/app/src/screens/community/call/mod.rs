@@ -247,7 +247,7 @@ impl Shell {
                         .user_volumes
                         .get(&tile.user_id)
                         .is_some_and(|p| p.muted);
-                let own_status = if tile.own {
+                let status = if tile.own {
                     if self.preferences.matrix.deafened {
                         Some(t_stage("deafened"))
                     } else if self.preferences.matrix.muted {
@@ -256,7 +256,8 @@ impl Shell {
                         None
                     }
                 } else {
-                    None
+                    let muted = connected && self.community.call.muted.contains(&tile.user_id);
+                    muted.then(|| t_stage("muted"))
                 };
                 let uid_menu = tile.user_id.clone();
                 let share_target = tile.share.clone();
@@ -337,7 +338,7 @@ impl Shell {
                                     } else {
                                         String::new()
                                     },
-                                    own_status
+                                    status
                                         .or_else(|| {
                                             user_muted_for_me.then(|| t_stage("muted_for_you"))
                                         })

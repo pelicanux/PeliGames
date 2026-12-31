@@ -184,3 +184,5 @@ whose emoji font is COLRv1 only has blank emojis. When the application loads the
 "Twemoji Mozilla" font, `src/platform/linux/emoji.rs` finds the emojis of each line
 and shapes them with it, whatever the font of the text is. Without that font, the
 fallback of the system is used as before.
+
+The paths of `ExternalPaths` are public, for the tests of the application to drop files.

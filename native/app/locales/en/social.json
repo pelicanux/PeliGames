@@ -1,6 +1,7 @@
 {
   "previous_picture": "Previous picture",
   "next_picture": "Next picture",
+  "only_media": "Pictures, GIFs and videos go here. The rest was left out.",
   "most_pictures": "A post can have up to {n} pictures. The others were left out.",
   "title": "PeliSocial",
   "comment_menu": "Comment options",

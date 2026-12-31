@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0. See LICENSE-GPUI-INPUT.
 mod area;
 
-use std::ops::Range;
+use peligames_desktop::library::local_artwork_path;
+use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use gpui::{
-    App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton,
+    App, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
+    EntityInputHandler, FocusHandle, Focusable, GlobalElementId, Image, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
     SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
     point, prelude::*, px, relative, rgb, size,
@@ -39,6 +40,32 @@ actions!(
 pub(crate) struct InputBlur;
 impl gpui::EventEmitter<InputBlur> for TextInput {}
 
+/// Files of the clipboard, for a field that `takes_files`.
+pub(crate) enum Pasted {
+    Files(Vec<PathBuf>),
+    Picture(Arc<Image>),
+}
+impl gpui::EventEmitter<Pasted> for TextInput {}
+
+impl Pasted {
+    /// A file manager copies the addresses of the files as text.
+    fn of(item: &ClipboardItem) -> Option<Self> {
+        if let Some(text) = item.text() {
+            let file = |line: &str| {
+                let address = line.starts_with('/') || line.starts_with("file://");
+                address.then(|| local_artwork_path(line)).flatten()
+            };
+            let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+            let files: Option<Vec<_>> = lines.map(file).collect();
+            return files.filter(|files| !files.is_empty()).map(Self::Files);
+        }
+        item.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(picture) => Some(Self::Picture(Arc::new(picture.clone()))),
+            _ => None,
+        })
+    }
+}
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
@@ -55,6 +82,8 @@ pub struct TextInput {
     pub compact_font_family: SharedString,
     pub compact_line_height: Option<f32>,
     pub masked: bool,
+    /// Files that are pasted go to who has the field, as `Pasted`.
+    pub(crate) takes_files: bool,
     pub max_len: Option<usize>,
     /// How many lines are seen in an empty field. With none, there is only one line.
     pub rows: usize,
@@ -226,7 +255,14 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        let Some(item) = cx.read_from_clipboard() else {
+            return;
+        };
+        if let Some(pasted) = self.takes_files.then(|| Pasted::of(&item)).flatten() {
+            cx.emit(pasted);
+            return;
+        }
+        if let Some(text) = item.text() {
             let text = if self.rows > 0 { text.replace('\r', "") } else { text.replace("\n", " ") };
             self.replace_text_in_range(None, &text, window, cx);
         }
@@ -867,6 +903,7 @@ impl TextInput {
             compact_font_family: super::typography::BODY.into(),
             compact_line_height: None,
             masked: false,
+            takes_files: false,
             max_len: None,
             rows: 0,
             most_rows: 0,

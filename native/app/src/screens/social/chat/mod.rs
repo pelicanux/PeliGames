@@ -16,9 +16,9 @@ const LETTERS: usize = 4000;
 
 pub(super) struct Chat {
     /// Who it is with. What was being written to this person waits here.
-    user: String,
+    pub user: String,
     pub field: Entity<TextInput>,
-    files: Vec<PathBuf>,
+    pub files: Vec<PathBuf>,
     pub scroll: ScrollbarState,
     shown: usize,
     /// The newest message that was drawn.

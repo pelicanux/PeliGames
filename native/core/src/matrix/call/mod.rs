@@ -2,12 +2,14 @@
 //! Audio mixing lives in `mixer` and E2EE key management lives in `keys`.
 mod keys;
 mod mixer;
+mod silence;
 
 pub use self::keys::MediaKey;
 pub use self::mixer::{set_user_volume, user_gain};
 
 use self::keys::{apply_pending_keys, prepare_secure_media, valid_key, SecureMedia};
 use self::mixer::{enqueue, frame_level, playback, Mixer, Speaker};
+use self::silence::Silence;
 use super::audio::route_new_streams;
 use super::rtc::{
     clear_call_membership, credentials, current_identity, CallMembershipSession, RtcIdentity,
@@ -57,6 +59,11 @@ pub enum CallEvent {
         participants: usize,
     },
     Speaking {
+        call_id: String,
+        identities: Vec<String>,
+    },
+    /// Who has the microphone off.
+    Muted {
         call_id: String,
         identities: Vec<String>,
     },
@@ -206,6 +213,7 @@ fn run(
             mic_settings.clone(),
             local_participant.identity().to_string(),
         );
+        let input_muted = muted.clone();
         let mic = std::thread::spawn(move || {
             capture(
                 on_meter,
@@ -214,12 +222,13 @@ fn run(
                 ready_tx,
                 CallInput {
                     source,
-                    muted,
+                    muted: input_muted,
                     mic: input_mic,
                 },
             )
         });
         route_new_streams();
+        let mut silence = Silence::default();
         let loud: Arc<Mutex<HashMap<String, Instant>>> = Arc::default();
         let mut speaking_now: Vec<String> = Vec::new();
         let mut identities: HashMap<String, String> = HashMap::new();
@@ -298,6 +307,10 @@ fn run(
                         if failed.load(Ordering::Acquire) || mic.is_finished() {
                             outcome = Err("Dispositivo de áudio interrompido. A chamada foi encerrada.".into());
                             break;
+                        }
+                        silence.tell(&room, muted.load(Ordering::Acquire));
+                        if let Some(identities) = silence.news(&room) {
+                            on_event(CallEvent::Muted { call_id: call_id.clone(), identities });
                         }
                         let mut speaking: Vec<String> = loud
                             .lock()
@@ -488,6 +501,7 @@ fn run(
                             }
                         }
                         Some(RoomEvent::Reconnecting) => {
+                            silence.forget();
                             on_event(CallEvent::Status {
                                 call_id: call_id.clone(),
                                 state: CallConnectionState::Reconnecting,

@@ -3519,6 +3519,25 @@ fn matrix_voice_call_stage_video_fullscreen_indicator_and_dock_ui(cx: &mut TestA
         assert!(s.community.sharing.video_viewport_bounds.get().is_some());
     });
 
+    // Everyone sees who has the microphone off.
+    let alice_muted = "matrix-muted-@alice:matrix.org";
+    for muted in [false, true] {
+        view.update(cx, |s, cx| {
+            let alice = "@alice:matrix.org".to_string();
+            let room = s.community.channels.rooms.get_mut("!voice:matrix.org").unwrap();
+            room.call_members = vec![peligames_desktop::matrix::CallMemberEntry {
+                state_key: alice.clone(),
+                user_id: alice.clone(),
+                device_id: "PC".into(),
+                expires_at_ms: i64::MAX,
+            }];
+            s.community.call.muted = muted.then_some(alice).into_iter().collect();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds(alice_muted).is_some(), muted);
+    }
+
     let crt_bounds = cx.debug_bounds("matrix-crt-screen").unwrap();
     view.update(cx, |s, cx| {
         s.community.sharing.call_fullscreen = true;

@@ -9,7 +9,7 @@ fn ana(change: TalkChange) -> Option<Event> {
     Some(Event::Talk(made_up::user("ana"), change))
 }
 
-fn open(window: &mut Window) {
+pub(super) fn open(window: &mut Window) {
     window.click("social");
     window.click("social-around");
     window.click("social-tab-friends");
