@@ -68,7 +68,7 @@ O suporte a mods do Nexus cobre **239 jogos**. Veja a [lista completa e o estado
 Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases). É preciso glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, openSUSE Tumbleweed, Arch, CachyOS, Nobara e Bazzite.
 
 - **AppImage:** dê permissão de execução e abra. Ele funciona direto; se preferir, clique em **Instalar agora** quando o PeliGames perguntar, para ter o atalho no menu e o comando `peligames`, sem senha.
-- **RPM e DEB:** instalam o PeliGames e o Pelinstall em `/opt/PeliGames`, com atalhos no menu de aplicativos.
+- **RPM e DEB:** instalam o PeliGames e o Pelinstall em `/opt/PeliGames`. O PeliGames aparece no menu de aplicativos e o Pelinstall em "Abrir com", nos arquivos `.exe` e `.msi`.
 
 Para abrir um instalador do Windows direto pelo terminal, use `peligames --install /caminho/programa.exe`.
 

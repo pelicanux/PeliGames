@@ -10,21 +10,21 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
 };
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
-pub(super) struct Source {
+pub(crate) struct Source {
     path: PathBuf,
     banner: bool,
     width: u32,
     height: u32,
 }
 impl Source {
-    pub(super) fn new(source: Option<&str>, width: f32, height: f32, banner: bool) -> Option<Self> {
+    pub(crate) fn new(source: Option<&str>, width: f32, height: f32, banner: bool) -> Option<Self> {
         let path = source.and_then(cached_local_artwork_path)?;
         let (width, height) = target_dimensions(width, height, banner);
         Some(Self { path, banner, width, height })
     }
 
     /// The picture, or nothing while it is loaded.
-    pub(super) fn load(
+    pub(crate) fn load(
         &self,
         window: &mut Window,
         cx: &mut App,

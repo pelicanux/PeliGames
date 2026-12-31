@@ -51,6 +51,7 @@ pub struct Shell {
     pub game_path: Entity<TextInput>,
     pub game_directory: Entity<TextInput>,
     pub installation_layout: crate::screens::installation::Layout,
+    pub installation_program: crate::screens::installation::Program,
     pub installation_guard: crate::screens::installation_guard::State,
     pub installation_artwork: crate::screens::installation_artwork::State,
     pub installation_runners: Vec<peligames_desktop::installation::InstalledProton>,
@@ -59,12 +60,8 @@ pub struct Shell {
     pub installation_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub installation_proton_open: bool,
     pub(crate) installation_folder: crate::screens::installation_folder::State,
-    pub game_entry_open: bool,
-    pub game_entry_focus: FocusHandle,
-    pub game_entry_material: crate::widgets::dialog::Material,
     pub launcher_wizard: Option<crate::screens::launcher_wizard::LauncherWizardState>,
     pub drop_import: Option<crate::screens::library::drop_import::DropImportState>,
-    pub installation_mode_add: bool,
     pub message: Option<String>,
     pub library_filter: String,
     pub library_popup: Option<crate::screens::library_toolbar::Popup>,
@@ -176,6 +173,10 @@ impl Shell {
                 s.follow_game_name(cx);
                 cx.notify();
             }),
+            cx.observe(&game_path, |s, _, cx| {
+                s.read_installation_program(cx);
+                cx.notify();
+            }),
             cx.observe(&game_directory, |s, _, cx| {
                 s.follow_game_name(cx);
                 cx.notify();
@@ -194,7 +195,6 @@ impl Shell {
         .into_iter()
         .map(NavDestination::Page)
         .chain(SettingsPage::ALL.into_iter().map(NavDestination::Settings))
-        .chain([NavDestination::Social])
         .map(|target| (target, cx.focus_handle()))
         .collect();
         for (&target, handle) in &nav_focus {
@@ -286,6 +286,7 @@ impl Shell {
             game_path,
             game_directory,
             installation_layout: Default::default(),
+            installation_program: Default::default(),
             installation_guard: Default::default(),
             installation_artwork: Default::default(),
             installation_runners: vec![],
@@ -294,12 +295,8 @@ impl Shell {
             installation_cancel: None,
             installation_proton_open: false,
             installation_folder: Default::default(),
-            game_entry_open: false,
-            game_entry_focus: cx.focus_handle(),
-            game_entry_material: Default::default(),
             launcher_wizard: None,
             drop_import: None,
-            installation_mode_add: true,
             message: if errors.is_empty() {
                 None
             } else {
@@ -422,6 +419,9 @@ impl Shell {
         if self.navigation_blocked(cx) {
             return;
         }
+        if route == Route::Install && self.route == route && !self.installation_panel_closing() {
+            return;
+        }
         if self.guard_installation_exit(NavDestination::Page(route), cx) {
             return;
         }
@@ -431,14 +431,6 @@ impl Shell {
         }
         self.dismiss_library_context();
         self.installation_proton_open = false;
-        if route == Route::Install {
-            self.game_entry_open = true;
-            self.battle_net.update(cx, |state, cx| state.leave(cx));
-            self.hints.close();
-            self.library_popup = None;
-            cx.notify();
-            return;
-        }
         self.hints.close();
         self.library_popup = None;
         self.clear_cover();
@@ -449,6 +441,10 @@ impl Shell {
         }
         if route == Route::AddonHub {
             self.hub.enter();
+        }
+        if route == Route::Install {
+            self.open_installation_panel(None);
+            self.refresh_installation_runners(cx);
         }
         self.route = route;
         if route == Route::Settings

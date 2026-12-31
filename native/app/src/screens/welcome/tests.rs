@@ -120,7 +120,7 @@ fn each_shortcut_opens_its_page(cx: &mut TestAppContext) {
     open(&shell, cx);
     click(cx, "welcome-step-3");
     click(cx, "welcome-shortcut");
-    shell.read_with(cx, |shell, _| assert!(shell.game_entry_open));
+    shell.read_with(cx, |shell, _| assert!(shell.route == Route::Install));
 }
 
 #[gpui::test]

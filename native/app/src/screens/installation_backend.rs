@@ -1,4 +1,5 @@
 //! Typed asynchronous bridge from the installation draft to the shared Rust services.
+use super::installation::{ANSWERS, Action, GameOf};
 use crate::{navigation::Route, state::Shell};
 use gpui::*;
 use peligames_desktop::installation::InstallationRequest;
@@ -28,10 +29,7 @@ impl Shell {
     pub fn installation_ready(&self, cx: &Context<Self>) -> bool {
         !self.installation_busy
             && !self.installation_panel_closing()
-            && !self.game_name.read(cx).content.trim().is_empty()
-            && !self.game_path.read(cx).content.trim().is_empty()
-            && !self.game_directory.read(cx).content.trim().is_empty()
-            && !self.installation_proton.is_empty()
+            && self.installation_answers(cx) == ANSWERS
     }
     pub fn cancel_installation(&mut self, cx: &mut Context<Self>) {
         if let Some(cancel) = self.installation_cancel.as_ref() {
@@ -44,7 +42,8 @@ impl Shell {
             return;
         }
         self.game_suggestions.update(cx, |state, cx| state.close(cx));
-        let add_mode = self.installation_mode_add;
+        let add_mode = self.installation_layout.action == Some(Action::Add);
+        let shortcuts = self.installation_layout.shortcuts;
         let request = InstallationRequest {
             name: self.game_name.read(cx).content.trim().to_string(),
             directory: self.game_directory.read(cx).content.trim().to_string(),
@@ -53,6 +52,7 @@ impl Shell {
             cover_url: None,
         };
         self.installation_busy = true;
+        let folder = std::path::PathBuf::from(&request.directory);
         self.installation_proton_open = false;
         self.message = None;
         let cancel = (!add_mode).then(|| Arc::new(AtomicBool::new(false)));
@@ -106,11 +106,14 @@ impl Shell {
                     Ok((games, candidates)) => {
                         s.set_library_games(games);
                         s.library_filter = "all".into();
+                        if candidates.len() < 2 {
+                            s.create_game_shortcuts(GameOf::Folder(folder), shortcuts, cx);
+                        }
                         s.leave_installation_panel(cx, move |s, cx| {
                             s.clear_installation_draft(cx);
                             s.navigate(Route::Library, cx);
                             if candidates.len() > 1 {
-                                s.offer_installation_executables(candidates, cx);
+                                s.offer_installation_executables(candidates, shortcuts, cx);
                             }
                         });
                     }

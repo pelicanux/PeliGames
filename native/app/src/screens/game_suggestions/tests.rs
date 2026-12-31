@@ -1,6 +1,6 @@
 use super::*;
 use crate::navigation::Route;
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{Focusable, Modifiers, TestAppContext, VisualTestContext, px, size};
 use std::{path::PathBuf, sync::Mutex};
 
 /// The source of every other interface test: no store answers.
@@ -22,7 +22,7 @@ struct Store {
 impl Source for Store {
     fn search(&self, typed: &str) -> Result<Vec<GameSuggestion>, String> {
         self.searches.lock().unwrap().push(typed.into());
-        if typed == "zzz" {
+        if typed == "zzz" || typed.contains("Leftover") {
             return Ok(vec![]);
         }
         let game = |title: &str, cover: Option<&str>| GameSuggestion {
@@ -69,12 +69,11 @@ fn form<'a>(
         shell.preferences.reduce_motion = true;
         shell.game_suggestions.update(cx, |state, _| state.source = source);
         shell.route = Route::Install;
-        shell.installation_mode_add = true;
+        shell.choose_installation(crate::screens::installation::Action::Add, cx);
         cx.notify();
     });
     cx.run_until_parked();
-    let field = cx.debug_bounds("installation-name-field").unwrap();
-    cx.simulate_click(field.origin + point(px(3.), px(3.)), Modifiers::default());
+    cx.update(|window, cx| shell.read(cx).game_name.focus_handle(cx).focus(window));
     (shell, cx)
 }
 
@@ -207,6 +206,28 @@ fn another_executable_suggests_the_games_again(cx: &mut TestAppContext) {
     choose_executable(&root.0.join("Second Game/c.exe"), &shell, cx);
     assert_eq!(name(&shell, cx), "Second Game");
     assert_eq!(searches(), ["First Game", "First Game", "Second Game"]);
+}
+
+#[gpui::test]
+fn a_name_with_leftovers_still_suggests_games(cx: &mut TestAppContext) {
+    let (root, store) = (Folder::new("leftovers"), Arc::new(Store::default()));
+    let (shell, cx) = form(&root, store.clone(), cx);
+    choose_executable(&root.0.join("Example Quest Leftover Words/a.exe"), &shell, cx);
+    assert_eq!(name(&shell, cx), "Example Quest Leftover Words");
+    assert_eq!(store.searches.lock().unwrap().last().unwrap(), "Example Quest");
+    assert!(cx.debug_bounds("game-suggestion-0").is_some());
+
+    // Closed without a choice, a click in the name brings them back.
+    shell.update(cx, |shell, cx| shell.game_suggestions.update(cx, |state, cx| state.close(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("game-suggestions").is_none());
+    let field = cx.debug_bounds("installation-name-field").unwrap();
+    cx.simulate_click(field.center(), Modifiers::default());
+    cx.run_until_parked();
+    let first = cx.debug_bounds("game-suggestion-0").unwrap();
+    cx.simulate_click(first.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(name(&shell, cx), "Example Quest");
 }
 
 #[gpui::test]

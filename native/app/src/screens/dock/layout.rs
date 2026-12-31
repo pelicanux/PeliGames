@@ -109,22 +109,14 @@ impl Shell {
                     } else {
                         0
                     };
-                    let social = *app == DockApp::Social;
-                    let cover = social.then(|| self.community_cover(horizontal, cx)).flatten();
                     let item = self.nav_item(
                         info.target,
                         info.icon,
                         info.name,
                         info.description,
                         badge,
-                        cover,
                         cx,
                     );
-                    let item = if social {
-                        self.community_entry(item, horizontal, cx)
-                    } else {
-                        item
-                    };
                     let item = self.dock_app_actions(item, *app, info.icon, false, cx);
                     let item = item.when(self.can_drag_dock(), |item| {
                         self.dock_reorder_handle(

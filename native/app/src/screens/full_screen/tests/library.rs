@@ -137,7 +137,7 @@ fn an_empty_library_says_so_and_leads_to_adding_games(cx: &mut TestAppContext) {
     mode.change(|shell, _| shell.library_scanning = false);
     mode.press("enter");
     assert!(mode.active() && mode.visiting());
-    assert!(mode.shell.read_with(mode.cx, |shell, _| shell.game_entry_open));
+    assert!(mode.shell.read_with(mode.cx, |shell, _| shell.route == Route::Install));
 }
 
 #[gpui::test]

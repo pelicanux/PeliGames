@@ -1,6 +1,7 @@
 //! Dispatch real GPUI mouse events against the native sidebar, with a private fixture.
 use crate::{
     navigation::{NavDestination, Route, SettingsPage},
+    screens::installation::Action,
     state::Shell,
 };
 use gpui::{Focusable, Modifiers, TestAppContext, point, px, size};
@@ -59,7 +60,7 @@ fn sidebar_mouse_hover_and_tooltip_paint_do_not_panic(cx: &mut TestAppContext) {
                 "locate-library",
                 "rescan-library",
                 "library-appearance",
-                "library-add",
+                "library-social",
             ];
             let first = anchors[controls[0]].bounds.get();
             if width == 960. {
@@ -186,48 +187,50 @@ fn sidebar_mouse_hover_and_tooltip_paint_do_not_panic(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn game_entry_preserves_library_and_does_not_register_a_game(cx: &mut TestAppContext) {
+fn the_form_opens_at_once_and_registers_nothing(cx: &mut TestAppContext) {
     let root = tempfile_entry_fixture();
     let services = peligames_desktop::DesktopServices::open(root.join("config")).unwrap();
     let (view, cx) =
         cx.add_window_view(|window, cx| Shell::new(services, root.join("home"), window, cx));
     cx.update(|window, _| window.activate_window());
-    cx.simulate_resize(size(px(960.), px(640.)));
+    cx.simulate_resize(size(px(1280.), px(900.)));
     view.update(cx, |shell, cx| {
         shell.preferences.reduce_motion = true;
         shell.navigate(Route::Install, cx);
     });
     cx.run_until_parked();
-    cx.update(|_, cx| {
-        assert_eq!(view.read(cx).route, Route::Library);
-        assert!(view.read(cx).game_entry_open);
-    });
-    let bounds = cx.debug_bounds("game-entry-dialog").unwrap();
-    assert_eq!(bounds.size.width, px(500.));
-    assert!(bounds.top() >= px(44.));
-    assert!(bounds.bottom() <= px(640.));
-    let install = cx.debug_bounds("entry-install").unwrap();
-    let add = cx.debug_bounds("entry-add").unwrap();
-    assert_eq!(install.top(), add.top());
-    assert_eq!(install.size.height, px(88.));
-    let label = cx.debug_bounds("entry-add-label").unwrap();
-    assert!(label.right() <= add.right() - px(16.));
-    assert!(
-        label.size.height > px(22.5),
-        "existing-game label should wrap inside its card"
-    );
     cx.simulate_keystrokes("escape");
-    cx.update(|_, cx| assert!(!view.read(cx).game_entry_open));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("installation-panel").is_none(), "an empty form closes at once");
     view.update(cx, |shell, cx| shell.navigate(Route::Install, cx));
     cx.run_until_parked();
-    let add = cx.debug_bounds("entry-add").unwrap();
-    cx.simulate_click(add.center(), Modifiers::default());
     cx.update(|_, cx| {
         let shell = view.read(cx);
         assert_eq!(shell.route, Route::Install);
-        assert!(shell.installation_mode_add);
-        assert!(!shell.game_entry_open);
         assert!(shell.services.library().unwrap().is_empty());
+    });
+    // Nothing answers before its turn.
+    let folder = cx.debug_bounds("installation-default-folder").unwrap();
+    cx.simulate_click(folder.center(), Modifiers::default());
+    cx.update(|_, cx| assert!(!view.read(cx).installation_folder.is_chosen()));
+    // A game that is ready would open if it were taken for an installer.
+    let game = root.join("Some Game/game.exe");
+    std::fs::create_dir_all(game.parent().unwrap()).unwrap();
+    std::fs::write(&game, "MZ").unwrap();
+    let install = cx.debug_bounds("installation-choose-install").unwrap();
+    cx.simulate_click(install.center(), Modifiers::default());
+    view.update(cx, |shell, cx| {
+        let path = game.to_string_lossy().into_owned();
+        shell.game_path.update(cx, |input, cx| input.set_content(path, cx));
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("installation-mismatch").is_some());
+    let switch = cx.debug_bounds("installation-switch").unwrap();
+    cx.simulate_click(switch.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("installation-mismatch").is_none());
+    cx.update(|_, cx| {
+        assert!(view.read(cx).installation_layout.action == Some(Action::Add));
     });
     cx.run_until_parked();
     let panel = cx.debug_bounds("installation-panel").unwrap();
@@ -243,18 +246,7 @@ fn game_entry_preserves_library_and_does_not_register_a_game(cx: &mut TestAppCon
         "cover ends alongside the settings panel"
     );
     assert!(cover.size.width > px(0.) && cover.size.height > cover.size.width);
-    assert_eq!(
-        cx.debug_bounds("installation-submit").unwrap().size.width,
-        px(180.)
-    );
     assert!(config.right() <= panel.right());
-    // Both actions use this same panel, without registering or installing anything.
-    view.update(cx, |shell, cx| {
-        shell.installation_mode_add = false;
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert_eq!(cx.debug_bounds("installation-config").unwrap(), config);
     // CSS rem-based cover widths respond to interface scale; narrow space wraps.
     view.update(cx, |shell, cx| {
         shell.preferences.scale = 1.5;
@@ -307,7 +299,7 @@ fn installation_form_submits_to_the_real_registry(cx: &mut TestAppContext) {
     view.update(cx, |shell, cx| {
         shell.preferences.reduce_motion = true;
         shell.route = Route::Install;
-        shell.installation_mode_add = true;
+        shell.choose_installation(Action::Add, cx);
         shell.installation_runners = vec![chosen_runner];
         shell
             .game_name
@@ -350,9 +342,13 @@ fn installation_form_submits_to_the_real_registry(cx: &mut TestAppContext) {
             "Name entered with mouse"
         )
     });
+    let menu = cx.debug_bounds("shortcut_menu").unwrap();
+    cx.simulate_click(menu.center(), Modifiers::default());
     let submit = cx.debug_bounds("installation-submit").unwrap();
     cx.simulate_click(submit.center(), Modifiers::default());
     cx.run_until_parked();
+    let shortcuts = |folder: &str| std::fs::read_dir(root.join("home").join(folder)).map_or(0, Iterator::count);
+    assert_eq!((shortcuts(".local/share/applications"), shortcuts("Desktop")), (1, 0));
     cx.update(|_, cx| {
         let shell = view.read(cx);
         assert!(shell.message.is_none(), "{:?}", shell.message);
@@ -2135,7 +2131,7 @@ fn install_mode_runs_real_mock_installer_and_registers_library_entry(cx: &mut Te
         s.preferences.reduce_motion = true;
         s.library_runtime.loaded = true;
         s.route = Route::Install;
-        s.installation_mode_add = false;
+        s.choose_installation(Action::Install, cx);
         s.installation_runners = services.installation_runners(&home).unwrap();
         s.installation_proton = runner.to_string_lossy().into_owned();
         s.game_name
@@ -2334,7 +2330,7 @@ fn drop_import_dialog_flows_from_choice_to_name_candidates_and_install_handoff(
     view.update(cx, |s, cx| {
         assert!(s.drop_import.is_none());
         assert_eq!(s.route, Route::Install);
-        assert!(s.installation_mode_add);
+        assert!(s.installation_layout.action == Some(Action::Add));
         assert_eq!(s.game_name.read(cx).content.trim(), "Celeste");
         assert!(s.game_path.read(cx).content.ends_with("Celeste.exe"));
     });

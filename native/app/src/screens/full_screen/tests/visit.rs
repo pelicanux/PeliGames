@@ -66,7 +66,7 @@ fn what_opens_over_the_page_ends_the_visit_when_it_closes(cx: &mut TestAppContex
     mode.change(|shell, cx| shell.navigate(Route::Settings, cx));
     mode.press("f11");
     go(&mut mode, "Install");
-    assert!(mode.shell.read_with(mode.cx, |shell, _| shell.game_entry_open));
+    assert!(mode.shell.read_with(mode.cx, |shell, _| shell.route == Route::Install));
     mode.press("escape");
     assert!(!mode.visiting() && mode.shows(LIBRARY));
 
@@ -123,12 +123,12 @@ fn the_directions_go_through_the_controls_of_the_page(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_page_that_the_directions_do_not_reach_says_so(cx: &mut TestAppContext) {
     let mut mode = Mode::open("full-screen-visit-mouse", games(8, 0), cx);
-    go(&mut mode, "Install");
+    go(&mut mode, "Discord");
     assert!(!mode.shows(MOUSE_ONLY));
     mode.press("down");
     assert!(mode.shows(MOUSE_ONLY), "no key goes without an answer");
     mode.press("escape");
-    go(&mut mode, "Install");
+    go(&mut mode, "Discord");
     assert!(!mode.shows(MOUSE_ONLY));
 }
 

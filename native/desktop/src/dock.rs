@@ -33,7 +33,6 @@ pub enum App {
     Hub,
     #[serde(alias = "tools")]
     Settings,
-    Social,
     Discord,
     Matrix,
     Support,
@@ -45,12 +44,11 @@ pub enum App {
     Storage,
 }
 impl App {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 13] = [
         Self::Library,
         Self::Install,
         Self::Hub,
         Self::Settings,
-        Self::Social,
         Self::Discord,
         Self::Matrix,
         Self::Support,
@@ -107,7 +105,6 @@ impl Default for Preferences {
                 Entry::App(Install),
                 Entry::App(Hub),
                 Entry::Group(Group::Community),
-                Entry::App(Social),
                 Entry::App(Discord),
                 Entry::App(Matrix),
                 Entry::App(Support),
@@ -123,10 +120,8 @@ impl Preferences {
     pub(crate) fn migrate_initial_entries(&mut self) {
         use App::*;
         // Only replace the exact default from the first dock build.
-        let known: Vec<_> =
-            self.entries.iter().filter(|entry| **entry != Entry::App(Social)).collect();
         if matches!(
-            known.as_slice(),
+            self.entries.as_slice(),
             [
                 Entry::Group(Group::Play),
                 Entry::App(Library),

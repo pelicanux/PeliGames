@@ -366,6 +366,11 @@ impl Translations {
                 include_str!("../locales/en/gameInfo.json"),
             ),
             (
+                "installation-steps",
+                include_str!("../locales/pt-BR/installation-steps.json"),
+                include_str!("../locales/en/installation-steps.json"),
+            ),
+            (
                 "gameModes",
                 include_str!("../locales/pt-BR/gameModes.json"),
                 include_str!("../locales/en/gameModes.json"),

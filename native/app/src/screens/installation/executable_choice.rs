@@ -1,4 +1,5 @@
 //! Choose the primary executable after the Windows installer has exited.
+use super::{GameOf, ShortcutPlaces};
 use crate::{
     screens::titlebar,
     state::Shell,
@@ -10,8 +11,10 @@ use std::path::Path;
 
 pub(in crate::screens) struct State {
     candidates: Vec<ExecutableCandidate>,
+    shortcuts: ShortcutPlaces,
     selected: Option<usize>,
     busy: bool,
+    confirmed: bool,
     error: Option<String>,
     focus: FocusHandle,
     return_focus: Option<FocusHandle>,
@@ -23,12 +26,15 @@ impl Shell {
     pub(in crate::screens) fn offer_installation_executables(
         &mut self,
         candidates: Vec<ExecutableCandidate>,
+        shortcuts: ShortcutPlaces,
         cx: &mut Context<Self>,
     ) {
         self.installation_layout.executable_choice = Some(State {
             candidates,
+            shortcuts,
             selected: None,
             busy: false,
+            confirmed: false,
             error: None,
             focus: cx.focus_handle(),
             return_focus: None,
@@ -38,15 +44,16 @@ impl Shell {
     }
 
     fn keep_installation_executables(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self
-            .installation_layout
-            .executable_choice
-            .as_ref()
-            .is_some_and(|state| state.busy)
-        {
+        if self.installation_layout.executable_choice.as_ref().is_some_and(|state| state.busy) {
             return;
         }
         if let Some(state) = self.installation_layout.executable_choice.take() {
+            let game =
+                state.selected.filter(|_| state.confirmed).map(|index| &state.candidates[index]);
+            let game = game.map(|game| game.id.clone());
+            if let Some(id) = game.or_else(|| super::shortcuts::main_program(&state.candidates)) {
+                self.create_game_shortcuts(GameOf::Id(id), state.shortcuts, cx);
+            }
             if let Some(focus) = state.return_focus {
                 window.focus(&focus);
             }
@@ -84,6 +91,7 @@ impl Shell {
                 state.busy = false;
                 match result {
                     Ok(games) => {
+                        state.confirmed = true;
                         shell.set_library_games(games);
                         shell.keep_installation_executables(window, cx);
                     }
@@ -126,10 +134,10 @@ impl Shell {
                 .and_then(|name| name.to_str())
                 .unwrap_or(&candidate.executable)
                 .to_string();
-            let path = candidate.executable.split_once("/drive_c/").map_or_else(
-                || candidate.executable.clone(),
-                |(_, rest)| format!("C:/{rest}"),
-            );
+            let path = candidate
+                .executable
+                .split_once("/drive_c/")
+                .map_or_else(|| candidate.executable.clone(), |(_, rest)| format!("C:/{rest}"));
             let badge = if candidate.recommended {
                 Some(recommended.clone())
             } else {
@@ -143,16 +151,8 @@ impl Shell {
                     .py(px(9.))
                     .border_1()
                     .rounded(px(10.))
-                    .border_color(if selected {
-                        accent.opacity(0.65)
-                    } else {
-                        p.line.into()
-                    })
-                    .bg(if selected {
-                        accent.opacity(0.13)
-                    } else {
-                        p.card.into()
-                    })
+                    .border_color(if selected { accent.opacity(0.65) } else { p.line.into() })
+                    .bg(if selected { accent.opacity(0.13) } else { p.card.into() })
                     .flex()
                     .items_center()
                     .gap(px(10.))
@@ -163,11 +163,7 @@ impl Shell {
                             .flex_shrink_0()
                             .rounded_full()
                             .border_1()
-                            .border_color(if selected {
-                                accent
-                            } else {
-                                rgb(p.muted).into()
-                            })
+                            .border_color(if selected { accent } else { rgb(p.muted).into() })
                             .flex()
                             .items_center()
                             .justify_center()
@@ -182,12 +178,7 @@ impl Shell {
                             .flex()
                             .flex_col()
                             .gap(px(3.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate()
-                                    .child(name),
-                            )
+                            .child(div().font_weight(FontWeight::SEMIBOLD).truncate().child(name))
                             .child(
                                 div()
                                     .text_size(px(11.))
@@ -210,10 +201,9 @@ impl Shell {
                         )
                     })
                     .when(!busy, |d| {
-                        d.hover(|d| d.border_color(accent.opacity(0.55)))
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                shell.select_installation_executable(idx, cx)
-                            }))
+                        d.hover(|d| d.border_color(accent.opacity(0.55))).on_click(cx.listener(
+                            move |shell, _, _, cx| shell.select_installation_executable(idx, cx),
+                        ))
                     }),
             );
         }
@@ -221,11 +211,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(11.))
-            .child(
-                div()
-                    .text_color(rgb(p.muted))
-                    .child(tr("chooseExecutableHint")),
-            )
+            .child(div().text_color(rgb(p.muted)).child(tr("chooseExecutableHint")))
             .child(list)
             .when_some(state.error.clone(), |d, error| {
                 d.child(div().text_color(rgb(0xf87171)).child(error))
@@ -244,11 +230,11 @@ impl Shell {
                     busy,
                 )
                 .when(!busy, |d| {
-                    d.tab_index(0)
-                        .focus(|d| d.border_color(accent))
-                        .on_click(cx.listener(|shell, _, window, cx| {
+                    d.tab_index(0).focus(|d| d.border_color(accent)).on_click(cx.listener(
+                        |shell, _, window, cx| {
                             shell.keep_installation_executables(window, cx);
-                        }))
+                        },
+                    ))
                 }),
             )
             .child(
@@ -261,11 +247,11 @@ impl Shell {
                     busy || state.selected.is_none(),
                 )
                 .when(!busy && state.selected.is_some(), |d| {
-                    d.tab_index(0)
-                        .focus(|d| d.border_color(accent))
-                        .on_click(cx.listener(|shell, _, window, cx| {
+                    d.tab_index(0).focus(|d| d.border_color(accent)).on_click(cx.listener(
+                        |shell, _, window, cx| {
                             shell.confirm_installation_executable(window, cx);
-                        }))
+                        },
+                    ))
                 }),
             );
         Some(dialog::form::modal(
@@ -288,11 +274,8 @@ impl Shell {
     }
 
     fn select_installation_executable(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(state) = self
-            .installation_layout
-            .executable_choice
-            .as_mut()
-            .filter(|state| !state.busy)
+        if let Some(state) =
+            self.installation_layout.executable_choice.as_mut().filter(|state| !state.busy)
         {
             state.selected = Some(index);
             state.error = None;

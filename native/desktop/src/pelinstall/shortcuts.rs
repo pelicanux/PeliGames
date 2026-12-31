@@ -4,7 +4,45 @@ use crate::uninstall::shortcut_directories;
 use peligames_core::desktop_shortcuts;
 use std::collections::BTreeSet;
 
+/// Where the person wants to find the game outside of the launcher.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShortcutPlaces {
+    /// The menu of applications of the system.
+    pub menu: bool,
+    pub desktop: bool,
+}
+
+impl ShortcutPlaces {
+    /// Only the real home follows the folders of the session, as in `shortcut_directories`.
+    fn folders(self, home: &Path) -> Vec<PathBuf> {
+        let own = dirs::home_dir().as_deref() == Some(home);
+        let folder = |wanted: bool, session: Option<PathBuf>, usual: &str| {
+            wanted.then(|| session.filter(|_| own).unwrap_or_else(|| home.join(usual)))
+        };
+        let applications = dirs::data_local_dir().map(|data| data.join("applications"));
+        [
+            folder(self.menu, applications, ".local/share/applications"),
+            folder(self.desktop, dirs::desktop_dir(), "Desktop"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
 impl DesktopServices {
+    pub fn create_program_shortcuts(
+        &self,
+        home: &Path,
+        id: &str,
+        places: ShortcutPlaces,
+    ) -> Result<(), String> {
+        for folder in places.folders(home) {
+            self.create_desktop_shortcut(id, Some(&folder))?;
+        }
+        Ok(())
+    }
+
     pub fn program_shortcuts(&self, home: &Path, id: &str) -> Result<Vec<PathBuf>, String> {
         desktop_shortcuts::find_at(&shortcut_directories(home), id)
     }

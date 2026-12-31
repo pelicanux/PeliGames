@@ -4,7 +4,7 @@ mod backdrop;
 pub mod cartridge;
 mod name;
 
-pub use backdrop::{backdrop, backdrop_beside, backdrop_fading};
+pub use backdrop::{backdrop, backdrop_beside};
 pub use name::name;
 
 use gpui::{prelude::*, *};
@@ -39,6 +39,20 @@ pub fn label(backdrop: Backdrop, badge: Option<impl IntoElement>, lines: Div, sc
         return holder;
     }
     holder.px(px(9. * scale)).py(px(4. * scale)).rounded(px(9. * scale)).bg(rgba(0x0a0c16e0))
+}
+
+/// A short text with a dark line around the letters, to be read over any part of a backdrop.
+pub fn outlined(backdrop: Backdrop, text: String) -> Div {
+    let line = div().relative().whitespace_nowrap();
+    if backdrop == Backdrop::None {
+        return line.child(text);
+    }
+    let around = [(-1., 0.), (1., 0.), (0., -1.), (0., 1.), (-1., -1.), (1., -1.), (-1., 1.), (1., 1.)];
+    line.children(around.map(|(x, y)| {
+        let copy = div().absolute().left(px(x)).top(px(y));
+        copy.text_color(rgba(0x05070fd9)).child(text.clone())
+    }))
+    .child(div().relative().child(text))
 }
 
 /// What is behind a button over a backdrop, for its drawing not to be mixed with it.

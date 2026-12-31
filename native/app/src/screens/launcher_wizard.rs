@@ -80,7 +80,7 @@ impl Shell {
         let destination = cx.new(|cx| TextInput::new(placeholder, cx));
         let focus = cx.focus_handle();
         window.focus(&focus);
-        self.game_entry_open = false;
+        self.close_battle_net_choice(cx);
         let recipe_name = recipe.name.clone();
         self.launcher_wizard = Some(LauncherWizardState {
             recipe,

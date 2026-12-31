@@ -1,17 +1,7 @@
-//! The dock as it is written. Launchers that do not know the community refuse the whole file when
-//! it is among the entries, so its place goes beside them, and so does the light icon.
-use super::{App, Entry, Group, LauncherIcon, Position, Preferences};
+//! The dock as it is written. Older launchers refuse the whole file when they do not know the
+//! light icon, so it goes beside the others.
+use super::{Entry, LauncherIcon, Position, Preferences};
 use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Place {
-    /// Written by a launcher that did not have it.
-    #[default]
-    Unknown,
-    Unpinned,
-    At(usize),
-}
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -24,8 +14,6 @@ pub(super) struct Stored {
     light_icon: bool,
     icon_size: u8,
     entries: Vec<Entry>,
-    #[serde(default)]
-    social: Place,
     layout_version: u8,
 }
 
@@ -35,21 +23,8 @@ impl Default for Stored {
     }
 }
 
-/// First in its group, or before the other ways to talk, or at the end.
-fn first_place(entries: &[Entry]) -> usize {
-    let group = entries.iter().position(|entry| *entry == Entry::Group(Group::Community));
-    let talk = [Entry::App(App::Discord), Entry::App(App::Matrix)];
-    group
-        .map(|group| group + 1)
-        .or_else(|| entries.iter().position(|entry| talk.contains(entry)))
-        .unwrap_or(entries.len())
-}
-
 impl From<Preferences> for Stored {
     fn from(dock: Preferences) -> Self {
-        let mut entries = dock.entries;
-        let social = entries.iter().position(|entry| *entry == Entry::App(App::Social));
-        entries.retain(|entry| *entry != Entry::App(App::Social));
         let light_icon = dock.launcher_icon == LauncherIcon::PeliGamesLight;
         Self {
             position: dock.position,
@@ -58,8 +33,7 @@ impl From<Preferences> for Stored {
             launcher_icon: if light_icon { LauncherIcon::PeliGames } else { dock.launcher_icon },
             light_icon,
             icon_size: dock.icon_size,
-            entries,
-            social: social.map_or(Place::Unpinned, Place::At),
+            entries: dock.entries,
             layout_version: dock.layout_version,
         }
     }
@@ -67,15 +41,6 @@ impl From<Preferences> for Stored {
 
 impl From<Stored> for Preferences {
     fn from(stored: Stored) -> Self {
-        let mut entries = stored.entries;
-        let place = match stored.social {
-            Place::Unknown => Some(first_place(&entries)),
-            Place::Unpinned => None,
-            Place::At(place) => Some(place.min(entries.len())),
-        };
-        if let Some(place) = place {
-            entries.insert(place, Entry::App(App::Social));
-        }
         Self {
             position: stored.position,
             locked: stored.locked,
@@ -85,7 +50,7 @@ impl From<Stored> for Preferences {
                 icon => icon,
             },
             icon_size: stored.icon_size,
-            entries,
+            entries: stored.entries,
             layout_version: stored.layout_version,
         }
     }
@@ -93,7 +58,7 @@ impl From<Stored> for Preferences {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{super::App, *};
     use serde_json::{Value, json};
 
     fn read(value: Value) -> Preferences {
@@ -101,13 +66,9 @@ mod tests {
     }
 
     #[test]
-    fn a_dock_from_before_the_community_receives_it() {
-        let mut old = serde_json::to_value(Preferences::default()).unwrap();
-        old.as_object_mut().unwrap().remove("social");
-        assert_eq!(read(old), Preferences::default());
-        let arranged = json!({ "entries": [{ "app": "library" }, { "app": "matrix" }] });
-        let places = [App::Library, App::Social, App::Matrix].map(Entry::App);
-        assert_eq!(read(arranged).entries, places);
+    fn a_dock_that_had_the_community_goes_on_without_it() {
+        let old = json!({ "entries": [{ "app": "library" }, { "app": "matrix" }], "social": { "at": 1 } });
+        assert_eq!(read(old).entries, [App::Library, App::Matrix].map(Entry::App));
         assert_eq!(read(json!({})), Preferences::default());
     }
 
@@ -118,16 +79,5 @@ mod tests {
         let written = serde_json::to_value(&dock).unwrap();
         assert_eq!(written["launcher_icon"], json!(LauncherIcon::PeliGames));
         assert_eq!(read(written), dock);
-    }
-
-    #[test]
-    fn its_place_is_kept_away_from_the_entries() {
-        let mut dock = Preferences::default();
-        dock.place(App::Social, 1);
-        let written = serde_json::to_value(&dock).unwrap();
-        assert!(!written["entries"].to_string().contains("social"));
-        assert_eq!(read(written), dock);
-        dock.entries.retain(|entry| *entry != Entry::App(App::Social));
-        assert_eq!(read(serde_json::to_value(&dock).unwrap()), dock, "it was taken out");
     }
 }

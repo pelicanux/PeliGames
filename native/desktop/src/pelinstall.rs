@@ -1,6 +1,7 @@
 //! What the installation assistant asks from the library: matches of a Windows file, folders,
 //! installing, adding and repairing. Its window keeps only the draft of these choices.
 mod shortcuts;
+pub use shortcuts::ShortcutPlaces;
 
 use crate::{
     DesktopServices,

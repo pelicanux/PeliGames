@@ -1,5 +1,6 @@
 //! The menu that comes in from the left: the destinations of the sidebar of the window, in the
-//! same order and with the same names and icons, and the way out of the mode under them.
+//! same order and with the same names and icons, the community, which the window has in the bar of
+//! the library, and the way out of the mode under them.
 use super::{
     Event, FullScreen,
     metrics::{BODY, CONTROL, HEADER, Metrics, SMALL},
@@ -8,6 +9,7 @@ use super::{
 };
 use crate::{
     navigation::{NavDestination, Route},
+    screens::dock::catalog::AppInfo,
     state::Shell,
     widgets::{
         focus_nav::{FocusNav, Target},
@@ -16,7 +18,10 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::{dock::Entry, navigation_sound::Tone};
+use peligames_desktop::{
+    dock::{Entry, Group},
+    navigation_sound::Tone,
+};
 use std::time::{Duration, Instant};
 
 pub(super) const EXIT: &str = "full-screen-exit";
@@ -91,11 +96,10 @@ impl Menu {
 /// `here` is where the mode is, when no page of the window is being visited.
 fn rows(shell: &Shell, shortcuts: bool, here: Option<NavDestination>, cx: &App) -> Vec<Row> {
     let selected = |target| here.map_or_else(|| shell.is_at(target, cx), |here| here == target);
-    let app = |app| {
-        let info = shell.dock_app_info(app);
+    let item = |id: String, info: AppInfo| {
         let library = info.target == Route::Library.into();
         Row::Item(Item {
-            id: format!("full-screen-menu-{app:?}").into(),
+            id: format!("full-screen-menu-{id}").into(),
             selected: selected(info.target),
             choice: Choice::Go(info.target),
             icon: info.icon,
@@ -104,6 +108,7 @@ fn rows(shell: &Shell, shortcuts: bool, here: Option<NavDestination>, cx: &App) 
             badge: library.then_some(shell.games.len()).filter(|games| *games > 0),
         })
     };
+    let app = |app| item(format!("{app:?}"), shell.dock_app_info(app));
     let unpinned = shell.dock_unpinned();
     if shortcuts {
         let heading = Row::Heading(shell.dock_launcher_text()[0].clone());
@@ -119,11 +124,19 @@ fn rows(shell: &Shell, shortcuts: bool, here: Option<NavDestination>, cx: &App) 
         badge: None,
         selected: false,
     }));
-    let pinned = shell.dock_entries().into_iter().map(|entry| match entry {
-        Entry::App(pinned) => app(pinned),
-        entry => Row::Heading(shell.dock_group_name(&entry)),
-    });
-    launcher.into_iter().chain(pinned).collect()
+    let entries = shell.dock_entries();
+    let group = Entry::Group(Group::Community);
+    // First in its group, or at the end.
+    let place = entries.iter().position(|entry| *entry == group).unwrap_or(entries.len());
+    let mut rows: Vec<Row> = entries
+        .into_iter()
+        .map(|entry| match entry {
+            Entry::App(pinned) => app(pinned),
+            entry => Row::Heading(shell.dock_group_name(&entry)),
+        })
+        .collect();
+    rows.insert((place + 1).min(rows.len()), item("Social".into(), shell.community_info()));
+    launcher.into_iter().chain(rows).collect()
 }
 
 impl FullScreen {

@@ -1,6 +1,7 @@
 // Adapted from GPUI 0.2.2 examples/input.rs. Copyright Zed Industries contributors.
 // SPDX-License-Identifier: Apache-2.0. See LICENSE-GPUI-INPUT.
 mod area;
+mod drag;
 mod menu;
 
 pub use menu::name_menu;
@@ -11,7 +12,7 @@ use std::{ops::Range, path::PathBuf, sync::Arc};
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, Focusable, GlobalElementId, Image, KeyBinding, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
+    MouseDownEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
     SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
     point, prelude::*, px, relative, rgb, size,
 };
@@ -79,7 +80,7 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     scroll_x: Pixels,
-    is_selecting: bool,
+    drag: drag::Drag,
     menu: Option<menu::Menu>,
     pub compact_chrome: bool,
     pub compact_font_size: f32,
@@ -220,11 +221,11 @@ impl TextInput {
         self.caret_task = None;
         if event.click_count > 1 {
             // The hand that trembles does not change what is selected.
-            self.is_selecting = false;
+            self.drag = Default::default();
             let place = self.index_for_mouse_position(event.position);
             return self.select_around(place, event.click_count > 2, cx);
         }
-        self.is_selecting = true;
+        self.drag.active = true;
 
         if event.modifiers.shift {
             self.select_to(self.index_for_mouse_position(event.position), cx);
@@ -234,13 +235,7 @@ impl TextInput {
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
-        self.is_selecting = false;
-    }
-
-    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.is_selecting {
-            self.select_to(self.index_for_mouse_position(event.position), cx);
-        }
+        self.drag = Default::default();
     }
 
     /// Puts `text` where the caret is, when all of it fits, and goes on writing from there.
@@ -342,12 +337,6 @@ impl TextInput {
         else {
             return 0;
         };
-        if position.y < bounds.top() {
-            return 0;
-        }
-        if position.y > bounds.bottom() {
-            return self.content.len();
-        }
         self.raw_offset_from_display(line.closest_index_for_x(position.x - bounds.left() + self.scroll_x))
     }
 
@@ -866,7 +855,6 @@ impl Render for TextInput {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
             .when(self.compact_chrome, |b| {
                 b.font_family(self.compact_font_family.clone())
             })
@@ -899,6 +887,7 @@ impl Render for TextInput {
                     })
                     .child(TextElement { input: cx.entity() })
             })
+            .children(self.drag_listener(cx))
             .children(self.menu(cx))
     }
 }
@@ -921,7 +910,7 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             scroll_x: px(0.),
-            is_selecting: false,
+            drag: Default::default(),
             menu: None,
             compact_chrome: false,
             compact_font_size: 14.,

@@ -51,8 +51,8 @@ impl Shell {
             }
             _ => {
                 self.close_visit_dialogs(cx);
-                // These two open over the current page, which must not be another visit.
-                if matches!(page, Some(Route::Install | Route::Discord)) {
+                // It opens over the current page, which must not be another visit.
+                if page == Some(Route::Discord) {
                     self.navigate(Route::Library, cx);
                 }
                 self.begin_visit(cx);
@@ -132,7 +132,7 @@ impl Shell {
 
     fn close_visit_dialogs(&mut self, cx: &mut Context<Self>) {
         self.discord_panel_open = false;
-        self.game_entry_open = false;
+        self.close_battle_net_choice(cx);
         self.close_launcher_wizard(cx);
     }
 
@@ -155,7 +155,6 @@ impl Shell {
     /// A visit ends with what it opened, whichever button closed it.
     pub(super) fn settle_visit(&mut self, cx: &mut Context<Self>) {
         let open = self.route != Route::Library
-            || self.game_entry_open
             || self.launcher_wizard.is_some()
             || self.discord_panel_open;
         if self.visiting(cx) && !open {

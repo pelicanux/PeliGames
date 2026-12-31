@@ -67,6 +67,10 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     });
     let mut expected = vec![SHORTCUTS.to_owned()];
     expected.extend(ids(pinned));
+    // The window has it in the library; here it comes first in its group.
+    let social = "full-screen-menu-Social".to_owned();
+    let discord = expected.iter().position(|id| id.ends_with("Discord")).unwrap();
+    expected.insert(discord, social.clone());
     expected.push(EXIT.to_owned());
     mode.press("f10");
     assert_eq!(walk(&mut mode, "down"), expected);
@@ -77,7 +81,7 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     let shown = mode.shell.read_with(mode.cx, |shell, _| shell.dock_entries());
     mode.press("f10");
     if shown.len() == 3 {
-        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub]), vec![EXIT.to_owned()]].concat();
+        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub]), vec![social, EXIT.to_owned()]].concat();
         assert_eq!(walk(&mut mode, "down"), expected, "a sidebar the person arranged");
     }
 }

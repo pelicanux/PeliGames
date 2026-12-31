@@ -40,7 +40,7 @@ impl TextInput {
         if !self.read_only && !(chosen.start <= place && place <= chosen.end) {
             self.move_to(place, cx);
         }
-        self.is_selecting = false;
+        self.drag = Default::default();
         self.menu = Some(Menu {
             at: event.position,
             can_paste: !self.read_only && cx.read_from_clipboard().is_some(),

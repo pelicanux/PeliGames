@@ -187,7 +187,7 @@ impl Shell {
             }
             Offer::Open => {
                 if self.battle_net.update(cx, |state, cx| state.open(cx)) {
-                    self.game_entry_open = false;
+                    self.close_battle_net_choice(cx);
                     let message = self.battle_net_text("opening");
                     self.push_notice("info", None, message, None, cx);
                 }

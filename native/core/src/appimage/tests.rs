@@ -86,6 +86,8 @@ fn installing_extracts_the_appimage_with_its_command_and_menu_entries() {
     assert!(menu.contains(&format!("Exec=\"{}\"\n", command.display())) && !menu.contains("MimeType"));
     let installer = read(layout.applications().join("pelinstall.desktop"));
     assert!(installer.contains("--install %f\n") && installer.contains("application/x-msi;"));
+    // Only the launcher appears in the menu of the system.
+    assert!(installer.ends_with("\nNoDisplay=true") && !menu.contains("NoDisplay"));
     // The names the windows identify themselves by, or they would show no icon.
     for (entry, window) in [(&menu, "PeliGames"), (&installer, "pelinstall")] {
         assert!(entry.lines().any(|line| line == format!("StartupWMClass={window}")));

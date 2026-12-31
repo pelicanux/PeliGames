@@ -49,7 +49,7 @@
   "solve": "Resolver",
   "failed": "Falha ao executar o jogo.",
   "reserved": "Este jogo é a base de uma cópia. Abra a cópia para jogar.",
-  "not_launchable": "O PeliGames não consegue abrir este jogo por aqui. Adicione-o em Instalar jogo, no menu.",
+  "not_launchable": "O PeliGames não consegue abrir este jogo por aqui. Adicione-o em Adicionar jogo, no menu.",
   "steam_setup": "Este jogo precisa de uma configuração na Steam.",
   "turn": "Virar",
   "hold_to_play": "Segurar para jogar",

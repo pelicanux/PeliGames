@@ -1,6 +1,6 @@
 //! GameGrid toolbar / ModernLibrarySearch, Filters and Appearance.
 use crate::{
-    navigation::Route,
+    navigation::{NavDestination, Route},
     state::Shell,
     widgets::{icons::icon, neon, palette},
 };
@@ -16,10 +16,19 @@ pub struct FocusState {
     handles: std::cell::RefCell<std::collections::BTreeMap<String, FocusHandle>>,
     opened: std::cell::Cell<Option<Popup>>,
 }
-fn control(cx: &App, id: &str, drawing: &str, label: Option<String>, small: bool) -> Stateful<Div> {
+fn drawn(cx: &App, drawing: &str) -> AnyElement {
+    icon(cx, drawing).size(px(17.)).into_any_element()
+}
+fn control(
+    cx: &App,
+    id: &str,
+    drawing: AnyElement,
+    label: Option<String>,
+    small: bool,
+) -> Stateful<Div> {
     let colors = palette(cx);
     let accent = Hsla::from(rgb(colors.accent));
-    let hover_background = if id == "library-add" {
+    let hover_background = if id == "library-social" {
         Hsla::from(rgb(colors.surface)).blend(accent.opacity(0.21))
     } else {
         Hsla::from(colors.overlay).blend(accent.opacity(0.14))
@@ -51,7 +60,7 @@ fn control(cx: &App, id: &str, drawing: &str, label: Option<String>, small: bool
         .when(label.is_some(), |b| b.px(px(11.)))
         .when(label.is_none(), |b| b.w(px(if small { 34. } else { 42. })))
         .hover(move |b| b.bg(hover_background))
-        .child(icon(cx, drawing).size(px(if drawing == "plusCircle" { 20. } else { 17. })))
+        .child(drawing)
         .children(label.map(|label| div().text_ellipsis().child(label)))
         .when(neon::active(cx), neon::toolbar)
 }
@@ -79,6 +88,18 @@ impl Shell {
         &self,
         id: &str,
         drawing: &str,
+        label: Option<String>,
+        hint: String,
+        small: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        self.toolbar_control_drawn(id, drawn(cx, drawing), label, hint, small, cx)
+    }
+
+    pub(super) fn toolbar_control_drawn(
+        &self,
+        id: &str,
+        drawing: AnyElement,
         label: Option<String>,
         hint: String,
         small: bool,
@@ -140,7 +161,7 @@ impl Shell {
         match id {
             "locate-library" => self.open_library_recovery(window, cx),
             "rescan-library" => self.rescan_library(cx),
-            "library-add" => self.navigate(Route::Install, cx),
+            "library-social" => self.activate_navigation(NavDestination::Social, cx),
             "library-grid" | "library-list" => {
                 self.preferences.library_list = id == "library-list";
                 self.clear_cover();
@@ -230,8 +251,6 @@ impl Shell {
                 }
             )
         };
-        let add_surface = Hsla::from(rgb(palette(cx).surface));
-        let add_accent = Hsla::from(rgb(palette(cx).accent));
         let measured_header = self.library_runtime.header_height.clone();
         let entity = cx.entity_id();
         div()
@@ -299,7 +318,7 @@ impl Shell {
                     .items_center()
                     .gap(px(10.))
                     .child(
-                        control(cx, "toolbar-search", "search", None, small)
+                        control(cx, "toolbar-search", drawn(cx, "search"), None, small)
                             .when(!compact, |b| {
                                 b.w(px(16.))
                                     .border_0()
@@ -447,25 +466,7 @@ impl Shell {
                             s.toggle_library_popup(Popup::Appearance, cx);
                         })),
                     )
-                    .child(
-                        self.toolbar_control(
-                            "library-add",
-                            "plusCircle",
-                            labeled.then(|| self.i18n.modern("add")),
-                            self.i18n.modern("addGame"),
-                            small,
-                            cx,
-                        )
-                        .text_size(px(13.5 * self.preferences.scale))
-                        .font_weight(FontWeight::BOLD)
-                        .gap(px(if labeled { 8. } else { 0. }))
-                        .when(labeled, |b| b.px(px(16.)))
-                        .backdrop_blur(px(0.))
-                        .bg(add_surface.blend(add_accent.opacity(0.13)))
-                        .border_color(add_accent.opacity(0.3))
-                        .when(neon::active(cx), neon::primary)
-                        .on_click(cx.listener(|s, _, _, cx| s.navigate(Route::Install, cx))),
-                    ),
+                    .child(self.social_button(workspace, labeled, small, cx)),
             )
     }
     fn cover_size_slider(&self, cx: &mut Context<Self>) -> Div {
@@ -847,7 +848,7 @@ impl Shell {
                     control(
                         cx,
                         "reset-library-appearance",
-                        "repair",
+                        drawn(cx, "repair"),
                         Some(self.i18n.modern("resetLibraryAppearance")),
                         false,
                     )

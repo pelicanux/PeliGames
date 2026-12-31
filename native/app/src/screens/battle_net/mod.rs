@@ -2,10 +2,11 @@
 //! `BattleNet` owns the state and the tasks of the native one; `view` only shows them.
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
+mod dialog;
 mod view;
 
 use crate::{state::Shell, widgets::transfer::{Report, Transfer}};
-use gpui::{AppContext, Context, Entity};
+use gpui::{App, AppContext, Context, Entity, FocusHandle};
 use peligames_desktop::{
     DesktopServices,
     openbattlenet::{Installed, Package, Progress, UpdateInfo},
@@ -84,8 +85,10 @@ enum Step {
 
 pub(crate) struct BattleNet {
     backend: Arc<dyn Backend>,
-    /// The dialog shows this choice instead of its first page.
+    /// The dialog is open.
     choosing: bool,
+    focus: FocusHandle,
+    material: crate::widgets::dialog::Material,
     installed: Option<Installed>,
     info: Option<UpdateInfo>,
     work: Work,
@@ -102,10 +105,12 @@ impl Drop for BattleNet {
 }
 
 impl BattleNet {
-    fn new(backend: Arc<dyn Backend>) -> Self {
+    fn new(backend: Arc<dyn Backend>, cx: &App) -> Self {
         Self {
             backend,
             choosing: false,
+            focus: cx.focus_handle(),
+            material: Default::default(),
             installed: None,
             info: None,
             work: Work::Idle,
@@ -128,7 +133,6 @@ impl BattleNet {
         self.check(cx);
     }
 
-    /// The dialog goes back to its first page.
     pub(crate) fn leave(&mut self, cx: &mut Context<Self>) {
         self.choosing = false;
         cx.notify();
@@ -279,7 +283,7 @@ pub(crate) fn attach(services: &DesktopServices, cx: &mut Context<Shell>) -> Ent
         let _ = services;
         Arc::new(tests::Offline)
     };
-    let state = cx.new(|_| BattleNet::new(backend));
+    let state = cx.new(|cx| BattleNet::new(backend, cx));
     cx.observe(&state, |_, _, cx| cx.notify()).detach();
     state
 }

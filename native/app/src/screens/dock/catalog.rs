@@ -1,7 +1,6 @@
 //! Metadata and route mapping shared by pinned apps and the launcher grid.
 use super::*;
 use crate::navigation::{NavDestination, Route, SettingsPage};
-use crate::screens::social::entry::ICON as COMMUNITY;
 
 pub(crate) struct AppInfo {
     pub target: NavDestination,
@@ -27,7 +26,7 @@ impl Shell {
     }
 
     /// The round drawing of a destination, or of the shortcuts when it is `dock-brand`. It is
-    /// `grown` under the mouse, except for a photo, which would shake while its size changes.
+    /// `grown` under the mouse.
     pub(crate) fn dock_badge(
         &self,
         drawing: &str,
@@ -38,9 +37,6 @@ impl Shell {
         cx: &App,
     ) -> Div {
         use crate::widgets::icons::{dock_brand_icon, nav_icon};
-        if drawing == COMMUNITY && let Some(photo) = self.community_photo(scale, hover, cx) {
-            return photo;
-        }
         let scale = scale * grown;
         if drawing == "dock-brand" {
             dock_brand_icon(cx, selected, scale * 1.20, hover, self.dock_brand())
@@ -60,7 +56,7 @@ impl Shell {
             ),
             DockApp::Install => (
                 Route::Install.into(),
-                "install",
+                "add-game",
                 modern("install"),
                 modern("installHint"),
             ),
@@ -75,12 +71,6 @@ impl Shell {
                 "settings",
                 modern("settings"),
                 self.i18n.section("preferences", "toolsHint"),
-            ),
-            DockApp::Social => (
-                NavDestination::Social,
-                COMMUNITY,
-                self.i18n.section("social", "title"),
-                self.community_hint(),
             ),
             DockApp::Discord => (
                 Route::Discord.into(),

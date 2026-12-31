@@ -7,6 +7,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::{game_title, DropImportMode, DroppedExecutableCandidate};
+use crate::screens::installation;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,7 +143,10 @@ impl Shell {
         self.game_suggestions
             .update(cx, |state, _| state.know_executable(&candidate.path, title.clone()));
         let final_name = if custom_name.is_empty() { title } else { custom_name };
-        self.open_installation_panel(state.mode == DropImportMode::Add);
+        self.open_installation_panel(Some(match state.mode {
+            DropImportMode::Add => installation::Action::Add,
+            DropImportMode::Install => installation::Action::Install,
+        }));
         self.game_name
             .update(cx, |input, cx| input.set_content(final_name, cx));
         self.game_path

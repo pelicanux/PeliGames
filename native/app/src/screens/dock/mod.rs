@@ -1,5 +1,5 @@
 //! Native dock and application launcher.
-mod catalog;
+pub(crate) mod catalog;
 mod editor;
 pub(super) mod glass;
 mod interactions;

@@ -12,7 +12,8 @@ struct Entry {
     extra: &'static str,
 }
 
-/// The same entries as the system packages. Links belong to the add-ons that open them, which
+/// The same entries as the system packages. The installer only appears in "Open with", for the
+/// menu to have a single PeliGames. Links belong to the add-ons that open them, which
 /// register their own handlers.
 const ENTRIES: [Entry; 2] = [
     Entry {
@@ -25,7 +26,7 @@ const ENTRIES: [Entry; 2] = [
         window: "pelinstall",
         name: "Pelinstall",
         arguments: " --install %f",
-        extra: "MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;\n",
+        extra: "MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;\nNoDisplay=true\n",
     },
 ];
 

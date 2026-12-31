@@ -1,7 +1,7 @@
 {
   "back": "Retornar",
   "installTitle": "Instalar o PeliGames neste computador",
-  "installHint": "O conteúdo do AppImage é extraído na pasta abaixo, sem precisar de root nem de FUSE. O PeliGames e o Pelinstall aparecem no menu de aplicativos (Jogos), o comando peligames fica disponível no terminal e as atualizações passam a ser aplicadas ali. O arquivo AppImage é removido depois.",
+  "installHint": "O conteúdo do AppImage é extraído na pasta abaixo, sem precisar de root nem de FUSE. O PeliGames aparece no menu de aplicativos (Jogos), o Pelinstall em \"Abrir com\" nos arquivos .exe, o comando peligames fica disponível no terminal e as atualizações passam a ser aplicadas ali. O arquivo AppImage é removido depois.",
   "installButton": "Instalar e abrir",
   "installing": "Instalando…"
 }

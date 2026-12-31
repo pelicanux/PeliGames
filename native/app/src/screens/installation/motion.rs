@@ -24,8 +24,13 @@ impl Motion {
 }
 
 impl Shell {
-    pub(crate) fn open_installation_panel(&mut self, add: bool) {
-        self.installation_mode_add = add;
+    /// `action` is there when it was already chosen.
+    pub(crate) fn open_installation_panel(&mut self, action: Option<Action>) {
+        self.installation_layout.action = action;
+        self.installation_layout.focus_requested = true;
+        self.installation_layout.journey = Default::default();
+        self.installation_layout.cover = Default::default();
+        self.installation_layout.shortcuts = Default::default();
         self.installation_layout.panel_height.set(px(0.));
         self.installation_layout.motion =
             (!self.preferences.reduce_motion).then(|| Motion::Opening(Instant::now()));
@@ -33,10 +38,7 @@ impl Shell {
     }
 
     pub(crate) fn installation_panel_closing(&self) -> bool {
-        matches!(
-            self.installation_layout.motion,
-            Some(Motion::Closing { .. })
-        )
+        matches!(self.installation_layout.motion, Some(Motion::Closing { .. }))
     }
 
     pub(crate) fn leave_installation_panel(
@@ -47,11 +49,7 @@ impl Shell {
         if self.installation_panel_closing() {
             return;
         }
-        let from = self
-            .installation_layout
-            .motion
-            .as_ref()
-            .map_or(1., Motion::progress);
+        let from = self.installation_layout.motion.as_ref().map_or(1., Motion::progress);
         self.installation_proton_open = false;
         if self.preferences.reduce_motion || self.installation_layout.panel_height.get() <= px(0.) {
             self.installation_layout.motion = None;
@@ -59,10 +57,7 @@ impl Shell {
             after(self, cx);
             return;
         }
-        self.installation_layout.motion = Some(Motion::Closing {
-            started: Instant::now(),
-            from,
-        });
+        self.installation_layout.motion = Some(Motion::Closing { started: Instant::now(), from });
         cx.spawn(async move |shell, cx| {
             cx.background_executor().timer(CLOSE_DURATION).await;
             let _ = shell.update(cx, |shell, cx| {
@@ -78,25 +73,26 @@ impl Shell {
 
     pub(crate) fn installation_reveal(
         &mut self,
+        room: f32,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let answers = self.installation_answers(cx);
+        let still = self.preferences.reduce_motion;
+        self.installation_layout.journey.answer(answers, still);
+        if self.installation_layout.journey.is_moving() {
+            window.request_animation_frame();
+        }
+        self.move_installation_cover(window, cx);
         let closing = self.installation_panel_closing();
         let progress = if self.preferences.reduce_motion {
             if closing { 0. } else { 1. }
         } else {
-            self.installation_layout
-                .motion
-                .as_ref()
-                .map_or(1., Motion::progress)
+            self.installation_layout.motion.as_ref().map_or(1., Motion::progress)
         };
         let height = self.installation_layout.panel_height.clone();
         let entity = cx.entity_id();
-        let animating = if closing {
-            progress > 0.
-        } else {
-            progress < 1.
-        };
+        let animating = if closing { progress > 0. } else { progress < 1. };
         if !self.preferences.reduce_motion && animating {
             window.request_animation_frame();
         }
@@ -109,7 +105,7 @@ impl Shell {
             .w_full()
             .flex_shrink_0()
             .opacity(progress)
-            .child(self.installation_panel(cx));
+            .child(self.installation_panel(room, cx));
 
         div()
             .relative()
@@ -117,9 +113,7 @@ impl Shell {
             .flex_col()
             .flex_shrink_0()
             .mb(px(20. * progress))
-            .when(progress < 1., |d| {
-                d.h(height.get() * progress).overflow_hidden()
-            })
+            .when(progress < 1., |d| d.h(height.get() * progress).overflow_hidden())
             .on_children_prepainted(move |children, _, cx| {
                 if let Some(bounds) = children.first()
                     && height.replace(bounds.size.height) != bounds.size.height

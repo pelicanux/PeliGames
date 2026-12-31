@@ -68,7 +68,7 @@ Nexus Mods support covers **239 games**. See the [full list and the state of eac
 Download the AppImage, RPM or DEB from [Releases](https://github.com/pelicanux/PeliGames/releases). glibc 2.39 or newer is needed: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 and later, openSUSE Tumbleweed, Arch, CachyOS, Nobara and Bazzite.
 
 - **AppImage:** make it executable and open it. It works as it is; if you prefer, choose **Install now** when PeliGames asks, to get the menu shortcut and the `peligames` command, without a password.
-- **RPM and DEB:** install PeliGames and Pelinstall in `/opt/PeliGames`, with shortcuts in the applications menu.
+- **RPM and DEB:** install PeliGames and Pelinstall in `/opt/PeliGames`. PeliGames is in the applications menu and Pelinstall in "Open with", for `.exe` and `.msi` files.
 
 To open a Windows installer from a terminal, use `peligames --install /path/to/program.exe`.
 

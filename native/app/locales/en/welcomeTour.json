@@ -31,7 +31,7 @@
   "view_connections_and_benefits": "View connections and benefits",
   "install_peligames": "Install PeliGames",
   "you_are_using_the_appimage_integrate_peligames_with_your_system_to_launch_it_from_the_ap": "You are using the AppImage. Integrate PeliGames with your system to launch it from the applications menu and receive updates in the installation folder.",
-  "no_root_or_fuse_required_with_peligames_and_pelinstall_shortcuts_in_the_games_menu": "No root or FUSE required, with PeliGames and Pelinstall shortcuts in the Games menu.",
+  "no_root_or_fuse_required_with_peligames_and_pelinstall_shortcuts_in_the_games_menu": "No root or FUSE required, with PeliGames in the Games menu and Pelinstall in \"Open with\".",
   "the_peligames_terminal_command_becomes_available_the_appimage_file_is_removed_after_inst": "The peligames terminal command becomes available. The AppImage file is removed after installation.",
   "maintenance_location": "Prefer to do this later? The option is also in Settings → Maintenance.",
   "view_in_settings": "View in settings",

@@ -334,7 +334,7 @@ fn the_pointer_gives_way_to_the_keys_and_to_the_directions(cx: &mut TestAppConte
 fn a_page_without_directions_gets_the_pointer(cx: &mut TestAppContext) {
     let mut mode = Mode::open("full-screen-pad-reach", games(8, 0), cx);
     mode.connect(&["Pad"]);
-    mode.go_with_pad("Install");
+    mode.go_with_pad("Discord");
     mode.aim(Direction::Down);
     assert!(mode.shows(POINTER) && !mode.shows("full-screen-mouse-only"));
 }

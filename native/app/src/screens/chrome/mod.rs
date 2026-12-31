@@ -68,7 +68,7 @@ pub struct State {
 impl Shell {
     pub(crate) fn chrome_blocked(&self, cx: &App) -> bool {
         self.chrome_ui.modal.is_some()
-            || self.game_entry_open
+            || self.choosing_battle_net(cx)
             || matches!(self.route, Route::Game(_))
             || self.protons.read(cx).confirmation.is_some()
             || self.disks.blocks_navigation()

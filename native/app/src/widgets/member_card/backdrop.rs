@@ -24,13 +24,6 @@ pub fn backdrop_beside(
     Some(rounded.absolute().inset_0().child(drawing.size_full()))
 }
 
-/// The same without corners: it is solid in the middle and vanishes towards the edges.
-pub fn backdrop_fading(backdrop: Backdrop, across: Pixels, along: Pixels) -> Option<Div> {
-    // The moon stays where it is solid.
-    let drawing = drawing(backdrop, Some(across * 0.2))?;
-    Some(div().absolute().inset_0().fade_edges(across, along).child(drawing.size_full()))
-}
-
 fn drawing(backdrop: Backdrop, taken: Option<Pixels>) -> Option<gpui::Canvas<()>> {
     let paint = match backdrop {
         Backdrop::None => return None,

@@ -19,6 +19,8 @@ use std::{cell::Cell, collections::HashMap, path::Path, rc::Rc, sync::Arc, time:
 /// The search waits until the person stops typing.
 const PAUSE: Duration = Duration::from_millis(350);
 const SHORTEST: usize = 2;
+/// How many shorter names are tried when no game has the whole one.
+const SHORTER: usize = 6;
 
 /// Where the games come from. Tests never reach the network.
 trait Source: Send + Sync {
@@ -33,6 +35,28 @@ impl Source for DesktopServices {
     fn cover(&self, game: &GameSuggestion, draft: &DraftArtwork) -> Option<String> {
         self.suggested_cover(game, draft)
     }
+}
+
+/// The games with this name or, when there is none, the ones of its first words: what comes from
+/// a file often has more than the name of the game.
+fn nearest(source: &dyn Source, name: &str) -> Result<Vec<GameSuggestion>, String> {
+    let games = source.search(name)?;
+    if !games.is_empty() {
+        return Ok(games);
+    }
+    let words: Vec<&str> = name.split_whitespace().collect();
+    for count in (1..words.len()).rev().take(SHORTER) {
+        let shorter = words[..count].join(" ");
+        // An article alone brings anything.
+        if shorter.chars().count() < 4 {
+            break;
+        }
+        let games = source.search(&shorter)?;
+        if !games.is_empty() {
+            return Ok(games);
+        }
+    }
+    Ok(games)
 }
 
 #[derive(Default)]
@@ -126,7 +150,7 @@ impl GameSuggestions {
     }
 
     /// Suggests the games again when the executable is another one.
-    fn executable_changed(&mut self, path: &str, installer: bool, cx: &mut Context<Self>) {
+    fn executable_changed(&mut self, path: &str, cx: &mut Context<Self>) {
         if self.executable == path {
             return;
         }
@@ -140,7 +164,8 @@ impl GameSuggestions {
             let title = cx.background_executor().spawn(async move {
                 let path = Path::new(&path);
                 // A path still being typed is of no file.
-                path.is_file().then(|| game_title::from_path(path, installer))
+                path.is_file()
+                    .then(|| game_title::from_path(path, game_title::is_installer(path)))
             });
             let Some(title) = title.await.filter(|title| title.chars().count() >= SHORTEST) else {
                 return;
@@ -170,6 +195,13 @@ impl GameSuggestions {
         self.search(title, false, cx);
     }
 
+    /// Offers the games of the name that is already in the field.
+    pub(crate) fn offer(&mut self, cx: &mut Context<Self>) {
+        if !self.open && self.name.chars().count() >= SHORTEST {
+            self.search(self.name.clone(), false, cx);
+        }
+    }
+
     fn search(&mut self, term: String, typing: bool, cx: &mut Context<Self>) {
         let source = self.source.clone();
         self.search = Some(cx.spawn(async move |this, cx| {
@@ -184,7 +216,7 @@ impl GameSuggestions {
                     cx.notify();
                 });
             }
-            let found = cx.background_executor().spawn(async move { source.search(&term) }).await;
+            let found = cx.background_executor().spawn(async move { nearest(&*source, &term) }).await;
             let _ = this.update(cx, |state, cx| state.arrived(found, typing, cx));
         }));
     }
@@ -289,10 +321,7 @@ pub(crate) fn attach(
     cx.observe(&state, |_, _, cx| cx.notify()).detach();
     cx.observe(executable, |shell, executable, cx| {
         let path = executable.read(cx).content.trim().to_owned();
-        let installer = !shell.installation_mode_add;
-        shell
-            .game_suggestions
-            .update(cx, |state, cx| state.executable_changed(&path, installer, cx));
+        shell.game_suggestions.update(cx, |state, cx| state.executable_changed(&path, cx));
     })
     .detach();
     cx.subscribe(&state, |shell, _, named: &Named, cx| {

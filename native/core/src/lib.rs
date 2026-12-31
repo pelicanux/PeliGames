@@ -55,6 +55,7 @@ pub mod pelinstall;
 pub mod advanced_settings;
 pub mod desktop_shortcuts;
 pub mod executable_icon;
+mod executable_strings;
 pub mod execution;
 pub mod execution_registry;
 pub mod game_activity;
@@ -96,6 +97,7 @@ pub mod reports;
 pub mod storage;
 
 mod game_executable;
+mod pe_resources;
 mod pe_imports;
 pub mod game_mod_paths;
 

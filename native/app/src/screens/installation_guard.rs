@@ -102,6 +102,7 @@ impl Shell {
         self.game_path.update(cx, |i, cx| i.clear(cx));
         self.game_directory.update(cx, |i, cx| i.clear(cx));
         self.installation_artwork = Default::default();
+        self.installation_layout.forget_choices();
     }
 
     pub(crate) fn installation_discard_layer(

@@ -12,7 +12,6 @@ pub(crate) mod dock;
 pub(crate) mod full_screen;
 pub(crate) mod social;
 pub(crate) mod hub;
-mod install;
 pub(crate) mod installation;
 pub(crate) mod installation_artwork;
 mod installation_backend;
@@ -106,9 +105,8 @@ impl Render for Shell {
         {
             window.request_animation_frame();
         }
-        if self.game_entry_open && !self.game_entry_focus.contains_focused(window, cx) {
-            self.game_entry_focus.focus(window);
-        }
+        self.focus_installation_form(window, cx);
+        self.focus_battle_net_choice(window, cx);
         if self.discord_panel_open && !self.discord_panel_focus.contains_focused(window, cx) {
             self.discord_panel_focus.focus(window);
         }
@@ -205,8 +203,16 @@ impl Render for Shell {
                     if !s.library_mutation_busy() {
                         s.close_library_remove(cx);
                     }
+                    let leaves_form = s.route == Route::Install
+                        && !leaves_visit
+                        && !s.choosing_battle_net(cx)
+                        && !s.installation_proton_open
+                        && s.launcher_wizard.is_none()
+                        && s.drop_import.is_none()
+                        && s.library_popup.is_none()
+                        && s.interface_runtime.menu.is_none();
                     s.interface_runtime.menu = None;
-                    s.game_entry_open = false;
+                    s.close_battle_net_choice(cx);
                     s.drop_import = None;
                     s.close_launcher_wizard(cx);
                     s.installation_proton_open = false;
@@ -217,6 +223,8 @@ impl Render for Shell {
                     s.hints.dismiss();
                     if leaves_visit {
                         s.step_back_in_visit(window, cx);
+                    } else if leaves_form {
+                        s.navigate(Route::Library, cx);
                     }
                     cx.notify();
                 }
@@ -404,7 +412,7 @@ impl Render for Shell {
             .children(self.hint_layer())
             .children(self.maintenance_layer(cx))
             .children(meter)
-            .children(self.game_entry_layer(cx))
+            .children(self.battle_net_layer(cx))
             .children(self.launcher_wizard_layer(window, cx))
             .children(self.drop_import_layer(window, cx))
             .children(self.proton_confirmation_layer(window, cx))

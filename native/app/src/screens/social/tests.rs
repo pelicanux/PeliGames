@@ -473,21 +473,15 @@ fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_sidebar_tells_how_many_are_around_and_opens_the_panel(cx: &mut TestAppContext) {
+fn the_library_tells_how_many_are_around_and_opens_the_panel(cx: &mut TestAppContext) {
     let mut window = window("social-entry", cx);
     let hint =
         |window: &mut Window| window.shell.read_with(window.cx, |shell, _| shell.community_hint());
     assert_eq!(hint(&mut window), "2 pessoas online", "Ana and Bruno, without the person");
-    window.shell.update(window.cx, |shell, cx| {
-        made_up::entitle(shell, "owner");
-        shell.preferences.dock.position = Position::Bottom;
-        cx.notify();
-    });
-    window.cx.run_until_parked();
-    assert!(window.shows("social-count"), "there is no text there");
+    assert!(window.shows("social-count"));
     window.click("social");
     assert!(window.shows(PANEL));
-    window.click("social");
+    window.press("escape");
     assert!(!window.shows(PANEL));
 
     window.shell.update(window.cx, |shell, cx| {

@@ -63,7 +63,7 @@ impl Shell {
 mod tests {
     use crate::{
         navigation::Route,
-        screens::appimage::tests::{Computer, click, launcher},
+        screens::appimage::tests::{Computer, launcher},
     };
     use gpui::TestAppContext;
     use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
@@ -80,9 +80,7 @@ mod tests {
         });
         cx.run_until_parked();
         let library = shell.read_with(cx, |shell, _| shell.isolated_home.join("Games/PeliGames"));
-        assert!(cx.debug_bounds("installation-folder-hint").is_none());
-        click(cx, "installation-default-folder");
-        assert!(cx.debug_bounds("installation-folder-hint").is_some());
+        shell.update(cx, |shell, cx| shell.choose_default_folder(cx));
 
         for name in ["Hollow", "Hollow Knight", ""] {
             shell.update(cx, |shell, cx| {

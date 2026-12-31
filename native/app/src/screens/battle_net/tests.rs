@@ -138,7 +138,7 @@ fn the_native_client_is_installed_and_then_opened(cx: &mut TestAppContext) {
     let root = Folder::new();
     let system = Arc::new(System { packaged: true, refused: Mutex::new(true), ..Default::default() });
     let (shell, cx) = choice(&root.0, system.clone(), cx);
-    let dialog = cx.debug_bounds("game-entry-dialog").unwrap();
+    let dialog = cx.debug_bounds("battle-net-dialog").unwrap();
     let windows = cx.debug_bounds("battle-net-card-windows").unwrap();
     assert!(windows.bottom() < dialog.bottom(), "the dialog holds both cards");
     assert_eq!(status(&shell, cx), "notInstalled · version 0.1.1");
@@ -152,7 +152,7 @@ fn the_native_client_is_installed_and_then_opened(cx: &mut TestAppContext) {
 
     click("battle-net-main", cx);
     assert_eq!(*system.opened.lock().unwrap(), [PathBuf::from("/usr/bin/openbattlenet")]);
-    shell.read_with(cx, |shell, _| assert!(!shell.game_entry_open));
+    shell.read_with(cx, |shell, cx| assert!(!shell.choosing_battle_net(cx)));
 }
 
 #[gpui::test]
@@ -173,8 +173,10 @@ fn without_a_package_the_windows_version_is_still_there(cx: &mut TestAppContext)
     shell.read_with(cx, |shell, cx| {
         assert_eq!(shell.battle_net.read(cx).offer(), Offer::Project);
     });
-    click("entry-back", cx);
-    assert!(cx.debug_bounds("entry-install").is_some());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("battle-net-dialog").is_none());
+    shell.read_with(cx, |shell, _| assert!(shell.route == Route::Install, "only the dialog closes"));
     click("launcher-battle-net", cx);
     click("battle-net-windows", cx);
     assert!(cx.debug_bounds("launcher-wizard-dialog").is_some());
