@@ -231,7 +231,7 @@ impl Shell {
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
         let social = crate::screens::social::attach(cx);
-        let game_suggestions = crate::screens::game_suggestions::attach(&services, &game_name, cx);
+        let game_suggestions = crate::screens::game_suggestions::attach(&services, &game_name, &game_path, cx);
         let battle_net = crate::screens::battle_net::attach(&services, cx);
         let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
         let mut shell = Self {

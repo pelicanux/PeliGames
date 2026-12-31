@@ -3,18 +3,21 @@ use super::{Found, GameSuggestions};
 use crate::{
     screens::library::artwork::artwork,
     state::Shell,
-    widgets::{icons::icon, palette, selection},
+    widgets::{icons::icon, palette, scrollbar::vertical_scrollbar, selection},
 };
 use gpui::{prelude::*, *};
 
 const COVER: (f32, f32) = (30., 45.);
+const ROW: f32 = COVER.1 + 8.;
+/// The other games are reached by scrolling.
+const VISIBLE: usize = 5;
 
 impl Shell {
     /// The field of the name with its list.
-    pub(crate) fn suggested_name_field(&self, field: Stateful<Div>, cx: &Context<Self>) -> Div {
+    pub(crate) fn suggested_name_field(&self, field: Stateful<Div>, cx: &mut Context<Self>) -> Div {
         let state = self.game_suggestions.read(cx);
         let anchor = selection::anchor_tracker(state.field.clone());
-        let list = state.open.then(|| self.suggestions_list(state, cx));
+        let list = state.open.then(|| self.suggestions_list(cx));
         div()
             .relative()
             .w_full()
@@ -32,7 +35,24 @@ impl Shell {
             .children(list)
     }
 
-    fn suggestions_list(&self, state: &GameSuggestions, cx: &Context<Self>) -> Deferred {
+    fn suggestions_list(&self, cx: &mut Context<Self>) -> Deferred {
+        let state = self.game_suggestions.read(cx);
+        let scroll = state.scroll.clone();
+        let more = state.games().len() > VISIBLE;
+        let scrollbar = more.then(|| {
+            let held = scroll.clone();
+            vertical_scrollbar(
+                "game-suggestions-scroll",
+                &scroll,
+                0.,
+                |_, _, _| {},
+                move |_, y, _| held.clone().start_thumb_drag(y),
+                self.preferences.reduce_motion,
+                cx,
+            )
+        });
+        let cx = &*cx;
+        let state = self.game_suggestions.read(cx);
         let scale = self.preferences.scale;
         let colors = palette(cx);
         let text = |key: &str| self.i18n.section("game-suggestions", key);
@@ -68,6 +88,8 @@ impl Shell {
                     .into_any_element()
             });
             row(format!("game-suggestion-{index}").into())
+                .flex_shrink_0()
+                .h(px(ROW * scale))
                 .debug_selector(move || format!("game-suggestion-{index}"))
                 .when(index == state.active, |row| {
                     row.bg(Hsla::from(rgb(colors.accent)).opacity(0.14))
@@ -91,7 +113,16 @@ impl Shell {
                     shell.game_suggestions.update(cx, |state, cx| state.choose(index, cx));
                 }))
         });
-        let games: Vec<_> = games.collect();
+        let games = div()
+            .id("game-suggestions-games")
+            .debug_selector(|| "game-suggestions-games".into())
+            .max_h(px(ROW * scale * VISIBLE as f32))
+            .when(more, |games| games.pr(px(12.)))
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .track_scroll(&scroll.scroll)
+            .children(games);
         let keep = row("game-suggestion-keep".into())
             .debug_selector(|| "game-suggestion-keep".into())
             .text_size(px(12. * scale))
@@ -121,7 +152,7 @@ impl Shell {
                     .text_color(rgb(colors.muted))
                     .child(message)
             }))
-            .children(games)
+            .child(div().relative().child(games).children(scrollbar.flatten()))
             .child(div().mt(px(4.)).pt(px(4.)).border_t_1().border_color(colors.line).child(keep));
         deferred(list).with_priority(450)
     }

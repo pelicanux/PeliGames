@@ -137,11 +137,11 @@ impl Shell {
             return;
         };
         let custom_name = state.name.read(cx).content.trim().to_string();
-        let final_name = if custom_name.is_empty() {
-            game_title::from_path(Path::new(&candidate.path), state.mode == DropImportMode::Install)
-        } else {
-            custom_name
-        };
+        let title =
+            game_title::from_path(Path::new(&candidate.path), state.mode == DropImportMode::Install);
+        self.game_suggestions
+            .update(cx, |state, _| state.know_executable(&candidate.path, title.clone()));
+        let final_name = if custom_name.is_empty() { title } else { custom_name };
         self.open_installation_panel(state.mode == DropImportMode::Add);
         self.game_name
             .update(cx, |input, cx| input.set_content(final_name, cx));

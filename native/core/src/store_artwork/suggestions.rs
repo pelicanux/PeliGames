@@ -1,11 +1,13 @@
 //! Games whose names complete what a person typed, asked to the public store catalogs.
 use super::*;
 
-const LIMIT: usize = 5;
+const LIMIT: usize = 10;
 /// A slow store does not hold the answer of the others.
 const PATIENCE: Duration = Duration::from_secs(4);
 /// The type that the Steam catalog gives to games, and not to add-ons, soundtracks or demos.
 const STEAM_GAME: u64 = 0;
+/// The other stores do not tell games from what completes them.
+const EXTRAS: &[&str] = &["upgrade", "soundtrack", "artbook", "dlc", "season pass", "expansion pass"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameSuggestion {
@@ -96,7 +98,7 @@ fn merge(
     others: impl Iterator<Item = GameSuggestion>,
 ) -> Vec<GameSuggestion> {
     let mut games: Vec<GameSuggestion> = Vec::new();
-    for game in steam.into_iter().chain(others.filter(|game| has_words(typed, &game.title))) {
+    for game in steam.into_iter().chain(others.filter(|game| has_words(typed, &game.title) && !is_extra(&game.title))) {
         let title = normalized_title(&game.title);
         if games.iter().all(|other| normalized_title(&other.title) != title) {
             games.push(game);
@@ -110,6 +112,11 @@ fn merge(
     });
     games.truncate(LIMIT);
     games
+}
+
+fn is_extra(title: &str) -> bool {
+    let title = title.to_lowercase();
+    EXTRAS.iter().any(|extra| title.ends_with(extra))
 }
 
 /// Each typed word begins one of the title, or the title has all of them together.
@@ -157,7 +164,7 @@ mod tests {
 
     #[test]
     fn other_stores_add_what_steam_does_not_have() {
-        let others = ["Alan Wake", "ALAN WAKE 2", "Gnomoria"].map(game);
+        let others = ["Alan Wake", "ALAN WAKE 2", "Alan Wake 2 Deluxe Upgrade", "Gnomoria"].map(game);
         let steam = ["Alan Wake", "Alan Wake's American Nightmare"].map(game).to_vec();
         assert_eq!(
             titles(&merge("alan wake 2", steam, others.into_iter())),
@@ -172,7 +179,7 @@ mod tests {
         assert!(!has_words("metal slug 4", "METAL SLUG 3"));
         let steam = vec![game("Grand Theft Auto V Enhanced")];
         assert_eq!(merge("gta v", steam, std::iter::empty()).len(), 1);
-        let many = (0..9).map(|n| game(&format!("Game {n}"))).collect();
+        let many = (0..19).map(|n| game(&format!("Game {n}"))).collect();
         assert_eq!(merge("game", many, std::iter::empty()).len(), LIMIT);
     }
 

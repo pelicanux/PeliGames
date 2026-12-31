@@ -28,14 +28,14 @@ impl Shell {
         self.look_up_artwork(query, None, cx);
     }
 
-    /// The person chose a suggested game: its whole name enters with the cover that was seen.
-    pub(crate) fn use_suggested_game(
+    /// The form takes the name of a suggested game, with the cover that was already seen.
+    pub(crate) fn name_installation(
         &mut self,
         title: &str,
         cover: Option<(Arc<DraftArtwork>, String)>,
         cx: &mut Context<Self>,
     ) {
-        // The folder was reserved with the unfinished name.
+        // The folder was reserved with the previous name.
         let folder = self.game_directory.read(cx).content.to_string();
         let reserved =
             self.installation_reserved.as_ref().is_some_and(|path| path.as_os_str() == &*folder);

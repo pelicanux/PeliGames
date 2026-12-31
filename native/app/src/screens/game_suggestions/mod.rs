@@ -1,16 +1,20 @@
-//! Games that complete the name being typed in the form that installs or adds one.
+//! Games that complete the name being typed in the form that installs or adds one, or that match
+//! its executable.
 //! `GameSuggestions` owns the search and the covers; `view` shows the list under the field.
 #[cfg(all(test, feature = "ui-tests"))]
 pub(crate) mod tests;
 mod view;
 
-use crate::{state::Shell, widgets::input::TextInput};
-use gpui::{AppContext, Bounds, Context, Entity, EventEmitter, Pixels, Task};
+use crate::{
+    state::Shell,
+    widgets::{input::TextInput, scrollbar::ScrollbarState},
+};
+use gpui::{AppContext, Bounds, Context, Entity, EventEmitter, Pixels, Point, Task};
 use peligames_desktop::{
     DesktopServices,
-    installation::{DraftArtwork, GameSuggestion},
+    installation::{DraftArtwork, GameSuggestion, game_title},
 };
-use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, collections::HashMap, path::Path, rc::Rc, sync::Arc, time::Duration};
 
 /// The search waits until the person stops typing.
 const PAUSE: Duration = Duration::from_millis(350);
@@ -40,16 +44,21 @@ enum Found {
     Failed,
 }
 
-/// The person chose a game. Its cover is there when it had already arrived.
-pub(crate) struct Chosen {
+/// The form takes this name: of the chosen game or of a new executable. The cover is there when it had already arrived.
+pub(crate) struct Named {
     title: String,
     cover: Option<(Arc<DraftArtwork>, String)>,
 }
 
 pub(crate) struct GameSuggestions {
     source: Arc<dyn Source>,
-    /// The name that was searched last, or that needs no search.
+    /// The name in the field.
     name: String,
+    /// The name that the launcher put there. A typed one is never replaced.
+    given: String,
+    executable: String,
+    /// The title that the executable suggests.
+    guess: String,
     found: Found,
     open: bool,
     /// The game that Enter chooses.
@@ -58,23 +67,30 @@ pub(crate) struct GameSuggestions {
     /// The local path of each cover that arrived, by its address.
     covers: HashMap<String, String>,
     field: Rc<Cell<Bounds<Pixels>>>,
+    scroll: ScrollbarState,
+    check: Option<Task<()>>,
     search: Option<Task<()>>,
     loads: Vec<Task<()>>,
 }
 
-impl EventEmitter<Chosen> for GameSuggestions {}
+impl EventEmitter<Named> for GameSuggestions {}
 
 impl GameSuggestions {
     fn new(source: Arc<dyn Source>) -> Self {
         Self {
             source,
             name: String::new(),
+            given: String::new(),
+            executable: String::new(),
+            guess: String::new(),
             found: Found::Nothing,
             open: false,
             active: 0,
             draft: None,
             covers: HashMap::new(),
             field: Default::default(),
+            scroll: ScrollbarState::always_visible(),
+            check: None,
             search: None,
             loads: Vec::new(),
         }
@@ -106,40 +122,92 @@ impl GameSuggestions {
             }
             return;
         }
-        let source = self.source.clone();
-        let name = name.to_owned();
-        self.search = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(PAUSE).await;
-            let _ = this.update(cx, |state, cx| {
-                // The games of the previous letters stay until the new ones arrive.
-                if state.games().is_empty() {
-                    state.found = Found::Searching;
-                }
-                state.open = true;
-                cx.notify();
+        self.search(name.to_owned(), true, cx);
+    }
+
+    /// Suggests the games again when the executable is another one.
+    fn executable_changed(&mut self, path: &str, installer: bool, cx: &mut Context<Self>) {
+        if self.executable == path {
+            return;
+        }
+        self.know_executable(path, String::new());
+        self.check = None;
+        if path.is_empty() {
+            return;
+        }
+        let path = path.to_owned();
+        self.check = Some(cx.spawn(async move |this, cx| {
+            let title = cx.background_executor().spawn(async move {
+                let path = Path::new(&path);
+                // A path still being typed is of no file.
+                path.is_file().then(|| game_title::from_path(path, installer))
             });
-            let typed = name.clone();
-            let found = cx.background_executor().spawn(async move { source.search(&typed) }).await;
-            let _ = this.update(cx, |state, cx| state.arrived(&name, found, cx));
+            let Some(title) = title.await.filter(|title| title.chars().count() >= SHORTEST) else {
+                return;
+            };
+            let _ = this.update(cx, |state, cx| state.guessed(title, cx));
+        }));
+    }
+
+    /// An executable that comes with its name asks for no other.
+    pub(crate) fn know_executable(&mut self, path: &str, guess: String) {
+        self.executable = path.into();
+        if !guess.is_empty() {
+            self.given = guess.clone();
+            self.guess = guess;
+        }
+    }
+
+    fn guessed(&mut self, title: String, cx: &mut Context<Self>) {
+        let other = self.guess != title;
+        self.guess = title.clone();
+        let typed = !self.name.is_empty() && self.name != self.given;
+        if self.name.is_empty() || (other && !typed) {
+            self.name = title.clone();
+            self.given = title.clone();
+            cx.emit(Named { title: title.clone(), cover: None });
+        }
+        self.search(title, false, cx);
+    }
+
+    fn search(&mut self, term: String, typing: bool, cx: &mut Context<Self>) {
+        let source = self.source.clone();
+        self.search = Some(cx.spawn(async move |this, cx| {
+            if typing {
+                cx.background_executor().timer(PAUSE).await;
+                let _ = this.update(cx, |state, cx| {
+                    // The games of the previous letters stay until the new ones arrive.
+                    if state.games().is_empty() {
+                        state.found = Found::Searching;
+                    }
+                    state.open = true;
+                    cx.notify();
+                });
+            }
+            let found = cx.background_executor().spawn(async move { source.search(&term) }).await;
+            let _ = this.update(cx, |state, cx| state.arrived(found, typing, cx));
         }));
     }
 
     fn arrived(
         &mut self,
-        name: &str,
         found: Result<Vec<GameSuggestion>, String>,
+        typing: bool,
         cx: &mut Context<Self>,
     ) {
         self.active = 0;
+        self.scroll.scroll.set_offset(Point::default());
         self.found = match found {
             Ok(games) => Found::Games(games),
             Err(_) => Found::Failed,
         };
-        // Nothing to complete.
-        if matches!(self.games(), [only] if only.title == name) {
+        // Nothing to complete, or nothing to tell who was not typing a name.
+        let complete = matches!(self.games(), [only] if only.title == self.name);
+        if complete || (!typing && self.games().is_empty()) {
             self.close(cx);
             return;
         }
+        self.open = true;
         self.load_covers(cx);
         cx.notify();
     }
@@ -180,6 +248,7 @@ impl GameSuggestions {
         let count = self.games().len();
         if count > 0 {
             self.active = (self.active + if forward { 1 } else { count - 1 }) % count;
+            self.scroll.scroll.scroll_to_item(self.active);
             cx.notify();
         }
     }
@@ -190,14 +259,16 @@ impl GameSuggestions {
         };
         let cover = self.draft.clone().zip(self.cover(&game).cloned());
         self.name = game.title.clone();
+        self.given = game.title.clone();
         self.close(cx);
-        cx.emit(Chosen { title: game.title, cover });
+        cx.emit(Named { title: game.title, cover });
     }
 }
 
 pub(crate) fn attach(
     services: &DesktopServices,
-    field: &Entity<TextInput>,
+    name: &Entity<TextInput>,
+    executable: &Entity<TextInput>,
     cx: &mut Context<Shell>,
 ) -> Entity<GameSuggestions> {
     #[cfg(not(all(test, feature = "ui-tests")))]
@@ -208,16 +279,24 @@ pub(crate) fn attach(
         Arc::new(tests::Offline)
     };
     let state = cx.new(|cx| {
-        cx.observe(field, |state: &mut GameSuggestions, field, cx| {
-            let name = field.read(cx).content.trim().to_owned();
+        cx.observe(name, |state: &mut GameSuggestions, name, cx| {
+            let name = name.read(cx).content.trim().to_owned();
             state.name_changed(&name, cx);
         })
         .detach();
         GameSuggestions::new(source)
     });
     cx.observe(&state, |_, _, cx| cx.notify()).detach();
-    cx.subscribe(&state, |shell, _, chosen: &Chosen, cx| {
-        shell.use_suggested_game(&chosen.title, chosen.cover.clone(), cx);
+    cx.observe(executable, |shell, executable, cx| {
+        let path = executable.read(cx).content.trim().to_owned();
+        let installer = !shell.installation_mode_add;
+        shell
+            .game_suggestions
+            .update(cx, |state, cx| state.executable_changed(&path, installer, cx));
+    })
+    .detach();
+    cx.subscribe(&state, |shell, _, named: &Named, cx| {
+        shell.name_installation(&named.title, named.cover.clone(), cx);
     })
     .detach();
     state
