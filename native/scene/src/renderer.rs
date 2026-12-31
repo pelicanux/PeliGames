@@ -70,6 +70,8 @@ impl CoverOverlay {
             "Epic Games" => 7,
             "Manual" => 8,
             "Custom" => 9,
+            // The rows between them hold the icons of the controls.
+            "Battle.net" => 16,
             _ => 0,
         };
         Self(launcher

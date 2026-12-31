@@ -1,8 +1,9 @@
 //! Read-only discovery and launch connectors for external Linux launchers
-//! (Heroic, Epic Games EGLv2, Lutris, Faugus, and Bottles).
+//! (Heroic, Epic Games EGLv2, Lutris, Faugus, Bottles, and OpenBattlenet).
 
 use crate::{
     advanced_settings::{AdvancedSettings, parse_custom_launch_options, wrapper_args},
+    battle_net,
     launch_command,
     installation_validation::validate_proton,
     mangohud_config,
@@ -16,9 +17,11 @@ use std::{
 };
 
 mod epic;
+mod openbattlenet;
 mod running;
 #[cfg(any(test, feature = "test-profile"))]
 pub mod lutris_fixture;
+pub use openbattlenet::{BATTLE_NET, openbattlenet};
 pub use running::check_launcher_closed;
 pub(crate) use epic::epic_native_root_for;
 pub use epic::{
@@ -972,6 +975,7 @@ pub fn scan(home: &Path) -> Vec<DiscoveredExternalGame> {
         .chain(lutris(home))
         .chain(faugus(home))
         .chain(bottles(home))
+        .chain(openbattlenet(home))
     {
         if !games
             .iter()
@@ -1112,6 +1116,12 @@ fn base_invocation(home: &Path, target: &LaunchTarget<'_>, extra: &[String]) -> 
                 ]);
             }
             ("bottles-cli", args)
+        }
+        BATTLE_NET => {
+            if !battle_net::is_product(id) {
+                return Err("Código do jogo no Battle.net inválido.".into());
+            }
+            ("openbattlenet", vec!["--play".into(), id.into()])
         }
         other => return Err(format!("Launcher externo não suportado: {other}")),
     };
@@ -1285,6 +1295,11 @@ pub fn build_launch_command(
     Ok(command)
 }
 
+/// The launchers that keep the Proton of their games: it is chosen there, not here.
+pub fn keeps_runner(launcher: &str) -> bool {
+    matches!(launcher, "Bottles" | BATTLE_NET)
+}
+
 /// Resolves whether a library entry has everything needed to be launched directly.
 pub fn is_launchable(
     launcher: &str,
@@ -1307,6 +1322,7 @@ pub fn is_launchable(
         "Faugus" => app_id.is_some_and(|id| !id.is_empty()),
         "Bottles" => external_store.is_some_and(|s| !s.is_empty()) && !name.trim().is_empty(),
         "Epic Games" => app_id.is_some_and(|id| epic_parts(id).is_ok()),
+        BATTLE_NET => app_id.is_some_and(battle_net::is_product),
         _ => false,
     }
 }

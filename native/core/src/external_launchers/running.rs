@@ -31,9 +31,9 @@ fn check_at(
         return Ok(());
     }
     let saved = read_saved_external_settings(root, config_root, target.external_id);
-    // Bottles owns the runner of its bottles, so a version saved here was never chosen here.
+    // Some launchers keep the runner of their games, so a version saved here was never chosen here.
     let chosen_proton = !target.native_linux
-        && target.launcher != "Bottles"
+        && !super::keeps_runner(target.launcher)
         && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
     let mut advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
     // Judged as the command will be: an old script is worth what its add-on is worth now.
@@ -61,6 +61,7 @@ fn programs(launcher: &str) -> &'static [&'static str] {
         "Heroic" => &["heroic", "heroicgameslauncher"],
         "Lutris" => &["lutris"],
         "Bottles" => &["bottles"],
+        super::BATTLE_NET => &["openbattlenet"],
         "Faugus" => &["faugus-launcher", "faugus-run"],
         _ => &[],
     }

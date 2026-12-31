@@ -12,7 +12,7 @@ mod steam_tool;
 pub(crate) mod vdf;
 
 use crate::{
-    advanced_settings::AdvancedSettings, external_launchers::DiscoveredExternalGame,
+    advanced_settings::AdvancedSettings, external_launchers::{DiscoveredExternalGame, keeps_runner},
     game_overlay, installation_validation, paths,
 };
 use serde::{Deserialize, Serialize};
@@ -189,6 +189,9 @@ pub fn configure(
         Some(p) => {
             if game.launcher == "Bottles" {
                 return Err("O Bottles compartilha a versão entre os programas da mesma bottle. Altere o runner no Bottles.".into());
+            }
+            if keeps_runner(&game.launcher) {
+                return Err(format!("O {} guarda a versão do Proton de cada jogo. Altere essa versão nele.", game.launcher));
             }
             let runner = installation_validation::validate_proton(p)?;
             if installation_validation::native_wine(&runner).is_some()

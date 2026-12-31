@@ -5,6 +5,10 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
+
+pub(crate) mod battle_net;
+pub use battle_net::battle_net_games;
+
 #[derive(Clone, Debug)]
 pub struct Target {
     pub source: String,
@@ -256,6 +260,18 @@ fn link(b: &[u8]) -> Option<(String, Vec<String>)> {
     }
     Some((target?, args))
 }
+/// What Windows, which ignores case, finds as `name` in `folder`.
+fn child(folder: &Path, name: &str) -> Option<PathBuf> {
+    if name == ".." {
+        return None;
+    }
+    let exact = folder.join(name);
+    if exact.exists() {
+        return Some(exact);
+    }
+    let mut entries = fs::read_dir(folder).ok()?.flatten();
+    entries.find(|entry| entry.file_name().to_string_lossy().eq_ignore_ascii_case(name)).map(|entry| entry.path())
+}
 fn resolve(prefix: &Path, value: &str) -> Option<PathBuf> {
     let value = value.trim();
     let windows = value.replace('/', "\\");
@@ -268,19 +284,7 @@ fn resolve(prefix: &Path, value: &str) -> Option<PathBuf> {
         if part.is_empty() || part == "." {
             continue;
         }
-        if part == ".." {
-            return None;
-        }
-        let exact = path.join(part);
-        path = if exact.exists() {
-            exact
-        } else {
-            fs::read_dir(&path)
-                .ok()?
-                .filter_map(Result::ok)
-                .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(part))?
-                .path()
-        };
+        path = child(&path, part)?;
     }
     let path = path.canonicalize().ok()?;
     let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();

@@ -439,6 +439,7 @@ fn is_external_installation(game: &LibraryGame) -> bool {
     matches!(
         game.info.launcher.as_str(),
         "Steam" | "Heroic" | "Epic Games" | "Lutris" | "Faugus" | "Bottles"
+            | peligames_core::external_launchers::BATTLE_NET
     )
 }
 

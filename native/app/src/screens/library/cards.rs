@@ -15,6 +15,7 @@ pub(crate) fn launcher(_cx: &App, name: &str, size: f32) -> Option<AnyElement> {
         "Faugus" => "library-faugus",
         "Bottles" => "library-bottles",
         "Epic Games" => "library-epic",
+        "Battle.net" => "battle-net",
         _ => return None,
     };
     if matches!(name, "Lutris" | "Faugus") {

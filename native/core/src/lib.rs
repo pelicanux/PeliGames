@@ -1,4 +1,5 @@
 //! Domain and persistence of the launcher. No GUI runtime is linked here.
+pub mod battle_net;
 pub mod config;
 mod document_portal;
 pub mod external_launchers;

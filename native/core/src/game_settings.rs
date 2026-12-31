@@ -398,7 +398,7 @@ pub fn choose_executable_at(index: &Path, path: &str) -> Result<SettingsInstalle
 
 fn record_shortcuts(record: &SettingsRecord) -> Vec<Shortcut> {
     let prefix = Path::new(&record.prefix);
-    installation_targets::epic_games(prefix)
+    let mut shortcuts: Vec<Shortcut> = installation_targets::epic_games(prefix)
         .into_iter()
         .chain(installation_targets::shortcut_files(prefix))
         .filter(|item| {
@@ -412,7 +412,9 @@ fn record_shortcuts(record: &SettingsRecord) -> Vec<Shortcut> {
             };
             !own
         })
-        .collect()
+        .collect();
+    shortcuts.extend(installation_targets::battle_net_games(prefix, &shortcuts));
+    shortcuts
 }
 
 pub fn launcher_shortcuts_at(index: &Path, path: &str) -> Result<Vec<LauncherShortcut>, String> {
@@ -813,6 +815,35 @@ mod tests {
             .unwrap()
             .contains(&format!("--launch-game \"{}\"", added.path)));
 
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_battle_net_game_without_a_shortcut_is_offered() {
+        let root = std::env::temp_dir().join(format!("peligames-bnet-offer-{}", uuid::Uuid::new_v4()));
+        let program = root.join("Battle.net.exe");
+        mz_exe(&program);
+        let index = root.join("installed-destinations.json");
+        let proton = root.join("proton-ge");
+        proton_runner(&proton, "UMU_USE_STEAM");
+        let launcher = installation_records::add_at::<AdvancedSettings, GameProfile, ProfileKind>(
+            &index,
+            InstallationRequest {
+                name: "Battle.net".into(),
+                directory: root.join("Battle.net").to_string_lossy().into_owned(),
+                executable: program.to_string_lossy().into_owned(),
+                proton: proton.to_string_lossy().into_owned(),
+                cover_url: None,
+            },
+        )
+        .unwrap();
+        installation_targets::battle_net::tests::fixture(Path::new(&launcher.prefix));
+        let offered = launcher_shortcuts_at(&index, &launcher.path).unwrap();
+        let game = offered.iter().find(|item| item.name == "Diablo IV").unwrap();
+        assert!(!game.in_library);
+        let (executable, arguments) = shortcut_launch_at(&index, &launcher.path, &game.id).unwrap();
+        assert!(executable.ends_with("Battle.net.exe"));
+        assert_eq!(arguments, ["--exec=launch Fen"]);
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,7 +1,7 @@
 //! Thin desktop facade for launching and monitoring PeliGames and external launcher sessions.
 use crate::{DesktopServices, library::LibraryGame};
 pub use peligames_core::execution::{BUSY, ExecutionPaths, ExecutionStatus};
-use peligames_core::external_launchers::{LaunchTarget, build_launch_command, check_launcher_closed};
+use peligames_core::external_launchers::{BATTLE_NET, LaunchTarget, build_launch_command, check_launcher_closed};
 use std::{path::Path, sync::atomic::Ordering, time::Duration};
 
 impl DesktopServices {
@@ -70,7 +70,7 @@ impl DesktopServices {
                         peligames_core::execution::open_steam(app_id).map(Some)
                     }).map(Some)
                 }
-                "Heroic" | "Lutris" | "Faugus" | "Bottles" | "Epic Games" => {
+                "Heroic" | "Lutris" | "Faugus" | "Bottles" | "Epic Games" | BATTLE_NET => {
                     let target = LaunchTarget {
                         name: &game.info.name,
                         path: game.id(),

@@ -486,7 +486,7 @@ impl Shell {
         let blocked = s.busy;
         let external = game.external_id.is_some();
         let native = game.platform.as_deref() == Some("native");
-        let runner_disabled = native || game.info.launcher == "Bottles";
+        let runner_disabled = native || peligames_desktop::keeps_runner(&game.info.launcher);
         let metadata = self.details_runtime.metadata.as_ref();
         let saved_proton = metadata.and_then(|meta| meta.proton.as_deref());
         let current_proton = s

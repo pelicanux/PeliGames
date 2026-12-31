@@ -321,7 +321,7 @@ fn is_ignored_dir(entry: &walkdir::DirEntry) -> bool {
     SKIP_DIRS.contains(&name.as_str())
 }
 
-fn is_helper_name(path: &Path) -> bool {
+pub(crate) fn is_helper_name(path: &Path) -> bool {
     let stem = path
         .file_stem()
         .and_then(OsStr::to_str)
