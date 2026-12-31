@@ -21,6 +21,7 @@ impl Social {
         self.opened = Some(post.to_owned());
         self.spread_out(true, cx);
         self.editing = None;
+        self.tray = None;
         self.leave_menu();
         self.comment.update(cx, |field, cx| field.clear(cx));
         self.talk_scroll.scroll.set_offset(Point::default());
@@ -61,7 +62,7 @@ impl Social {
                 let size = picture.size(0);
                 size.height.0 as f32 / size.width.0.max(1) as f32
             });
-            div()
+            Self::has_menu(div(), menu::post_menu_id("social-opened", &post.id), cx)
                 .relative()
                 .overflow_hidden()
                 .flex()
@@ -163,7 +164,8 @@ impl Social {
             .flex_col()
             .gap(look.px(12.))
             .children(post.text.clone().map(|text| {
-                let words = div().child(text);
+                let id = menu::post_menu_id("social-opened", &post.id);
+                let words = Self::has_menu(div().child(text), id, cx);
                 if post.media.is_empty() { look.large(words) } else { words }
             }))
             .child(

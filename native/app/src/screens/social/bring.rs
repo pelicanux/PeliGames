@@ -32,7 +32,8 @@ impl Social {
                 }
                 if !files.is_empty() {
                     if matches!(self.view, View::Posts) {
-                        self.show(View::Compose, cx);
+                        // Where they are seen.
+                        self.scroll.scroll.set_offset(Point::default());
                     }
                     self.attach(files, cx);
                 }

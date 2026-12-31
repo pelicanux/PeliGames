@@ -129,7 +129,6 @@ impl Social {
                 .children(look.working(since, 10., s.preferences.reduce_motion));
             return row.child(div().flex_1().min_w_0().child(field));
         }
-        let mine = s.community.session.user_id.as_ref() == Some(&comment.sender);
         let card = s.member_card(&comment.sender);
         let edited = comment.edited.then(|| look.shared(s, "edited"));
         let when: Vec<_> = Some(s.time_since(comment.ts)).into_iter().chain(edited).collect();
@@ -145,7 +144,8 @@ impl Social {
                 )
                 .child(div().when(!open, |d| d.line_clamp(2)).child(comment.body.clone())),
         )
-        .when(mine && open, |d| {
+        .when(open, |d| {
+            let d = Self::has_menu(d, menu::said_menu_id(&comment.id), cx);
             d.group(menu::comment_group(&comment.id)).child(self.comment_menu(s, comment, look, cx))
         })
     }

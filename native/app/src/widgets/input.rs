@@ -1,6 +1,9 @@
 // Adapted from GPUI 0.2.2 examples/input.rs. Copyright Zed Industries contributors.
 // SPDX-License-Identifier: Apache-2.0. See LICENSE-GPUI-INPUT.
 mod area;
+mod menu;
+
+pub use menu::name_menu;
 
 use peligames_desktop::library::local_artwork_path;
 use std::{ops::Range, path::PathBuf, sync::Arc};
@@ -77,6 +80,7 @@ pub struct TextInput {
     last_bounds: Option<Bounds<Pixels>>,
     scroll_x: Pixels,
     is_selecting: bool,
+    menu: Option<menu::Menu>,
     pub compact_chrome: bool,
     pub compact_font_size: f32,
     pub compact_font_family: SharedString,
@@ -214,6 +218,12 @@ impl TextInput {
         self.focus_handle.focus(window);
         self.caret_visible = true;
         self.caret_task = None;
+        if event.click_count > 1 {
+            // The hand that trembles does not change what is selected.
+            self.is_selecting = false;
+            let place = self.index_for_mouse_position(event.position);
+            return self.select_around(place, event.click_count > 2, cx);
+        }
         self.is_selecting = true;
 
         if event.modifiers.shift {
@@ -773,6 +783,9 @@ impl Render for TextInput {
             }));
         }
         let focused = window.is_window_active() && self.focus_handle.is_focused(window);
+        if !self.focus_handle.is_focused(window) {
+            self.menu = None;
+        }
         if self.read_only {
             let gained = !self.was_focused;
             self.was_focused = self.focus_handle.is_focused(window);
@@ -840,6 +853,16 @@ impl Render for TextInput {
                     .on_action(cx.listener(Self::down))
                     .on_action(cx.listener(Self::new_line))
             })
+            .when(self.menu.is_some(), |b| {
+                b.capture_key_down(cx.listener(|field, event: &gpui::KeyDownEvent, _, cx| {
+                    field.menu = None;
+                    if event.keystroke.key == "escape" {
+                        cx.stop_propagation();
+                    }
+                    cx.notify();
+                }))
+            })
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::open_menu))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -876,6 +899,7 @@ impl Render for TextInput {
                     })
                     .child(TextElement { input: cx.entity() })
             })
+            .children(self.menu(cx))
     }
 }
 
@@ -898,6 +922,7 @@ impl TextInput {
             last_bounds: None,
             scroll_x: px(0.),
             is_selecting: false,
+            menu: None,
             compact_chrome: false,
             compact_font_size: 14.,
             compact_font_family: super::typography::BODY.into(),

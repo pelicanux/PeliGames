@@ -135,19 +135,9 @@ impl Shell {
             let speaking = self.community.call.voice_phase == VoicePhase::Connected
                 && self.community.call.speaking.contains(&user_id);
             let is_me = user_id == me;
-            // The own microphone answers at once, without the way to the server.
-            let muted = if is_me {
-                self.preferences.matrix.muted
-            } else {
-                in_this_voice && self.community.call.muted.contains(&user_id)
-            };
+            let muted = (is_me || in_this_voice) && self.is_muted_in_call(&user_id);
             let deafened = is_me && self.preferences.matrix.deafened;
-            let share_id = if is_me && self.community.sharing.screen_share == ScreenSharePhase::Live
-            {
-                Some("local".to_string())
-            } else {
-                self.community.sharing.shares.iter().find(|id| id.starts_with(&user_id)).cloned()
-            };
+            let share_id = self.screen_shared_by(&user_id);
             vgroup = vgroup.child(
                 div()
                     .pl(px(18.0))

@@ -33,7 +33,7 @@ fn written(window: &mut Window) -> (Vec<PathBuf>, String) {
 fn a_pasted_picture_goes_with_the_post(cx: &mut TestAppContext) {
     let mut window = window("social-paste", cx);
     window.click("social");
-    window.click("social-post");
+    window.click("social-text");
     let picture = Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]);
     paste(&mut window, ClipboardItem::new_image(&picture));
     let (files_, text) = written(&mut window);
@@ -52,12 +52,12 @@ fn a_pasted_picture_goes_with_the_post(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_picture_dropped_over_the_posts_begins_one(cx: &mut TestAppContext) {
+fn a_picture_dropped_over_the_posts_goes_with_a_new_one(cx: &mut TestAppContext) {
     let mut window = window("social-drop", cx);
     window.click("social");
     let both = files(&window);
     drop_over(&mut window, "social-panel", &both[1..]);
-    assert!(window.shows("social-post"), "a text is of no post");
+    assert!(written(&mut window).0.is_empty(), "a text is of no post");
     drop_over(&mut window, "social-panel", &both);
     assert!(window.shows("social-text"));
     assert_eq!(written(&mut window).0, both[..1]);

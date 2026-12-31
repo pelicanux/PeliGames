@@ -140,8 +140,7 @@ impl Social {
             .children(file.then(|| self.chat_file(s, message, mine, look, cx)))
             .children(words)
             .children(links);
-        let line = look
-            .row(4.)
+        let line = Self::has_menu(look.row(4.), menu::said_menu_id(&message.id), cx)
             .group(menu::comment_group(&message.id))
             // Not over the bubble, whose height would be the one of wider lines.
             .w(look.px(look.wide * 0.82 + MENU))

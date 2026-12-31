@@ -2,10 +2,11 @@
 //! side where the dock is not. What is shown and done belongs to `screens::community`; this only
 //! draws it and asks for it.
 mod album;
+mod bring;
+mod call;
 mod card;
 mod chat;
 mod comments;
-mod bring;
 mod compose;
 pub(crate) mod entry;
 mod feed;
@@ -18,6 +19,7 @@ mod parts;
 mod people;
 mod post;
 mod rooms;
+mod share;
 mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
@@ -42,12 +44,13 @@ use crate::{
         emoji::EmojiPicker,
         glide::Glide,
         icons::{icon_colored, loading_ring},
-        pelican_loading::pelican_loading,
         input::TextInput,
         palette,
+        pelican_loading::pelican_loading,
         scrollbar::{ScrollbarState, vertical_scrollbar},
     },
 };
+use call::{CallAsk, CallOptions};
 use chat::Chat;
 use compose::Draft;
 use gpui::{prelude::*, *};
@@ -55,7 +58,7 @@ pub(crate) use members::{Member, row as member_row};
 pub(crate) use parts::Look;
 use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
     path::PathBuf,
     rc::Rc,
@@ -97,8 +100,10 @@ pub(crate) enum Event {
     /// Opens a voice room with this name, until everybody leaves it.
     OpenRoom(String),
     EnterRoom(String),
-    /// Leaves the call.
-    LeaveRoom,
+    /// Something about the call where the person is.
+    Call(CallAsk),
+    /// Goes to the chat, where the call is seen whole.
+    OpenChat,
     CloseRoom(String),
     /// Shows a folder in the file manager.
     Folder(PathBuf),
@@ -148,6 +153,10 @@ pub(crate) struct Social {
     /// What a new post says.
     text: Entity<TextInput>,
     draft: Draft,
+    /// How high the place to write is before the posts.
+    composer_high: Rc<Cell<Pixels>>,
+    /// Where the posts were when a new one was opened over them.
+    left_at: Point<Pixels>,
     chat: Chat,
     /// What is open under the text that is being written.
     tray: Option<Tray>,
@@ -159,6 +168,8 @@ pub(crate) struct Social {
     /// The name of a new voice room, and whether it is being written.
     room: Entity<TextInput>,
     naming_room: bool,
+    /// What is open under the controls of the call.
+    call_options: Option<CallOptions>,
     /// The address of the person was just copied.
     copied: Copied,
     games: ScrollbarState,
@@ -167,6 +178,8 @@ pub(crate) struct Social {
     seen: Rc<RefCell<BTreeSet<String>>>,
     /// Which picture is seen of the posts that were turned.
     turned: HashMap<String, usize>,
+    /// Where the menu was asked for with the right button. Without it, it is under its button.
+    menu_at: Option<Point<Pixels>>,
     needs: Needs,
 }
 
@@ -190,7 +203,7 @@ impl Social {
         room.update(cx, |field, _| field.set_max_len(Some(80)));
         text.update(cx, |field, _| {
             field.set_max_len(Some(POST_LETTERS));
-            (field.rows, field.most_rows) = (3, 10);
+            (field.rows, field.most_rows) = (2, 10);
         });
         let social = Self {
             shell,
@@ -214,6 +227,8 @@ impl Social {
             edit,
             text,
             draft: Draft::default(),
+            composer_high: Rc::default(),
+            left_at: Point::default(),
             chat,
             tray: None,
             emojis: tray::emojis(cx),
@@ -221,11 +236,13 @@ impl Social {
             person,
             room,
             naming_room: false,
+            call_options: None,
             copied: Copied::default(),
             games: ScrollbarState::new(),
             picking: None,
             seen: Rc::default(),
             turned: HashMap::new(),
+            menu_at: None,
             needs: Needs::default(),
         };
         social.receive_pasted(cx);
@@ -260,6 +277,7 @@ impl Social {
         }
         if !self.leave_menu() && self.editing.take().is_none() && !self.leave_post(cx) {
             match self.view {
+                View::Posts if self.tray.take().is_some() => {}
                 View::Posts => self.close(cx),
                 _ => self.leave_view(cx),
             }
@@ -272,6 +290,10 @@ impl Social {
     fn leave_view(&mut self, cx: &mut Context<Self>) {
         match self.view {
             View::Chat(from) => self.show(View::Members(from), cx),
+            View::Compose => {
+                self.show(View::Posts, cx);
+                self.scroll.scroll.set_offset(self.left_at);
+            }
             _ => self.show(View::Posts, cx),
         }
     }
@@ -452,7 +474,7 @@ impl Render for Social {
             div().flex().justify_center().child(content.w_full().max_w(look.px(WIDEST)))
         };
         let content = match &self.view {
-            View::Posts => div().child(self.posts(s, &mut needs, look, cx)),
+            View::Posts => div().child(self.posts(s, &mut needs, games_bar, look, cx)),
             View::Members(circle) => middle(self.people(s, *circle, &mut needs, narrow, cx)),
             View::Compose => middle(self.composer(s, &mut needs, games_bar, narrow, cx)),
             View::Chat(_) => self.chat_page(s, &mut needs, chat_bar, look, cx),

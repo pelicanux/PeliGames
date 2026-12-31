@@ -189,6 +189,7 @@ impl Social {
     pub(super) fn profile(
         &self,
         s: &Shell,
+        post: Option<Stateful<Div>>,
         close: Stateful<Div>,
         look: Look,
         needs: &mut Needs,
@@ -198,9 +199,12 @@ impl Social {
         needs.people.push(user.clone());
         let member = member(s, &s.matrix_friends(), &user);
         let card = s.member_card(&user);
-        let close = member_card::solid(member_card::backdrop_of(card), look.px(8.), cx)
-            .flex_shrink_0()
-            .child(close);
+        let backdrop = member_card::backdrop_of(card);
+        let over = |button, radius| {
+            member_card::solid(backdrop, look.px(radius), cx).flex_shrink_0().child(button)
+        };
+        let post = post.map(|post| over(post, 10.));
+        let close = over(close, 8.);
         let address = self.address(s, user, quiet(card, look), look, cx).into_any_element();
         let profile = div()
             .id("social-profile")
@@ -214,7 +218,10 @@ impl Social {
             .tooltip(look.hint(look.text(s, "edit_profile")))
             .child(who(s, member, card, Some(address), look, cx))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
-        dressed(look.row(8.), card, px(0.), Some(look.px(SIDE))).child(profile).child(close)
+        dressed(look.row(8.), card, px(0.), Some(look.px(SIDE)))
+            .child(profile)
+            .children(post)
+            .child(close)
     }
 
     /// Where the person is found by a friend, which a click copies.

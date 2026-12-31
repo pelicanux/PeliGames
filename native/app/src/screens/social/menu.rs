@@ -1,4 +1,5 @@
-//! What can be done with a post or with an own comment, behind a button with three dots.
+//! What can be done with a post or with a comment, behind a button with three dots and with the
+//! right button of the mouse.
 use super::*;
 use peligames_desktop::matrix::ChatMessage;
 use std::time::Instant;
@@ -49,7 +50,29 @@ pub(super) fn comment_group(id: &str) -> SharedString {
     format!("social-said-{id}").into()
 }
 
+pub(super) fn post_menu_id(prefix: &str, post: &str) -> String {
+    format!("{prefix}-menu-{post}")
+}
+
+pub(super) fn said_menu_id(of: &str) -> String {
+    format!("social-said-menu-{of}")
+}
+
 impl Social {
+    /// Makes the right button open, under the mouse, the menu called `id`.
+    pub(super) fn has_menu<E: InteractiveElement>(element: E, id: String, cx: &Context<Self>) -> E {
+        element.on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |s, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                s.sure = None;
+                s.menu_at = Some(event.position);
+                s.menu = Some(id.clone());
+                cx.notify();
+            }),
+        )
+    }
+
     /// The menu of `post`. `prefix` tells apart the one of the list from the one of the open post.
     pub(super) fn post_menu(
         &self,
@@ -59,10 +82,14 @@ impl Social {
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        let id = format!("{prefix}-menu-{}", post.id);
+        let id = post_menu_id(prefix, &post.id);
         let mine = s.community.session.user_id.as_deref() == Some(&post.author);
         let of = post.id.clone();
         let gallery = &s.community.gallery;
+        let copy = post.text.clone().map(|text| {
+            let id = format!("{prefix}-copy-{of}");
+            Choice::copy(id, "copy_text", text)
+        });
         let choice = if mine {
             Choice::risky(
                 format!("social-delete-{of}"),
@@ -86,10 +113,11 @@ impl Social {
         } else {
             look.icon_button(id.clone(), "community-menu", name).rounded_full()
         };
-        self.menu(s, id, button, vec![choice], look, cx)
+        let choices = copy.into_iter().chain([choice]).collect();
+        self.menu(s, id, button, choices, look, cx)
     }
 
-    /// The menu of an own comment, which is only seen with the mouse over the comment.
+    /// The menu of a comment, which is only seen with the mouse over the comment.
     pub(super) fn comment_menu(
         &self,
         s: &Shell,
@@ -98,7 +126,13 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         let of = comment.id.clone();
+        let copy = Choice::copy(format!("social-copy-{of}"), "copy_text", comment.body.clone());
+        let mine = s.community.session.user_id.as_ref() == Some(&comment.sender);
+        if !mine {
+            return self.hidden_menu(s, &comment.id, "comment_menu", vec![copy], look, cx);
+        }
         let choices = vec![
+            copy,
             Choice {
                 id: format!("social-rewrite-{of}"),
                 icon: "library-edit",
@@ -126,7 +160,7 @@ impl Social {
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        let id = format!("social-said-menu-{of}");
+        let id = said_menu_id(of);
         let button = look
             .icon_button(id.clone(), "community-menu", look.text(s, name))
             .rounded_full()
@@ -158,6 +192,7 @@ impl Social {
             move |s, _, _, cx| {
                 cx.stop_propagation();
                 s.sure = None;
+                s.menu_at = None;
                 s.menu = Some(id.clone());
                 cx.notify();
             },
@@ -190,7 +225,11 @@ impl Social {
             }))
             .children(choices.into_iter().map(|choice| self.choice(s, choice, look, cx)));
         // It is over everything, also out of the list that is being scrolled.
-        let floating = anchored().anchor(Corner::TopRight).snap_to_window_with_margin(px(8.));
+        let floating = match self.menu_at {
+            Some(at) => anchored().position(at),
+            None => anchored().anchor(Corner::TopRight),
+        };
+        let floating = floating.snap_to_window_with_margin(px(8.));
         div()
             .absolute()
             .right_0()

@@ -1074,16 +1074,7 @@ impl Shell {
                         .text_color(rgb(CRT_MINT))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.community.call.noise_menu_open = false;
-                            let m = &s.preferences.matrix;
-                            s.apply_voice_prefs(
-                                m.muted,
-                                m.deafened,
-                                m.volume,
-                                m.mic_volume,
-                                val.to_string(),
-                                m.agc,
-                                cx,
-                            );
+                            s.choose_noise_mode(val, cx);
                         }))
                         .child(label)
                 }),
@@ -1157,13 +1148,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(7.0))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        if !room_id.is_empty() {
-                            s.community.select_room(&room_id);
-                        }
-                        s.community.call.call_chat = false;
-                        s.open_matrix_chat(cx);
-                    }))
+                    .on_click(cx.listener(|s, _, _, cx| s.open_current_call(cx)))
                     .child(
                         div()
                             .size(px(6.0))

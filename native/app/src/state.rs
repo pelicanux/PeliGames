@@ -228,6 +228,7 @@ impl Shell {
         };
         let covers = crate::screens::covers::State::new(&services, cx);
         let i18n = Translations::new(&preferences.language);
+        crate::widgets::input::name_menu(&i18n, cx);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
         let protons = crate::screens::protons::attach(&services, cx);
         let steam_library = crate::screens::interface::steam::attach(&services, &isolated_home, cx);
@@ -514,6 +515,7 @@ impl Shell {
     pub(crate) fn refresh_preferences_ui(&mut self, cx: &mut Context<Self>) {
         self.apply_interface_palette(cx);
         self.i18n = Translations::new(&self.preferences.language);
+        crate::widgets::input::name_menu(&self.i18n, cx);
         self.sync_matrix_game_activity(cx);
         let placeholder = self.i18n.modern("searchLibrary");
         let scale = self.preferences.scale;

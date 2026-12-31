@@ -1,5 +1,5 @@
 //! Screen sharing domain state, floating stream dock drag/bounds, fullscreen stage, and video frame polling.
-use crate::{navigation::Route, screens::community::call::state::VoicePhase, state::Shell};
+use crate::{navigation::Route, screens::community::{call::state::VoicePhase, media::user_of_identity}, state::Shell};
 use gpui::*;
 use peligames_desktop::{
     matrix::{AudioApp, ShareAudio, ShareQuality},
@@ -170,6 +170,16 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    /// The screen that `user` shares in the call of this account.
+    pub fn screen_shared_by(&self, user: &str) -> Option<String> {
+        let sharing = &self.community.sharing;
+        let own = self.community.session.user_id.as_deref() == Some(user);
+        if own && sharing.screen_share == ScreenSharePhase::Live {
+            return Some("local".into());
+        }
+        sharing.shares.iter().find(|share| user_of_identity(share) == user).cloned()
     }
 
     pub fn watch_matrix_screen(&mut self, identity: Option<String>, cx: &mut Context<Self>) {

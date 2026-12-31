@@ -8,7 +8,10 @@ use crate::{
     },
     state::Shell,
 };
-use gpui::{Context, Entity, TestAppContext, VisualTestContext, point, px};
+use gpui::{
+    Context, Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point,
+    TestAppContext, VisualTestContext, point, px,
+};
 use peligames_desktop::{
     dock::Position,
     matrix::chat::{Backdrop, CardStyle, Frame, MemberKind, NameStyle},
@@ -61,6 +64,25 @@ impl Window<'_> {
 
     fn click(&mut self, id: &'static str) {
         click(self.cx, id);
+    }
+
+    fn right_click(&mut self, id: &'static str) {
+        let position = self.cx.debug_bounds(id).expect(id).center();
+        self.cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::default());
+        self.cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    /// `count` clicks in a row in the same place.
+    fn clicks(&mut self, position: Point<Pixels>, count: usize) {
+        for click_count in 1..=count {
+            let (button, modifiers) = (MouseButton::Left, Modifiers::default());
+            let down =
+                MouseDownEvent { button, position, modifiers, click_count, first_mouse: false };
+            self.cx.simulate_event(down);
+            self.cx.simulate_event(MouseUpEvent { button, position, modifiers, click_count });
+        }
+        self.cx.run_until_parked();
     }
 
     fn press(&mut self, key: &str) {
@@ -119,7 +141,10 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
     assert_eq!(window.last(), Some(Event::Change(said)));
     assert!(window.social(|social, cx| social.comment.read(cx).content.is_empty()));
 
-    assert!(!window.shows("social-said-menu-$comment"), "it is of someone else");
+    window.click("social-said-menu-$comment");
+    assert!(window.shows("social-copy-$comment"));
+    assert!(!window.shows("social-erase-$comment"), "it is of someone else");
+    window.press("escape");
     window.social(|social, _| social.scroll.scroll.scroll_to_bottom());
     window.click("social-said-menu-$comment-jogador");
     window.click("social-rewrite-$comment-jogador");
@@ -142,8 +167,7 @@ fn posts_are_liked_and_an_own_comment_is_written_again(cx: &mut TestAppContext) 
 fn a_post_may_be_only_a_text_and_waits_until_it_is_sent(cx: &mut TestAppContext) {
     let mut window = window("social-compose", cx);
     window.click("social");
-    window.click("social-post");
-    assert!(window.shows("social-publish") && !window.shows("social-post"));
+    assert!(window.shows("social-publish") && !window.shows("social-post"), "it is there at once");
     for add in ["social-add-picture", "social-add-gif", "social-add-video"] {
         assert!(window.shows(add), "{add}");
     }
@@ -153,22 +177,78 @@ fn a_post_may_be_only_a_text_and_waits_until_it_is_sent(cx: &mut TestAppContext)
     window.press("enter");
     window.cx.simulate_input("de novo!");
     window.press("escape");
-    assert!(!window.shows("social-publish") && window.shows(PANEL), "one step at a time");
+    assert!(!window.shows(PANEL));
 
-    window.click("social-post");
+    window.click("social");
     window.click("social-publish");
     let text = String::from("Zerei\nde novo!");
     let post = GalleryChange::Post { text, files: vec![], game: None };
     assert_eq!(window.last(), Some(Event::Change(post)));
-    assert!(window.shows("social-post"), "back to the posts");
     assert!(window.social(|social, cx| social.text.read(cx).content.is_empty()));
+}
+
+#[gpui::test]
+fn the_right_button_copies_and_pastes(cx: &mut TestAppContext) {
+    let mut window = window("social-right-button", cx);
+    let copied = |window: &mut Window| window.cx.read_from_clipboard().and_then(|item| item.text());
+    window.click("social");
+    window.right_click("social-words-$post0");
+    window.click("social-copy-$post0");
+    assert_eq!(copied(&mut window).as_deref(), Some("Bela vista"));
+
+    let text =
+        |window: &mut Window| window.social(|social, cx| social.text.read(cx).content.to_string());
+    window.right_click("social-text");
+    window.click("field-paste");
+    assert_eq!(text(&mut window), "Bela vista");
+    assert!(!window.shows("field-menu"));
+    window.right_click("social-text");
+    window.click("field-select-all");
+    window.right_click("social-text");
+    window.press("escape");
+    assert!(!window.shows("field-menu") && window.shows(PANEL), "only the menu is left");
+
+    // Two clicks select the word under the mouse, and three the line.
+    let field = window.cx.debug_bounds("social-text").unwrap();
+    let word = field.origin + point(px(10.), px(18.));
+    window.clicks(word, 2);
+    window.cx.simulate_input("Linda");
+    assert_eq!(text(&mut window), "Linda vista");
+    window.clicks(word, 3);
+    window.right_click("social-text");
+    window.click("field-cut");
+    assert_eq!(text(&mut window), "");
+    assert_eq!(copied(&mut window).as_deref(), Some("Linda vista"));
+}
+
+#[gpui::test]
+fn the_top_posts_when_the_composer_is_out_of_sight(cx: &mut TestAppContext) {
+    let mut window = window("social-top-post", cx);
+    window.click("social");
+    window.click("social-text");
+    window.cx.simulate_input("Zerei");
+    assert!(!window.shows("social-post"));
+    window.social(|social, cx| {
+        social.scroll.scroll.set_offset(point(px(0.), px(-250.)));
+        cx.notify();
+    });
+    let place = |window: &mut Window| window.social(|social, _| social.scroll.scroll.offset().y);
+    let before = place(&mut window);
+    assert!(before < px(0.));
+    window.click("social-post");
+    assert!(window.shows("social-text") && !window.shows("social-first-composer"));
+    window.cx.simulate_input("!");
+    assert_eq!(window.social(|social, cx| social.text.read(cx).content.to_string()), "Zerei!");
+    window.press("escape");
+    assert!(window.shows("social-post") && window.shows(PANEL));
+    assert_eq!(place(&mut window), before, "the posts are where they were");
 }
 
 #[gpui::test]
 fn a_file_goes_with_the_post_and_can_be_taken_out(cx: &mut TestAppContext) {
     let mut window = window("social-attach", cx);
     window.click("social");
-    window.click("social-post");
+    window.click("social-text");
     let file = PathBuf::from("/fixture/clip.mp4");
     window.social(|social, cx| social.attach(vec![file.clone()], cx));
     window.click("social-remove-file-0");
@@ -196,6 +276,10 @@ fn texts_and_videos_are_shown_and_a_video_is_played(cx: &mut TestAppContext) {
     });
     window.click("social");
     assert!(window.shows("social-words-$post0") && !window.shows("social-open-$post0"));
+    window.social(|social, cx| {
+        social.scroll.scroll.set_offset(point(px(0.), px(-250.)));
+        cx.notify();
+    });
     window.click("social-play-$post1");
     assert_eq!(window.last(), Some(Event::Play("$post1".into())));
     assert!(!window.shows("social-opened"), "the card under it is not pressed too");
@@ -258,7 +342,7 @@ fn any_game_is_found_by_its_name_and_tagged(cx: &mut TestAppContext) {
         cx.notify();
     });
     window.click("social");
-    window.click("social-post");
+    window.click("social-text");
     assert!(!window.shows("social-search-game"));
     window.click("social-tag-game");
     assert!(window.shows("social-game-1"), "all of them at first");
@@ -279,7 +363,7 @@ fn any_game_is_found_by_its_name_and_tagged(cx: &mut TestAppContext) {
 fn emojis_go_where_the_caret_is(cx: &mut TestAppContext) {
     let mut window = window("social-emojis", cx);
     window.click("social");
-    window.click("social-post");
+    window.click("social-text");
     window.cx.simulate_input("ab");
     window.press("left");
     window.click("social-emoji");
@@ -290,7 +374,7 @@ fn emojis_go_where_the_caret_is(cx: &mut TestAppContext) {
     let text = window.social(|social, cx| social.text.read(cx).content.to_string());
     assert_eq!(text, "a😀🎮!b");
 
-    window.click("social-back");
+    window.click("social-emoji");
     window.click("social-comment-$post0");
     assert!(!window.shows("emoji-picker"));
     window.click("social-comment-emoji");
@@ -304,7 +388,7 @@ fn emojis_go_where_the_caret_is(cx: &mut TestAppContext) {
 fn a_long_text_scrolls_inside_its_field(cx: &mut TestAppContext) {
     let mut window = window("social-long-text", cx);
     window.click("social");
-    window.click("social-post");
+    window.click("social-text");
     let height = |window: &mut Window| window.cx.debug_bounds("social-text").unwrap().size.height;
     let mut heights = vec![height(&mut window)];
     for _ in 0..3 {
@@ -483,7 +567,7 @@ fn the_members_who_are_around_come_first(cx: &mut TestAppContext) {
     assert!(!window.shows("social-member-@_discord_42:example.org"));
     assert!(!window.shows(ME), "the person is already at the top");
     window.click("social-back");
-    assert!(window.shows("social-post"));
+    assert!(window.shows("social-text"));
 }
 
 const ME: &str = "social-member-@jogador:example.org";
@@ -606,7 +690,7 @@ fn without_an_account_the_panel_leads_to_where_it_is_connected(cx: &mut TestAppC
         shell.community.session.user_id = None;
     });
     window.click("social");
-    assert!(!window.shows("social-post"));
+    assert!(!window.shows("social-text"));
     window.click("social-action");
     assert_eq!(window.last(), Some(Event::Connect));
     assert!(!window.shows(PANEL));

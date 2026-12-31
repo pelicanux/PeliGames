@@ -92,36 +92,50 @@ impl Social {
         cx.notify();
     }
 
-    /// Opens the new post as it was left.
-    pub(super) fn compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the new post as it was left, over the posts that are being seen.
+    fn compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let place = self.scroll.scroll.offset();
         self.show(View::Compose, cx);
+        self.left_at = place;
         window.focus(&self.text.focus_handle(cx));
     }
 
-    /// The line over the posts that begins a new one.
-    pub(super) fn invitation(&self, s: &Shell, look: Look, cx: &Context<Self>) -> Stateful<Div> {
-        let accent = look.accent;
-        look.row(11.)
-            .id("social-post")
-            .debug_selector(|| "social-post".into())
-            .px(look.px(15.))
-            .py(look.px(12.))
-            .rounded(look.px(14.))
-            .border_1()
-            .border_color(look.border)
-            .bg(look.surface)
-            .cursor_pointer()
-            .hover(move |d| d.border_color(accent.opacity(0.6)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_color(look.muted)
-                    .child(look.shared(s, "write_post")),
-            )
-            .child(icon_colored("interface-image", accent).size(look.px(21.)).flex_shrink_0())
-            .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
+    /// Where a new post is written, before the posts.
+    pub(super) fn first_composer(
+        &self,
+        s: &Shell,
+        needs: &mut Needs,
+        bar: Option<AnyElement>,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Div {
+        let high = self.composer_high.clone();
+        let measure = canvas(move |bounds, _, _| high.set(bounds.size.height), |_, _, _, _| {});
+        div()
+            .relative()
+            .debug_selector(|| "social-first-composer".into())
+            .child(self.composer(s, needs, bar, look, cx))
+            .child(measure.absolute().inset_0())
+    }
+
+    /// The button of the top that writes a post, which comes as the composer goes out of sight.
+    pub(super) fn post_button(
+        &self,
+        s: &Shell,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let high = self.composer_high.get();
+        if high <= px(0.) || s.gallery() != Gallery::Open {
+            return None;
+        }
+        let gone = (-self.scroll.scroll.offset().y - look.px(PADDING)) / high;
+        let seen = ((gone - 0.6) / 0.4).clamp(0., 1.);
+        (seen > 0.).then(|| {
+            look.button("social-post", "library-edit", look.text(s, "post"), true)
+                .opacity(seen)
+                .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
+        })
     }
 
     pub(super) fn forget_draft(&mut self, cx: &mut Context<Self>) {
@@ -168,7 +182,11 @@ impl Social {
             .icon_button("social-cancel", "library-trash", look.text(s, "discard"))
             .on_click(cx.listener(|s, _, _, cx| {
                 s.forget_draft(cx);
-                s.show(View::Posts, cx);
+                s.tray = None;
+                if matches!(s.view, View::Compose) {
+                    s.leave_view(cx);
+                }
+                cx.notify();
             }));
         let line = look
             .row(2.)
@@ -210,13 +228,14 @@ impl Social {
                     ),
             )
             .child(line)
-            .children(self.tray(s, bar, look, cx));
+            // An open post has the tray for its comments.
+            .children(self.opened.is_none().then(|| self.tray(s, bar, look, cx)).flatten());
         div()
             .flex()
             .flex_col()
             .gap(look.px(10.))
             .child(card)
-            .child(look.note(look.shared(s, "publish_notice")).px(look.px(4.)))
+            .when(!empty, |d| d.child(look.note(look.shared(s, "publish_notice")).px(look.px(4.))))
     }
 
     /// The button that posts. While the post goes, it says how much already went and cancels.
@@ -248,8 +267,13 @@ impl Social {
             (Tray::Games, "social-tag-game", "menu-gamepad", "tag_game"),
         ];
         let trays = trays.map(|(tray, id, icon, name)| {
-            look.tool(id, icon, look.text(s, name), self.tray == Some(tray))
-                .on_click(cx.listener(move |s, _, window, cx| s.turn_tray(tray, window, cx)))
+            look.tool(
+                id,
+                icon,
+                look.text(s, name),
+                self.opened.is_none() && self.tray == Some(tray),
+            )
+            .on_click(cx.listener(move |s, _, window, cx| s.turn_tray(tray, window, cx)))
         });
         files.into_iter().chain(trays).collect()
     }
@@ -264,7 +288,7 @@ impl Social {
         cx: &Context<Self>,
     ) -> Div {
         needs.files.extend(files.iter().cloned());
-        let whole = look.wide - 78.;
+        let whole = look.wide.min(WIDEST) - 78.;
         let gap = 8.;
         let (width, height) = if files.len() == 1 {
             (whole, whole * 9. / 16.)

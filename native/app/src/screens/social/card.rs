@@ -24,7 +24,7 @@ impl Social {
         let text = post.text.clone().map(|text| self.words(post, text, look, cx));
         let (alone, under) = if post.cover().is_some() { (None, text) } else { (text, None) };
         let frame = self.shown_of(post).map(|media| self.frame(s, post, media, look, cx));
-        div()
+        Self::has_menu(div(), menu::post_menu_id("social", &post.id), cx)
             .debug_selector(move || selector)
             .w_full()
             .flex()

@@ -1,7 +1,10 @@
 //! The voice rooms that anyone opens and that end when everybody leaves.
 use super::*;
-use crate::{navigation::Route, screens::community::call::VoicePhase};
-use peligames_desktop::matrix::{Notice, ROOM, TemporaryNews};
+use crate::{
+    navigation::Route,
+    screens::community::{call::VoicePhase, sharing::ScreenSharePhase},
+};
+use peligames_desktop::matrix::{Notice, ROOM, ShareAudio, ShareQuality, TemporaryNews};
 
 const MINE: &str = "!papo:example.org";
 const ANAS: &str = "!sala-ana:example.org";
@@ -125,4 +128,77 @@ fn the_channels_of_the_community_have_the_rooms_too(cx: &mut TestAppContext) {
     window.click("matrix-close-temporary-0");
     window.click("matrix-confirm-delete-channel");
     assert!(window.call().is_none() && window.rooms().is_empty());
+}
+
+#[gpui::test]
+fn the_panel_has_the_controls_of_the_call(cx: &mut TestAppContext) {
+    let mut window = window("social-room-controls", cx);
+    window.change(|shell, cx| {
+        made_up::voice_room(shell, "ana", "Caçada");
+        shell.enter_temporary_room(ANAS.into(), cx);
+    });
+    window.click("social");
+    let muted = |window: &mut Window| {
+        window.shell.read_with(window.cx, |shell, _| shell.preferences.matrix.muted)
+    };
+    let before = muted(&mut window);
+    window.click("social-call-mic");
+    assert_eq!(muted(&mut window), !before);
+
+    window.click("social-call-noise");
+    window.click("social-noise-standard");
+    window.click("social-call-share");
+    assert!(!window.shows("social-noise-standard"), "one thing at a time");
+    window.click("social-share-1080");
+    window.click("social-share-60");
+    window.click("social-share-all");
+    window.click("social-share-start");
+    window.shell.read_with(window.cx, |shell, _| {
+        let voice = &shell.preferences.matrix;
+        assert_eq!(voice.noise_mode, "standard");
+        assert_eq!(voice.share_audio, ShareAudio::All);
+        assert_eq!(voice.share_quality, ShareQuality { auto: false, height: 1080, fps: 60 });
+        assert_eq!(shell.community.sharing.screen_share, ScreenSharePhase::Live);
+    });
+    assert!(!window.shows("social-share-start"));
+    window.click("social-call-share");
+    window.shell.read_with(window.cx, |shell, _| {
+        assert_eq!(shell.community.sharing.screen_share, ScreenSharePhase::Off);
+    });
+}
+
+#[gpui::test]
+fn the_screen_of_someone_is_seen_from_the_panel(cx: &mut TestAppContext) {
+    let mut window = window("social-room-watch", cx);
+    let screen = format!("{}:PC", made_up::user("ana"));
+    window.change(|shell, cx| {
+        made_up::voice_room(shell, "ana", "Caçada");
+        shell.enter_temporary_room(ANAS.into(), cx);
+        shell.community.sharing.shares = vec![screen.clone()];
+    });
+    window.click("social");
+    let watching = |window: &mut Window| {
+        window.shell.read_with(window.cx, |shell, _| shell.community.sharing.watching.clone())
+    };
+    window.click("social-watch-@ana:example.org");
+    assert_eq!(watching(&mut window), Some(screen));
+    window.click("social-watch-@ana:example.org");
+    assert_eq!(watching(&mut window), None);
+}
+
+#[gpui::test]
+fn the_panel_leads_to_the_call_in_the_chat(cx: &mut TestAppContext) {
+    let mut window = window("social-room-chat", cx);
+    window.change(|shell, cx| {
+        made_up::voice_room(shell, "ana", "Caçada");
+        shell.enter_temporary_room(ANAS.into(), cx);
+        shell.community.select_room(ROOM);
+    });
+    window.click("social");
+    window.click("social-open-chat");
+    assert!(!window.shows(PANEL));
+    window.shell.read_with(window.cx, |shell, _| {
+        assert_eq!(shell.route, Route::Community);
+        assert_eq!(shell.community.channels.selected_room, ANAS);
+    });
 }

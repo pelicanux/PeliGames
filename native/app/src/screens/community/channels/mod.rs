@@ -9,7 +9,6 @@ pub use state::*;
 
 use super::call::VoicePhase;
 use super::crt::*;
-use super::sharing::ScreenSharePhase;
 use crate::{
     state::Shell,
     widgets::{hint, icons::icon_colored},

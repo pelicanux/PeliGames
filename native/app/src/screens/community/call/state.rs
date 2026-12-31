@@ -388,6 +388,38 @@ impl Shell {
         cx.notify();
     }
 
+    /// Shows the call of this account whole in the chat, or only the chat without one.
+    pub fn open_current_call(&mut self, cx: &mut Context<Self>) {
+        if let Some(room) = self.community.call.voice_room.clone() {
+            self.community.select_room(&room);
+        }
+        self.community.call.call_chat = false;
+        self.open_matrix_chat(cx);
+    }
+
+    /// Whether `user` has the microphone off in the call of this account.
+    pub fn is_muted_in_call(&self, user: &str) -> bool {
+        if self.community.session.user_id.as_deref() == Some(user) {
+            // The own microphone answers at once, without the way to the server.
+            self.preferences.matrix.muted || self.preferences.matrix.deafened
+        } else {
+            self.community.call.muted.contains(user)
+        }
+    }
+
+    pub fn choose_noise_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
+        let voice = &self.preferences.matrix;
+        self.apply_voice_prefs(
+            voice.muted,
+            voice.deafened,
+            voice.volume,
+            voice.mic_volume,
+            mode.to_owned(),
+            voice.agc,
+            cx,
+        );
+    }
+
     pub fn toggle_matrix_mic(&mut self, cx: &mut Context<Self>) {
         let m = &self.preferences.matrix;
         if m.deafened {

@@ -74,7 +74,8 @@ impl Shell {
             }
             Event::OpenRoom(name) => self.open_temporary_room(&name, cx),
             Event::EnterRoom(room) => self.enter_temporary_room(room, cx),
-            Event::LeaveRoom => self.leave_matrix_voice(None, cx),
+            Event::Call(ask) => self.answer_call(ask, cx),
+            Event::OpenChat => self.open_chat_from_social(cx),
             Event::CloseRoom(room) => self.close_temporary_room(&room, cx),
             Event::Folder(path) => {
                 if let Err(error) = self.services.open_game_folder(&path.to_string_lossy()) {
@@ -86,6 +87,12 @@ impl Shell {
                 self.open_matrix_settings(cx);
             }
         }
+    }
+
+    /// Closes the panel and shows the chat, in the call when there is one.
+    pub(super) fn open_chat_from_social(&mut self, cx: &mut Context<Self>) {
+        self.social.update(cx, |social, cx| social.close(cx));
+        self.open_current_call(cx);
     }
 
     fn leave_social(&mut self, to: NavDestination, cx: &mut Context<Self>) {

@@ -37,12 +37,13 @@ impl Social {
         &mut self,
         s: &Shell,
         needs: &mut Needs,
+        bar: Option<AnyElement>,
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
         let change = Event::Change;
         let (key, button) = match s.gallery() {
-            Gallery::Open => return self.feed(s, needs, look, cx),
+            Gallery::Open => return self.feed(s, needs, bar, look, cx),
             Gallery::Disconnected => ("connect_matrix", Some(("open_matrix", Event::Connect))),
             Gallery::Loading => ("community_loading", None),
             Gallery::Missing { can_create: false } => ("gallery_missing", None),
@@ -56,7 +57,14 @@ impl Social {
         self.message(s, key, button, look, cx)
     }
 
-    fn feed(&mut self, s: &Shell, needs: &mut Needs, look: Look, cx: &Context<Self>) -> Div {
+    fn feed(
+        &mut self,
+        s: &Shell,
+        needs: &mut Needs,
+        bar: Option<AnyElement>,
+        look: Look,
+        cx: &Context<Self>,
+    ) -> Div {
         let posts = s.posts();
         let list = &self.scroll.scroll;
         let (end, here) = (list.max_offset().height, -list.offset().y);
@@ -68,7 +76,7 @@ impl Social {
             .flex()
             .flex_col()
             .gap(look.px(GAP))
-            .child(self.invitation(s, look, cx))
+            .child(self.first_composer(s, needs, bar, look, cx))
             .child(self.around(s, look, needs, cx))
             .children(self.rooms(s, look, needs, cx));
         if posts.is_empty() {

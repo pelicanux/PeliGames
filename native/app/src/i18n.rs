@@ -25,6 +25,7 @@ impl Translations {
             ("game-suggestions", include_str!("../locales/pt-BR/game-suggestions.json"), include_str!("../locales/en/game-suggestions.json")),
             ("battle-net", include_str!("../locales/pt-BR/battle-net.json"), include_str!("../locales/en/battle-net.json")),
             ("full-screen", include_str!("../locales/pt-BR/full-screen.json"), include_str!("../locales/en/full-screen.json")),
+            ("text-field", include_str!("../locales/pt-BR/text-field.json"), include_str!("../locales/en/text-field.json")),
             ("social", include_str!("../locales/pt-BR/social.json"), include_str!("../locales/en/social.json")),
             ("welcome", include_str!("../locales/pt-BR/welcome.json"), include_str!("../locales/en/welcome.json")),
             (

@@ -22,7 +22,8 @@ impl Social {
         };
         let title = match self.view {
             View::Posts if s.community.session.user_id.is_some() => {
-                return frame(self.profile(s, close, look, needs, cx), 60.);
+                let post = self.post_button(s, look, cx);
+                return frame(self.profile(s, post, close, look, needs, cx), 60.);
             }
             View::Chat(_) => return frame(self.chat_header(s, close, look, needs, cx), 60.),
             View::Posts => "title",

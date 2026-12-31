@@ -202,6 +202,51 @@ impl Look {
             .child(icon_colored(icon, accent).size(self.px(19.)))
     }
 
+    /// A button of the call. It is red while it holds something `off`.
+    pub fn control(
+        self,
+        id: &'static str,
+        icon: &str,
+        name: String,
+        off: bool,
+        ready: bool,
+    ) -> Stateful<Div> {
+        let danger = Hsla::from(rgb(0xff6b7d));
+        let ink = if off { danger } else { self.accent };
+        self.drawing(id.into(), name, 34., 0.24)
+            .rounded(self.px(10.))
+            .border_1()
+            .border_color(if off { danger.opacity(0.5) } else { self.border })
+            .when(off, |d| d.bg(danger.opacity(0.14)))
+            .when(!ready, |d| d.opacity(0.45))
+            .child(icon_colored(icon, ink).size(self.px(17.)))
+    }
+
+    /// One of some things of which a single one is chosen.
+    pub fn option(
+        self,
+        id: impl Into<SharedString>,
+        label: String,
+        chosen: bool,
+    ) -> Stateful<Div> {
+        let (id, accent) = (id.into(), self.accent);
+        let selector = id.to_string();
+        self.row(8.)
+            .id(id)
+            .debug_selector(move || selector)
+            .min_w_0()
+            .px(self.px(10.))
+            .py(self.px(6.))
+            .rounded(self.px(9.))
+            .border_1()
+            .border_color(if chosen { accent.opacity(0.6) } else { transparent_black() })
+            .when(chosen, |d| d.bg(accent.opacity(0.14)))
+            .cursor_pointer()
+            .hover(move |d| d.bg(accent.opacity(0.2)))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .children(chosen.then(|| icon_colored("check", accent).size(self.px(14.))))
+    }
+
     /// What is seen under the mouse.
     pub fn hint(self, name: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
         hint::label(name)

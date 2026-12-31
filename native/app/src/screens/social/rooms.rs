@@ -19,8 +19,14 @@ impl Social {
         if rooms.is_empty() && !can_open {
             return None;
         }
-        let title = (!rooms.is_empty())
-            .then(|| look.note(look.text(s, "rooms")).font_weight(FontWeight::SEMIBOLD));
+        let chat = look
+            .icon_button("social-open-chat", "matrix", look.text(s, "open_in_chat"))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::OpenChat)));
+        let title = look
+            .row(8.)
+            .justify_between()
+            .child(look.note(look.text(s, "rooms")).font_weight(FontWeight::SEMIBOLD))
+            .child(chat);
         let lines: Vec<_> = rooms
             .iter()
             .map(|room| {
@@ -43,30 +49,32 @@ impl Social {
             }
         });
         let list = div().flex().flex_col().gap(look.px(8.));
-        Some(list.children(title).children(lines).children(new))
+        Some(list.child(title).children(lines).children(new))
     }
 
     fn room_line(&self, s: &Shell, room: &TemporaryRoom, look: Look, cx: &Context<Self>) -> Div {
-        let here = s.in_voice_of(&room.id);
+        let close = s.can_close_temporary_room(room).then(|| self.close_room(s, room, look, cx));
+        if s.in_voice_of(&room.id) {
+            return self.current_room(s, room, close, look, cx);
+        }
         let names: Vec<_> = room.people.iter().map(|user| s.community.short_name(user)).collect();
         let faces = room.people.iter().take(FACES).map(|user| look.avatar(s, user, 24.));
         let more = room.people.len().saturating_sub(FACES);
         let id = room.id.clone();
-        let call = if here {
-            look.button("social-leave-room", "matrix-leave", look.text(s, "leave_room"), false)
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::LeaveRoom)))
-        } else {
-            let button = format!("social-enter-{id}");
-            look.button(button, "matrix-speaker", look.text(s, "enter_room"), true)
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::EnterRoom(id.clone()))))
-        };
-        let close = s.can_close_temporary_room(room).then(|| self.close_room(s, room, look, cx));
+        let enter = look
+            .button(
+                format!("social-enter-{id}"),
+                "matrix-speaker",
+                look.text(s, "enter_room"),
+                true,
+            )
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::EnterRoom(id.clone()))));
         look.row(10.)
             .px(look.px(12.))
             .py(look.px(9.))
             .rounded(look.px(14.))
             .border_1()
-            .border_color(if here { look.accent } else { look.border })
+            .border_color(look.border)
             .bg(look.surface)
             .child(
                 div()
@@ -86,7 +94,7 @@ impl Social {
                             .children((more > 0).then(|| look.note(format!("+{more}")))),
                     ),
             )
-            .child(call)
+            .child(enter)
             .children(close)
     }
 
