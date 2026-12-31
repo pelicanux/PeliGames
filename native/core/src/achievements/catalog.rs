@@ -35,7 +35,7 @@ impl Category {
 /// What stands on the pedestal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Drawing {
-    Power,
+    Play,
     Cartridge,
     Stack,
     Controller,
@@ -102,7 +102,7 @@ pub const ALL: &[Achievement] = {
     use Category::*;
     use Rarity::*;
     &[
-        one("press_start", FirstSteps, Common, Drawing::Power, Deed::OpenLauncher, 1),
+        one("press_start", FirstSteps, Common, Drawing::Play, Deed::OpenLauncher, 1),
         one("new_look", FirstSteps, Common, Drawing::Brush, Deed::ChangeLook, 1),
         one("big_screen", FirstSteps, Common, Drawing::Screen, Deed::FullScreen, 1),
         one("favorite", FirstSteps, Common, Drawing::Star, Deed::Favorite, 1),
