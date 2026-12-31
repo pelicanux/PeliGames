@@ -1,6 +1,6 @@
 //! The menu that comes in from the left: the destinations of the sidebar of the window, in the
 //! same order and with the same names and icons, the community, which the window has in the bar of
-//! the library, and the way out of the mode under them.
+//! the library, and under them the ways out: back to the window, or closing the launcher.
 use super::{
     Event, FullScreen,
     metrics::{CONTROL, HEADER, Metrics, SMALL},
@@ -25,13 +25,14 @@ use peligames_desktop::{
 use std::time::{Duration, Instant};
 
 pub(super) const EXIT: &str = "full-screen-exit";
+pub(super) const QUIT: &str = "full-screen-quit";
 const WIDTH: f32 = 424.;
 const PADDING: f32 = 24.;
 const GAP: f32 = 4.;
 const HEADING: f32 = 30.;
 /// The letters of the destinations.
 const TITLE: f32 = 26.;
-/// Space around the way out, at the bottom.
+/// Space around the ways out, at the bottom.
 const FOOT: f32 = 10.;
 const SLIDE: Duration = Duration::from_millis(180);
 
@@ -49,6 +50,7 @@ enum Choice {
     Go(NavDestination),
     Shortcuts,
     Leave,
+    Quit,
 }
 
 struct Item {
@@ -81,17 +83,42 @@ impl Menu {
         self.shortcuts.as_mut().unwrap_or(&mut self.nav)
     }
 
-    /// Keeps the focus in view. The way out does not scroll with the others.
+    /// Keeps the focus in view. The ways out do not scroll with the others.
     fn follow(&mut self, view: f32) {
         let Some(target) = self.nav().current().cloned() else {
             return;
         };
-        if target.id == EXIT {
+        if way_out(&target.id).is_some() {
             self.roll.leave(&target);
         } else {
             self.roll.follow(Some(&target), view);
         }
     }
+}
+
+fn way_out(id: &str) -> Option<Choice> {
+    match id {
+        EXIT => Some(Choice::Leave),
+        QUIT => Some(Choice::Quit),
+        _ => None,
+    }
+}
+
+/// What stays at the bottom of the menu.
+fn ways_out(shell: &Shell) -> Vec<Item> {
+    let item = |id: &'static str, choice, icon, text| Item {
+        id: id.into(),
+        choice,
+        icon,
+        label: shell.i18n.section("full-screen", text),
+        description: String::new(),
+        badge: None,
+        selected: false,
+    };
+    vec![
+        item(EXIT, Choice::Leave, "exit-fullscreen", "exit"),
+        item(QUIT, Choice::Quit, "power", "quit"),
+    ]
 }
 
 /// The open list, read from what the sidebar shows.
@@ -177,6 +204,7 @@ impl FullScreen {
         match choice {
             Choice::Go(target) => cx.emit(Event::Go(target)),
             Choice::Leave => self.leave_with(Event::Leave, cx),
+            Choice::Quit => cx.emit(Event::Quit),
             Choice::Shortcuts => {
                 if let Some(menu) = &mut self.menu {
                     menu.shortcuts = Some(FocusNav::default());
@@ -191,8 +219,8 @@ impl FullScreen {
         let Some(shell) = self.shell.upgrade() else {
             return false;
         };
-        if id == EXIT {
-            self.choose_in_menu(Choice::Leave, cx);
+        if let Some(choice) = way_out(id) {
+            self.choose_in_menu(choice, cx);
             return true;
         }
         let shortcuts = self.menu.as_ref().is_some_and(|menu| menu.shortcuts.is_some());
@@ -229,15 +257,7 @@ impl FullScreen {
         if shell.read(cx).nav_motion.borrow().moving(shell.read(cx).motion_time()) {
             window.request_animation_frame();
         }
-        let exit = menu.shortcuts.is_none().then(|| Item {
-            id: EXIT.into(),
-            choice: Choice::Leave,
-            icon: "exit-fullscreen",
-            label: shell.read(cx).i18n.section("full-screen", "exit"),
-            description: String::new(),
-            badge: None,
-            selected: false,
-        });
+        let out = if menu.shortcuts.is_none() { ways_out(shell.read(cx)) } else { Vec::new() };
         let rows = rows(shell.read(cx), menu.shortcuts.is_some(), here, cx);
 
         let width = metrics.of(WIDTH - 2. * PADDING);
@@ -259,17 +279,24 @@ impl FullScreen {
             Row::Item(item) => Some(Target { id: item.id.clone(), group: "menu", area }),
             Row::Heading(_) => None,
         });
-        // For the directions it is after the last destination, wherever the list is scrolled to.
-        let after = Bounds::new(
-            point(metrics.px(PADDING), px(cursor)),
-            size(px(width), metrics.px(CONTROL)),
-        );
-        let last =
-            exit.iter().map(|item| Target { id: item.id.clone(), group: "menu", area: after });
+        // For the directions they are after the last destination, wherever the list is scrolled to.
+        let below = |start: f32, index: usize| {
+            let top = start + metrics.of((CONTROL + GAP) * index as f32);
+            let origin = point(metrics.px(PADDING), px(top));
+            Bounds::new(origin, size(px(width), metrics.px(CONTROL)))
+        };
+        let last = out.iter().enumerate().map(|(index, item)| Target {
+            id: item.id.clone(),
+            group: "menu",
+            area: below(cursor, index),
+        });
         menu.nav().sync(targets.chain(last).collect());
         // In the mode the panel also goes under the name at the top.
         let header = (metrics.px(HEADER) - top).max(metrics.px(GAP * 2.));
-        let foot = if exit.is_some() { metrics.px(CONTROL + 2. * FOOT) } else { px(0.) };
+        let foot = match out.len() as f32 {
+            0. => px(0.),
+            count => metrics.px(count * (CONTROL + GAP) - GAP + 2. * FOOT),
+        };
         let view = px(metrics.height) - top - bottom - header - foot;
         menu.follow(f32::from(view));
         let focused = menu.nav().current().map(|target| target.id.clone());
@@ -282,8 +309,7 @@ impl FullScreen {
             let face = item.face(lit, shell.read(cx), metrics, cx);
             self.target(id, area, lit, RADIUS, face, metrics, cx).into_any_element()
         };
-        let exit = exit.map(|item| {
-            let area = Bounds::new(point(metrics.px(PADDING), metrics.px(FOOT)), after.size);
+        let out = (!out.is_empty()).then(|| {
             div()
                 .absolute()
                 .bottom_0()
@@ -292,7 +318,9 @@ impl FullScreen {
                 .h(foot)
                 .border_t_1()
                 .border_color(colors.line)
-                .child(draw(item, area, cx))
+                .children(out.into_iter().enumerate().map(|(index, item)| {
+                    draw(item, below(metrics.of(FOOT), index), cx)
+                }))
         });
         let content: Vec<_> = rows
             .into_iter()
@@ -325,7 +353,7 @@ impl FullScreen {
             .border_color(rgb(colors.border))
             .bg(rgb(colors.background))
             .child(list)
-            .children(exit);
+            .children(out);
         Some(
             div()
                 .id("full-screen-menu-veil")

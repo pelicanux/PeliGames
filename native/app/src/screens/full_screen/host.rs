@@ -87,6 +87,11 @@ impl Shell {
     fn answer_full_screen(&mut self, event: &Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Leave => self.toggle_full_screen(window, cx),
+            Event::Quit => {
+                if self.may_close(cx) {
+                    window.remove_window();
+                }
+            }
             Event::Favorite(game) => {
                 if let Some(index) = self.game_index(game) {
                     self.library_favorite(index, cx);

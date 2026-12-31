@@ -3,11 +3,13 @@ use super::*;
 use crate::screens::{appimage::tests::click, full_screen::game};
 use gpui::Modifiers;
 use peligames_desktop::dock::{App, Entry, Group};
+use std::sync::{Arc, atomic::AtomicBool};
 
 const MENU: &str = "full-screen-menu";
 const BRAND: &str = "full-screen-brand";
 const SHORTCUTS: &str = "full-screen-menu-shortcuts";
 const EXIT: &str = "full-screen-exit";
+const QUIT: &str = "full-screen-quit";
 const LIBRARY: &str = "full-screen-menu-Library";
 
 /// What each press of `key` puts in focus, until the edge.
@@ -71,7 +73,7 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     let social = "full-screen-menu-Social".to_owned();
     let discord = expected.iter().position(|id| id.ends_with("Discord")).unwrap();
     expected.insert(discord, social.clone());
-    expected.push(EXIT.to_owned());
+    expected.extend([EXIT, QUIT].map(str::to_owned));
     mode.press("f10");
     assert_eq!(walk(&mut mode, "down"), expected);
 
@@ -81,7 +83,7 @@ fn the_destinations_are_the_ones_of_the_sidebar_in_its_order(cx: &mut TestAppCon
     let shown = mode.shell.read_with(mode.cx, |shell, _| shell.dock_entries());
     mode.press("f10");
     if shown.len() == 3 {
-        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub]), vec![social, EXIT.to_owned()]].concat();
+        let expected = [vec![SHORTCUTS.to_owned()], ids([App::Settings, App::Hub]), vec![social, EXIT.to_owned(), QUIT.to_owned()]].concat();
         assert_eq!(walk(&mut mode, "down"), expected, "a sidebar the person arranged");
     }
 }
@@ -92,7 +94,7 @@ fn the_shortcuts_hold_what_the_sidebar_leaves_out(cx: &mut TestAppContext) {
     let unpinned = mode.shell.read_with(mode.cx, |shell, _| shell.dock_unpinned());
     assert!(!unpinned.is_empty());
     mode.press("f10 enter");
-    assert!(!mode.shows(EXIT), "the way out is in the menu, one step back");
+    assert!(!mode.shows(EXIT) && !mode.shows(QUIT), "the ways out are in the menu, one step back");
     assert_eq!(walk(&mut mode, "down"), ids(unpinned));
     mode.press("escape");
     assert_eq!(mode.focused(), SHORTCUTS, "back in the menu");
@@ -144,11 +146,13 @@ fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppCo
         mode.cx.simulate_resize(size(px(width), px(height)));
         mode.press("f10");
         let hints = mode.cx.debug_bounds("full-screen-hints").unwrap();
-        assert!(mode.cx.debug_bounds(EXIT).unwrap().bottom() <= hints.top());
+        let [exit, quit] = [EXIT, QUIT].map(|id| mode.cx.debug_bounds(id).unwrap());
+        assert!(exit.bottom() <= quit.top() && quit.bottom() <= hints.top());
         mode.press("escape");
     }
     mode.press("f10");
     walk(&mut mode, "down");
+    mode.press("up");
     assert_eq!(mode.focused(), EXIT);
     assert_ring_around(&mut mode, EXIT);
     mode.press("enter");
@@ -160,6 +164,25 @@ fn the_way_out_is_always_in_view_and_leaves_also_from_a_visit(cx: &mut TestAppCo
     mode.press("f10");
     click(mode.cx, EXIT);
     assert!(!mode.active() && matches!(mode.route(), Route::Game(_)), "the page stays open");
+}
+
+#[gpui::test]
+fn the_launcher_closes_from_the_menu_but_not_in_the_middle_of_an_installation(
+    cx: &mut TestAppContext,
+) {
+    let mut mode = Mode::open("full-screen-menu-quit", games(3, 0), cx);
+    let installing = Arc::new(AtomicBool::new(false));
+    mode.change(|shell, _| shell.installation_cancel = Some(installing.clone()));
+    mode.press("f10");
+    walk(&mut mode, "down");
+    assert_eq!(mode.focused(), QUIT);
+    mode.press("enter");
+    assert_eq!(mode.cx.windows().len(), 1, "an installation is running");
+    assert!(mode.active() && mode.shows("full-screen-notice"), "and the person is told why");
+
+    mode.change(|shell, _| shell.installation_cancel = None);
+    click(mode.cx, QUIT);
+    assert!(mode.cx.windows().is_empty());
 }
 
 #[gpui::test]

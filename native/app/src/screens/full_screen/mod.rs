@@ -65,6 +65,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// What the mode asks the shell for. Games go by `library::model::identity`.
 pub(crate) enum Event {
     Leave,
+    /// Closes the launcher.
+    Quit,
     /// Goes to a destination of the menu.
     Go(NavDestination),
     /// Goes back from a screen of the window to the mode.
