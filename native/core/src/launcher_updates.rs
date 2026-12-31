@@ -9,7 +9,8 @@ mod storage;
 mod test_support;
 
 pub use download::{Downloaded, Progress, download};
-pub use install::Installation;
+pub use install::{Installation, install_system_package};
+pub use policy::distro_format;
 pub use storage::{clear, remove_obsolete};
 
 use serde::{Deserialize, Serialize};

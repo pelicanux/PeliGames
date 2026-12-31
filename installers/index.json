@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "catalog_version": 1,
+  "catalog_version": 2,
   "reviewed_on": "2026-10-13",
   "status": "experimental",
   "minimum_recipe_schema": 1,
@@ -56,7 +56,7 @@
       "id": "download",
       "level": "required",
       "evidence": [],
-      "description": "Validar HTTPS em todos os redirecionamentos, assinatura Windows, formato MSI/PE e espaço livre. Rejeitar páginas HTML no lugar do instalador."
+      "description": "Validar HTTPS e o servidor do fornecedor em todos os redirecionamentos, formato MSI/PE e espaço livre. Rejeitar páginas HTML no lugar do instalador."
     }
   ],
   "sources": [
@@ -150,22 +150,22 @@
       "id": "ubisoft-connect",
       "name": "Ubisoft Connect",
       "path": "recipes/ubisoft-connect.json",
-      "recipe_version": 1,
-      "sha256": "6718d80ea924866d2d66dc4113bf297e8707f81c16214050fbe6d966d93dc72b"
+      "recipe_version": 2,
+      "sha256": "7a3bebf73db680027c4db314ec7418a5e71c9aa66618b76983bb2ab1dc73c9eb"
     },
     {
       "id": "ea-app",
       "name": "EA app",
       "path": "recipes/ea-app.json",
-      "recipe_version": 1,
-      "sha256": "8672c0b7c99070779504c58dea8014afbb0780eebaa6fa0623e07fe9432c2742"
+      "recipe_version": 2,
+      "sha256": "f2bc96918418526b4f4786aa9891e76a406c9eb705d6bbb46ffaccdf94f85611"
     },
     {
       "id": "battle-net",
       "name": "Battle.net",
       "path": "recipes/battle-net.json",
-      "recipe_version": 1,
-      "sha256": "cc57d1323e8af1ec93c49781544ad265f30a71e6a2432f66e24f887c37db130c"
+      "recipe_version": 2,
+      "sha256": "1053c74eced998254b84fbd49420c93159408df37614cf89a22893614b17a8d5"
     }
   ]
 }

@@ -22,7 +22,7 @@ Outras opções:
 
 ### O que o contêiner precisa ter
 
-- Rust com os alvos `x86_64-unknown-linux-gnu` e `x86_64-unknown-linux-musl`, Clang 21 ou superior e Bun. O Bun reúne os avisos de licença das dependências e lê a versão fixada do verificador de instaladores.
+- Rust com os alvos `x86_64-unknown-linux-gnu` e `x86_64-unknown-linux-musl`, Clang 21 ou superior e Bun. O Bun reúne os avisos de licença das dependências.
 - Pacotes de desenvolvimento: `build-essential cmake git pkg-config libglib2.0-dev libasound2-dev liblzma-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libssl-dev libudev-dev zlib1g-dev`. Com `libva-dev`, a transmissão de tela também pode usar a codificação de vídeo da GPU.
 - As dependências Rust no cache, pois o Cargo compila sem acessar a rede:
 
@@ -33,7 +33,7 @@ Outras opções:
   done
   ```
 
-- Internet durante a compilação: a dependência de áudio e vídeo do LiveKit baixa a biblioteca WebRTC pronta, com cerca de 160 MB. Na primeira compilação, também é baixado o código do osslsigncode, que confere a assinatura dos instaladores do EA app, Battle.net e Ubisoft Connect. Ele tem o SHA-256 conferido e fica em `~/.cache/PeliGames-build/installer-verifier`.
+- Internet durante a compilação: a dependência de áudio e vídeo do LiveKit baixa a biblioteca WebRTC pronta, com cerca de 160 MB.
 - `/tmp` em memória RAM (tmpfs). A compilação fica toda nele e é apagada no fim.
 - Para os pacotes, as ferramentas da tabela abaixo. Se faltar alguma, a compilação para antes de começar.
 

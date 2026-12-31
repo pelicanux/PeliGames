@@ -242,6 +242,7 @@ impl Shell {
             || self.services.game_copy_busy()
             || self.protons.read(cx).busy()
             || self.launcher_updates.read(cx).busy()
+            || self.battle_net.read(cx).busy()
     }
 
     /// The welcome goes first, and what is already over the page is answered before.

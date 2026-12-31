@@ -22,6 +22,7 @@ mod launch_profiles;
 pub mod launch_request;
 pub mod library;
 pub mod nav_hover;
+pub mod openbattlenet;
 pub mod openrgb;
 pub mod pelinstall;
 pub mod preferences;

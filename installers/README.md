@@ -2,7 +2,7 @@
 
 O catálogo oferece receitas para Ubisoft Connect, EA app e Battle.net no assistente **Instalar jogo**. Escolha o launcher, um destino novo e o Proton disponível. Conclua as telas do instalador e feche o aplicativo instalado para que o PeliGames confirme seu executável.
 
-As receitas têm estado `research-only`: instalação, login e jogos ainda não têm compatibilidade certificada. Antes de abrir um instalador oficial, o PeliGames confere a assinatura e o fornecedor com o `osslsigncode` que acompanha o programa e os certificados CA do sistema. Se a conferência falhar, nada é executado. Os componentes opcionais devem ser selecionados no assistente. Em falha ou cancelamento, prefixo e logs ficam disponíveis para diagnóstico.
+As receitas têm estado `research-only`: instalação, login e jogos ainda não têm compatibilidade certificada. O instalador é baixado somente dos servidores do próprio fornecedor, por HTTPS. Os componentes opcionais devem ser selecionados no assistente. Em falha ou cancelamento, prefixo e logs ficam disponíveis para diagnóstico.
 
 ## Atualizar o catálogo
 

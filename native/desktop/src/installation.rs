@@ -8,9 +8,8 @@ use peligames_core::{
 pub use peligames_core::{
     game_installation::{
         DownloadedInstaller, DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
-        LauncherInstallRequest, LauncherRecipe, LocalInstaller,
+        LauncherInstallRequest, LauncherRecipe,
     },
-    installer_verifier::Verifier,
     game_profiles::{GameProfile, ProfileKind},
     installation_validation::{
         InstallationRequest, WINDOWS_INSTALLER_EXTENSIONS, WINDOWS_PROGRAM_EXTENSIONS,
@@ -468,16 +467,7 @@ printf 'MZ' > "$WINEPREFIX/drive_c/$program"
                     directory: root.join("Games/EA").to_string_lossy().into_owned(),
                     proton: runner.to_string_lossy().into_owned(),
                     dependencies: Vec::new(),
-                    installer_override: Some(LocalInstaller {
-                        download: DownloadedInstaller { path: installer, ..Default::default() },
-                        verifier: Arc::new(
-                            Verifier::load(
-                                &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
-                                "test",
-                            )
-                            .unwrap(),
-                        ),
-                    }),
+                    installer_override: Some(DownloadedInstaller { path: installer, ..Default::default() }),
                 },
                 cancel,
             )

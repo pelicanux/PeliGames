@@ -1,7 +1,7 @@
 {
   "$schema": "../recipe.schema.json",
   "schema_version": 1,
-  "recipe_version": 1,
+  "recipe_version": 2,
   "id": "ea-app",
   "name": "EA app",
   "category": "launchers",
@@ -20,7 +20,6 @@
     ],
     "sha256": null,
     "mutable_upstream": true,
-    "verify_windows_signature": true,
     "record_download_sha256": true
   },
   "prefix": {

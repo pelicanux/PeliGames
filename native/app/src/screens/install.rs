@@ -33,6 +33,7 @@ impl Shell {
             return None;
         }
         let scale = self.preferences.scale;
+        let choosing = self.battle_net.read(cx).choosing();
         let options = div().flex().gap(px(16.)).children([false, true].map(|add| {
             div()
                 .id(if add { "entry-add" } else { "entry-install" })
@@ -104,6 +105,7 @@ impl Shell {
                     .map(|(id, name)| {
                         div()
                             .id(id)
+                            .debug_selector(move || format!("launcher-{id}"))
                             .flex_1()
                             .min_w_0()
                             .min_h(px(92.))
@@ -128,7 +130,11 @@ impl Shell {
                             .child(icon(cx, id).size(px(38.)).text_color(rgb(0xcccccc)))
                             .child(name)
                             .on_click(cx.listener(move |s, _, window, cx| {
-                                s.open_launcher_wizard(id, window, cx)
+                                if id == "battle-net" {
+                                    s.battle_net.update(cx, |state, cx| state.choose(cx));
+                                } else {
+                                    s.open_launcher_wizard(id, window, cx)
+                                }
                             }))
                     }),
                 ),
@@ -158,8 +164,9 @@ impl Shell {
                         .id("game-entry-dialog")
                         .track_focus(&self.game_entry_focus)
                         .debug_selector(|| "game-entry-dialog".into())
-                        .w(relative(0.9))
-                        .max_w(px(500.))
+                        // In this order the height counts the lines of the real width.
+                        .w(px(500.))
+                        .max_w(relative(0.9))
                         .font_family(crate::widgets::typography::BODY)
                         .relative()
                         .bg(transparent_black())
@@ -182,8 +189,32 @@ impl Shell {
                                 .pr(px(68.))
                                 .flex()
                                 .items_center()
+                                .gap(px(10.))
+                                .when(choosing, |header| {
+                                    header.child(
+                                        div()
+                                            .id("entry-back")
+                                            .debug_selector(|| "entry-back".into())
+                                            .flex_shrink_0()
+                                            .size(px(27.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded_full()
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(rgba(0xffffff12)))
+                                            .child(icon(cx, "hub-left").size(px(14.)))
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                s.battle_net.update(cx, |state, cx| state.leave(cx))
+                                            })),
+                                    )
+                                })
                                 .child(crate::widgets::dialog::title(
-                                    self.entry_text("entryTitle"),
+                                    if choosing {
+                                        "Battle.net".into()
+                                    } else {
+                                        self.entry_text("entryTitle")
+                                    },
                                     scale,
                                     palette(cx).accent,
                                 ))
@@ -215,8 +246,10 @@ impl Shell {
                             div()
                                 .px(px(24.))
                                 .pb(px(22.))
-                                .child(options)
-                                .child(launchers),
+                                .map(|page| match choosing {
+                                    true => page.child(self.battle_net_choice(cx)),
+                                    false => page.child(options).child(launchers),
+                                }),
                         ),
                 )
                 .into_any_element(),

@@ -2205,18 +2205,9 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
             s.library_runtime.loaded = true;
             s.open_launcher_wizard("ea-app", w, cx);
             if let Some(w_state) = s.launcher_wizard.as_mut() {
-                w_state.installer_override = Some(peligames_desktop::installation::LocalInstaller {
-                    download: peligames_desktop::installation::DownloadedInstaller {
-                        path: installer.clone(),
-                        ..Default::default()
-                    },
-                    verifier: std::sync::Arc::new(
-                        peligames_desktop::installation::Verifier::load(
-                            &b"#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O=Electronic Arts Inc.'\n"[..],
-                            "test",
-                        )
-                        .unwrap(),
-                    ),
+                w_state.installer_override = Some(peligames_desktop::installation::DownloadedInstaller {
+                    path: installer.clone(),
+                    ..Default::default()
                 });
             }
             cx.notify();
@@ -2269,7 +2260,7 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
     }
     assert!(
         done,
-        "launcher wizard should complete with local verified override"
+        "launcher wizard should complete with the local installer"
     );
     let finish = cx.debug_bounds("launcher-wizard-done").unwrap().center();
     cx.simulate_click(finish, Modifiers::default());

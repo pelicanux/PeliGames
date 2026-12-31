@@ -7,7 +7,7 @@
   "done": "Concluir",
   "cancelling": "Cancelando…",
   "installing_launcher": "Instalando launcher…",
-  "peligames_downloads_and_verifies_the_installer_prepares_the_prefix_and_opens_setup_compl": "O PeliGames baixa e verifica o instalador, prepara o prefixo e abre a instalação. Conclua as etapas na janela do instalador e feche o launcher para finalizar o registro.",
+  "peligames_downloads_and_verifies_the_installer_prepares_the_prefix_and_opens_setup_compl": "O PeliGames baixa o instalador, prepara o prefixo e abre a instalação. Conclua as etapas na janela do instalador e feche o launcher para finalizar o registro.",
   "cancel_installation": "Cancelar instalação",
   "step_3": "Etapa {{step_1}}/3",
   "prepare_installation": "Preparar a instalação",
@@ -28,5 +28,5 @@
   "next": "Avançar",
   "preview_added": "Um exemplo foi adicionado à categoria Launchers somente nesta prévia.",
   "library_added": "O executável está na categoria Launchers da biblioteca principal.",
-  "installer_verification": "O PeliGames verifica automaticamente a assinatura e o fornecedor do instalador, sem instalar ferramentas no sistema. Os termos do fornecedor serão apresentados na instalação."
+  "vendor_terms": "Os termos do fornecedor serão apresentados na instalação."
 }

@@ -1,9 +1,7 @@
 mod game_overlay;
-mod installer_verifier;
 mod launch_helper;
 fn main() {
     launch_helper::build();
-    installer_verifier::embed();
     game_overlay::embed();
     println!("cargo:rerun-if-changed=build.rs");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {

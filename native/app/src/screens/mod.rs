@@ -1,5 +1,6 @@
 pub(crate) mod addon_panel;
 pub(crate) mod appimage;
+pub(crate) mod battle_net;
 pub(crate) mod chrome;
 pub mod community;
 pub(crate) mod connections;

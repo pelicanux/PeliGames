@@ -39,6 +39,7 @@ pub struct Shell {
     pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
     pub(crate) full_screen: Entity<crate::screens::full_screen::FullScreen>,
     pub(crate) social: Entity<crate::screens::social::Social>,
+    pub(crate) battle_net: Entity<crate::screens::battle_net::BattleNet>,
     pub(crate) launcher_updates: Entity<crate::screens::chrome::updates::Updater>,
     pub interface_runtime: crate::screens::interface::backend::Runtime,
     pub interface_samples: crate::widgets::theme_sample::Samples,
@@ -229,6 +230,7 @@ impl Shell {
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
         let social = crate::screens::social::attach(cx);
+        let battle_net = crate::screens::battle_net::attach(&services, cx);
         let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
         let mut shell = Self {
             services,
@@ -264,6 +266,7 @@ impl Shell {
             welcome,
             full_screen,
             social,
+            battle_net,
             launcher_updates,
             disks: crate::screens::disks::State::new(cx),
             interface_runtime: crate::screens::interface::backend::Runtime::new(cx),
@@ -422,6 +425,7 @@ impl Shell {
         self.installation_proton_open = false;
         if route == Route::Install {
             self.game_entry_open = true;
+            self.battle_net.update(cx, |state, cx| state.leave(cx));
             self.hints.close();
             self.library_popup = None;
             cx.notify();

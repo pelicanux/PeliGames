@@ -60,13 +60,17 @@ impl Installation {
         if !policy::package_matches_format(&name, self.format()) {
             return Err("manualInstall".into());
         }
-        package.verify()?;
         match self {
-            Self::Extracted(root) => replace_extracted(root, &package.path, start),
-            Self::AppImage(image) => replace_file(image, &package.path, start),
+            Self::Extracted(root) => {
+                package.verify()?;
+                replace_extracted(root, &package.path, start)
+            }
+            Self::AppImage(image) => {
+                package.verify()?;
+                replace_file(image, &package.path, start)
+            }
             Self::Package { format, executable } => {
-                let plan = policy::installer_plan(format, is_file).ok_or("manualInstall")?;
-                install_package("/usr/bin/pkexec", plan, &package.path)?;
+                install_system_package(format, package)?;
                 start(executable).map_err(|error| format!("restartFailed|{error}"))
             }
         }
@@ -94,6 +98,13 @@ fn is_file(path: &str) -> bool {
 
 fn apply_error(error: impl std::fmt::Display) -> String {
     format!("apply|{error}")
+}
+
+/// Installs a downloaded package with the package manager, once the person authorizes it.
+pub fn install_system_package(format: &str, package: &Downloaded) -> Result<(), String> {
+    package.verify()?;
+    let plan = policy::installer_plan(format, is_file).ok_or("manualInstall")?;
+    install_package("/usr/bin/pkexec", plan, &package.path)
 }
 
 /// Only the package manager runs as administrator.

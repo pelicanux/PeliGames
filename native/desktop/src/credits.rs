@@ -7,11 +7,6 @@ pub fn notices() -> Vec<String> {
             include_str!("../../../LICENSE"),
         ),
         (
-            "Verificação dos instaladores",
-            "osslsigncode · OpenSSL · zlib",
-            "Gerado ao empacotar o PeliGames: licenses/generated/Installer-Verifier-Notices.txt",
-        ),
-        (
             "Rust",
             "Bibliotecas do launcher, PeliRun e overlay",
             "Gerado ao empacotar o PeliGames: licenses/generated/Rust-Dependencies.txt",

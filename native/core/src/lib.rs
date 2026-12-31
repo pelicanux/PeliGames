@@ -20,6 +20,7 @@ pub mod runners;
 
 pub mod proton_manager;
 
+pub mod openbattlenet;
 pub mod openrgb;
 
 pub mod connections;
@@ -57,7 +58,6 @@ pub mod execution_registry;
 pub mod game_activity;
 pub mod game_copies;
 pub mod game_installation;
-pub mod installer_verifier;
 mod launcher_download;
 pub mod game_logs;
 pub mod game_overlay;

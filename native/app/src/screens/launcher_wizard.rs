@@ -6,7 +6,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::{
-    InstalledProton, LauncherInstallRequest, LauncherRecipe, LocalInstaller,
+    DownloadedInstaller, InstalledProton, LauncherInstallRequest, LauncherRecipe,
 };
 use std::{
     collections::BTreeSet,
@@ -49,7 +49,7 @@ pub struct LauncherWizardState {
     pub cancel: Option<Arc<AtomicBool>>,
     pub error: Option<String>,
     pub completed: Option<String>,
-    pub installer_override: Option<LocalInstaller>,
+    pub installer_override: Option<DownloadedInstaller>,
     pub focus: FocusHandle,
     pub material: dialog::Material,
 }
@@ -592,7 +592,7 @@ impl Shell {
                     div()
                         .text_size(px(12. * scale))
                         .text_color(rgb(colors.muted))
-                        .child(self.wizard_text("installer_verification")),
+                        .child(self.wizard_text("vendor_terms")),
                 )
                 .into_any_element(),
             WizardStep::Progress => div()

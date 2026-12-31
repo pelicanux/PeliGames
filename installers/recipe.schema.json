@@ -86,9 +86,6 @@
         "mutable_upstream": {
           "type": "boolean"
         },
-        "verify_windows_signature": {
-          "const": true
-        },
         "record_download_sha256": {
           "const": true
         }
@@ -100,7 +97,6 @@
         "evidence",
         "sha256",
         "mutable_upstream",
-        "verify_windows_signature",
         "record_download_sha256"
       ]
     },

@@ -8,7 +8,6 @@ use crate::{
     },
     installation_registry, installation_targets,
     installation_validation::{InstallationRequest, append_windows_file, native_wine, validate_executable, validate_proton},
-    installer_verifier::Verifier,
     launcher_download::download_installer,
     paths,
     prefix_preparation::{self, CANCELLED, check_cancelled},
@@ -23,7 +22,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, atomic::AtomicBool},
+    sync::atomic::AtomicBool,
 };
 use walkdir::WalkDir;
 
@@ -171,18 +170,11 @@ pub struct LauncherInstallRequest {
     pub directory: String,
     pub proton: String,
     pub dependencies: Vec<String>,
-    /// Replaces the download in offline tests. Its signature is checked all the same.
-    pub installer_override: Option<LocalInstaller>,
+    /// Replaces the download in offline tests.
+    pub installer_override: Option<DownloadedInstaller>,
 }
 
 pub use crate::launcher_download::DownloadedInstaller;
-
-/// An installer already on disk and the verifier that checks it.
-#[derive(Clone, Debug)]
-pub struct LocalInstaller {
-    pub download: DownloadedInstaller,
-    pub verifier: Arc<Verifier>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstallationOutcome {
@@ -855,7 +847,7 @@ fn refuse_root(user: libc::uid_t) -> Result<(), String> {
 }
 
 /// Installs an official launcher from its pinned recipe with optional dependencies. Its installer
-/// only starts after the signature and the publisher are confirmed.
+/// only comes from the publisher (see [`download_installer`]).
 pub fn install_launcher<S, P, K>(
     index: &Path,
     paths: &ExecutionPaths,
@@ -886,27 +878,17 @@ where
     }
     let proton = validate_proton(request.proton.trim())?;
     let installer = match request.installer_override {
-        Some(local) => {
-            local.verifier.verify(&recipe.id, &local.download.path)?;
-            local.download
-        }
+        Some(local) => local,
         None => {
-            // Without a verifier nothing is downloaded or created.
-            let verifier = Verifier::embedded()?;
             let cache = paths.root.join("cache/launcher-installers");
             let dest = cache.join(&recipe.download.filename);
-            let download = runtime.block_on(download_installer(
+            runtime.block_on(download_installer(
                 &recipe.id,
                 &recipe.download.url,
                 &dest,
                 recipe.download.sha256.as_deref(),
                 cancel,
-            ))?;
-            if let Err(error) = verifier.verify(&recipe.id, &dest) {
-                let _ = fs::remove_file(&dest);
-                return Err(error);
-            }
-            download
+            ))?
         }
     };
     check_cancelled(cancel)?;
@@ -937,7 +919,7 @@ mod tests {
         advanced_settings::AdvancedSettings,
         game_profiles::{GameProfile, ProfileKind},
     };
-    use std::os::unix::fs::PermissionsExt;
+    use std::{os::unix::fs::PermissionsExt, sync::Arc};
 
     #[test]
     fn likely_game_executable_prefers_the_game_name_then_the_shallowest_program() {
@@ -1150,11 +1132,9 @@ printf 'installed\n'
 
     const UBISOFT: &str = "Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe";
 
-    /// Installs Ubisoft Connect from a local file whose signer is `organization`. Its installer
-    /// leaves `program`, relative to `drive_c`, and a larger helper beside it.
-    fn install_signed_launcher(
+    /// Installs Ubisoft Connect from a local file. Its installer leaves `program`, relative to `drive_c`, and a larger helper beside it.
+    fn install_local_launcher(
         root: &Path,
-        organization: &str,
         program: &str,
     ) -> Result<InstallationOutcome, String> {
         let config = root.join("config/PeliGames");
@@ -1175,9 +1155,6 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
         make_executable(&runner.join("bin/wineserver"), "#!/bin/sh\nexit 0\n");
         fs::create_dir_all(&config).unwrap();
         fs::write(&installer, b"MZvalid").unwrap();
-        let verifier = format!(
-            "#!/bin/sh\necho osslsigncode test\necho \"Signer's certificate:\"\necho 'Subject: O={organization}'\n"
-        );
         install_launcher::<AdvancedSettings, GameProfile, ProfileKind>(
             &crate::paths::layout::join(&config, "installed-destinations.json"),
             &ExecutionPaths::at(&config, &root.join("home")),
@@ -1186,14 +1163,11 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
                 directory: root.join("Launchers/Ubisoft").to_string_lossy().into_owned(),
                 proton: runner.to_string_lossy().into_owned(),
                 dependencies: Vec::new(),
-                installer_override: Some(LocalInstaller {
-                    download: DownloadedInstaller {
-                        path: installer,
-                        url: "https://ubisoft.com/Setup.exe".into(),
-                        sha256: "abc".into(),
-                        bytes: 7,
-                    },
-                    verifier: Arc::new(Verifier::load(verifier.as_bytes(), "test").unwrap()),
+                installer_override: Some(DownloadedInstaller {
+                    path: installer,
+                    url: "https://ubisoft.com/Setup.exe".into(),
+                    sha256: "abc".into(),
+                    bytes: 7,
                 }),
             },
             &AtomicBool::new(false),
@@ -1202,13 +1176,12 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
     }
 
     #[test]
-    fn launcher_install_writes_marker_after_confirming_the_publisher() {
+    fn launcher_install_writes_marker_and_download_record() {
         let root = std::env::temp_dir().join(format!(
             "peligames-core-launcher-{}",
             uuid::Uuid::new_v4()
         ));
-        let outcome =
-            install_signed_launcher(&root, "Ubisoft Entertainment SA", UBISOFT).unwrap();
+        let outcome = install_local_launcher(&root, UBISOFT).unwrap();
         let dest = root.join("Launchers/Ubisoft");
         assert_eq!(Path::new(&outcome.executable), dest.join("drive_c").join(UBISOFT));
         assert_eq!(outcome.entries, 1, "helpers are not games");
@@ -1243,9 +1216,7 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             "peligames-core-launcher-missing-{}",
             uuid::Uuid::new_v4()
         ));
-        let error =
-            install_signed_launcher(&root, "Ubisoft Entertainment SA", "Other/UbisoftConnect.exe")
-                .unwrap_err();
+        let error = install_local_launcher(&root, "Other/UbisoftConnect.exe").unwrap_err();
         assert!(error.contains("o executável do launcher não foi confirmado"), "{error}");
         let dest = root.join("Launchers/Ubisoft");
         assert!(dest.join("drive_c/Other/UbisoftConnect.exe").is_file(), "nothing is deleted");
@@ -1279,18 +1250,6 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             assert_eq!(find(&[rejected]), None, "{rejected}");
         }
         fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn launcher_installer_of_another_publisher_never_starts() {
-        let root = std::env::temp_dir().join(format!(
-            "peligames-core-launcher-rejected-{}",
-            uuid::Uuid::new_v4()
-        ));
-        let error = install_signed_launcher(&root, "Attacker", UBISOFT).unwrap_err();
-        assert!(error.contains("Nenhum executável foi iniciado."), "{error}");
-        assert!(!root.join("Launchers").exists());
-        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

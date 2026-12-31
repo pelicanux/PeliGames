@@ -22,6 +22,7 @@ impl Translations {
             ),
             ("ui-installed-launch-options", include_str!("../locales/pt-BR/ui-installed-launch-options.json"), include_str!("../locales/en/ui-installed-launch-options.json")),
             ("ui-retractable-input", include_str!("../locales/pt-BR/ui-retractable-input.json"), include_str!("../locales/en/ui-retractable-input.json")),
+            ("battle-net", include_str!("../locales/pt-BR/battle-net.json"), include_str!("../locales/en/battle-net.json")),
             ("full-screen", include_str!("../locales/pt-BR/full-screen.json"), include_str!("../locales/en/full-screen.json")),
             ("social", include_str!("../locales/pt-BR/social.json"), include_str!("../locales/en/social.json")),
             ("welcome", include_str!("../locales/pt-BR/welcome.json"), include_str!("../locales/en/welcome.json")),

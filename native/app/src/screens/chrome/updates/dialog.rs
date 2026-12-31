@@ -49,7 +49,7 @@ impl Shell {
         self.i18n.section("launcherUpdate", key)
     }
 
-    pub(super) fn update_error_text(&self, error: &str) -> String {
+    pub(in crate::screens) fn update_error_text(&self, error: &str) -> String {
         let (code, detail) = error.split_once('|').unwrap_or((error, ""));
         let known = ERRORS.iter().find(|known| **known == code);
         let message = self.update_text(known.unwrap_or(&"network"));
