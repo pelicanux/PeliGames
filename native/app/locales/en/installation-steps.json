@@ -51,5 +51,6 @@
   "proton_others": "Choose another version",
   "guide_proton_missing": "Proton is missing. It makes Windows games run on Linux. The button downloads the recommended one and selects it.",
   "guide_proton_coming": "Downloading Proton-GE. It will be selected when it is ready.",
-  "back_to_form": "Back to the game"
+  "back_to_form": "Back to the game",
+  "store_installed": "already installed"
 }

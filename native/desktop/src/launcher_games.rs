@@ -9,15 +9,36 @@ use peligames_core::{
     advanced_settings::AdvancedSettings,
     execution::{ExecutionPaths, prefix_in_use},
     external_launchers::needs_environment,
-    game_installation::moved_launcher_program,
+    game_installation::{launcher_recipes, moved_launcher_program},
     game_profiles::ProfileKind,
     game_settings::SettingsInstalledEntry,
     installation_records,
     launcher_games::{self, LauncherShortcut, ProfileOptions},
 };
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 impl DesktopServices {
+    /// The launchers that can be installed and already are: the path in the library of each, by
+    /// recipe. How it was installed does not matter, only where its program is.
+    pub fn installed_launchers(&self) -> Result<BTreeMap<String, String>, String> {
+        let recipes = launcher_recipes()?;
+        let mut installed = BTreeMap::new();
+        for entry in self.installation_records()?.into_iter().flat_map(|record| record.entries) {
+            if entry.shortcut.is_some() || entry.prefix.trim().is_empty() {
+                continue;
+            }
+            for recipe in &recipes {
+                // An update of the launcher may have moved the program, never renamed it.
+                let name = Path::new(&entry.executable).file_name();
+                let program = recipe.executable.find(Path::new(&entry.prefix));
+                if program.is_some_and(|program| program.file_name() == name) {
+                    installed.entry(recipe.id.clone()).or_insert_with(|| entry.path.clone());
+                }
+            }
+        }
+        Ok(installed)
+    }
+
     pub fn launcher_shortcuts(&self, path: &str) -> Result<Vec<LauncherShortcut>, String> {
         launcher_games::shortcuts_at(&index(self.root()), path)
     }
@@ -199,6 +220,14 @@ mod tests {
         let game = found.games.iter().find(|game| game.info.name == "Control").unwrap();
         assert_eq!(game.directory.as_deref(), folder.to_str());
         assert_eq!(game.category, None);
+
+        // What the launcher installed is not the launcher.
+        assert!(services.installed_launchers().unwrap().is_empty());
+        let ubisoft = prefix.join("drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher");
+        fs::create_dir_all(&ubisoft).unwrap();
+        let ubisoft = ubisoft.join("UbisoftConnect.exe");
+        fs::write(&ubisoft, "MZ").unwrap();
+        assert!(services.installed_launchers().unwrap().is_empty());
 
         // The game opens while the launcher is open, in the same prefix.
         let lines = |text: &str| fs::read_to_string(&opened).unwrap_or_default().contains(text);

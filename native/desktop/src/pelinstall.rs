@@ -139,7 +139,7 @@ pub fn icon(executable: &Path) -> Option<Vec<u8>> {
 }
 
 impl DesktopServices {
-    fn installation_records(&self) -> Result<Vec<Record>, String> {
+    pub(crate) fn installation_records(&self) -> Result<Vec<Record>, String> {
         let index = index(self.root());
         records::destinations(&index)?
             .iter()

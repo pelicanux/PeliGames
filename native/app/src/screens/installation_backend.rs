@@ -9,6 +9,7 @@ use std::sync::{
 };
 impl Shell {
     pub fn refresh_installation_runners(&mut self, cx: &mut Context<Self>) {
+        self.refresh_installed_launchers(cx);
         let service = self.services.clone();
         let home = self.isolated_home.clone();
         cx.spawn(async move |this, cx| {

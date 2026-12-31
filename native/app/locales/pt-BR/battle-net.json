@@ -21,5 +21,6 @@
   "newVersion": "nova versão",
   "noPackage": "Sem pacote pronto para a sua distribuição",
   "opening": "Abrindo o OpenBattlenet…",
-  "openFailed": "Não foi possível abrir o OpenBattlenet."
+  "openFailed": "Não foi possível abrir o OpenBattlenet.",
+  "installAnother": "Instalar outra cópia"
 }

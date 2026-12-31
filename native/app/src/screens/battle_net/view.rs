@@ -66,15 +66,22 @@ impl Shell {
                     .child(message)
             }))
             .child(self.battle_net_buttons(cx));
-        let windows = self.battle_net_card("windows", text("windowsStatus"), cx).child(
-            div().flex().child(
-                button(cx, "battle-net-windows", text("installWindows"))
-                    .debug_selector(|| "battle-net-windows".into())
-                    .on_click(cx.listener(|s, _, window, cx| {
-                        s.open_launcher_wizard("battle-net", window, cx)
-                    })),
-            ),
-        );
+        let installed = self.installed_launchers.has("battle-net");
+        let status = if installed { "installed" } else { "windowsStatus" };
+        let open = installed.then(|| {
+            button(cx, "battle-net-windows-open", text("open"))
+                .debug_selector(|| "battle-net-windows-open".into())
+                .on_click(cx.listener(|s, _, _, cx| s.open_installed_launcher("battle-net", cx)))
+        });
+        let install = if installed { "installAnother" } else { "installWindows" };
+        let install = button(cx, "battle-net-windows", text(install))
+            .debug_selector(|| "battle-net-windows".into())
+            .on_click(cx.listener(|s, _, window, cx| {
+                s.open_launcher_wizard_again("battle-net", window, cx)
+            }));
+        let windows = self
+            .battle_net_card("windows", text(status), cx)
+            .child(div().flex().gap(px(8.)).children(open).child(install));
         div().flex().flex_col().gap(px(12.)).child(native).child(windows)
     }
 

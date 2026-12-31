@@ -51,5 +51,6 @@
   "proton_others": "Escolher outra versão",
   "guide_proton_missing": "Falta o Proton, que faz jogos do Windows rodarem no Linux. O botão baixa o recomendado e já deixa escolhido.",
   "guide_proton_coming": "Baixando o Proton-GE. Quando terminar, ele já fica escolhido.",
-  "back_to_form": "Voltar para o jogo"
+  "back_to_form": "Voltar para o jogo",
+  "store_installed": "já instalado"
 }

@@ -1,9 +1,12 @@
 //! Desktop shortcuts enter the same execution service as the library's Play button.
 use crate::{DesktopServices, execution::ExecutionStatus, library::LibraryGame};
-use peligames_core::pelinstall::{self, LaunchReport};
+use peligames_core::{
+    desktop_shortcuts::REPLACED,
+    pelinstall::{self, LaunchReport},
+};
 use std::{
     io::{BufRead, BufReader, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
     time::{Duration, SystemTime},
 };
@@ -43,14 +46,22 @@ fn read_report(reader: &mut impl BufRead) -> Result<Option<ExecutionStatus>, Str
 
 /// Desktop entries must use the installed command or the AppImage path, which survives
 /// unmounting its AppDir.
-pub(crate) fn shortcut_launcher() -> Result<std::path::PathBuf, String> {
+pub(crate) fn shortcut_launcher() -> Result<PathBuf, String> {
     if let Some(command) = pelinstall::installed_command() {
         return Ok(command);
     }
     if let Some(image) = pelinstall::running_appimage() {
         return Ok(image);
     }
-    std::env::current_exe().map_err(|e| e.to_string())
+    std::env::current_exe().map(in_place).map_err(|e| e.to_string())
+}
+
+/// The system marks the path of a program that was updated while it is open.
+fn in_place(program: PathBuf) -> PathBuf {
+    match program.to_str().and_then(|path| path.strip_suffix(REPLACED)) {
+        Some(path) => path.into(),
+        None => program,
+    }
 }
 
 /// This launcher, opened to own one game session.
@@ -202,6 +213,12 @@ mod tests {
             "external_id": external_id,
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_program_updated_while_open_keeps_its_path() {
+        assert_eq!(in_place("/opt/peligames (deleted)".into()), Path::new("/opt/peligames"));
+        assert_eq!(in_place("/opt/peligames".into()), Path::new("/opt/peligames"));
     }
 
     #[test]

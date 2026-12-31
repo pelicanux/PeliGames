@@ -2266,6 +2266,22 @@ fn launcher_wizard_comes_with_everything_chosen_and_registers_under_launchers_fi
                 .any(|g| g.info.name == "EA app" && g.category.as_deref() == Some("Launchers"))
         );
     });
+
+    // The next time it is recognised, and another copy is only made when asked for.
+    cx.update(|w, app| view.update(app, |s, cx| s.open_launcher_wizard("ea-app", w, cx)));
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        cx.run_until_parked();
+        if cx.debug_bounds("launcher-wizard-installed").is_some() {
+            break;
+        }
+    }
+    assert!(cx.debug_bounds("launcher-wizard-open").is_some());
+    assert!(cx.debug_bounds("launcher-wizard-install").is_none());
+    let another = cx.debug_bounds("launcher-wizard-another").unwrap().center();
+    cx.simulate_click(another, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("launcher-wizard-install").is_some());
     let _ = std::fs::remove_dir_all(&root);
 }
 

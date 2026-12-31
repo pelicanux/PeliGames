@@ -34,6 +34,8 @@ impl Shell {
             self.wizard_completed(wizard, cx)
         } else if wizard.busy {
             self.wizard_progress(wizard, cx)
+        } else if self.wizard_already_installed(wizard) {
+            self.wizard_installed(wizard, cx)
         } else {
             self.wizard_choices(wizard, cx)
         };
@@ -112,7 +114,11 @@ impl Shell {
 
     fn wizard_header(&self, wizard: &LauncherWizardState, cx: &mut Context<Self>) -> Div {
         let scale = self.preferences.scale;
-        let title = self.wizard_text("title").replace("{{launcher}}", &wizard.recipe.name);
+        let title = if self.wizard_already_installed(wizard) {
+            wizard.recipe.name.clone()
+        } else {
+            self.wizard_text("title").replace("{{launcher}}", &wizard.recipe.name)
+        };
         let drawing = match wizard.recipe.id.as_str() {
             "ea-app" => "ea-app",
             "battle-net" => "battle-net",
@@ -390,8 +396,19 @@ impl Shell {
     }
 
     fn wizard_completed(&self, wizard: &LauncherWizardState, cx: &App) -> Div {
-        let accent = Hsla::from(rgb(palette(cx).accent));
         let done = self.wizard_text("completed").replace("{{launcher}}", &wizard.recipe.name);
+        self.wizard_ready(done, "completed_note", cx)
+    }
+
+    fn wizard_installed(&self, wizard: &LauncherWizardState, cx: &App) -> Div {
+        let text = self.wizard_text("installed").replace("{{launcher}}", &wizard.recipe.name);
+        self.wizard_ready(text, "installed_note", cx)
+            .debug_selector(|| "launcher-wizard-installed".into())
+    }
+
+    /// The launcher is there: the mark, what is said about it and where it is.
+    fn wizard_ready(&self, text: String, note: &str, cx: &App) -> Div {
+        let accent = Hsla::from(rgb(palette(cx).accent));
         div()
             .flex()
             .flex_col()
@@ -411,13 +428,13 @@ impl Shell {
                 div()
                     .text_size(px(15. * self.preferences.scale))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(done),
+                    .child(text),
             )
-            .child(self.wizard_note("completed_note", cx).text_center())
+            .child(self.wizard_note(note, cx).text_center())
     }
 
     /// The only button that moves things forward, with the progress in it.
-    fn wizard_action(&self, wizard: &LauncherWizardState, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn wizard_action(&self, wizard: &LauncherWizardState, cx: &mut Context<Self>) -> Div {
         let accent = Hsla::from(rgb(palette(cx).accent));
         let main = |id: &'static str, key: &str, enabled: bool| {
             button(cx, id, self.wizard_text(key))
@@ -448,6 +465,10 @@ impl Shell {
                     }
                 }))
                 .on_click(cx.listener(|s, _, _, cx| s.cancel_launcher_install(cx)))
+        } else if self.wizard_already_installed(wizard) {
+            let id = wizard.recipe.id.clone();
+            main("launcher-wizard-open", "open", true)
+                .on_click(cx.listener(move |s, _, _, cx| s.open_installed_launcher(&id, cx)))
         } else {
             let ready = self.launcher_wizard_ready(wizard, cx);
             let key = if wizard.error.is_some() { "try_again" } else { "download_and_install" };
@@ -455,6 +476,17 @@ impl Shell {
                 button.on_click(cx.listener(|s, _, _, cx| s.start_launcher_install(cx)))
             })
         };
-        action.w_full().h(px(42.)).flex_shrink_0().text_size(px(13.5 * self.preferences.scale))
+        let another = self.wizard_already_installed(wizard).then(|| {
+            button(cx, "launcher-wizard-another", self.wizard_text("install_another"))
+                .debug_selector(|| "launcher-wizard-another".into())
+                .on_click(cx.listener(|s, _, _, cx| s.install_another_launcher(cx)))
+        });
+        let size = px(13.5 * self.preferences.scale);
+        div()
+            .flex()
+            .flex_shrink_0()
+            .gap(px(8.))
+            .children(another.map(|button| button.h(px(42.)).text_size(size)))
+            .child(action.flex_1().h(px(42.)).text_size(size))
     }
 }

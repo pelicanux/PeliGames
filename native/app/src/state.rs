@@ -60,6 +60,7 @@ pub struct Shell {
     pub installation_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     pub installation_proton_open: bool,
     pub(crate) installation_folder: crate::screens::installation_folder::State,
+    pub(crate) installed_launchers: crate::screens::launcher_wizard::InstalledLaunchers,
     pub launcher_wizard: Option<crate::screens::launcher_wizard::LauncherWizardState>,
     pub drop_import: Option<crate::screens::library::drop_import::DropImportState>,
     pub message: Option<String>,
@@ -295,6 +296,7 @@ impl Shell {
             installation_cancel: None,
             installation_proton_open: false,
             installation_folder: Default::default(),
+            installed_launchers: Default::default(),
             launcher_wizard: None,
             drop_import: None,
             message: if errors.is_empty() {

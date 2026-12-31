@@ -1,6 +1,9 @@
 //! Installs the launcher of another store: one screen where everything is already chosen, and what
 //! is going on while it installs.
+mod installed;
 mod view;
+
+pub(crate) use installed::InstalledLaunchers;
 
 use crate::{
     navigation::Route,
@@ -34,6 +37,8 @@ pub struct LauncherWizardState {
     choosing_proton: bool,
     /// The folder and what else can be changed are in sight.
     options: bool,
+    /// Another copy was asked for, although the launcher is installed.
+    another: bool,
     pub busy: bool,
     step: LauncherStep,
     transfer: Transfer,
@@ -98,6 +103,7 @@ impl Shell {
             selected_deps: BTreeSet::new(),
             choosing_proton: false,
             options: false,
+            another: false,
             busy: false,
             step: LauncherStep::Preparing,
             transfer: Transfer::default(),

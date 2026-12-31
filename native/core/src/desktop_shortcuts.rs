@@ -54,43 +54,43 @@ fn desktop_exec_args(command: &str) -> Option<Vec<String>> {
     Some(args)
 }
 
+/// What the system adds to the path of a program that was replaced while it is open.
+pub const REPLACED: &str = " (deleted)";
+/// The games of the native Battle.net client, whose own shortcuts open the same game.
+const OPENBATTLENET: &str = "external:Battle.net:native::";
+
+/// Whether this command starts the library entry.
+fn opens_entry(args: &[String], entry: &str) -> bool {
+    let [program, action, target] = args else {
+        return false;
+    };
+    let Some(name) = Path::new(program).file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if name == "openbattlenet" {
+        return action == "--play" && entry.strip_prefix(OPENBATTLENET) == Some(target);
+    }
+    let name = name.strip_suffix(REPLACED).unwrap_or(name);
+    let own = matches!(
+        name,
+        "peligames" | "pelinstall" | "PeliGames" | "Pelinstall" | "peligames-native"
+    ) || (name.to_ascii_lowercase().starts_with("peligames") && name.ends_with(".AppImage"));
+    own && action == "--launch-game" && target == entry
+}
+
 fn shortcut_matches_text(text: &str, entry: &str) -> bool {
     let mut section = false;
-    for line in text.lines() {
-        let line = line.trim();
+    text.lines().map(str::trim).any(|line| {
         if line.starts_with('[') {
             section = line == "[Desktop Entry]";
-            continue;
         }
-        if section {
-            if let Some(command) = line.strip_prefix("Exec=") {
-                // Entry values escape backslashes once more than the command line itself.
-                if let Some(args) = desktop_exec_args(&command.replace(r"\\", r"\")) {
-                    let launcher = args
-                        .first()
-                        .and_then(|arg| Path::new(arg).file_name())
-                        .and_then(|name| name.to_str());
-                    if launcher.is_some_and(|name| {
-                        matches!(
-                            name,
-                            "peligames"
-                                | "pelinstall"
-                                | "PeliGames"
-                                | "Pelinstall"
-                                | "peligames-native"
-                        ) || (name.to_ascii_lowercase().starts_with("peligames")
-                            && name.ends_with(".AppImage"))
-                    }) && args.len() == 3
-                        && args[1] == "--launch-game"
-                        && args[2] == entry
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
+        // Entry values escape backslashes once more than the command line itself.
+        section
+            && line
+                .strip_prefix("Exec=")
+                .and_then(|command| desktop_exec_args(&command.replace(r"\\", r"\")))
+                .is_some_and(|args| opens_entry(&args, entry))
+    })
 }
 
 fn read_shortcut(file: &Path) -> Result<Option<String>, String> {
@@ -357,5 +357,16 @@ mod tests {
             "[Desktop Action x]\nExec=peligames --launch-game peligames:one\n",
             "peligames:one"
         ));
+        // Made while the launcher was being updated.
+        let text = "[Desktop Entry]\nExec=\"/opt/peligames (deleted)\" --launch-game \"peligames:one\"\n";
+        assert!(shortcut_matches_text(text, "peligames:one"));
+    }
+
+    #[test]
+    fn the_shortcut_of_the_native_battle_net_counts_for_its_game() {
+        let text = "[Desktop Entry]\nExec=/usr/bin/openbattlenet --play osi\n";
+        assert!(shortcut_matches_text(text, "external:Battle.net:native::osi"));
+        assert!(!shortcut_matches_text(text, "external:Battle.net:native::w3"));
+        assert!(!shortcut_matches_text(text, "osi"));
     }
 }

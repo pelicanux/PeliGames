@@ -27,5 +27,9 @@
   "open_library": "Go to the library",
   "corefonts": "Microsoft fonts",
   "physx": "NVIDIA PhysX",
-  "d3dcompiler_43": "DirectX 9 compiler"
+  "d3dcompiler_43": "DirectX 9 compiler",
+  "installed": "{{launcher}} is already installed on this computer",
+  "installed_note": "There is no need to install it again: just open it. It is in your library, under Launchers.",
+  "open": "Open",
+  "install_another": "Install another copy"
 }
