@@ -1,5 +1,6 @@
 //! Context-menu changes preserve game files.
 use super::*;
+use peligames_desktop::achievements::Deed;
 impl Shell {
     pub(crate) fn library_mutation_busy(&self) -> bool {
         self.library_runtime.mutation_busy
@@ -87,6 +88,7 @@ impl Shell {
                     .artwork_resolved
                     .remove(&model::identity(game));
                 self.clear_cover();
+                self.achieve(Deed::ChangeCover, cx);
                 self.rescan_library(cx);
             }
             Err(e) => {

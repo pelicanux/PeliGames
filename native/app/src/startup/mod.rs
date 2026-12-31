@@ -127,6 +127,7 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
                 if full_screen {
                     cx.defer_in(window, Shell::enter_full_screen);
                 }
+                shell.begin_achievements(cx);
                 shell.serve_open_requests(requests, window, cx);
                 shell
             })

@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{screens::library::model, state::Shell};
 use gpui::*;
+use peligames_desktop::achievements::Deed;
 use peligames_desktop::matrix::{
     ChannelKind, ChatMessage, ROOM,
     attachment::preview,
@@ -403,7 +404,7 @@ impl Shell {
         }
         let host = self.services.clone();
         cx.spawn(async move |this, cx| {
-            let target = post.clone();
+            let (target, liked) = (post.clone(), given.is_empty());
             let result = cx
                 .background_executor()
                 .spawn(async move {
@@ -413,12 +414,14 @@ impl Shell {
                     given.iter().try_for_each(|event| host.matrix_redact_event(&room, event, None))
                 })
                 .await;
-            if let Err(error) = result {
-                let _ = this.update(cx, |shell, cx| {
+            let _ = this.update(cx, |shell, cx| match result {
+                Ok(()) if liked => shell.achieve_with(Deed::Like, &post, cx),
+                Ok(()) => {}
+                Err(error) => {
                     shell.community.gallery.likes.remove(&post);
                     shell.gallery_failed(error, cx);
-                });
-            }
+                }
+            });
         })
         .detach();
     }
@@ -468,6 +471,11 @@ impl Shell {
             return;
         }
         let work = change.work();
+        let deed = match change {
+            GalleryChange::Post { .. } => Some(Deed::Post),
+            GalleryChange::Comment { .. } => Some(Deed::Comment),
+            _ => None,
+        };
         let inside =
             |id: &str| self.community.channels.rooms.get(id).is_some_and(|r| r.info.joined);
         let (room, in_community) = (self.gallery_id().cloned(), inside(ROOM));
@@ -525,7 +533,12 @@ impl Shell {
                 shell.community.gallery.work = None;
                 shell.community.gallery.posting = None;
                 match result {
-                    Ok(()) => done(shell, cx),
+                    Ok(()) => {
+                        if let Some(deed) = deed {
+                            shell.achieve(deed, cx);
+                        }
+                        done(shell, cx);
+                    }
                     Err(error) => shell.gallery_failed(error, cx),
                 }
                 if opened {

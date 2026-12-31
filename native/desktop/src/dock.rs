@@ -42,9 +42,10 @@ pub enum App {
     Covers,
     Connections,
     Storage,
+    Trophies,
 }
 impl App {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Library,
         Self::Install,
         Self::Hub,
@@ -58,6 +59,7 @@ impl App {
         Self::Covers,
         Self::Connections,
         Self::Storage,
+        Self::Trophies,
     ];
 }
 
@@ -104,6 +106,7 @@ impl Default for Preferences {
                 Entry::App(Library),
                 Entry::App(Install),
                 Entry::App(Hub),
+                Entry::App(Trophies),
                 Entry::Group(Group::Community),
                 Entry::App(Discord),
                 Entry::App(Matrix),

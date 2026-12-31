@@ -38,6 +38,7 @@ pub struct Shell {
     pub(crate) appimage: Entity<crate::screens::appimage::Integration>,
     pub(crate) welcome: Entity<crate::screens::welcome::Tour>,
     pub(crate) full_screen: Entity<crate::screens::full_screen::FullScreen>,
+    pub(crate) trophies: crate::screens::trophies::State,
     pub(crate) social: Entity<crate::screens::social::Social>,
     pub(crate) game_suggestions: Entity<crate::screens::game_suggestions::GameSuggestions>,
     pub(crate) battle_net: Entity<crate::screens::battle_net::BattleNet>,
@@ -191,6 +192,7 @@ impl Shell {
             Route::Donate,
             Route::Membership,
             Route::Settings,
+            Route::Trophies,
         ]
         .into_iter()
         .map(NavDestination::Page)
@@ -236,6 +238,10 @@ impl Shell {
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
         let social = crate::screens::social::attach(cx);
+        let trophies = crate::screens::trophies::State::read(services.root()).unwrap_or_else(|error| {
+            errors.push(error);
+            Default::default()
+        });
         let game_suggestions = crate::screens::game_suggestions::attach(&services, &game_name, &game_path, cx);
         let battle_net = crate::screens::battle_net::attach(&services, cx);
         let launcher_updates = crate::screens::chrome::updates::attach(&services, window, cx);
@@ -273,6 +279,7 @@ impl Shell {
             welcome,
             full_screen,
             social,
+            trophies,
             game_suggestions,
             battle_net,
             launcher_updates,
@@ -475,6 +482,7 @@ impl Shell {
             self.read_temporary_rooms(true, cx);
         }
         self.message = None;
+        self.achieve_page(cx);
         cx.notify();
     }
     pub fn activate_navigation(&mut self, target: NavDestination, cx: &mut Context<Self>) {

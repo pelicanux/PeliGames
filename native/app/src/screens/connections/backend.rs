@@ -302,6 +302,7 @@ impl Shell {
         } else if service == Service::Matrix {
             self.on_matrix_connection_changed(cx);
         }
+        self.review_achievements(cx);
     }
 
     pub fn load_connections(&mut self, cx: &mut Context<Self>) {

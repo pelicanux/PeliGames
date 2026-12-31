@@ -27,6 +27,7 @@ impl Translations {
             ("full-screen", include_str!("../locales/pt-BR/full-screen.json"), include_str!("../locales/en/full-screen.json")),
             ("text-field", include_str!("../locales/pt-BR/text-field.json"), include_str!("../locales/en/text-field.json")),
             ("social", include_str!("../locales/pt-BR/social.json"), include_str!("../locales/en/social.json")),
+            ("trophies", include_str!("../locales/pt-BR/trophies.json"), include_str!("../locales/en/trophies.json")),
             ("welcome", include_str!("../locales/pt-BR/welcome.json"), include_str!("../locales/en/welcome.json")),
             (
                 "settings",

@@ -24,6 +24,8 @@ pub(crate) struct State {
     asked: Option<Asked>,
     /// When each game that is open was first seen so.
     since: HashMap<String, Instant>,
+    /// The ones that were not counted yet for the achievements.
+    opened: Vec<String>,
     reader: Option<Task<()>>,
     /// The cover whose button is under the pointer.
     pointed: Option<usize>,
@@ -72,12 +74,21 @@ impl State {
         let running = |game: &str| self.offers.get(game).is_some_and(|it| it.action.running);
         self.since.retain(|game, _| running(game));
         for (game, _) in self.offers.iter().filter(|(_, offer)| offer.action.running) {
-            self.since.entry(game.clone()).or_insert_with(Instant::now);
+            if self.since.contains_key(game) {
+                continue;
+            }
+            self.since.insert(game.clone(), Instant::now());
+            self.opened.push(game.clone());
         }
         if self.asked.as_ref().is_some_and(|asked| running(&asked.game) != asked.stop) {
             self.asked = None;
         }
         changed
+    }
+
+    /// The games that were opened with mods since the last time.
+    fn take_opened(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.opened)
     }
 
     fn watching(&self) -> bool {
@@ -143,6 +154,9 @@ impl Shell {
                     let state = &mut s.library_runtime.mods;
                     // The answer of a button that was pressed meanwhile is newer than this one.
                     if state.working.is_none() && state.receive(offers) {
+                        for game in state.take_opened() {
+                            s.achieve_game(&game, true, cx);
+                        }
                         cx.notify();
                     }
                     s.library_runtime.mods.watching()

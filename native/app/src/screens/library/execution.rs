@@ -363,6 +363,9 @@ impl Shell {
             .map(|s| s.path.clone())
             .collect();
         for path in &running_paths {
+            if !self.library_execution.started_at.contains_key(path) {
+                self.achieve_game(path, false, cx);
+            }
             self.library_execution
                 .started_at
                 .entry(path.clone())

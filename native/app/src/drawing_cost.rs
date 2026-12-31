@@ -90,6 +90,9 @@ fn drawing_cost() {
     report(&mut studio, "ajustes, interface", |s, cx| {
         s.activate_navigation(NavDestination::Settings(SettingsPage::Interface), cx);
     });
+    report(&mut studio, "sala de troféus", |s, cx| {
+        s.navigate(Route::Trophies, cx)
+    });
     report(&mut studio, "conversa, 300 mensagens", |s, _| {
         converse(s, long_conversation());
         s.route = Route::Community;

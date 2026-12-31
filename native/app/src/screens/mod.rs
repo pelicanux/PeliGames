@@ -27,6 +27,7 @@ mod report_dialog;
 mod settings;
 mod sidebar;
 pub(crate) mod titlebar;
+pub(crate) mod trophies;
 pub(crate) mod welcome;
 pub(crate) mod window_frame;
 use crate::{navigation::*, state::Shell, widgets::*};
@@ -130,6 +131,7 @@ impl Render for Shell {
             .font_family(crate::widgets::typography::BODY)
             .on_key_down(cx.listener(|s, event: &KeyDownEvent, window, cx| {
                 let leaves_visit = s.visit_key(event, window, cx);
+                s.trophies_key(&event.keystroke.key, cx);
                 if s.route == Route::Library
                     && event.keystroke.key == "k"
                     && (event.keystroke.modifiers.control || event.keystroke.modifiers.platform)
@@ -371,6 +373,7 @@ impl Render for Shell {
                                 Route::AddonHub => self.hub_screen(window, cx),
                                 Route::Community => self.community_screen(window, cx),
                                 Route::Settings => self.settings_screen(window, cx),
+                                Route::Trophies => self.trophies_screen(window, cx),
                                 Route::Game(_) => self.library_screen(window, cx),
                                 Route::Discord | Route::Donate | Route::Membership => {
                                     unreachable!("sidebar actions do not change page")
@@ -429,6 +432,7 @@ impl Render for Shell {
             .children(self.welcome_layer(window, cx))
             .children(visiting.then(|| self.full_screen.clone()))
             .child(self.chrome_layer(window, cx))
+            .children(self.trophy_notice(self.trophy_stage(visiting), window, cx))
             .children(screen)
             .children(reveal)
             .into_any_element()

@@ -1,6 +1,7 @@
 //! Typed preference writes and read-only OpenRGB polling, outside the UI thread.
 use super::*;
 use crate::{theme_effects::Reaction, widgets::input::TextInput};
+use peligames_desktop::achievements::Deed;
 use peligames_desktop::full_screen::Background;
 use peligames_desktop::{
     interface::{
@@ -58,6 +59,10 @@ impl Shell {
             self.message = Some(error);
             cx.notify();
             return;
+        }
+        let looks = |p: &InterfacePreferences| (p.theme, p.accent, p.appearance);
+        if looks(&next.interface) != looks(&self.preferences.interface) {
+            self.achieve(Deed::ChangeLook, cx);
         }
         let rgb_changed = next.interface.openrgb != self.preferences.interface.openrgb;
         self.preferences = next;

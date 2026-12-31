@@ -18,6 +18,8 @@ pub struct Preferences {
     pub reduce_motion: bool,
     /// The full-screen mode answers each move with a short sound.
     pub navigation_sounds: bool,
+    /// A new trophy is heard.
+    pub trophy_sounds: bool,
     /// How the full-screen mode draws the buttons of the controller.
     pub button_style: crate::gamepad::ButtonStyle,
     pub full_screen: crate::full_screen::Preferences,
@@ -48,6 +50,7 @@ impl Default for Preferences {
             cover_tilt: true,
             reduce_motion: false,
             navigation_sounds: true,
+            trophy_sounds: true,
             button_style: Default::default(),
             full_screen: Default::default(),
             frame_rate_meter: false,

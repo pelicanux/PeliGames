@@ -6,7 +6,7 @@ use crate::{
     state::Shell,
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::{interface::LaunchEffect, library::LibraryGame};
+use peligames_desktop::{achievements::Deed, interface::LaunchEffect, library::LibraryGame};
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -230,6 +230,7 @@ impl Shell {
             radius: hold.source_radius,
             back: None,
         };
+        self.achieve(Deed::HoldCover, cx);
         self.fly_and_start(hold.game, hold.effect, source, cx);
     }
 

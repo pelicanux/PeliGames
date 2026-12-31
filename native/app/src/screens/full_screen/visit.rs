@@ -17,7 +17,7 @@ impl Shell {
     }
 
     /// Opens a destination of the menu. The library is the mode itself.
-    pub(super) fn visit_destination(
+    pub(crate) fn visit_destination(
         &mut self,
         target: NavDestination,
         window: &mut Window,

@@ -302,6 +302,7 @@ impl Shell {
                                             overview.catalog_warning = current.catalog_warning;
                                         }
                                         s.hub.overview = Some(overview);
+                                        s.review_achievements(cx);
                                         s.refresh_cover_mods(cx);
                                     }
                                     s.hub.busy = false;

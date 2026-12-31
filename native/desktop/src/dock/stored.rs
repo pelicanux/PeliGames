@@ -1,7 +1,15 @@
 //! The dock as it is written. Older launchers refuse the whole file when they do not know the
-//! light icon, so it goes beside the others.
-use super::{Entry, LauncherIcon, Position, Preferences};
+//! light icon or the trophy room, so both go beside the others.
+use super::{App, Entry, LauncherIcon, Position, Preferences};
 use serde::{Deserialize, Serialize};
+
+const TROPHIES: Entry = Entry::App(App::Trophies);
+
+/// The place of the trophy room among the entries, if it is pinned.
+#[derive(Serialize, Deserialize)]
+struct Trophies {
+    at: Option<usize>,
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -14,6 +22,9 @@ pub(super) struct Stored {
     light_icon: bool,
     icon_size: u8,
     entries: Vec<Entry>,
+    /// `None` in a dock from before the room, which gets it beside the Add-on Hub.
+    #[serde(default)]
+    trophies: Option<Trophies>,
     layout_version: u8,
 }
 
@@ -26,6 +37,9 @@ impl Default for Stored {
 impl From<Preferences> for Stored {
     fn from(dock: Preferences) -> Self {
         let light_icon = dock.launcher_icon == LauncherIcon::PeliGamesLight;
+        let mut entries = dock.entries;
+        let at = entries.iter().position(|entry| *entry == TROPHIES);
+        entries.retain(|entry| *entry != TROPHIES);
         Self {
             position: dock.position,
             locked: dock.locked,
@@ -33,7 +47,8 @@ impl From<Preferences> for Stored {
             launcher_icon: if light_icon { LauncherIcon::PeliGames } else { dock.launcher_icon },
             light_icon,
             icon_size: dock.icon_size,
-            entries: dock.entries,
+            entries,
+            trophies: Some(Trophies { at }),
             layout_version: dock.layout_version,
         }
     }
@@ -41,6 +56,13 @@ impl From<Preferences> for Stored {
 
 impl From<Stored> for Preferences {
     fn from(stored: Stored) -> Self {
+        let mut entries = stored.entries;
+        entries.retain(|entry| *entry != TROPHIES);
+        let hub = || entries.iter().position(|entry| *entry == Entry::App(App::Hub));
+        let at = stored.trophies.map_or_else(|| hub().map(|hub| hub + 1), |trophies| trophies.at);
+        if let Some(at) = at {
+            entries.insert(at.min(entries.len()), TROPHIES);
+        }
         Self {
             position: stored.position,
             locked: stored.locked,
@@ -50,7 +72,7 @@ impl From<Stored> for Preferences {
                 icon => icon,
             },
             icon_size: stored.icon_size,
-            entries: stored.entries,
+            entries,
             layout_version: stored.layout_version,
         }
     }
@@ -58,7 +80,7 @@ impl From<Stored> for Preferences {
 
 #[cfg(test)]
 mod tests {
-    use super::{super::App, *};
+    use super::*;
     use serde_json::{Value, json};
 
     fn read(value: Value) -> Preferences {
@@ -79,5 +101,18 @@ mod tests {
         let written = serde_json::to_value(&dock).unwrap();
         assert_eq!(written["launcher_icon"], json!(LauncherIcon::PeliGames));
         assert_eq!(read(written), dock);
+    }
+
+    #[test]
+    fn the_trophy_room_comes_once_and_stays_where_the_person_left_it() {
+        let hub = json!({ "app": "hub" });
+        let old = json!({ "entries": [hub, { "app": "matrix" }] });
+        let mut dock = read(old);
+        assert_eq!(dock.entries, [App::Hub, App::Trophies, App::Matrix].map(Entry::App));
+        let written = serde_json::to_value(&dock).unwrap();
+        assert_eq!(written["entries"], json!([hub, { "app": "matrix" }]), "older launchers read it");
+        assert_eq!(read(written), dock);
+        dock.entries.retain(|entry| *entry != TROPHIES);
+        assert_eq!(read(serde_json::to_value(&dock).unwrap()), dock);
     }
 }

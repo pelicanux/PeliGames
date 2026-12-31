@@ -5,12 +5,15 @@ use super::{
     pad,
 };
 use crate::{
-    screens::library::{cover_launch::Source, launch_message::Stage, model},
+    screens::{
+        library::{cover_launch::Source, launch_message::Stage, model},
+        trophies,
+    },
     state::Shell,
     widgets::{palette, typography},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::navigation_sound;
+use peligames_desktop::{achievements::Deed, navigation_sound};
 
 pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<FullScreen> {
     let shell = cx.weak_entity();
@@ -54,6 +57,9 @@ impl Shell {
                 screen.enter(window, cx);
             }
         });
+        if self.full_screen.read(cx).is_active() {
+            self.achieve(Deed::FullScreen, cx);
+        }
         self.clear_cover();
         cx.notify();
     }
@@ -201,6 +207,7 @@ impl Shell {
         let metrics = Metrics::new(window.viewport_size());
         let stage =
             Stage { top: 0., bottom: metrics.of(HINTS), zoom: metrics.scale, text: metrics.scale };
+        let trophy_stage = trophies::Stage { bottom: metrics.of(HINTS), zoom: metrics.scale };
         let effects = self.theme_effects.read(cx);
         let (scanlines, reveal) = (effects.screen(true), effects.reveal_layer(window, cx));
         Some(
@@ -215,6 +222,7 @@ impl Shell {
                 .child(self.backdrop(0., cx))
                 .child(self.full_screen.clone())
                 .children(self.launch_teleport_layer(stage, window, cx))
+                .children(self.trophy_notice(trophy_stage, window, cx))
                 .children(scanlines)
                 .children(reveal)
                 .into_any_element(),

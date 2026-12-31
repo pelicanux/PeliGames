@@ -1,4 +1,5 @@
 use super::*;
+use peligames_desktop::achievements::Deed;
 impl Shell {
     pub(crate) fn set_library_games(&mut self, games: Vec<LibraryGame>) {
         self.clear_cover();
@@ -88,6 +89,7 @@ impl Shell {
                             let text = text.replace("{games}", &snapshot.added.join(", "));
                             s.push_notice("info", Some("PeliGames"), text, None, cx);
                         }
+                        s.review_achievements(cx);
                         s.refresh_cover_mods(cx);
                         if !snapshot.warnings.is_empty() {
                             s.message = Some(snapshot.warnings.join("\n"));
@@ -277,6 +279,7 @@ impl Shell {
                                 game.favorite = saved.favorite;
                             }
                         }
+                        s.achieve(Deed::Favorite, cx);
                     }
                     Err(e) => s.message = Some(e),
                 }

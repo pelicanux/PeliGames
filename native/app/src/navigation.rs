@@ -8,6 +8,7 @@ pub enum Route {
     Donate,
     Membership,
     Settings,
+    Trophies,
     Game(usize),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

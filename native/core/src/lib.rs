@@ -52,6 +52,8 @@ pub mod mangohud_root;
 pub mod mangohud_runtime;
 pub mod pelinstall;
 
+pub mod achievements;
+pub mod achievement_sound;
 pub mod advanced_settings;
 pub mod desktop_shortcuts;
 pub mod executable_icon;

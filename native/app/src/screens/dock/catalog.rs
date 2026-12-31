@@ -66,6 +66,12 @@ impl Shell {
                 self.i18n.section("addons", "store"),
                 self.i18n.section("addons", "categories"),
             ),
+            DockApp::Trophies => (
+                Route::Trophies.into(),
+                "trophies",
+                self.i18n.section("trophies", "title"),
+                self.i18n.section("trophies", "hint"),
+            ),
             DockApp::Settings => (
                 NavDestination::Settings(SettingsPage::Tools),
                 "settings",

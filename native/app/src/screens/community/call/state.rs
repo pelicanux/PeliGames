@@ -4,6 +4,7 @@ use crate::{
     state::Shell,
 };
 use gpui::*;
+use peligames_desktop::achievements::Deed;
 use peligames_desktop::matrix::{
     CallConnectionState, CallEvent, ScreenShareState, UserAudioPreference, new_call_id,
 };
@@ -240,6 +241,9 @@ impl Shell {
                                             == Some(&call_id)
                                             && s.community.call.voice_phase != VoicePhase::Leaving
                                         {
+                                            if state == CallConnectionState::Connected {
+                                                s.achieve(Deed::Call, cx);
+                                            }
                                             s.community.call.voice_phase = match state {
                                                 CallConnectionState::Connected => {
                                                     VoicePhase::Connected
