@@ -82,6 +82,13 @@ fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
             ),
     )
 }
+
+/// How much of the collection a game takes: its cover with the texts under it or, in the list, its
+/// line, which is never smaller than the picture and its border.
+pub(super) fn card_height(width: f32, list: bool, scale: f32) -> f32 {
+    if list { (76. * scale).max(72. * scale + 2.) } else { width * 1.5 + 47.25 * scale + 2. }
+}
+
 impl Shell {
     /// The picture of a game that was played recently. The cover, or else a drawing of the
     /// launcher, only takes the place of a banner that will not come.
@@ -420,7 +427,7 @@ impl Shell {
             cover = cover.child(frame.draw(if hovered && !is_away { 1. } else { 0. }));
         }
         if list {
-            cover = cover.flex().items_center().min_h(px(76. * scale)).child(
+            cover = cover.flex().items_center().min_h(px(card_height(width, true, scale))).child(
                 div()
                     .min_w_0()
                     .flex_1()
@@ -528,7 +535,7 @@ impl Shell {
             .id(SharedString::from(format!("game-{index}")))
             .debug_selector(move || format!("game-{index}"))
             .w(px(width))
-            .when(!list, |d| d.relative().h(px(width * 1.5 + 47.25 * scale + 2.)))
+            .when(!list, |d| d.relative().h(px(card_height(width, false, scale))))
             .min_w_0()
             .child(cover)
             .when(!list, |d| {

@@ -29,3 +29,6 @@ fn main() {
 
 #[cfg(all(test, feature = "ui-tests"))]
 mod ui_tests;
+
+#[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
+mod drawing_cost;

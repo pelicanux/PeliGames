@@ -33,7 +33,9 @@ impl Animation {
         }
     }
 
-    /// Set the animation to loop when it finishes.
+    /// Set the animation to loop when it finishes. It is drawn about 30 times per second, and
+    /// stops while the element is out of sight or the window is not active. An element that leaves
+    /// what clips it needs the animation in a parent that stays: see [`Window::request_slow_frame`].
     pub fn repeat(mut self) -> Self {
         self.oneshot = false;
         self
@@ -64,6 +66,7 @@ pub trait AnimationExt {
             id: id.into(),
             element: Some(self),
             animator: Box::new(move |this, _, value| animator(this, value)),
+            endless: false,
             animations: smallvec::smallvec![animation],
         }
     }
@@ -82,6 +85,7 @@ pub trait AnimationExt {
             id: id.into(),
             element: Some(self),
             animator: Box::new(animator),
+            endless: false,
             animations: animations.into(),
         }
     }
@@ -95,6 +99,8 @@ pub struct AnimationElement<E> {
     element: Option<E>,
     animations: SmallVec<[Animation; 1]>,
     animator: Box<dyn Fn(E, usize, f32) -> E + 'static>,
+    /// The animation that is running never ends.
+    endless: bool,
 }
 
 impl<E> AnimationElement<E> {
@@ -172,7 +178,8 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
             let element = self.element.take().expect("should only be called once");
             let mut element = (self.animator)(element, animation_ix, delta).into_any_element();
 
-            if !done {
+            self.endless = !done && !self.animations[animation_ix].oneshot;
+            if !done && !self.endless {
                 window.request_animation_frame();
             }
 
@@ -184,11 +191,14 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: crate::Bounds<crate::Pixels>,
+        bounds: crate::Bounds<crate::Pixels>,
         element: &mut Self::RequestLayoutState,
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        if self.endless {
+            window.request_slow_frame(bounds, cx);
+        }
         element.prepaint(window, cx);
     }
 

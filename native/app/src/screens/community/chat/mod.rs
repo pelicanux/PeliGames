@@ -3,6 +3,8 @@ mod composer;
 mod message;
 pub mod state;
 mod timeline;
+#[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
+mod timeline_tests;
 pub use state::*;
 
 use super::crt::*;
@@ -21,9 +23,8 @@ impl Shell {
         let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
 
         let room_id = self.community.channels.selected_room.clone();
-        let current = self.community.channels.rooms.get(&room_id).cloned();
+        let current = self.community.channels.rooms.get(&room_id);
         let room_name = current
-            .as_ref()
             .map(|r| r.info.name.clone())
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| {
@@ -34,11 +35,10 @@ impl Shell {
                 }
             });
         let room_topic = current
-            .as_ref()
             .map(|r| r.info.topic.trim().to_string())
             .filter(|s| !s.is_empty());
-        let joined = current.as_ref().is_some_and(|r| r.info.joined);
-        let encrypted = current.as_ref().is_some_and(|r| r.info.encrypted);
+        let joined = current.is_some_and(|r| r.info.joined);
+        let encrypted = current.is_some_and(|r| r.info.encrypted);
         let in_call = self.community.in_selected_call();
         let premium_selected = room_id == PREMIUM_ROOM;
         let premium_ready =
@@ -228,8 +228,8 @@ impl Shell {
         }
 
         let _ = window;
-        let timeline = self.matrix_chat_timeline(current.as_ref(), joined, encrypted, cx);
-        let composer_bar = self.matrix_chat_composer(current.as_ref(), joined, encrypted, cx);
+        let timeline = self.matrix_chat_timeline(joined, encrypted, cx);
+        let composer_bar = self.matrix_chat_composer(joined, encrypted, cx);
 
         div()
             .flex_1()

@@ -121,7 +121,6 @@ pub(crate) fn row(
     member: Member,
     card: Option<MemberCard>,
     look: Look,
-    cx: &App,
 ) -> Div {
     let selector = format!("social-member-{}", member.user);
     dressed(look.row(13.), card, look.px(12.), None)
@@ -129,7 +128,7 @@ pub(crate) fn row(
         .min_h(look.px(52.))
         .px(look.px(10.))
         .py(look.px(8.))
-        .child(who(s, member, card, None, look, cx))
+        .child(who(s, member, card, None, look))
 }
 
 /// The backdrop of a member under `element`, with the letters that are read over it.
@@ -159,10 +158,9 @@ pub(super) fn who(
     card: Option<MemberCard>,
     under: Option<AnyElement>,
     look: Look,
-    cx: &App,
 ) -> Div {
     let portrait = portrait(s, &member, card, look);
-    let name = named(s, member, card, under, look, cx);
+    let name = named(s, member, card, under, look);
     look.row(13.).flex_1().min_w_0().child(portrait).child(name)
 }
 
@@ -177,7 +175,6 @@ fn named(
     card: Option<MemberCard>,
     under: Option<AnyElement>,
     look: Look,
-    cx: &App,
 ) -> Div {
     let backdrop = member_card::backdrop_of(card);
     let quiet = quiet(card, look);
@@ -189,7 +186,7 @@ fn named(
     div().flex_1().min_w_0().flex().child(member_card::label(
         backdrop,
         look.badge(s, card, &format!("social-who-{}", member.user)),
-        div().child(look.name(s, member.name, card, cx)).children(under),
+        div().child(look.name(s, member.name, card)).children(under),
         look.scale,
     ))
 }
@@ -226,7 +223,7 @@ impl Social {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
         dressed(look.row(8.), card, px(0.), Some(look.px(SIDE)))
             .child(profile)
-            .child(named(s, member, card, Some(address), look, cx).ml(look.px(5.)))
+            .child(named(s, member, card, Some(address), look).ml(look.px(5.)))
             .children(post)
             .child(close)
     }

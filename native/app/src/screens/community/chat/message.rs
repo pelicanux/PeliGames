@@ -7,7 +7,6 @@ use super::state::{MessageMenuState, MessagePendingKind, PendingMessageAction};
 use crate::{state::Shell, widgets::supporter_badge::supporter_icon};
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::ChatMessage;
-use std::collections::HashMap;
 
 const REACTIONS: [&str; 8] = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎮", "✅"];
 
@@ -18,7 +17,7 @@ impl Shell {
         m_idx: usize,
         msg: &ChatMessage,
         me: &str,
-        by_id: &HashMap<String, ChatMessage>,
+        replied: Option<&ChatMessage>,
         is_mention: bool,
         is_supporter: bool,
         grouped: bool,
@@ -37,7 +36,6 @@ impl Shell {
             .avatars
             .get(&msg.sender)
             .and_then(|v| v.clone());
-        let replied = msg.reply_to.as_deref().and_then(|id| by_id.get(id));
         let time_str = crate::widgets::clock::time_of_day(msg.ts);
 
         let msg_for_reply = msg.clone();
@@ -427,6 +425,7 @@ impl Shell {
 
         div()
             .id(("matrix-message", m_idx))
+            .debug_selector(|| format!("matrix-message-{}", msg.id))
             .px(px(8.0))
             .py(px(if grouped { 1.0 } else { 6.0 }))
             .rounded(px(6.0))

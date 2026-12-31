@@ -13,8 +13,6 @@ const RADIUS: f32 = 14.;
 const APPEARING: Duration = Duration::from_millis(1100);
 /// A light crosses the picture and a part of the bar is filled.
 const CHARGING: Duration = Duration::from_millis(900);
-/// What never ends moves slowly enough for this.
-const BREATH: Duration = Duration::from_millis(33);
 
 pub(super) struct Cover {
     source: Option<String>,
@@ -23,7 +21,6 @@ pub(super) struct Cover {
     appeared: Rc<Cell<Option<Instant>>>,
     answered: usize,
     charged: Option<Instant>,
-    breath: Option<Task<()>>,
 }
 
 impl Default for Cover {
@@ -34,7 +31,6 @@ impl Default for Cover {
             appeared: Default::default(),
             answered: 0,
             charged: None,
-            breath: None,
         }
     }
 }
@@ -66,19 +62,8 @@ impl Shell {
         let still = self.preferences.reduce_motion;
         let cover = &mut self.installation_layout.cover;
         cover.follow(self.installation_artwork.cover.as_ref(), answered);
-        if still {
-            return;
-        }
-        if cover.is_moving() {
+        if !still && cover.is_moving() {
             window.request_animation_frame();
-        } else if cover.breath.is_none() && window.is_window_active() {
-            cover.breath = Some(cx.spawn(async move |shell, cx| {
-                cx.background_executor().timer(BREATH).await;
-                let _ = shell.update(cx, |shell, cx| {
-                    shell.installation_layout.cover.breath = None;
-                    cx.notify();
-                });
-            }));
         }
     }
 
@@ -96,7 +81,10 @@ impl Shell {
         let busy = self.installation_busy;
         let corners = Corners::all(px(RADIUS));
         let scene = canvas(
-            move |_, window, cx| {
+            move |bounds, window, cx| {
+                if !still {
+                    window.request_slow_frame(bounds, cx);
+                }
                 let picture = source.and_then(|source| source.load(window, cx))?.ok()?;
                 if appeared.get().is_none() {
                     appeared.set(Some(Instant::now()));

@@ -232,7 +232,7 @@ impl Shell {
         } else {
             let right_pane = if self.community.in_selected_call() && !self.community.call.call_chat
             {
-                self.matrix_call_stage_view(window, cx)
+                self.matrix_call_stage_view(cx)
             } else {
                 self.matrix_chat_view(window, cx)
             };

@@ -75,7 +75,7 @@ impl Shell {
                 .h(look.px(34.))
                 .px(look.px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(member_card::name(label, name, look.px(14.), still, cx))
+                .child(member_card::name(label, name, look.px(14.), still))
         });
         let frames = Frame::ALL.into_iter().map(|frame| {
             let key = frame.key();
@@ -126,7 +126,7 @@ impl Shell {
             .font_family(typography::BODY)
             .text_size(look.px(14.5))
             .line_height(look.px(19.))
-            .child(member_row(s, preview, Some(card), look, cx))
+            .child(member_row(s, preview, Some(card), look))
             .child(self.card_state(member, look, cx).mb(look.px(6.)))
             .child(title("card_name"))
             .child(options().children(names))

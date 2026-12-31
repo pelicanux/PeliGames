@@ -161,7 +161,7 @@ impl Social {
         };
         members::dressed(look.row(10.), card, px(0.), None)
             .child(solid(div().child(self.back(s, look, cx))))
-            .child(members::who(s, member, card, state, look, cx))
+            .child(members::who(s, member, card, state, look))
             .children(end.map(solid))
             .child(solid(div().child(close)))
     }

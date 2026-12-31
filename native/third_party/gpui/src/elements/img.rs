@@ -2,7 +2,7 @@ use crate::{
     AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, IntoElement, LayoutId, Length, ObjectFit, Pixels, RenderImage, Resource,
-    SMOOTH_SVG_SCALE_FACTOR, SharedString, SharedUri, StyleRefinement, Styled, SvgSize, Task,
+    SLOW_FRAME, SMOOTH_SVG_SCALE_FACTOR, SharedString, SharedUri, StyleRefinement, Styled, SvgSize, Task,
     Window, px, swap_rgba_pa_to_bgra,
 };
 use anyhow::{Context as _, Result};
@@ -29,6 +29,8 @@ use super::{Stateful, StatefulInteractiveElement};
 
 /// The delay before showing the loading state.
 pub const LOADING_DELAY: Duration = Duration::from_millis(200);
+/// An animated image that was not drawn for longer than this was out of sight.
+const STOPPED: Duration = Duration::from_secs(1);
 
 /// A type alias to the resource loader that the `img()` element uses.
 ///
@@ -253,10 +255,33 @@ struct ImgState {
     started_loading: Option<(Instant, Task<()>)>,
 }
 
+/// The frame of an animated image that is seen `elapsed` after `index`, and for how long already.
+/// The ones shorter than the time between two drawings are skipped.
+fn frame_after(
+    mut index: usize,
+    count: usize,
+    mut elapsed: Duration,
+    delay: impl Fn(usize) -> Duration,
+) -> (usize, Duration) {
+    // A frame without a delay takes one drawing.
+    let delay = |index| Some(delay(index)).filter(|delay| !delay.is_zero()).unwrap_or(SLOW_FRAME);
+    if elapsed > STOPPED {
+        // It was out of sight, and goes on from where it was.
+        elapsed = elapsed.min(delay(index));
+    }
+    while elapsed >= delay(index) {
+        elapsed -= delay(index);
+        index = (index + 1) % count;
+    }
+    (index, elapsed)
+}
+
 /// The image layout state between frames
 pub struct ImgLayoutState {
     frame_index: usize,
     replacement: Option<AnyElement>,
+    /// When the next frame of an animated image is due.
+    next_frame: Option<Duration>,
 }
 
 impl Element for Img {
@@ -281,6 +306,7 @@ impl Element for Img {
         let mut layout_state = ImgLayoutState {
             frame_index: 0,
             replacement: None,
+            next_frame: None,
         };
 
         window.with_optional_element_state(global_id, |state, window| {
@@ -292,7 +318,7 @@ impl Element for Img {
                 })
             });
 
-            let frame_index = state.as_ref().map(|state| state.frame_index).unwrap_or(0);
+            let mut frame_index = state.as_ref().map(|state| state.frame_index).unwrap_or(0);
 
             let layout_id = self.interactivity.request_layout(
                 global_id,
@@ -315,19 +341,26 @@ impl Element for Img {
                                 if frame_count > 1 {
                                     let current_time = Instant::now();
                                     if let Some(last_frame_time) = state.last_frame_time {
-                                        let elapsed = current_time - last_frame_time;
-                                        let frame_duration =
-                                            Duration::from(data.delay(state.frame_index));
-
-                                        if elapsed >= frame_duration {
-                                            state.frame_index =
-                                                (state.frame_index + 1) % frame_count;
-                                            state.last_frame_time =
-                                                Some(current_time - (elapsed - frame_duration));
-                                        }
+                                        let (index, elapsed) = frame_after(
+                                            state.frame_index,
+                                            frame_count,
+                                            current_time - last_frame_time,
+                                            |index| data.delay(index).into(),
+                                        );
+                                        state.frame_index = index;
+                                        frame_index = index;
+                                        state.last_frame_time = Some(current_time - elapsed);
                                     } else {
                                         state.last_frame_time = Some(current_time);
                                     }
+                                    let elapsed = state
+                                        .last_frame_time
+                                        .map_or(Duration::ZERO, |last| current_time - last);
+                                    layout_state.next_frame = Some(
+                                        Duration::from(data.delay(state.frame_index))
+                                            .saturating_sub(elapsed)
+                                            .max(SLOW_FRAME),
+                                    );
                                 }
                                 state.started_loading = None;
                             }
@@ -363,9 +396,6 @@ impl Element for Img {
                                 };
                             }
 
-                            if global_id.is_some() && data.frame_count() > 1 {
-                                window.request_animation_frame();
-                            }
                         }
                         Some(_err) => {
                             if let Some(fallback) = self.style.fallback.as_ref() {
@@ -421,6 +451,9 @@ impl Element for Img {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        if let Some(delay) = request_layout.next_frame {
+            window.request_frame_after(delay, bounds, cx);
+        }
         self.interactivity.prepaint(
             global_id,
             inspector_id,
@@ -760,5 +793,21 @@ impl From<usvg::Error> for ImageCacheError {
 impl From<image::ImageError> for ImageCacheError {
     fn from(value: image::ImageError) -> Self {
         Self::Image(Arc::new(value))
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+
+    #[test]
+    fn short_frames_are_skipped_and_a_stopped_image_goes_on() {
+        let ms = Duration::from_millis;
+        let after = |index, elapsed| frame_after(index, 4, ms(elapsed), |_| ms(20));
+        assert_eq!(after(0, 10), (0, ms(10)));
+        assert_eq!(after(0, 33), (1, ms(13)));
+        assert_eq!(after(3, 45), (1, ms(5)));
+        assert_eq!(after(2, 60_000), (3, ms(0)));
+        assert_eq!(frame_after(0, 4, SLOW_FRAME, |_| ms(0)), (1, ms(0)));
     }
 }

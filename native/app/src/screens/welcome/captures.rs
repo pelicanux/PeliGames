@@ -28,18 +28,19 @@ use std::{
 
 const SIZE: (u32, u32) = (1280, 720);
 
-struct Studio {
-    cx: VisualTestContext,
-    shell: Entity<Shell>,
+pub(crate) struct Studio {
+    pub(crate) cx: VisualTestContext,
+    pub(crate) shell: Entity<Shell>,
     _profile: Profile,
 }
 
 impl Studio {
-    fn new() -> Self {
+    /// `copies` is how many times each made-up game is in the library.
+    pub(crate) fn new(copies: usize) -> Self {
         let profile = Profile::new("captures");
         let root = profile.path().to_path_buf();
         let services = DesktopServices::open(root.join("config")).unwrap();
-        for game in games(&root) {
+        for game in (0..copies).flat_map(|copy| games(&root, copy)) {
             services.add_library_entry(game).unwrap();
         }
         let overview = services.addon_overview().unwrap();
@@ -86,7 +87,7 @@ impl Studio {
         }
     }
 
-    fn change(&mut self, change: impl FnOnce(&mut Shell, &mut Context<Shell>)) {
+    pub(crate) fn change(&mut self, change: impl FnOnce(&mut Shell, &mut Context<Shell>)) {
         self.shell.update(&mut self.cx, |shell, cx| {
             change(shell, cx);
             cx.notify();
@@ -94,7 +95,7 @@ impl Studio {
     }
 
     /// Lets images load and transitions end.
-    fn settle(&mut self) {
+    pub(crate) fn settle(&mut self) {
         for _ in 0..60 {
             std::thread::sleep(Duration::from_millis(25));
             self.cx.executor().advance_clock(Duration::from_millis(25));
@@ -164,7 +165,7 @@ fn landscape(hue: f32, seed: f32, width: u32, height: u32) -> RgbImage {
     })
 }
 
-fn games(root: &Path) -> Vec<LibraryGame> {
+fn games(root: &Path, copy: usize) -> Vec<LibraryGame> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -186,7 +187,8 @@ fn games(root: &Path) -> Vec<LibraryGame> {
     .into_iter()
     .enumerate()
     .map(|(index, (name, hue, minutes, favorite))| {
-        let directory = root.join("games").join(name);
+        let name = if copy == 0 { name.to_owned() } else { format!("{name} {}", copy + 1) };
+        let directory = root.join("games").join(&name);
         std::fs::create_dir_all(&directory).unwrap();
         let picture = |file: &str, width, height| {
             let path = directory.join(file);
@@ -206,7 +208,7 @@ fn games(root: &Path) -> Vec<LibraryGame> {
             directory: Some(directory.to_string_lossy().into_owned()),
             platform: Some("proton".into()),
             ..LibraryGame::from_info(GameInfo {
-                name: name.into(),
+                name,
                 path: directory.to_string_lossy().into_owned(),
                 app_id: None,
                 cover_url: Some(picture("cover.png", 600, 900)),
@@ -269,7 +271,7 @@ fn room(id: &str, name: &str, topic: &str, voice: bool) -> RoomSyncDelta {
     }
 }
 
-fn conversation() -> SyncResult {
+pub(crate) fn conversation() -> SyncResult {
     let user = |name: &str| format!("@{name}:example.org");
     let people = [
         ("ana", "Ana", Some("Jogando Vale de Âmbar")),
@@ -339,10 +341,21 @@ fn conversation() -> SyncResult {
     }
 }
 
+/// Connects the made-up account to `conversation`.
+pub(crate) fn converse(shell: &mut Shell, conversation: SyncResult) {
+    let card = &mut shell.connections.cards[Service::Matrix.index()];
+    card.connected = true;
+    card.name = Some("@jogador:example.org".into());
+    shell.community.apply_sync_result(conversation);
+    if let Some(room) = shell.community.channels.rooms.get_mut(ROOM) {
+        room.info.can_send = true;
+    }
+}
+
 #[test]
 #[ignore = "writes the pictures of the tour in assets/welcome"]
 fn write_the_pictures() {
-    let mut studio = Studio::new();
+    let mut studio = Studio::new(1);
     studio.capture("library");
 
     studio.change(|shell, cx| shell.navigate(Route::AddonHub, cx));
@@ -363,13 +376,7 @@ fn write_the_pictures() {
     studio.capture("appimage-settings");
 
     studio.change(|shell, _| {
-        let card = &mut shell.connections.cards[Service::Matrix.index()];
-        card.connected = true;
-        card.name = Some("@jogador:example.org".into());
-        shell.community.apply_sync_result(conversation());
-        if let Some(room) = shell.community.channels.rooms.get_mut(ROOM) {
-            room.info.can_send = true;
-        }
+        converse(shell, conversation());
         shell.route = Route::Community;
     });
     studio.capture("community");

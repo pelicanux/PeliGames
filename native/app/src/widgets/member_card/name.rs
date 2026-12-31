@@ -3,23 +3,25 @@ use super::of;
 use crate::widgets::typography;
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::chat::NameStyle;
-use std::time::{Duration, Instant};
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The rainbow moves in steps: a whole frame of the screen for each would cost too much.
 const STEP: Duration = Duration::from_millis(100);
 const TURN: Duration = Duration::from_secs(4);
 
-/// The clock of the rainbow, one for all the names.
-struct Clock {
-    start: Instant,
-    waiting: bool,
+/// Where the rainbow is in its turn, the same for all the names.
+fn turn() -> f32 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    let elapsed = START.get_or_init(Instant::now).elapsed();
+    (elapsed.as_secs_f32() / TURN.as_secs_f32()).fract()
 }
 
-impl Global for Clock {}
-
 /// `name` in one line, cut when it does not fit. `still` stops the rainbow.
-pub fn name(name: String, style: NameStyle, text_size: Pixels, still: bool, cx: &App) -> Div {
+pub fn name(name: String, style: NameStyle, text_size: Pixels, still: bool) -> Div {
     let line = div().relative().min_w_0().truncate().text_size(text_size);
     let colored = |color: &dyn Fn(f32) -> Hsla| {
         let letters: Vec<_> = name.grapheme_indices(true).collect();
@@ -58,10 +60,7 @@ pub fn name(name: String, style: NameStyle, text_size: Pixels, still: bool, cx: 
             .text_color(of(0xa5ec7d))
             .child(name),
         NameStyle::Rainbow => {
-            let past = cx.try_global::<Clock>().filter(|_| !still).map_or(0., |clock| {
-                let elapsed = clock.start.elapsed().as_secs_f32();
-                (elapsed / TURN.as_secs_f32()).fract()
-            });
+            let past = if still { 0. } else { turn() };
             line.child(colored(&|at| hsla((at * 0.8 + 1. - past).fract(), 1., 0.72, 1.)))
                 .when(!still, |d| d.child(tick()))
         }
@@ -86,32 +85,14 @@ fn halo() -> [(f32, f32); 12] {
     })
 }
 
-/// Asks for the next step while the name is drawn in a window that is in use.
+/// Asks for the next step while the name is in sight, in a window that is in use.
 fn tick() -> impl IntoElement {
     canvas(
-        |_, window, cx| {
-            if !cx.has_global::<Clock>() {
-                cx.set_global(Clock { start: Instant::now(), waiting: false });
-            }
-            if !window.is_window_active()
-                || std::mem::replace(&mut cx.global_mut::<Clock>().waiting, true)
-            {
-                return;
-            }
-            let view = window.current_view();
-            cx.spawn(async move |cx| {
-                cx.background_executor().timer(STEP).await;
-                let _ = cx.update(|cx| {
-                    cx.global_mut::<Clock>().waiting = false;
-                    cx.notify(view);
-                });
-            })
-            .detach();
-        },
+        |bounds, window, cx| window.request_frame_after(STEP, bounds, cx),
         |_, _, _, _| {},
     )
     .absolute()
-    .size_0()
+    .inset_0()
 }
 
 #[cfg(test)]

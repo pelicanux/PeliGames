@@ -219,7 +219,7 @@ impl FullScreen {
                         .items_center()
                         .gap(metrics.px(8.))
                         .children(s.member_badge(card, &id, metrics.of(SMALL + 5.)))
-                        .child(styled_name(s, who, card, SMALL, metrics, cx))
+                        .child(styled_name(s, who, card, SMALL, metrics))
                 });
                 let face = div()
                     .size_full()

@@ -54,9 +54,12 @@ use util::{ResultExt, measure};
 use uuid::Uuid;
 
 mod prompts;
+mod slow_frames;
 
 use crate::util::atomic_incr_if_not_zero;
 pub use prompts::*;
+pub use slow_frames::SLOW_FRAME;
+use slow_frames::SlowFrames;
 
 pub(crate) const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1536.), px(864.));
 
@@ -868,6 +871,7 @@ pub struct Window {
     hovered: Rc<Cell<bool>>,
     pub(crate) needs_present: Rc<Cell<bool>>,
     pub(crate) last_input_timestamp: Rc<Cell<Instant>>,
+    pub(crate) slow_frames: SlowFrames,
     pub(crate) refreshing: bool,
     pub(crate) activation_observers: SubscriberSet<(), AnyObserver>,
     pub(crate) focus: Option<FocusId>,
@@ -1041,9 +1045,11 @@ impl Window {
 
                 // Keep presenting the current scene for 1 extra second since the
                 // last input to prevent the display from underclocking the refresh rate.
+                // Only macOS displays need it.
                 let needs_present = request_frame_options.require_presentation
                     || needs_present.get()
-                    || (active.get()
+                    || (cfg!(target_os = "macos")
+                        && active.get()
                         && last_input_timestamp.get().elapsed() < Duration::from_secs(1));
 
                 if invalidator.is_dirty() || request_frame_options.force_render {
@@ -1253,6 +1259,7 @@ impl Window {
             hovered,
             needs_present,
             last_input_timestamp,
+            slow_frames: SlowFrames::default(),
             refreshing: false,
             activation_observers: SubscriberSet::new(),
             focus: None,

@@ -1,5 +1,4 @@
 //! Chat message composer: typing banner, reply/edit indicators, attachments, emoji picker, and send button.
-use super::super::channels::CommunityRoom;
 use super::super::crt::*;
 use crate::{state::Shell, widgets::icons::icon_colored};
 use gpui::{prelude::*, *};
@@ -7,7 +6,6 @@ use gpui::{prelude::*, *};
 impl Shell {
     pub(super) fn matrix_chat_composer(
         &mut self,
-        current: Option<&CommunityRoom>,
         joined: bool,
         encrypted: bool,
         cx: &mut Context<Self>,
@@ -18,7 +16,10 @@ impl Shell {
         let me = self.community.session.user_id.as_deref().unwrap_or("");
         let ignored = &self.community.session.ignored;
 
-        let typing_names: Vec<String> = current
+        let channels = &self.community.channels;
+        let typing_names: Vec<String> = channels
+            .rooms
+            .get(&channels.selected_room)
             .map(|r| {
                 r.typing
                     .iter()

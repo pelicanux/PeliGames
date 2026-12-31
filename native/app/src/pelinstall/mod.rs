@@ -54,6 +54,8 @@ pub(crate) fn open(installer: Installer, cx: &mut App) -> anyhow::Result<AnyWind
         },
         move |window, cx| {
             window.set_window_title("Pelinstall");
+            // The person is in the window of the installer while this one says that it works.
+            window.keep_moving_while_inactive();
             cx.new(|cx| Assistant::new(installer, preferences, window, cx))
         },
     )

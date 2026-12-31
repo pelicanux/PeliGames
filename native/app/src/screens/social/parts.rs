@@ -340,7 +340,7 @@ impl Look {
     }
 
     /// The name of someone, in the letters that a member chose.
-    pub fn name(self, s: &Shell, name: String, card: Option<MemberCard>, cx: &App) -> Div {
+    pub fn name(self, s: &Shell, name: String, card: Option<MemberCard>) -> Div {
         let style = card.map(|card| card.style).unwrap_or_default();
         let still = s.preferences.reduce_motion;
         div().min_w_0().font_weight(FontWeight::SEMIBOLD).child(member_card::name(
@@ -348,7 +348,6 @@ impl Look {
             style.name,
             self.px(13.5),
             still,
-            cx,
         ))
     }
 

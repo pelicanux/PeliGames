@@ -92,12 +92,12 @@ impl Panel {
             track = track.child(
                 canvas(
                     |_, _, _| (),
-                    move |bounds, (), window, _| {
+                    move |bounds, (), window, cx| {
                         if !window.content_mask().bounds.intersects(&bounds) {
                             return;
                         }
                         let phase = if animate {
-                            window.request_animation_frame();
+                            window.request_slow_frame(bounds, cx);
                             let cycle = (epoch.elapsed().as_secs_f32() / 1.4).fract();
                             (1. - (cycle * std::f32::consts::TAU).cos()) * 0.5
                         } else {

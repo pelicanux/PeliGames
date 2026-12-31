@@ -78,7 +78,7 @@ impl Panel {
                 .when(setup_continue, |d| d.relative().overflow_hidden().w_full().h(px(38.)).justify_center())
                 .when_some(setup_started, |d, started| {
                     d.child(
-                        canvas(|_, _, _| (), move |bounds, (), window, _| {
+                        canvas(|_, _, _| (), move |bounds, (), window, cx| {
                             if !window.content_mask().bounds.intersects(&bounds) { return; }
                             let elapsed = started.elapsed().as_secs_f32().min(60.);
                             let width = if steady { 0.3 } else if elapsed < 15. {
@@ -92,7 +92,7 @@ impl Panel {
                                 Bounds::new(bounds.origin, size(bounds.size.width * width, bounds.size.height)),
                                 px(0.), white().opacity(0.20), px(0.), transparent_black(), BorderStyle::Solid,
                             ));
-                            if elapsed < 60. && !steady { window.request_animation_frame(); }
+                            if elapsed < 60. && !steady { window.request_slow_frame(bounds, cx); }
                         }).absolute().inset_0().size_full(),
                     )
                 })

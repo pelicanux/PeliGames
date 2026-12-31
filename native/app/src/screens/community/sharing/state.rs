@@ -5,7 +5,15 @@ use peligames_desktop::{
     matrix::{AudioApp, ShareAudio, ShareQuality},
     preferences::Preferences,
 };
-use std::{cell::Cell, rc::Rc, sync::Arc, time::Instant};
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+/// How soon a new frame of a shared screen is noticed.
+const FRAME_CHECK: Duration = Duration::from_millis(8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ScreenSharePhase {
@@ -34,6 +42,8 @@ pub struct SharingState {
     pub call_controls_last_wake: Instant,
     pub stage_image: Option<Arc<RenderImage>>,
     pub stage_gen: u64,
+    /// Waits for the next frame, to draw the window only when there is one.
+    stage_wait: Option<Task<()>>,
     pub audio_apps: Vec<AudioApp>,
     pub audio_apps_loading: bool,
     pub share_popover_open: bool,
@@ -57,6 +67,7 @@ impl SharingState {
             call_controls_last_wake: Instant::now(),
             stage_image: None,
             stage_gen: 0,
+            stage_wait: None,
             audio_apps: Vec::new(),
             audio_apps_loading: false,
             share_popover_open: false,
@@ -97,6 +108,7 @@ impl SharingState {
 
     pub fn clear_call_state(&mut self, retired_images: &mut Vec<Arc<RenderImage>>) {
         self.shares.clear();
+        self.stage_wait = None;
         self.watching = None;
         self.screen_share = ScreenSharePhase::Off;
         self.call_fullscreen = false;
@@ -196,8 +208,9 @@ impl Shell {
         cx.notify();
     }
 
-    pub fn poll_matrix_stage_frame(&mut self, window: &mut Window, in_dock: bool) {
+    pub fn poll_matrix_stage_frame(&mut self, in_dock: bool, cx: &mut Context<Self>) {
         if self.community.sharing.watching.is_none() {
+            self.community.sharing.stage_wait = None;
             if let Some(old) = self.community.sharing.stage_image.take() {
                 self.retired_images.push(old);
             }
@@ -224,6 +237,7 @@ impl Shell {
                 }
             }
         } else if cleared {
+            self.community.sharing.stage_gen = slot.generation();
             if let Some(old) = self.community.sharing.stage_image.take() {
                 self.retired_images.push(old);
             }
@@ -231,9 +245,21 @@ impl Shell {
         if matches!(
             self.community.call.voice_phase,
             VoicePhase::Connected | VoicePhase::Reconnecting
-        ) && !cfg!(test)
+        ) && self.community.sharing.stage_wait.is_none()
         {
-            window.request_animation_frame();
+            let seen = self.community.sharing.stage_gen;
+            self.community.sharing.stage_wait = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(FRAME_CHECK).await;
+                    if slot.generation() != seen {
+                        break;
+                    }
+                }
+                let _ = this.update(cx, |shell, cx| {
+                    shell.community.sharing.stage_wait = None;
+                    cx.notify();
+                });
+            }));
         }
     }
 }

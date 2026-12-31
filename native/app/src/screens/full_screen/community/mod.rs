@@ -325,7 +325,6 @@ pub(super) fn styled_name(
     card: Option<MemberCard>,
     text_size: f32,
     metrics: &Metrics,
-    cx: &App,
 ) -> Div {
     let style = card.map(|card| card.style).unwrap_or_default();
     let still = s.preferences.reduce_motion;
@@ -334,7 +333,6 @@ pub(super) fn styled_name(
         style.name,
         metrics.px(text_size),
         still,
-        cx,
     ))
 }
 
@@ -347,12 +345,11 @@ fn labeled(
     line: Div,
     place: &str,
     metrics: &Metrics,
-    cx: &App,
 ) -> Div {
     member_card::label(
         member_card::backdrop_of(card),
         s.member_badge(card, place, metrics.of(BADGE).round()),
-        div().child(styled_name(s, name, card, BODY, metrics, cx)).child(line),
+        div().child(styled_name(s, name, card, BODY, metrics)).child(line),
         metrics.of(1.),
     )
 }

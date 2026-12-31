@@ -1,4 +1,5 @@
 //! Chat domain state, timeline/composer controls, reactions, uploads, and message moderation.
+use super::timeline::Timeline;
 use crate::{
     i18n::Translations, screens::community::crt::MenuAnchor, state::Shell,
     widgets::{emoji::EmojiPicker, input::TextInput},
@@ -44,7 +45,7 @@ pub struct ChatState {
     pub pending_action: Option<PendingMessageAction>,
     pub pending_reason: Entity<TextInput>,
     pub message_menu: Option<MessageMenuState>,
-    pub timeline_scroll: ScrollHandle,
+    pub timeline: Timeline,
     pub scroll_to_bottom: bool,
     pub busy: bool,
     pub last_typing: Option<(String, Instant)>,
@@ -92,7 +93,7 @@ impl ChatState {
             pending_action: None,
             pending_reason,
             message_menu: None,
-            timeline_scroll: ScrollHandle::new(),
+            timeline: Timeline::new(),
             scroll_to_bottom: true,
             busy: false,
             last_typing: None,

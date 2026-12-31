@@ -26,24 +26,24 @@ fn shown_in_prefix(executable: &str, prefix: &str) -> String {
 impl Assistant {
     pub(super) fn running_step(&self, look: Look) -> Vec<AnyElement> {
         let repairing = self.mode == Some(Mode::Repair);
-        let fill = div().h_full().rounded_full().bg(linear_gradient(
+        let gradient = linear_gradient(
             90.,
             linear_color_stop(rgb(look.accent_low), 0.),
             linear_color_stop(rgb(look.accent_high), 1.),
-        ));
+        );
         let bar = if look.reduce_motion {
-            fill.w_full().opacity(0.5).into_any_element()
+            div().size_full().rounded_full().bg(gradient).opacity(0.5).into_any_element()
         } else {
-            fill.absolute()
-                .top_0()
-                .w(relative(0.4))
-                .with_animation(
-                    "installer-working",
-                    Animation::new(Duration::from_millis(1400))
-                        .repeat()
-                        .with_easing(ease_in_out),
-                    |bar, progress| bar.left(relative(progress * 1.4 - 0.4)),
-                )
+            let going = Animation::new(Duration::from_millis(1400)).repeat().with_easing(ease_in_out);
+            // The track is what moves for GPUI, as the bar leaves it at both ends.
+            div()
+                .absolute()
+                .inset_0()
+                .with_animation("installer-working", going, move |track, progress| {
+                    let bar = div().h_full().rounded_full().bg(gradient);
+                    let left = relative(progress * 1.4 - 0.4);
+                    track.child(bar.absolute().top_0().w(relative(0.4)).left(left))
+                })
                 .into_any_element()
         };
         let title = if self.cancelling {

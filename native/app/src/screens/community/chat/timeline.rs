@@ -1,16 +1,19 @@
 //! Chat message timeline: E2EE notice, pagination trigger, message list, and bottom scroll.
+//! Only the messages in sight are drawn.
 use super::super::channels::CommunityRoom;
 use super::super::crt::*;
 use super::state::message_mentions_me;
 use crate::state::Shell;
 use gpui::{prelude::*, *};
-use peligames_desktop::matrix::PREMIUM_ROOM;
-use std::collections::HashMap;
+use peligames_desktop::matrix::{ChatMessage, PREMIUM_ROOM};
+use std::rc::Rc;
 
-fn groupable(
-    previous: &peligames_desktop::matrix::ChatMessage,
-    next: &peligames_desktop::matrix::ChatMessage,
-) -> bool {
+/// How far out of sight the height of the lines is already known.
+const OVERDRAW: Pixels = px(400.);
+const PADDING: Pixels = px(14.);
+const GAP: Pixels = px(10.);
+
+fn groupable(previous: &ChatMessage, next: &ChatMessage) -> bool {
     previous.sender == next.sender
         && previous.msgtype == next.msgtype
         && next.msgtype == "m.text"
@@ -19,145 +22,269 @@ fn groupable(
         && next.ts.saturating_sub(previous.ts) <= 5 * 60 * 1000
 }
 
+#[derive(Clone, Debug, PartialEq)]
+enum Line {
+    /// The button that brings what was said before.
+    Older,
+    /// By its identifier, and where it is in the room.
+    Message(String, usize),
+}
+
+impl Line {
+    fn is(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Message(id, _), Self::Message(other, _)) => id == other,
+            _ => self == other,
+        }
+    }
+}
+
+/// What the list of the conversation has, and where it is.
+pub struct Timeline {
+    room: String,
+    lines: Rc<[Line]>,
+    list: ListState,
+}
+
+impl Timeline {
+    pub(super) fn new() -> Self {
+        Self {
+            room: String::new(),
+            lines: Rc::new([]),
+            list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+        }
+    }
+
+    /// Changes only the lines that are not the ones of before, for the others to stay in place.
+    fn show(&mut self, room: &str, lines: Vec<Line>) {
+        if self.room != room {
+            self.room = room.to_owned();
+            self.list.reset(lines.len());
+        } else {
+            let alike = |pairs: &mut dyn Iterator<Item = (&Line, &Line)>| {
+                pairs.take_while(|(old, new)| old.is(new)).count()
+            };
+            let (old, new) = (self.lines.len(), lines.len());
+            let start = alike(&mut self.lines.iter().zip(&lines));
+            let end = alike(&mut self.lines.iter().rev().zip(lines.iter().rev()));
+            let end = end.min(old.min(new) - start);
+            if start + end < old.max(new) {
+                self.list.splice(start..old - end, new - end - start);
+            }
+        }
+        self.lines = lines.into();
+    }
+
+    fn to_the_end(&self) {
+        self.list.scroll_to(ListOffset { item_ix: self.lines.len(), offset_in_item: px(0.) });
+    }
+}
+
 impl Shell {
     pub(super) fn matrix_chat_timeline(
         &mut self,
-        current: Option<&CommunityRoom>,
         joined: bool,
         encrypted: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scale = self.preferences.scale;
         let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
-        let me = self.community.session.user_id.clone().unwrap_or_default();
-        let my_display = self.community.session.names.get(&me).cloned();
-        let ignored = self.community.session.ignored.clone();
-        let visible_messages: Vec<_> = current
-            .map(|r| {
-                r.messages
-                    .iter()
-                    .filter(|m| !ignored.contains(&m.sender))
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let by_id: HashMap<String, _> = visible_messages
-            .iter()
-            .map(|m| (m.id.clone(), m.clone()))
-            .collect();
-        let premium_members = self
-            .community
-            .channels
-            .rooms
-            .get(PREMIUM_ROOM)
-            .map(|r| r.members.clone())
-            .unwrap_or_default();
-
-        let mut timeline = div()
+        let timeline = div()
             .id("matrix-terminal-messages")
+            .debug_selector(|| "matrix-terminal-messages".into())
             .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.community.chat.timeline_scroll)
-            .p(px(14.0))
+            .min_h_0();
+        if encrypted {
+            let note = div()
+                .p(px(14.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(rgba(0xd6e56244))
+                .bg(rgba(0xd6e56212))
+                .text_size(px(15.0 * scale))
+                .text_color(rgb(CRT_YELLOW))
+                .child(t_chat("this_room_uses_encryption_open_element_to_chat_securely"));
+            return timeline.p(PADDING).child(note).into_any_element();
+        }
+        let lines = self.timeline_lines();
+        if lines.is_empty() {
+            let empty_msg = if !self.community.session.ready {
+                t_chat("connecting")
+            } else if joined {
+                t_chat("no_messages_yet_say_hi")
+            } else {
+                t_chat("join_the_room_to_see_the_messages")
+            };
+            let note = div()
+                .py(px(28.0))
+                .text_center()
+                .text_size(px(15.0 * scale))
+                .text_color(rgb(CRT_SUBTLE))
+                .child(empty_msg);
+            return timeline.p(PADDING).child(note).into_any_element();
+        }
+
+        let state = &mut self.community.chat;
+        state.timeline.show(&self.community.channels.selected_room, lines);
+        if std::mem::take(&mut state.scroll_to_bottom) {
+            state.timeline.to_the_end();
+        }
+        let list = list(
+            state.timeline.list.clone(),
+            cx.processor(|shell, index, _, cx| shell.timeline_line(index, cx)),
+        );
+        timeline.child(list.size_full()).into_any_element()
+    }
+
+    fn timeline_room(&self) -> Option<&CommunityRoom> {
+        self.community.channels.rooms.get(&self.community.channels.selected_room)
+    }
+
+    /// The messages of the room, without the ones of who is ignored.
+    fn timeline_lines(&self) -> Vec<Line> {
+        let Some(room) = self.timeline_room() else { return vec![] };
+        let ignored = &self.community.session.ignored;
+        let messages = room.messages.iter().enumerate();
+        let mut lines: Vec<_> = messages
+            .filter(|(_, message)| !ignored.contains(&message.sender))
+            .map(|(place, message)| Line::Message(message.id.clone(), place))
+            .collect();
+        if room.prev_batch.is_some() && !lines.is_empty() {
+            lines.insert(0, Line::Older);
+        }
+        lines
+    }
+
+    fn timeline_line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let lines = self.community.chat.timeline.lines.clone();
+        let content = match &lines[index] {
+            Line::Older => self.older_messages_button(cx),
+            Line::Message(_, place) => {
+                let before = index.checked_sub(1).map(|index| &lines[index]);
+                let before = before.and_then(|line| match line {
+                    Line::Message(_, place) => Some(*place),
+                    Line::Older => None,
+                });
+                self.timeline_message(*place, before, cx)
+            }
+        };
+        let last = index + 1 == lines.len();
+        div()
+            .w_full()
             .flex()
             .flex_col()
-            .gap(px(10.0));
+            .px(PADDING)
+            .pt(if index == 0 { PADDING } else { px(0.) })
+            .pb(if last { PADDING } else { GAP })
+            .child(content)
+            .into_any_element()
+    }
 
-        if encrypted {
-            timeline = timeline.child(
-                div()
-                    .p(px(14.0))
-                    .rounded(px(6.0))
-                    .border_1()
-                    .border_color(rgba(0xd6e56244))
-                    .bg(rgba(0xd6e56212))
-                    .text_size(px(15.0 * scale))
-                    .text_color(rgb(CRT_YELLOW))
-                    .child(t_chat(
-                        "this_room_uses_encryption_open_element_to_chat_securely",
-                    )),
-            );
-        } else {
-            let loading_older = current.is_some_and(|r| r.loading_older);
-            let has_prev =
-                current.is_some_and(|r| r.prev_batch.is_some()) && !visible_messages.is_empty();
-            if has_prev {
-                timeline = timeline.child(
-                    div().flex().justify_center().child(
-                        div()
-                            .id("matrix-load-older")
-                            .cursor_pointer()
-                            .px(px(12.0))
-                            .py(px(4.0))
-                            .rounded(px(5.0))
-                            .border_1()
-                            .border_color(rgba(0xb4ffcd33))
-                            .bg(rgba(0x0d151b99))
-                            .text_size(px(13.5 * scale))
-                            .text_color(rgb(CRT_MUTED))
-                            .hover(|h| h.text_color(rgb(CRT_MINT)))
-                            .when(!loading_older, |d| {
-                                d.on_click(cx.listener(|s, _, _, cx| {
-                                    let room = s.community.channels.selected_room.clone();
-                                    s.load_older_matrix_messages(room, cx);
-                                }))
-                            })
-                            .child(if loading_older {
-                                t_chat("loading")
-                            } else {
-                                t_chat("load_older_messages")
-                            }),
-                    ),
-                );
-            }
+    /// The message at `place` in the room. `before` is the one drawn over it.
+    fn timeline_message(
+        &self,
+        place: usize,
+        before: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let messages = self.timeline_room().map(|room| room.messages.as_slice());
+        let Some(messages) = messages.filter(|messages| place < messages.len()) else {
+            return div().into_any_element();
+        };
+        let message = &messages[place];
+        let session = &self.community.session;
+        let me = session.user_id.as_deref().unwrap_or_default();
+        let my_display = session.names.get(me).map(String::as_str);
+        let is_mention = !me.is_empty() && message_mentions_me(&message.body, me, my_display);
+        let premium = self.community.channels.rooms.get(PREMIUM_ROOM);
+        let is_supporter = premium.is_some_and(|room| room.members.contains(&message.sender))
+            || (message.sender == me && self.discord_entitled());
+        let replied = message.reply_to.as_ref().and_then(|id| {
+            let ignored = &session.ignored;
+            messages.iter().find(|found| found.id == *id && !ignored.contains(&found.sender))
+        });
+        let grouped =
+            before.and_then(|place| messages.get(place)).is_some_and(|b| groupable(b, message));
+        self.matrix_chat_message_row(
+            place,
+            message,
+            me,
+            replied,
+            is_mention,
+            is_supporter,
+            grouped,
+            cx,
+        )
+    }
 
-            if visible_messages.is_empty() {
-                let empty_msg = if !self.community.session.ready {
-                    t_chat("connecting")
-                } else if joined {
-                    t_chat("no_messages_yet_say_hi")
-                } else {
-                    t_chat("join_the_room_to_see_the_messages")
-                };
-                timeline = timeline.child(
-                    div()
-                        .py(px(28.0))
-                        .text_center()
-                        .text_size(px(15.0 * scale))
-                        .text_color(rgb(CRT_SUBTLE))
-                        .child(empty_msg),
-                );
-            } else {
-                for (m_idx, msg) in visible_messages.iter().enumerate() {
-                    let is_mention = !me.is_empty()
-                        && message_mentions_me(&msg.body, &me, my_display.as_deref());
-                    let is_supporter = premium_members.contains(&msg.sender)
-                        || (msg.sender == me && self.discord_entitled());
-                    let grouped = m_idx
-                        .checked_sub(1)
-                        .and_then(|idx| visible_messages.get(idx))
-                        .is_some_and(|previous| groupable(previous, msg));
-                    timeline = timeline.child(self.matrix_chat_message_row(
-                        m_idx,
-                        msg,
-                        &me,
-                        &by_id,
-                        is_mention,
-                        is_supporter,
-                        grouped,
-                        cx,
-                    ));
-                }
-            }
-        }
+    fn older_messages_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let loading_older = self.timeline_room().is_some_and(|room| room.loading_older);
+        let label = if loading_older { "loading" } else { "load_older_messages" };
+        let button = div()
+            .id("matrix-load-older")
+            .debug_selector(|| "matrix-load-older".into())
+            .cursor_pointer()
+            .px(px(12.0))
+            .py(px(4.0))
+            .rounded(px(5.0))
+            .border_1()
+            .border_color(rgba(0xb4ffcd33))
+            .bg(rgba(0x0d151b99))
+            .text_size(px(13.5 * self.preferences.scale))
+            .text_color(rgb(CRT_MUTED))
+            .hover(|h| h.text_color(rgb(CRT_MINT)))
+            .when(!loading_older, |d| {
+                d.on_click(cx.listener(|s, _, _, cx| {
+                    let room = s.community.channels.selected_room.clone();
+                    s.load_older_matrix_messages(room, cx);
+                }))
+            })
+            .child(self.i18n.section("ui-matrix-chat-panel", label));
+        div().flex().justify_center().child(button).into_any_element()
+    }
+}
 
-        if self.community.chat.scroll_to_bottom {
-            self.community.chat.scroll_to_bottom = false;
-            self.community.chat.timeline_scroll.scroll_to_bottom();
-        }
+#[cfg(test)]
+mod line_tests {
+    use super::{Line, Timeline};
+    use gpui::{ListOffset, px};
 
-        timeline.into_any_element()
+    fn said(ids: &[&str]) -> Vec<Line> {
+        ids.iter().enumerate().map(|(place, id)| Line::Message((*id).into(), place)).collect()
+    }
+
+    /// The line at the top after going from `before` to `after` with `top` at the top.
+    fn top_after(before: Vec<Line>, top: usize, after: Vec<Line>) -> usize {
+        let mut timeline = Timeline::new();
+        timeline.show("room", before);
+        timeline.list.scroll_to(ListOffset { item_ix: top, offset_in_item: px(3.) });
+        let count = after.len();
+        timeline.show("room", after);
+        assert_eq!((timeline.lines.len(), timeline.list.item_count()), (count, count));
+        timeline.list.logical_scroll_top().item_ix
+    }
+
+    #[test]
+    fn what_is_read_stays_in_place_when_other_lines_change() {
+        assert_eq!(top_after(said(&["a", "b"]), 1, said(&["a", "b", "c"])), 1);
+        assert_eq!(top_after(said(&["a", "b", "c"]), 2, said(&["b", "c"])), 1);
+        assert_eq!(top_after(said(&["c", "d"]), 1, said(&["a", "b", "c", "d"])), 3);
+        // The last one went away: what is left is at the end.
+        assert_eq!(top_after(said(&["a", "b"]), 1, said(&["a"])), 1);
+        // With the button at the top, what came is seen from its start.
+        let older = |ids| [vec![Line::Older], said(ids)].concat();
+        assert_eq!(top_after(older(&["c"]), 0, older(&["a", "b", "c"])), 0);
+        assert_eq!(top_after(older(&["c"]), 1, older(&["a", "b", "c"])), 3);
+    }
+
+    #[test]
+    fn another_room_starts_again() {
+        let mut timeline = Timeline::new();
+        timeline.show("one", said(&["a", "b", "c"]));
+        timeline.to_the_end();
+        timeline.show("two", said(&["a", "b"]));
+        assert_eq!(timeline.list.item_count(), 2);
+        assert_eq!(timeline.list.logical_scroll_top().item_ix, 0);
     }
 }
 

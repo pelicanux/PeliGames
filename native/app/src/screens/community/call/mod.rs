@@ -14,12 +14,8 @@ use crate::{
 use gpui::{prelude::*, *};
 
 impl Shell {
-    pub(super) fn matrix_call_stage_view(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        self.poll_matrix_stage_frame(window, false);
+    pub(super) fn matrix_call_stage_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        self.poll_matrix_stage_frame(false, cx);
 
         let scale = self.preferences.scale;
         let accent = crate::widgets::palette(cx).accent;

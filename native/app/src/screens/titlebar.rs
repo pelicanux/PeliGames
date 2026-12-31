@@ -132,19 +132,7 @@ fn chrome(
                             .debug_selector(|| "launcher-update-ring".into())
                             .size(px(28.))
                             .flex_shrink_0()
-                            .child(
-                                crate::widgets::icons::icon(cx, "launcher-check-ring")
-                                    .size(px(28.))
-                                    .with_animation(
-                                        "launcher-ring",
-                                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
-                                        |svg, t| {
-                                            svg.with_transformation(Transformation::rotate(
-                                                percentage(t),
-                                            ))
-                                        },
-                                    ),
-                            ),
+                            .child(ring(shell.preferences.reduce_motion, cx)),
                     ),
             )
         })
@@ -298,6 +286,19 @@ fn brand_glow(colors: theme::Palette, text_size: f32, amount: f32) -> impl IntoE
     )
     .absolute()
     .inset_0()
+}
+
+/// What turns around the button while there is an answer to come.
+fn ring(still: bool, cx: &App) -> AnyElement {
+    let ring = crate::widgets::icons::icon(cx, "launcher-check-ring").size(px(28.));
+    if still {
+        return ring.into_any_element();
+    }
+    let turn = Animation::new(std::time::Duration::from_secs(1)).repeat();
+    ring.with_animation("launcher-ring", turn, |ring, t| {
+        ring.with_transformation(Transformation::rotate(percentage(t)))
+    })
+    .into_any_element()
 }
 
 impl Shell {

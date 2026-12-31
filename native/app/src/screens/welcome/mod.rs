@@ -2,7 +2,7 @@
 //! `Tour` owns its step, its language menu and its pictures; `host` is what the shell does.
 mod art;
 #[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
-mod captures;
+pub(crate) mod captures;
 mod host;
 mod slides;
 #[cfg(all(test, feature = "ui-tests"))]

@@ -188,3 +188,22 @@ and shapes them with it, whatever the font of the text is. Without that font, th
 fallback of the system is used as before.
 
 The paths of `ExternalPaths` are public, for the tests of the application to drop files.
+
+## Slow frames for motions without end
+
+`Window::request_slow_frame` draws the current view again about 30 times per second
+(`SLOW_FRAME`) instead of at every frame of the screen. All the motions of a window share
+one timer, and nothing is asked while the given bounds are out of sight or the window is
+not active. `Window::request_frame_after` does the same after a given time.
+`Window::keep_moving_while_inactive` is for a window that is followed from another one.
+
+An `Animation` with `repeat()` uses it. An element that moves out of what clips it would
+stop there, so such an animation belongs to a parent that stays in place. `img` uses it for
+animated images, at the time of their next frame, and skips the frames that are shorter than
+the time between two drawings. After it was out of sight, an image goes on from the same frame.
+
+## No presentation without a change after input
+
+GPUI presents the same scene again at every frame of the screen for one second after any
+input, for macOS displays not to lower their refresh rate. Only macOS does it now: on Linux,
+moving the mouse over the window sent the whole scene to the GPU at the rate of the screen.

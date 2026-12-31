@@ -214,7 +214,7 @@ impl Social {
                 ]
             }
         };
-        member_row(s, member, card, look, cx).children(buttons)
+        member_row(s, member, card, look).children(buttons)
     }
 }
 

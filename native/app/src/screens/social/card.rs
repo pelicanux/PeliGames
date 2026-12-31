@@ -176,7 +176,7 @@ impl Social {
                     backdrop,
                     look.badge(s, card, &format!("{prefix}-author-{}", post.id)),
                     div()
-                        .child(look.name(s, s.community.short_name(&post.author), card, cx))
+                        .child(look.name(s, s.community.short_name(&post.author), card))
                         .child(
                             look.note(about.join(" · "))
                                 .truncate()

@@ -441,17 +441,16 @@ impl Shell {
                 } else if self.preferences.reduce_motion {
                     fill.w_full().opacity(0.5).into_any_element()
                 } else {
-                    fill.absolute()
-                        .top_0()
-                        .w(relative(0.32))
-                        .with_animation(
-                            "winetricks-activity",
-                            Animation::new(Duration::from_millis(1400)).repeat(),
-                            |segment, t| {
-                                let smooth = t * t * (3. - 2. * t);
-                                segment.left(relative(-0.35 + 1.69 * smooth))
-                            },
-                        )
+                    let going = Animation::new(Duration::from_millis(1400)).repeat();
+                    // The track is what moves for GPUI, as the segment leaves it at both ends.
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .with_animation("winetricks-activity", going, move |track, t| {
+                            let left = relative(-0.35 + 1.69 * t * t * (3. - 2. * t));
+                            let segment = div().h_full().rounded_full().bg(accent);
+                            track.child(segment.absolute().top_0().w(relative(0.32)).left(left))
+                        })
                         .into_any_element()
                 };
                 d.child(

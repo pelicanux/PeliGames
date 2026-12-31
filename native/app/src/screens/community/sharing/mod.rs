@@ -2,6 +2,8 @@
 //! fullscreen CRT overlay, and floating draggable StreamDock layer.
 pub mod state;
 pub use state::*;
+#[cfg(all(test, feature = "ui-tests"))]
+mod tests;
 
 use super::crt::*;
 use super::media::user_of_identity;
@@ -737,15 +739,11 @@ impl Shell {
             .into_any_element()
     }
 
-    pub fn matrix_stream_dock_layer(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    pub fn matrix_stream_dock_layer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.community.dock_visible(self.route) {
             return None;
         }
-        self.poll_matrix_stage_frame(window, true);
+        self.poll_matrix_stage_frame(true, cx);
 
         let scale = self.preferences.scale;
         let t_dock = |k| self.i18n.section("ui-matrix-stream-dock", k);

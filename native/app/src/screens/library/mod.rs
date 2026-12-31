@@ -22,6 +22,9 @@ mod play_arcade;
 pub(crate) mod play_face;
 pub(crate) mod play_state;
 mod recovery;
+mod rows;
+#[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
+mod rows_tests;
 pub(crate) mod turned_cover;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;
@@ -50,6 +53,10 @@ pub struct State {
     pub log_windows: std::collections::BTreeMap<String, WindowHandle<logs::LogWindow>>,
     mutation_busy: bool,
     pub loaded: bool,
+    /// Also draws the games that are out of sight, which the tests look for.
+    pub(crate) draws_all: bool,
+    /// Of the collection in the library and under the form that installs.
+    places: [rows::Place; 2],
     pub focus_ready: bool,
     pub activity_loading: bool,
     pub banner_done: std::collections::BTreeSet<String>,
@@ -96,6 +103,8 @@ impl Default for State {
             log_windows: Default::default(),
             mutation_busy: false,
             loaded: false,
+            draws_all: cfg!(test),
+            places: Default::default(),
             focus_ready: false,
             activity_loading: false,
             banner_done: Default::default(),
@@ -298,14 +307,21 @@ impl Shell {
             let gap_x = 16. * scale;
             let gap_y = if list_mode { 8. * scale } else { 18. * scale };
             let columns = if list_mode { 1usize } else { grid_cols };
-            let card_h = cover_width * 1.5 + 47.25 * scale + 2.;
-            let row_stride = card_h + gap_y;
-            let scroll_y = (-f32::from(self.library_runtime.scroll.offset().y)).max(0.);
-            let viewport_h = f32::from(self.library_runtime.scroll.bounds().size.height);
-            let can_cull = !installing && !list_mode && !cfg!(test) && viewport_h > 100.;
+            let scroll = (!installing).then_some(&self.library_runtime.scroll);
+            let place = self.library_runtime.places[usize::from(installing)].clone();
+            let place_top = place.top(scroll);
+            let rows = rows::Rows {
+                top: place_top + if list_mode { 0. } else { 12. * scale },
+                height: cards::card_height(cover_width, list_mode, scale),
+                gap: gap_y,
+                columns,
+            };
+            let window_height = f32::from(window.viewport_size().height);
+            let draws_all = self.library_runtime.draws_all;
             content = content.child(
                 div()
                     .debug_selector(|| "library-collection".into())
+                    .relative()
                     .w_full()
                     .gap_y(px(gap_y))
                     .when(list_mode, |d| d.flex().flex_col())
@@ -318,43 +334,31 @@ impl Shell {
                             .px(px(14. * scale))
                     })
                     .children(games.into_iter().enumerate().map(|(pos, index)| {
-                        if can_cull {
-                            let row = pos / columns;
-                            let row_top_min = 12. * scale + row as f32 * row_stride;
-                            let row_bottom_max = 432. * scale + row as f32 * row_stride + card_h;
-                            if (row_bottom_max < scroll_y - 400.
-                                || row_top_min > scroll_y + viewport_h + 400.)
-                                && self.scene.active != Some(index)
-                                && self.library_runtime.hovered != Some(index)
-                            {
-                                let focused = self
-                                    .library_runtime
-                                    .focus
-                                    .get(&(model::identity(&self.games[index]), false))
-                                    .is_some_and(|f| f.handle.contains_focused(window, cx));
-                                if !focused {
-                                    return div()
-                                        .id(SharedString::from(format!("game-{index}")))
-                                        .debug_selector(move || format!("game-{index}"))
-                                        .w(px(cover_width))
-                                        .h(px(card_h))
-                                        .min_w_0()
-                                        .flex_shrink_0()
-                                        .into_any_element();
-                                }
+                        let width = if list_mode { section_width } else { cover_width };
+                        if !draws_all
+                            && !rows.near(pos, window_height)
+                            && self.scene.active != Some(index)
+                            && self.library_runtime.hovered != Some(index)
+                        {
+                            let focused = self
+                                .library_runtime
+                                .focus
+                                .get(&(model::identity(&self.games[index]), false))
+                                .is_some_and(|f| f.handle.contains_focused(window, cx));
+                            if !focused {
+                                return div()
+                                    .id(SharedString::from(format!("game-{index}")))
+                                    .debug_selector(move || format!("game-{index}"))
+                                    .w(px(width))
+                                    .h(px(rows.height))
+                                    .min_w_0()
+                                    .flex_shrink_0()
+                                    .into_any_element();
                             }
                         }
-                        self.library_card(
-                            index,
-                            if list_mode {
-                                section_width
-                            } else {
-                                cover_width
-                            },
-                            window,
-                            cx,
-                        )
-                    })),
+                        self.library_card(index, width, window, cx)
+                    }))
+                    .child(place.follow(place_top, scroll)),
             );
         } else if !self.library_scanning {
             content = content.child(self.library_empty(window, cx));

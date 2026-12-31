@@ -323,7 +323,7 @@ impl FullScreen {
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .child(labeled(s, face.name, card, line, &face.user, metrics, cx)),
+                    .child(labeled(s, face.name, card, line, &face.user, metrics)),
             )
             .children(face.since.map(|since| {
                 progress_outline(

@@ -53,14 +53,14 @@ pub fn progress_outline(
     let (color, radius) = (color.into(), radius.into());
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
             let (start, length, moving) = match progress {
                 Progress::Known { to, .. } if still => (0., to, false),
                 Progress::Unknown { .. } if still => (0., 1., false),
                 moving => moving.line(Instant::now()),
             };
-            if moving && window.content_mask().bounds.intersects(&bounds) {
-                window.request_animation_frame();
+            if moving {
+                window.request_slow_frame(bounds, cx);
             }
             let pale = still && matches!(progress, Progress::Unknown { .. });
             let outline = Outline::new(bounds, f32::from(radius.to_pixels(window.rem_size())));

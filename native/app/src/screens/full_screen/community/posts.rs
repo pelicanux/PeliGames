@@ -203,7 +203,7 @@ impl FullScreen {
                             .flex_1()
                             .min_w_0()
                             .flex()
-                            .child(labeled(s, author, card, doing, &post.id, metrics, cx)),
+                            .child(labeled(s, author, card, doing, &post.id, metrics)),
                     ),
             )
             .child(match post.cover() {

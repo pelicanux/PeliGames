@@ -139,7 +139,7 @@ impl Social {
                 .child(
                     look.row(7.)
                         .children(s.member_badge(card, &comment.id, look.scale * 17.))
-                        .child(look.name(s, s.community.short_name(&comment.sender), card, cx))
+                        .child(look.name(s, s.community.short_name(&comment.sender), card))
                         .child(look.note(when.join(" · ")).flex_shrink_0()),
                 )
                 .child(div().when(!open, |d| d.line_clamp(2)).child(comment.body.clone())),
