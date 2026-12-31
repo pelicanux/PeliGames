@@ -126,7 +126,15 @@ fn prepare_peligames_launch_with(
     }
 
     let registered_program = executable.is_none();
-    let target_exec = executable.unwrap_or(&entry.executable);
+    // A launcher that updated itself may have its program in another folder.
+    let moved = registered_program
+        .then(|| crate::game_installation::moved_launcher_program(
+            Path::new(&entry.prefix),
+            Path::new(&entry.executable),
+        ))
+        .flatten()
+        .map(|program| program.to_string_lossy().into_owned());
+    let target_exec = executable.or(moved.as_deref()).unwrap_or(&entry.executable);
     let executable_path = validate_executable(target_exec)?;
     let proton_path = validate_proton(&entry.proton)?;
     let prefix = absolute(&entry.prefix)?;

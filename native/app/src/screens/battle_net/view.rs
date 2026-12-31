@@ -3,10 +3,11 @@ use super::{BattleNet, Offer, Work};
 use crate::{
     state::Shell,
     widgets::{
-        button, button_frame,
+        button,
         icons::icon,
         palette,
-        progress_outline::{Progress, progress_outline},
+        progress_button::progress_button,
+        progress_outline::Progress,
         transfer,
     },
 };
@@ -197,19 +198,7 @@ impl Shell {
 
     /// The button of what is going on, with its progress around it.
     fn battle_net_progress(&self, label: String, progress: Progress, cx: &App) -> Stateful<Div> {
-        let p = palette(cx);
-        let accent = Hsla::from(rgb(p.accent));
-        let still = self.preferences.reduce_motion || p.performance;
-        // Has no height and keeps the width while the text changes.
-        let widest = div().h(px(0.)).overflow_hidden().whitespace_nowrap().child(transfer::WIDEST);
-        button_frame(cx, "battle-net-progress")
-            .debug_selector(|| "battle-net-progress".into())
-            .relative()
-            .bg(accent.opacity(0.1))
-            .border_color(accent.opacity(0.22))
-            .font_weight(FontWeight::SEMIBOLD)
-            .cursor_default()
-            .child(div().flex().flex_col().items_center().child(widest).child(label))
-            .child(progress_outline(progress, rems(0.5), accent, still))
+        let still = self.preferences.reduce_motion || palette(cx).performance;
+        progress_button(cx, "battle-net-progress", label, progress, still)
     }
 }

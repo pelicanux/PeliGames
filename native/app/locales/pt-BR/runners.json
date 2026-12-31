@@ -21,5 +21,6 @@
   "complete": "Concluído",
   "cancel": "Cancelar download",
   "cancelling": "Cancelando...",
-  "location": "Pasta dos runners: "
+  "location": "Pasta dos runners: ",
+  "cancelled": "Download cancelado."
 }

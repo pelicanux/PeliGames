@@ -26,7 +26,6 @@ impl Shell {
         !self.game_name.read(cx).content.trim().is_empty()
             || !self.game_path.read(cx).content.trim().is_empty()
             || !self.game_directory.read(cx).content.trim().is_empty()
-            || !self.installation_proton.is_empty()
             || self.installation_folder.is_chosen()
     }
     pub(crate) fn guard_installation_exit(
@@ -43,7 +42,8 @@ impl Shell {
         if self.installation_busy {
             return true;
         }
-        if !self.installation_unfinished(cx) {
+        // What was filled waits for the person to come back.
+        if self.installation_layout.is_away() || !self.installation_unfinished(cx) {
             return false;
         }
         self.installation_guard.pending = Some(target);

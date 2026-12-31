@@ -443,7 +443,8 @@ impl Shell {
             self.hub.enter();
         }
         if route == Route::Install {
-            self.open_installation_panel(None);
+            let action = self.installation_layout.action_to_resume();
+            self.open_installation_panel(action);
             self.refresh_installation_runners(cx);
         }
         self.route = route;

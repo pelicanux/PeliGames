@@ -9,7 +9,7 @@ use peligames_core::{
 pub use peligames_core::{
     game_installation::{
         DownloadedInstaller, DropImportMode, DroppedExecutableCandidate, InstallationOutcome, LauncherDependency,
-        LauncherInstallRequest, LauncherRecipe,
+        LauncherInstallRequest, LauncherRecipe, LauncherStep,
     },
     game_profiles::{GameProfile, ProfileKind},
     game_title,
@@ -131,6 +131,15 @@ impl DesktopServices {
             false,
         )
     }
+    /// The same for a launcher. What was left of an installation that did not reach the library is
+    /// taken up again.
+    pub fn default_launcher_folder(&self, home: &Path, recipe: &LauncherRecipe) -> Result<PathBuf, String> {
+        let left = home.join(LIBRARY).join(installation_paths::folder_name(&recipe.name));
+        if game_installation::unfinished_launcher(&left, &recipe.id) {
+            return Ok(left);
+        }
+        self.default_installation_folder(home, &recipe.name)
+    }
     pub fn add_existing_game(
         &self,
         request: InstallationRequest,
@@ -189,6 +198,7 @@ impl DesktopServices {
         home: &Path,
         request: LauncherInstallRequest,
         cancel: Arc<AtomicBool>,
+        tell: &dyn Fn(LauncherStep),
     ) -> Result<(InstallationOutcome, Vec<LibraryGame>), String> {
         self.refuse_while_playing(home, "Encerre o jogo ou programa antes de instalar.")?;
         let paths = self.execution_paths(home);
@@ -200,6 +210,7 @@ impl DesktopServices {
                 request,
                 &cancel,
                 runtime,
+                tell,
             )?;
         Ok((outcome, self.library()?))
     }
@@ -389,6 +400,7 @@ REG
                     installer_override: None,
                 },
                 Arc::default(),
+                &|_| {},
             );
             [game.err().unwrap(), launcher.err().unwrap()]
         };
@@ -450,6 +462,7 @@ printf 'MZ' > "$WINEPREFIX/drive_c/$program"
 
         let installer = root.join("EAappInstaller.exe");
         std::fs::write(&installer, b"MZinstaller").unwrap();
+        let steps = std::cell::RefCell::new(Vec::new());
         let (_, lib2) = service
             .install_launcher(
                 &home,
@@ -461,8 +474,10 @@ printf 'MZ' > "$WINEPREFIX/drive_c/$program"
                     installer_override: Some(DownloadedInstaller { path: installer, ..Default::default() }),
                 },
                 cancel,
+                &|step| steps.borrow_mut().push(step),
             )
             .unwrap();
+        assert_eq!(steps.into_inner(), [LauncherStep::Preparing, LauncherStep::Setup]);
         assert_eq!(lib2.len(), 2);
         let ea = lib2.iter().find(|g| g.info.name == "EA app").unwrap();
         assert_eq!(ea.category.as_deref(), Some("Launchers"));

@@ -23,7 +23,16 @@ pub struct DownloadedInstaller {
     pub bytes: u64,
 }
 
+const RECORD: &str = "installer-download.json";
+
 impl DownloadedInstaller {
+    /// The launcher whose installer ran in `directory`.
+    pub(crate) fn launcher_of(directory: &Path) -> Option<String> {
+        let record = fs::read(directory.join(RECORD)).ok()?;
+        let record: serde_json::Value = serde_json::from_slice(&record).ok()?;
+        record.get("launcher")?.as_str().map(str::to_owned)
+    }
+
     /// Keeps in the launcher's folder which file installed it, with which runner.
     pub(crate) fn record(&self, directory: &Path, id: &str, proton: &str) -> Result<(), String> {
         #[derive(Serialize)]
@@ -35,7 +44,7 @@ impl DownloadedInstaller {
             proton: &'a str,
         }
         write_json(
-            &directory.join("installer-download.json"),
+            &directory.join(RECORD),
             &Record { launcher: id, url: &self.url, sha256: &self.sha256, bytes: self.bytes, proton },
         )
         .map_err(|e| format!("Não foi possível guardar o registro do download: {e}"))
@@ -77,13 +86,15 @@ fn has_pe_or_msi_magic(path: &Path) -> bool {
 }
 
 /// Downloads the installer of the launcher called `id`, validating its hosts across redirects,
-/// PE/MSI header, maximum size, and optional pinned SHA-256 digest.
+/// PE/MSI header, maximum size, and optional pinned SHA-256 digest. `received` hears how many bytes
+/// arrived and how many there are.
 pub async fn download_installer(
     id: &str,
     url: &str,
     destination: &Path,
     expected_sha256: Option<&str>,
     cancel: &AtomicBool,
+    received: &dyn Fn(u64, Option<u64>),
 ) -> Result<DownloadedInstaller, String> {
     check_cancelled(cancel)?;
     let url = reqwest::Url::parse(url).map_err(|e| e.to_string())?;
@@ -124,6 +135,7 @@ pub async fn download_installer(
     }
     let mut file = File::create(destination).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
+    let expected = response.content_length().filter(|length| *length > 0);
     let mut total: u64 = 0;
     let mut head = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
@@ -139,6 +151,7 @@ pub async fn download_installer(
         }
         hasher.update(&chunk);
         file.write_all(&chunk).map_err(|e| e.to_string())?;
+        received(total, expected);
     }
     file.flush().map_err(|e| e.to_string())?;
     let trimmed = head
@@ -221,6 +234,7 @@ mod tests {
                 &destination,
                 None,
                 &AtomicBool::new(false),
+                &|_, _| {},
             ))
             .unwrap_err();
         assert_eq!(error, "Origem do instalador não autorizada.");

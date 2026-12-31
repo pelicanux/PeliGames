@@ -2,10 +2,11 @@
 mod backend;
 mod cards;
 mod confirmation;
+pub(crate) mod family;
 use crate::{
     i18n::Translations,
     state::Shell,
-    widgets::{icons::icon, *},
+    widgets::{icons::icon, transfer::Transfer, *},
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{
@@ -69,6 +70,7 @@ pub struct CardState {
 pub enum Message {
     Installed,
     Uninstalled,
+    Cancelled,
     Error(String),
 }
 impl Message {
@@ -76,6 +78,7 @@ impl Message {
         match self {
             Self::Installed => i18n.section("runners", "installed"),
             Self::Uninstalled => i18n.section("runners", "uninstalled"),
+            Self::Cancelled => i18n.section("runners", "cancelled"),
             Self::Error(error) => error.clone(),
         }
     }
@@ -118,6 +121,12 @@ pub struct Manager {
     pub active: Option<Family>,
     pub progress: Option<Progress>,
     pub progress_family: Option<Family>,
+    /// The same progress, for a button.
+    pub(crate) transfer: Transfer,
+    /// The download was asked by another page, and none has to stay open for it.
+    background: bool,
+    /// The pointer is over the button with the progress, which then offers to cancel.
+    pub(crate) stopping: bool,
     pub cancelling: bool,
     pub removing: bool,
     pub operations: Operations,
@@ -136,6 +145,9 @@ impl Manager {
             active: None,
             progress: None,
             progress_family: None,
+            transfer: Transfer::default(),
+            background: false,
+            stopping: false,
             cancelling: false,
             removing: false,
             operations: Operations::default(),
@@ -149,7 +161,7 @@ impl Manager {
     }
     /// Whether the page showing the manager must stay open.
     pub fn blocks(&self) -> bool {
-        self.busy() || self.confirmation.is_some()
+        self.busy() && !self.background || self.confirmation.is_some()
     }
 }
 impl Drop for Manager {
@@ -359,7 +371,10 @@ pub fn attach(services: &DesktopServices, cx: &mut Context<Shell>) -> Entity<Man
             let mut next = shell.preferences.clone();
             next.scan_steam_protons = *enabled;
             match shell.services.save_preferences(&next) {
-                Ok(()) => shell.preferences = next,
+                Ok(()) => {
+                    shell.preferences = next;
+                    shell.refresh_installation_runners(cx);
+                }
                 Err(error) => shell.message = Some(error),
             }
             cx.notify();
@@ -372,7 +387,7 @@ pub fn attach(services: &DesktopServices, cx: &mut Context<Shell>) -> Entity<Man
             };
             shell.notify_component_update(target, update.as_deref(), cx);
         }
-        Event::RunnersChanged => {}
+        Event::RunnersChanged => shell.refresh_installation_runners(cx),
     })
     .detach();
     manager
@@ -400,6 +415,12 @@ impl Shell {
         let width =
             (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
         let columns = if width <= 780. { 1 } else { 2 };
+        let back = self.installation_layout.is_away().then(|| {
+            button(cx, "protons-back", self.i18n.section("installation-steps", "back_to_form"))
+                .debug_selector(|| "protons-back".into())
+                .mt(px(12.))
+                .on_click(cx.listener(|shell, _, _, cx| shell.navigate(crate::navigation::Route::Install, cx)))
+        });
         let header = div()
             .mb(px(14.))
             .child(
@@ -412,7 +433,8 @@ impl Shell {
                 cx,
                 self.i18n.section("preferences", "protonsHint"),
                 15. * scale,
-            )));
+            )))
+            .children(back.map(|back| div().flex().child(back)));
         let page = self.proton_page();
         let intro = Manager::intro(page, cx);
         let (steam, grid) = self.protons.update(cx, |manager, cx| {

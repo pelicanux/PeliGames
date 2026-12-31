@@ -21,5 +21,6 @@
   "complete": "Complete",
   "cancel": "Cancel download",
   "cancelling": "Cancelling...",
-  "location": "Runner directory: "
+  "location": "Runner directory: ",
+  "cancelled": "Download cancelled."
 }

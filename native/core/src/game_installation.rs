@@ -131,30 +131,6 @@ pub struct LauncherRecipe {
     pub executable: LauncherExecutable,
 }
 
-/// Where the installer leaves the program of the launcher, inside the prefix.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LauncherExecutable {
-    pub relative_paths: Vec<String>,
-}
-
-impl LauncherExecutable {
-    /// The only program the recipe expects in `prefix`, never one that a link takes outside it.
-    fn find(&self, prefix: &Path) -> Option<PathBuf> {
-        let root = prefix.canonicalize().ok()?;
-        let found: BTreeMap<PathBuf, PathBuf> = self
-            .relative_paths
-            .iter()
-            .filter_map(|relative| {
-                let path = prefix.join(relative);
-                let real = path.canonicalize().ok().filter(|real| real.starts_with(&root))?;
-                validate_executable(real.to_str()?).ok()?;
-                Some((real, path))
-            })
-            .collect();
-        (found.len() == 1).then(|| found.into_values().next()).flatten()
-    }
-}
-
 #[derive(Deserialize)]
 struct CatalogIndex {
     launchers: Vec<CatalogEntry>,
@@ -177,7 +153,17 @@ pub struct LauncherInstallRequest {
     pub installer_override: Option<DownloadedInstaller>,
 }
 
-pub use crate::launcher_download::DownloadedInstaller;
+pub use crate::{launcher_download::DownloadedInstaller, launcher_program::LauncherExecutable};
+
+/// What the installation of a launcher is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LauncherStep {
+    Downloading { received: u64, total: Option<u64> },
+    /// The prefix and what the launcher needs in it.
+    Preparing,
+    /// The installer of the launcher is open and waits for the person.
+    Setup,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstallationOutcome {
@@ -269,6 +255,26 @@ pub fn is_launcher_prefix(path: &Path, executable: Option<&str>) -> bool {
         }
     }
     false
+}
+
+/// The program of the launcher installed in `prefix`, when an update of it left `executable`, the
+/// registered one, behind.
+pub fn moved_launcher_program(prefix: &Path, executable: &Path) -> Option<PathBuf> {
+    if executable.exists() {
+        return None;
+    }
+    let marker: LauncherMarker =
+        serde_json::from_slice(&fs::read(prefix.join(LAUNCHER_MARKER)).ok()?).ok()?;
+    if Path::new(&marker.executable) != executable {
+        return None;
+    }
+    find_launcher_recipe(&marker.id).ok()?.executable.find(prefix)
+}
+
+/// Whether `directory` has an installation of this launcher that did not reach the library.
+pub fn unfinished_launcher(directory: &Path, id: &str) -> bool {
+    !directory.join("installation.json").exists()
+        && DownloadedInstaller::launcher_of(directory).is_some_and(|launcher| launcher == id)
 }
 
 fn paths_match(a: &Path, b: &Path) -> bool {
@@ -718,12 +724,12 @@ where
     let mut destination = Destination::prepare(&directory)?;
     let result = install_in::<S, P, K>(
         index, paths, &mut destination, &directory, name, &executable, &proton,
-        request.cover_url, None, cancel,
+        request.cover_url, None, cancel, &|| {},
     );
     destination.conclude(result)
 }
 
-/// Runs the installer in a folder that is already prepared.
+/// Runs the installer in a folder that is already prepared. `opens` is called right before it opens.
 #[allow(clippy::too_many_arguments)]
 fn install_in<S, P, K>(
     index: &Path,
@@ -736,6 +742,7 @@ fn install_in<S, P, K>(
     cover_url: Option<String>,
     launcher: Option<&LauncherRecipe>,
     cancel: &AtomicBool,
+    opens: &dyn Fn(),
 ) -> Result<InstallationOutcome, String>
 where
     S: installation_records::Metadata + Default,
@@ -750,30 +757,36 @@ where
         .map_err(|e| format!("Não foi possível preparar o prefixo: {e}"))?;
     // A new prefix is first created silently, so what Proton itself adds never looks like
     // the installed game.
-    if !prefix_preparation::initialized(&prefix) {
+    let installed = launcher.is_some_and(|recipe| recipe.executable.find(&prefix).is_some());
+    if !installed && !prefix_preparation::initialized(&prefix) {
         prefix_preparation::update(paths, proton, &prefix, &log_path, name, cancel)?;
     }
     let baseline = destination.installer_starts();
-    let mut command =
-        build_install_command(paths, proton, executable, &prefix, &logs, name, cancel)?;
-    prefix_preparation::log_to(&mut command, &log_path, name, proton, &prefix, executable)?;
-    run_cancellable(command, &prefix, executable, cancel)?;
-    check_cancelled(cancel)?;
-    if destination.unused() {
-        return Err(NOTHING_INSTALLED.into());
-    }
-    let program = match launcher {
-        Some(recipe) => Some((
-            recipe,
-            recipe.executable.find(&prefix).ok_or_else(|| {
-                format!(
-                    "A instalação encerrou, mas o executável do launcher não foi confirmado. O prefixo e os logs foram preservados em {}.",
-                    directory.display()
-                )
-            })?,
-        )),
-        None => None,
+    let ended = if installed {
+        Ok(())
+    } else {
+        let mut command =
+            build_install_command(paths, proton, executable, &prefix, &logs, name, cancel)?;
+        prefix_preparation::log_to(&mut command, &log_path, name, proton, &prefix, executable)?;
+        opens();
+        run_cancellable(command, &prefix, executable, cancel)
     };
+    check_cancelled(cancel)?;
+    let program =
+        launcher.and_then(|recipe| Some((recipe, recipe.executable.find(&prefix)?)));
+    // A launcher that is there is installed, even if its first window was closed at the login.
+    if program.is_none() {
+        ended?;
+        if destination.unused() {
+            return Err(NOTHING_INSTALLED.into());
+        }
+        if launcher.is_some() {
+            return Err(format!(
+                "A instalação foi fechada antes de terminar. Tente de novo e siga o instalador até o fim. O que já foi feito ficou em {}.",
+                directory.display()
+            ));
+        }
+    }
     let registered = scan_and_register_at::<S, P, K>(
         index,
         &InstallationRequest {
@@ -850,6 +863,7 @@ pub fn install_launcher<S, P, K>(
     request: LauncherInstallRequest,
     cancel: &AtomicBool,
     runtime: &tokio::runtime::Runtime,
+    tell: &dyn Fn(LauncherStep),
 ) -> Result<InstallationOutcome, String>
 where
     S: installation_records::Metadata + Default,
@@ -873,31 +887,39 @@ where
         return Err("Informe uma pasta absoluta para o launcher.".into());
     }
     let proton = validate_proton(request.proton.trim())?;
+    let installed = recipe.executable.find(&installation_layout::prefix_for(&directory));
     let installer = match request.installer_override {
-        Some(local) => local,
+        _ if installed.is_some() => None,
+        Some(local) => Some(local),
         None => {
             let cache = paths.root.join("cache/launcher-installers");
             let dest = cache.join(&recipe.download.filename);
-            runtime.block_on(download_installer(
+            Some(runtime.block_on(download_installer(
                 &recipe.id,
                 &recipe.download.url,
                 &dest,
                 recipe.download.sha256.as_deref(),
                 cancel,
-            ))?
+                &|received, total| tell(LauncherStep::Downloading { received, total }),
+            ))?)
         }
     };
     check_cancelled(cancel)?;
+    tell(LauncherStep::Preparing);
     let mut destination = Destination::prepare(&directory)?;
     let result = (|| {
         let prefix = installation_layout::prefix_for(&directory);
         fs::create_dir_all(&prefix).map_err(|e| e.to_string())?;
-        installer.record(&directory, &recipe.id, &request.proton)?;
+        if let Some(installer) = &installer {
+            installer.record(&directory, &recipe.id, &request.proton)?;
+        }
+        let program = installer.map(|installer| installer.path).or(installed);
+        let program = program.ok_or(NOTHING_INSTALLED)?;
         apply_winetricks_dependencies(&prefix, &proton, &request.dependencies, cancel)?;
-        let executable = validate_executable(&installer.path.to_string_lossy())?;
+        let executable = validate_executable(&program.to_string_lossy())?;
         install_in::<S, P, K>(
             index, paths, &mut destination, &directory, &recipe.name, &executable, &proton,
-            None, Some(&recipe), cancel,
+            None, Some(&recipe), cancel, &|| tell(LauncherStep::Setup),
         )
     })();
     destination.conclude(result)
@@ -1140,6 +1162,16 @@ printf 'installed\n'
         root: &Path,
         program: &str,
     ) -> Result<InstallationOutcome, String> {
+        install_local(root, "ubisoft-connect", program, 0)
+    }
+
+    /// The same for any launcher, whose installer ends with the status `ending`.
+    fn install_local(
+        root: &Path,
+        id: &str,
+        program: &str,
+        ending: u8,
+    ) -> Result<InstallationOutcome, String> {
         let config = root.join("config/PeliGames");
         let runner = root.join("GE-test");
         let installer = root.join("UbisoftConnectInstaller.exe");
@@ -1152,6 +1184,7 @@ program="$WINEPREFIX/drive_c/{program}"
 mkdir -p "$(dirname "$program")"
 printf 'MZ' > "$program"
 printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
+exit {ending}
 "#
             ),
         );
@@ -1162,7 +1195,7 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             &crate::paths::layout::join(&config, "installed-destinations.json"),
             &ExecutionPaths::at(&config, &root.join("home")),
             LauncherInstallRequest {
-                recipe_id: "ubisoft-connect".into(),
+                recipe_id: id.into(),
                 directory: root.join("Launchers/Ubisoft").to_string_lossy().into_owned(),
                 proton: runner.to_string_lossy().into_owned(),
                 dependencies: Vec::new(),
@@ -1175,6 +1208,7 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             },
             &AtomicBool::new(false),
             &tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap(),
+            &|_| {},
         )
     }
 
@@ -1205,6 +1239,35 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
     }
 
     #[test]
+    fn a_launcher_closed_at_its_login_is_installed_and_followed_through_updates() {
+        let root = std::env::temp_dir().join(format!("peligames-core-ea-{}", uuid::Uuid::new_v4()));
+        let at = |version: &str| {
+            format!("Program Files/Electronic Arts/EA Desktop/{version}/EA Desktop/EALauncher.exe")
+        };
+        let prefix = root.join("Launchers/Ubisoft");
+        // Left by a version of PeliGames that did not find the program.
+        assert!(install_local(&root, "ea-app", "Other/EALauncher.exe", 1).is_err());
+        assert!(unfinished_launcher(&prefix, "ea-app"));
+        assert!(!unfinished_launcher(&prefix, "ubisoft-connect"));
+
+        let first = install_local(&root, "ea-app", &at("13.9.0"), 1).unwrap();
+        let program = PathBuf::from(&first.executable);
+        assert_eq!(program, prefix.join("drive_c").join(at("13.9.0")));
+        assert!(!unfinished_launcher(&prefix, "ea-app"));
+        assert_eq!(moved_launcher_program(&prefix, &program), None);
+
+        // It is already there: its installer does not run again.
+        let again = install_local(&root, "ea-app", &at("99.0.0"), 1).unwrap();
+        assert_eq!(again.executable, first.executable);
+
+        let updated = prefix.join("drive_c").join(at("13.10.0"));
+        fs::create_dir_all(updated.parent().unwrap()).unwrap();
+        fs::rename(&program, &updated).unwrap();
+        assert_eq!(moved_launcher_program(&prefix, &program), Some(updated));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn launchers_are_not_installed_as_root() {
         assert_eq!(
             refuse_root(0),
@@ -1220,7 +1283,7 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
             uuid::Uuid::new_v4()
         ));
         let error = install_local_launcher(&root, "Other/UbisoftConnect.exe").unwrap_err();
-        assert!(error.contains("o executável do launcher não foi confirmado"), "{error}");
+        assert!(error.contains("fechada antes de terminar"), "{error}");
         let dest = root.join("Launchers/Ubisoft");
         assert!(dest.join("drive_c/Other/UbisoftConnect.exe").is_file(), "nothing is deleted");
         assert!(!dest.join(LAUNCHER_MARKER).exists() && !dest.join("installation.json").exists());
@@ -1242,8 +1305,11 @@ printf 'MZlarger' > "$(dirname "$program")/Ubisoft Connect.exe"
         std::os::unix::fs::symlink("1.0", prefix.join("current")).unwrap();
         std::os::unix::fs::symlink(root.join("Outside.exe"), prefix.join("Link.exe")).unwrap();
         let find = |paths: &[&str]| {
-            LauncherExecutable { relative_paths: paths.iter().map(|p| p.to_string()).collect() }
-                .find(&prefix)
+            LauncherExecutable {
+                relative_paths: paths.iter().map(|p| p.to_string()).collect(),
+                relative_globs: Vec::new(),
+            }
+            .find(&prefix)
         };
         assert_eq!(find(&["Missing.exe", "Other.exe"]), Some(prefix.join("Other.exe")));
         assert_eq!(find(&["current/App.exe"]), Some(prefix.join("current/App.exe")));

@@ -163,9 +163,7 @@ impl Manager {
                 )
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if enabled {
-                        s.cancelling = true;
-                        s.operations.cancel();
-                        cx.notify();
+                        s.cancel_download(cx);
                     }
                 })),
             )

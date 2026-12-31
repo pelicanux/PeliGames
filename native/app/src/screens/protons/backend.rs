@@ -1,7 +1,8 @@
 use super::*;
+use crate::widgets::transfer::Report;
 use std::{
     sync::{Arc, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 enum Step {
     Progress(Progress),
@@ -57,7 +58,28 @@ impl Manager {
         {
             return;
         }
-        card.message = None;
+        self.background = false;
+        self.begin_installation(family, cx);
+    }
+    /// Downloads the newest version of a family for a page that needs one to go on.
+    pub(crate) fn set_up_proton(&mut self, family: Family, cx: &mut Context<Self>) {
+        if self.busy() {
+            return;
+        }
+        self.background = true;
+        self.begin_installation(family, cx);
+    }
+    pub(crate) fn cancel_download(&mut self, cx: &mut Context<Self>) {
+        self.cancelling = true;
+        self.operations.cancel();
+        cx.notify();
+    }
+    fn begin_installation(&mut self, family: Family, cx: &mut Context<Self>) {
+        self.cards[index(family)].message = None;
+        self.transfer = Transfer::default();
+        let connecting = Report { phase: "connecting".into(), ..Default::default() };
+        self.transfer.update(connecting, Instant::now());
+        self.stopping = false;
         self.active = Some(family);
         self.progress = None;
         self.progress_family = Some(family);
@@ -87,6 +109,16 @@ impl Manager {
                     .await;
                 let events: Vec<_> = rx.try_iter().collect();
                 if events.is_empty() {
+                    // The speed goes down while nothing arrives.
+                    let quiet = this.update(cx, |s, cx| {
+                        let report = s.transfer.report().clone();
+                        if s.transfer.update(report, Instant::now()) {
+                            cx.notify();
+                        }
+                    });
+                    if quiet.is_err() {
+                        break;
+                    }
                     continue;
                 }
                 let done = events.iter().any(|e| matches!(e, Step::Done(_)));
@@ -95,13 +127,14 @@ impl Manager {
                         for event in events {
                             match event {
                                 Step::Progress(p) => {
+                                    s.transfer.update(report(&p), Instant::now());
                                     if p.phase != "complete" {
                                         s.progress = Some(p);
                                     }
                                 }
                                 Step::Done(result) => {
                                     s.active = None;
-                                    s.cancelling = false;
+                                    let cancelled = std::mem::take(&mut s.cancelling);
                                     match result {
                                         Ok(()) => {
                                             let mut p =
@@ -123,7 +156,8 @@ impl Manager {
                                         }
                                         Err(e) => {
                                             s.progress = None;
-                                            s.cards[index(family)].message = Some(Message::Error(e));
+                                            s.cards[index(family)].message =
+                                                Some(if cancelled { Message::Cancelled } else { Message::Error(e) });
                                         }
                                     }
                                 }
@@ -205,5 +239,15 @@ impl Manager {
             self.confirmation = Some(Confirmation::Steam);
             cx.notify();
         }
+    }
+}
+
+/// Only the download has a known end.
+fn report(progress: &Progress) -> Report {
+    let downloading = progress.phase == "downloading";
+    Report {
+        phase: progress.phase.into(),
+        done: if downloading { progress.downloaded } else { 0 },
+        total: downloading.then_some(progress.total),
     }
 }

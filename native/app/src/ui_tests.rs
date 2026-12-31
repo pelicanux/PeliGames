@@ -2171,7 +2171,7 @@ fn install_mode_runs_real_mock_installer_and_registers_library_entry(cx: &mut Te
 }
 
 #[gpui::test]
-fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut TestAppContext) {
+fn launcher_wizard_comes_with_everything_chosen_and_registers_under_launchers_filter(cx: &mut TestAppContext) {
     use std::os::unix::fs::PermissionsExt;
     let root = std::env::temp_dir().join(format!("peligames-launcher-ui-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -2219,7 +2219,8 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
             view.read(cx)
                 .launcher_wizard
                 .as_ref()
-                .is_some_and(|w| !w.runner_loading && !w.selected_proton.is_empty())
+                .is_some_and(|w| !w.destination.read(cx).content.is_empty())
+                && view.read(cx).installation_proton == runner.to_string_lossy()
         });
         if ready {
             break;
@@ -2231,13 +2232,6 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
     );
     assert!(cx.debug_bounds("launcher-wizard-dialog").is_some());
 
-    // Step 1 -> Step 2 -> Step 3 -> Install
-    let next1 = cx.debug_bounds("launcher-wizard-next").unwrap().center();
-    cx.simulate_click(next1, Modifiers::default());
-    cx.run_until_parked();
-    let next2 = cx.debug_bounds("launcher-wizard-next").unwrap().center();
-    cx.simulate_click(next2, Modifiers::default());
-    cx.run_until_parked();
     let install_btn = cx.debug_bounds("launcher-wizard-install").unwrap().center();
     cx.simulate_click(install_btn, Modifiers::default());
 
@@ -2249,7 +2243,7 @@ fn launcher_wizard_steps_through_and_registers_under_launchers_filter(cx: &mut T
             view.read(cx)
                 .launcher_wizard
                 .as_ref()
-                .is_some_and(|w| w.completed.is_some())
+                .is_some_and(|w| w.completed)
         });
         if done {
             break;

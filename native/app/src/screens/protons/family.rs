@@ -1,10 +1,10 @@
-//! Families of Proton, their versions and the one suggested.
+//! Families of Proton, their versions and the one suggested, the same for every installer.
 use crate::screens::library::model::collator;
-use peligames_desktop::installation::InstalledProton;
-use std::cmp::Ordering;
+use peligames_desktop::{DesktopServices, installation::InstalledProton};
+use std::{cmp::Ordering, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Family {
+pub(crate) enum Family {
     Ge,
     CachyOs,
     Wine,
@@ -12,7 +12,7 @@ pub(super) enum Family {
     Others,
 }
 
-pub(super) const FAMILIES: [Family; 5] = [
+pub(crate) const FAMILIES: [Family; 5] = [
     Family::Ge,
     Family::CachyOs,
     Family::Wine,
@@ -62,7 +62,7 @@ impl Family {
 }
 
 /// "Latest" builds first, then the highest version number in the name.
-pub(super) fn newest_first(a: &InstalledProton, b: &InstalledProton) -> Ordering {
+pub(crate) fn newest_first(a: &InstalledProton, b: &InstalledProton) -> Ordering {
     let latest = |proton: &InstalledProton| proton.name.to_lowercase().contains("latest");
     latest(b)
         .cmp(&latest(a))
@@ -71,7 +71,7 @@ pub(super) fn newest_first(a: &InstalledProton, b: &InstalledProton) -> Ordering
 
 /// The preferred family of the settings, else GE, else Steam's Proton Experimental, else the
 /// first one. `sorted` is newest first.
-pub(super) fn recommended<'a>(
+pub(crate) fn recommended<'a>(
     sorted: &'a [InstalledProton],
     preferred: Option<Family>,
 ) -> Option<&'a InstalledProton> {
@@ -87,9 +87,30 @@ pub(super) fn recommended<'a>(
 }
 
 /// No GE build is installed and the settings ask for no other family that is.
-pub(super) fn ge_missing(installed: &[InstalledProton], preferred: Option<Family>) -> bool {
+pub(crate) fn ge_missing(installed: &[InstalledProton], preferred: Option<Family>) -> bool {
     let has = |family: Family| installed.iter().any(|proton| Family::of(proton) == family);
     !has(Family::Ge) && !preferred.is_some_and(has)
+}
+
+/// What is installed, with the suggested one first.
+pub(crate) fn installed(
+    services: &DesktopServices,
+    home: &Path,
+) -> Result<Vec<InstalledProton>, String> {
+    let mut installed = services.installation_runners(home)?;
+    let preferred = services.preferred_proton_family().ok().flatten();
+    suggested_first(&mut installed, Family::preferred(preferred.as_deref()));
+    Ok(installed)
+}
+
+fn suggested_first(installed: &mut [InstalledProton], preferred: Option<Family>) {
+    let mut sorted = installed.to_vec();
+    sorted.sort_by(newest_first);
+    if let Some(best) = recommended(&sorted, preferred)
+        && let Some(index) = installed.iter().position(|proton| proton.path == best.path)
+    {
+        installed[..=index].rotate_right(1);
+    }
 }
 
 #[cfg(test)]
@@ -173,5 +194,14 @@ mod tests {
         // Neither GE nor Experimental: the first one, still without GE.
         assert_eq!(recommended(&installed[..1], None).unwrap().path, installed[0].path);
         assert!(ge_missing(&[], None));
+    }
+
+    #[core::prelude::v1::test]
+    fn the_suggestion_comes_first_and_the_others_keep_their_order() {
+        let mut list = ["cachyos-11.0", "DW-Proton Latest", "GE-Proton11-3", "GE-Proton11-20"]
+            .map(|name| proton(name, name));
+        suggested_first(&mut list, None);
+        let names: Vec<_> = list.iter().map(|proton| proton.name.as_str()).collect();
+        assert_eq!(names, ["GE-Proton11-20", "cachyos-11.0", "DW-Proton Latest", "GE-Proton11-3"]);
     }
 }

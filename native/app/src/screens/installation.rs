@@ -9,6 +9,7 @@ mod launchers;
 mod motion;
 mod program;
 mod proton;
+mod proton_setup;
 mod shortcuts;
 mod stages;
 
@@ -40,6 +41,10 @@ pub(crate) struct Layout {
     pub(super) shortcuts: ShortcutPlaces,
     pub(crate) action: Option<Action>,
     focus_requested: bool,
+    /// The versions of Proton were already looked for.
+    runners_known: bool,
+    /// The person went to the page of Protons and what was filled waits.
+    away: bool,
     panel_height: std::rc::Rc<std::cell::Cell<Pixels>>,
     column_height: std::rc::Rc<std::cell::Cell<Option<f32>>>,
     proton_anchor: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
@@ -70,6 +75,12 @@ impl Layout {
     pub(super) fn forget_choices(&mut self) {
         self.shortcuts = Default::default();
         self.action = None;
+    }
+    pub(crate) fn is_away(&self) -> bool {
+        self.away
+    }
+    pub(crate) fn action_to_resume(&self) -> Option<Action> {
+        self.action.filter(|_| self.away)
     }
 }
 

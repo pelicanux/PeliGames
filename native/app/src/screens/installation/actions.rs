@@ -52,6 +52,8 @@ impl Shell {
             1 => action.text(["guide_installer", "guide_program"]),
             2 => "guide_name",
             3 => action.text(["guide_location", "guide_location_add"]),
+            4 if self.protons.read(cx).active.is_some() => "guide_proton_coming",
+            4 if self.proton_is_missing(cx) => "guide_proton_missing",
             4 => "guide_proton",
             _ => action.text(["guide_install", "guide_add"]),
         }

@@ -14,11 +14,11 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { service.installation_runners(&home) })
+                .spawn(async move { crate::screens::protons::family::installed(&service, &home) })
                 .await;
             let _ = this.update(cx, |s, cx| {
                 match result {
-                    Ok(runners) => s.installation_runners = runners,
+                    Ok(runners) => s.know_installation_runners(runners),
                     Err(error) => s.message = Some(error),
                 }
                 cx.notify();

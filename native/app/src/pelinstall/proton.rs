@@ -1,12 +1,10 @@
 //! PelinstallProtonPicker: the suggestion on top, every other version in a searchable list.
-mod family;
-
 use super::{
     Assistant, List, Mode,
     look::{Choice, Look},
 };
 use crate::widgets::{icons, input::TextInput};
-use family::{FAMILIES, Family, ge_missing, newest_first, recommended};
+use crate::screens::protons::family::{FAMILIES, Family, ge_missing, newest_first, recommended};
 use gpui::{prelude::*, *};
 use peligames_desktop::installation::InstalledProton;
 

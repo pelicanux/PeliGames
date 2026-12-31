@@ -43,5 +43,13 @@
   "guide_installer": "Escolha o arquivo que instala o jogo, como o setup.exe.",
   "location_install": "Local de instalação",
   "location_add": "Saves e configurações",
-  "guide_location_add": "O jogo continua onde está. Escolha só onde guardar os saves e as configurações dele."
+  "guide_location_add": "O jogo continua onde está. Escolha só onde guardar os saves e as configurações dele.",
+  "recommended": "Recomendado",
+  "proton_setup": "Baixar e configurar",
+  "proton_none": "Nenhum Proton neste PC. O botão baixa o recomendado. Você também pode:",
+  "proton_steam": "Usar os da Steam",
+  "proton_others": "Escolher outra versão",
+  "guide_proton_missing": "Falta o Proton, que faz jogos do Windows rodarem no Linux. O botão baixa o recomendado e já deixa escolhido.",
+  "guide_proton_coming": "Baixando o Proton-GE. Quando terminar, ele já fica escolhido.",
+  "back_to_form": "Voltar para o jogo"
 }

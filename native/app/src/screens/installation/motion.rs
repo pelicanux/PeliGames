@@ -30,7 +30,9 @@ impl Shell {
         self.installation_layout.focus_requested = true;
         self.installation_layout.journey = Default::default();
         self.installation_layout.cover = Default::default();
-        self.installation_layout.shortcuts = Default::default();
+        if !std::mem::take(&mut self.installation_layout.away) {
+            self.installation_layout.shortcuts = Default::default();
+        }
         self.installation_layout.panel_height.set(px(0.));
         self.installation_layout.motion =
             (!self.preferences.reduce_motion).then(|| Motion::Opening(Instant::now()));
