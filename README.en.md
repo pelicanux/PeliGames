@@ -15,17 +15,17 @@ A game launcher for Linux. It brings your library together, installs Windows gam
   <img src="native/app/assets/welcome/library.jpg" alt="PeliGames library, with recent games at the top and every game shown by its cover" width="1200" />
 </p>
 
-> **Version 0.6:** native interface, written in Rust. Download it from [Releases](https://github.com/pelicanux/PeliGames/releases) and see [what changed](docs/releases/0.6.1.md) (in Portuguese). Gameplay capture is not available in it yet.
+> **Version 0.6:** native interface, written in Rust. Download it from [Releases](https://github.com/pelicanux/PeliGames/releases) and see [what changed](docs/releases/0.6.2.md) (in Portuguese). Gameplay capture is not available in it yet.
 
 ## What it does
 
 - **One library:** shows games from Steam, Epic Games for Linux, Heroic, Lutris, Bottles and Faugus, plus the ones you install with PeliGames.
-- **Windows games and programs:** pick the installer (`.exe` or `.msi`), a folder and a Proton version. PeliGames prepares everything and finds the executable of the game.
-- **Windows launchers:** installs the EA app, Battle.net, Ubisoft Connect and Epic Games, and the games installed by them can join the library.
+- **Windows games and programs:** pick the installer (`.exe` or `.msi`) and follow the steps. PeliGames suggests the name and the cover, downloads Proton if it is missing and finds the executable of the game.
+- **Windows launchers:** installs the EA app, Battle.net, Ubisoft Connect and Epic Games, and the games installed by them join the library by themselves, ready for mods.
 - **Settings for each game:** Proton, variables, Wine libraries, performance, and copies of the same game with separate settings.
 - **Mods and enhancements:** installed as [add-ons](#add-ons), only the ones you want. Games with mods turned on get a button on the cover to start with them.
 - **Full screen:** a large interface for the couch, used with a keyboard or a controller. PeliGames can be added to Steam and open straight in it.
-- **PeliSocial:** posts with pictures, GIFs and videos, comments, friends and conversations between members, with your Matrix account.
+- **PeliSocial:** posts with pictures, GIFs and videos, comments, friends, conversations and temporary voice rooms between members, with your Matrix account.
 - **Drives:** automatic mounting of hard drives and SSDs.
 - **Community:** Discord and Matrix chat, with voice channels and screen sharing, inside the launcher.
 - **Themes:** colors and backgrounds that change the look of the launcher, such as Pixel Valley, Cartridge and 16 Bits.

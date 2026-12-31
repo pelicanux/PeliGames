@@ -15,17 +15,17 @@ Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos
   <img src="native/app/assets/welcome/library.jpg" alt="Biblioteca do PeliGames, com os jogos recentes no topo e todos os jogos em capas" width="1200" />
 </p>
 
-> **Versão 0.6:** interface nativa, feita em Rust. Baixe em [Releases](https://github.com/pelicanux/PeliGames/releases) e veja [o que mudou](docs/releases/0.6.1.md). A captura de gameplay ainda não está disponível nela.
+> **Versão 0.6:** interface nativa, feita em Rust. Baixe em [Releases](https://github.com/pelicanux/PeliGames/releases) e veja [o que mudou](docs/releases/0.6.2.md). A captura de gameplay ainda não está disponível nela.
 
 ## O que ele faz
 
 - **Biblioteca única:** mostra os jogos da Steam, da Epic Games para Linux, do Heroic, do Lutris, do Bottles e do Faugus, além dos que você instala pelo PeliGames.
-- **Jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`), a pasta e a versão do Proton. O PeliGames prepara tudo e encontra o executável do jogo.
-- **Launchers do Windows:** instala EA app, Battle.net, Ubisoft Connect e Epic Games, e os jogos instalados por eles podem entrar na biblioteca.
+- **Jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`) e siga os passos. O PeliGames sugere o nome e a capa, baixa o Proton se faltar e encontra o executável do jogo.
+- **Launchers do Windows:** instala EA app, Battle.net, Ubisoft Connect e Epic Games, e os jogos instalados por eles entram sozinhos na biblioteca, prontos para mods.
 - **Ajustes por jogo:** Proton, variáveis, bibliotecas do Wine, desempenho e cópias do mesmo jogo com configurações separadas.
 - **Mods e melhorias:** instalados como [add-ons](#add-ons), só o que você quiser usar. Jogos com mods ligados ganham o botão **Com mods** na capa.
 - **Tela cheia:** interface grande para usar no sofá, com teclado ou controle. Dá para adicionar o PeliGames à Steam e abrir direto nela.
-- **PeliSocial:** publicações com imagens, GIFs e vídeos, comentários, amigos e conversas entre os membros, com a sua conta Matrix.
+- **PeliSocial:** publicações com imagens, GIFs e vídeos, comentários, amigos, conversas e salas de voz temporárias entre os membros, com a sua conta Matrix.
 - **Discos:** automontagem de HDs e SSDs.
 - **Comunidade:** Discord e chat Matrix, com canais de voz e transmissão de tela, dentro do launcher.
 - **Temas:** cores e fundos para mudar a cara do launcher, como Pixel Valley, Cartucho e 16 Bits.
