@@ -1,6 +1,7 @@
 //! GPUI image adapter. Replace only this boundary when upstream
 //! exposes Linux texture composition; the cover scene and application stay intact.
 use crate::{
+    cover_label::{LabelCache, LabelText},
     state::Shell,
     widgets::{cover_frame::CoverFrame, neon, palette},
 };
@@ -32,6 +33,7 @@ pub struct CoverSceneState {
     pub current_pose: CoverPose,
     pub target_pose: CoverPose,
     active_art: Option<CoverArt>,
+    label: LabelCache,
     pub active_appearance: CoverAppearance,
     pub last_render_at: Option<Instant>,
     pub last_step_at: Option<Instant>,
@@ -45,6 +47,11 @@ impl CoverSceneState {
         let (drawn, image, pose) = self.latest.as_ref()?;
         let current = *drawn == index && self.active == Some(index) && self.surface == surface;
         current.then(|| (image.clone(), *pose))
+    }
+
+    /// Whether the picture of the lifted cover already has the name of the game.
+    pub(crate) fn has_label(&self) -> bool {
+        matches!(self.active_art, Some(CoverArt::Generic(_, Some(_))))
     }
 }
 impl Shell {
@@ -191,15 +198,20 @@ impl Shell {
         let Some(game) = self.games.get(index) else {
             return;
         };
-        let art = game
+        let picture = game
             .info
             .cover_url
             .as_deref()
-            .and_then(crate::screens::library::artwork::cached_local_artwork_path)
-            .map_or_else(
-                || CoverArt::Generic(peligames_scene::GenericArt::of(&game.info.name)),
-                CoverArt::Local,
-            );
+            .and_then(crate::screens::library::artwork::cached_local_artwork_path);
+        let art = match picture {
+            Some(path) => CoverArt::Local(path),
+            None => {
+                let (name, width) = (&game.info.name, appearance.card_width);
+                let label = LabelText::of(surface, width, self.preferences.scale)
+                    .and_then(|text| self.scene.label.get(name, text, width, cx));
+                CoverArt::Generic(peligames_scene::GenericArt::of(name), label)
+            }
+        };
         if self.scene.active == Some(index)
             && self.scene.surface == surface
             && self.scene.hovered == Some(index)

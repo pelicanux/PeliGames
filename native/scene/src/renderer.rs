@@ -1,11 +1,14 @@
 use super::{BLEED_MARGIN, CoverPose};
-use std::{path::PathBuf, sync::mpsc};
+use std::{
+    path::PathBuf,
+    sync::{Arc, mpsc},
+};
 use wgpu::util::DeviceExt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CoverArt {
     Local(PathBuf),
-    Generic(&'static super::GenericArt),
+    Generic(&'static super::GenericArt, Option<Arc<super::CoverLabel>>),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -381,12 +384,15 @@ impl CoverRenderer {
                     let (width, height) = art.dimensions();
                     let bytes = art.into_raw();
                     super::store_cached_cover(path.clone(), width, height, bytes.clone());
-                    (width, height, std::sync::Arc::new(bytes))
+                    (width, height, Arc::new(bytes))
                 }
             }
-            CoverArt::Generic(art) => {
-                let art = art.picture(false).map_err(|e| e.to_string())?;
-                (art.width(), art.height(), std::sync::Arc::new(art.into_raw()))
+            CoverArt::Generic(art, label) => {
+                let mut art = art.picture(false).map_err(|e| e.to_string())?;
+                if let Some(label) = label {
+                    label.draw(&mut art);
+                }
+                (art.width(), art.height(), Arc::new(art.into_raw()))
             }
         };
         let size = wgpu::Extent3d {

@@ -7,7 +7,7 @@ mod paint;
 pub mod pixel_valley;
 mod renderer;
 pub mod retro_stripes;
-pub use generic::{GenericArt, LABEL_INSET};
+pub use generic::{CoverLabel, GenericArt, LABEL_INSET};
 pub use renderer::{CoverAppearance, CoverArt, CoverFinish, CoverOverlay, CoverPlatform, CoverRenderer, Frame};
 use std::{
     collections::HashMap,

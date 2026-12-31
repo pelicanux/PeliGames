@@ -31,7 +31,37 @@ const ARTS: &[GenericArt] = arts!["blue", "red", "green"];
 const STORES: &[GenericArt] = arts!["ea", "ubisoft", "battle-net"];
 const STORE_NAMES: [&str; 3] = ["ea app", "ubisoft connect", "battle.net"];
 
+/// The name of a game, to be drawn in white over the label of its generic cover.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoverLabel {
+    /// Where it begins, in pixels of the cover.
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    /// Rows of `width` bytes, 255 where the letters are opaque.
+    pub coverage: Vec<u8>,
+}
+
+impl CoverLabel {
+    pub(crate) fn draw(&self, cover: &mut RgbaImage) {
+        let rows = self.coverage.chunks_exact(self.width.max(1) as usize);
+        for (y, row) in (self.top..).zip(rows) {
+            for (x, coverage) in (self.left..).zip(row) {
+                let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) else { continue };
+                let Some(pixel) = cover.get_pixel_mut_checked(x, y) else { continue };
+                for channel in &mut pixel.0[..3] {
+                    let missing = u16::from(255 - *channel) * u16::from(*coverage);
+                    *channel += (missing / 255) as u8;
+                }
+            }
+        }
+    }
+}
+
 impl GenericArt {
+    /// The width and height of the covers.
+    pub const COVER: (u32, u32) = (640, 960);
+
     /// The launcher of a store called `name`.
     pub fn of_store(name: &str) -> Option<&'static Self> {
         let name = name.trim().to_lowercase();
@@ -81,10 +111,20 @@ mod tests {
     }
 
     #[test]
+    fn a_label_whitens_the_cover_and_may_go_past_it() {
+        let mut cover = RgbaImage::from_pixel(2, 2, image::Rgba([55, 0, 155, 255]));
+        CoverLabel { left: 1, top: -1, width: 2, coverage: vec![255, 255, 255, 255, 0, 255] }
+            .draw(&mut cover);
+        assert_eq!(cover.get_pixel(1, 0).0, [255; 4]);
+        assert_eq!(cover.get_pixel(1, 1).0, [55, 0, 155, 255]);
+        assert_eq!(cover.get_pixel(0, 0).0, [55, 0, 155, 255]);
+    }
+
+    #[test]
     fn every_picture_is_read_in_its_size() {
         for art in ARTS.iter().chain(STORES) {
             assert_eq!(GenericArt::from_source(art.source), Some(art));
-            assert_eq!(art.picture(false).unwrap().dimensions(), (640, 960));
+            assert_eq!(art.picture(false).unwrap().dimensions(), GenericArt::COVER);
             assert_eq!(art.picture(true).unwrap().dimensions(), (1280, 600));
         }
         assert_eq!(GenericArt::from_source("/home/jogador/capa.png"), None);

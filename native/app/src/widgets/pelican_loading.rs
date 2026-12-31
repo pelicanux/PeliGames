@@ -8,13 +8,16 @@ use std::{
 
 /// The part of the side that the pelican takes.
 const PELICAN: f32 = 0.66;
+/// How far to the right it goes, as a part of its size, for the three tips of the play to be
+/// at the same distance from the arc.
+const TO_THE_RIGHT: f32 = 0.09;
 /// The width of the arc, for a side of 1.
 const ARC: f32 = 0.027;
 
 pub fn pelican_loading(cx: &App, side: Pixels, still: bool) -> AnyElement {
     let accent = Hsla::from(rgb(palette(cx).accent));
     let whole = f32::from(side) * PELICAN;
-    let pelican = brand::logo(whole);
+    let pelican = brand::logo(whole).relative().left(px(whole * TO_THE_RIGHT));
     let (orbit, pelican) = if still {
         (orbit(accent, 0.).into_any_element(), pelican.into_any_element())
     } else {

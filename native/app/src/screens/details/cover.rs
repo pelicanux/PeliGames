@@ -1,17 +1,13 @@
 //! SelectedGameCover + useCoverTilt: same cover scene, a separate interaction surface.
 use super::*;
 use crate::{
+    cover_label::LabelText,
     scene_bridge::{CoverSurface, paint_cover_scene},
     screens::library::{artwork::{artwork, generic_cover}, cards::platform},
 };
 pub(crate) fn details_cover_radius(width: f32) -> f32 {
     (width * (16. / 150.)).clamp(5., 16.)
 }
-/// The size of the name over the label of a generic cover, and how far from the top it is.
-fn label_metrics(width: f32, height: f32, scale: f32) -> (f32, f32) {
-    ((width * 0.09).clamp(8., 14.) * scale, height * 0.07)
-}
-
 /// The name over the label while the cover flies.
 pub(super) fn paint_label(
     name: &str,
@@ -21,7 +17,7 @@ pub(super) fn paint_label(
     cx: &mut App,
 ) {
     let (width, height) = (f32::from(rect.size.width), f32::from(rect.size.height));
-    let (letters, top) = label_metrics(width, height, scale);
+    let LabelText { letters, top } = LabelText::details(width, height, scale);
     let inset = px(width * peligames_scene::LABEL_INSET);
     let mut font = window.text_style().font();
     font.weight = FontWeight::BOLD;
@@ -96,9 +92,9 @@ impl Shell {
                 .absolute()
                 .inset_0(),
             )
-            .when(generic, |d| {
+            .when(generic && !(active && self.scene.has_label()), |d| {
                 let inset = width * peligames_scene::LABEL_INSET;
-                let (letters, top) = label_metrics(width, height, self.preferences.scale);
+                let LabelText { letters, top } = LabelText::details(width, height, self.preferences.scale);
                 let (dx, dy) = pose.project_offset(0., top - height / 2.);
                 d.child(
                     div()

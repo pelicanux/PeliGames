@@ -117,6 +117,8 @@ changing the rule.
 `WindowTextSystem::glyph_mask` rasterizes one character, with font fallback, and
 returns its coverage and its offset from the pen position. Effects that compose
 their own images can use the fonts of the application without another rasterizer.
+`WindowTextSystem::line_mask` does the same with a whole line, larger than its layout if
+asked, and `WindowTextSystem::new` is public so that it can be used away from a window.
 
 ## Image updates without a new frame layout
 

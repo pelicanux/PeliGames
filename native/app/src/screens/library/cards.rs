@@ -1,5 +1,6 @@
 use super::artwork::{artwork, artwork_styled, available, generic_cover, generic_source};
 use super::*;
+use crate::cover_label::LabelText;
 use crate::widgets::{cover_frame::CoverFrame, icons::icon_colored, neon, typography};
 use std::path::Path;
 
@@ -233,18 +234,19 @@ impl Shell {
                 .absolute()
                 .inset_0(),
             )
-            .when(!has_art && !list, |d| {
+            .when(!has_art && !list && !(has_3d && self.scene.has_label()), |d| {
+                let text = LabelText::library(scale);
                 let (dx, dy) = pose.project_offset(0., -half_h + 25. * scale);
                 let inset = width * peligames_scene::LABEL_INSET;
                 d.child(
                     div()
                         .absolute()
-                        .top(px(16. * scale + dy))
+                        .top(px(text.top + dy))
                         .left(px(inset + dx))
                         .right(px(inset - dx))
                         .truncate()
                         .text_color(white())
-                        .text_size(px(13. * scale))
+                        .text_size(px(text.letters))
                         .font_weight(FontWeight::BOLD)
                         .child(game.info.name.clone()),
                 )

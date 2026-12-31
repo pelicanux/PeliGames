@@ -1,4 +1,5 @@
 mod addon_nav;
+mod cover_label;
 mod i18n;
 mod memory;
 mod navigation;
