@@ -21,11 +21,12 @@ pub mod moving;
 pub mod session;
 pub mod settings;
 pub mod sharing;
+pub mod temporary;
 
 use self::{
     call::CallState, cards::CardsState, channels::ChannelsState, chat::ChatState, crt::*, direct::DirectState, friends::FriendsState,
     gallery::GalleryState, media::MediaState, session::SessionState, settings::SettingsState,
-    sharing::SharingState,
+    sharing::SharingState, temporary::TemporaryState,
 };
 use crate::{
     i18n::Translations,
@@ -46,6 +47,7 @@ pub struct CommunityState {
     pub settings: SettingsState,
     pub media: MediaState,
     pub friends: FriendsState,
+    pub temporary: TemporaryState,
     pub direct: DirectState,
     pub gallery: GalleryState,
     pub cards: CardsState,
@@ -66,6 +68,7 @@ impl CommunityState {
             settings: SettingsState::new(),
             media: MediaState::new(),
             friends: FriendsState::default(),
+            temporary: TemporaryState::default(),
             direct: DirectState::default(),
             gallery: GalleryState::default(),
             cards: CardsState::default(),
@@ -135,6 +138,7 @@ impl CommunityState {
         let initial = self.session.sync_since.is_none();
         let me = sync.me.clone();
         self.friends.apply(sync.friends);
+        self.temporary.apply(sync.temporary);
         self.session.apply_sync_metadata(
             &sync.me,
             sync.next_batch,
@@ -167,6 +171,7 @@ impl CommunityState {
         self.settings.reset();
         self.media.reset(retired_images);
         self.friends = FriendsState::default();
+        self.temporary = TemporaryState::default();
         self.direct = DirectState::default();
         self.gallery = GalleryState::default();
         self.cards = CardsState::default();
@@ -181,6 +186,7 @@ impl CommunityState {
     pub fn close_active_popover_on_escape(&mut self) -> bool {
         self.channels.delete_channel_confirm.take().is_some()
             || self.channels.create_channel_kind.take().is_some()
+            || std::mem::take(&mut self.channels.naming_temporary)
             || self.chat.pending_action.take().is_some()
             || self.channels.channel_menu.take().is_some()
             || self.chat.message_menu.take().is_some()

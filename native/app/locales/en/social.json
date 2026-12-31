@@ -148,5 +148,15 @@
   "after_channel-2": "Level 2",
   "badge_channel-2": "Channel member, level 2",
   "after_channel-3": "Level 3",
-  "badge_channel-3": "Channel member, level 3"
+  "badge_channel-3": "Channel member, level 3",
+  "rooms": "Voice rooms open now",
+  "new_room": "Create voice room",
+  "room_name": "Room name",
+  "open_room": "Create and join",
+  "room_note": "Everyone in the community can join. The room disappears when the last person leaves.",
+  "enter_room": "Join",
+  "leave_room": "Leave",
+  "close_room": "Close the room for everyone",
+  "room_closed": "The voice room was closed.",
+  "temporary_rooms": "# TEMPORARY ROOMS"
 }

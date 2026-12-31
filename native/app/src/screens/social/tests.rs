@@ -17,6 +17,7 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 mod bring;
 mod chat;
+mod rooms;
 
 const PANEL: &str = "social-panel";
 

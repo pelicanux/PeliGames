@@ -36,6 +36,7 @@ impl Shell {
                 self.community.gallery.forget_wish();
                 self.renew_card(cx);
                 self.meet_community(cx);
+                self.read_temporary_rooms(true, cx);
                 self.bring_social(cx);
             }
             Event::Load => self.bring_social(cx),
@@ -71,6 +72,10 @@ impl Shell {
                 };
                 self.change_talk(user, change, arrived, cx);
             }
+            Event::OpenRoom(name) => self.open_temporary_room(&name, cx),
+            Event::EnterRoom(room) => self.enter_temporary_room(room, cx),
+            Event::LeaveRoom => self.leave_matrix_voice(None, cx),
+            Event::CloseRoom(room) => self.close_temporary_room(&room, cx),
             Event::Folder(path) => {
                 if let Err(error) = self.services.open_game_folder(&path.to_string_lossy()) {
                     self.push_notice("error", None, error, None, cx);

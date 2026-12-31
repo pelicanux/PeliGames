@@ -19,6 +19,7 @@ pub use channels::{
     fetch_community_rooms, join_room, joined_members, moderate_user,
     room_state_summary,
 };
+pub(in crate::matrix) use channels::{create_room, leave_room, room_blueprint};
 pub use documents::{send_document, Document};
 pub use media::{fetch_media, upload_file_message};
 pub use member_card::{
@@ -38,6 +39,7 @@ pub use models::{
     RoomSyncDelta, SyncError, SyncResult, TimelineItem, PREMIUM_ROOM, ROOM, ChannelKind, GALLERY_ROOM_TYPE, VOICE_ROOM_TYPE,
     VOICE_ROOM_TYPES, MorePicture, POST_PICTURES,
 };
+pub(in crate::matrix) use models::parse_call_member_event;
 pub use posts::{fetch_file, send_post, Attachment, Picture, Transfer, POST_LETTERS};
 pub use profile::{
     fetch_profile_name, set_game_activity, set_profile_avatar, set_profile_name, set_user_blocked,

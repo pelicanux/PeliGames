@@ -101,6 +101,8 @@ impl Shell {
             t_stage("connecting")
         };
 
+        let is_temporary =
+            self.community.channels.current_room().is_some_and(|room| room.temporary);
         let header = div()
             .px(px(14.0))
             .py(px(10.0))
@@ -137,9 +139,11 @@ impl Shell {
                             .child(subtitle),
                     ),
             )
-            .child(
+            // A temporary room is only for voice.
+            .children((!is_temporary).then(|| {
                 div()
                     .id("matrix-stage-open-chat")
+                    .debug_selector(|| "matrix-stage-open-chat".into())
                     .cursor_pointer()
                     .px(px(12.0))
                     .py(px(5.0))
@@ -158,8 +162,8 @@ impl Shell {
                         t_stage("minimize_and_open_chat")
                     } else {
                         t_stage("open_chat")
-                    }),
-            );
+                    })
+            }));
 
         let focused_name = if focused.as_deref() == Some("local") {
             t_stage("your_screen")

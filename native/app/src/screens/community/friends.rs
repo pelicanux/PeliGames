@@ -100,12 +100,16 @@ impl Shell {
         self.voice_channel(room).map(|name| (room.clone(), name))
     }
 
-    /// Only a channel that the community lists: an invitation cannot lead to another place.
+    /// Only a channel that the community lists or an open temporary room: an invitation cannot
+    /// lead to another place.
     fn voice_channel(&self, room: &str) -> Option<String> {
         let list = &self.community.channels.room_list;
-        list.iter()
-            .find(|info| info.room_id == room && info.is_voice())
+        let channel = list.iter().find(|info| info.room_id == room && info.is_voice());
+        let temporary =
+            || self.community.temporary.book.open().find(|open| open.id == room);
+        channel
             .map(|info| info.name.clone())
+            .or_else(|| temporary().map(|open| open.name.clone()))
     }
 
     pub fn change_friendship(
@@ -318,6 +322,10 @@ impl Shell {
     /// Enters the call of a friendship, or the channel that a friend invited to.
     pub fn enter_friend_call(&mut self, room: String, cx: &mut Context<Self>) {
         self.community.friends.book.answered_call(&room);
-        self.join_matrix_voice(room, cx);
+        if self.community.temporary.book.get(&room).is_some() {
+            self.enter_temporary_room(room, cx);
+        } else {
+            self.join_matrix_voice(room, cx);
+        }
     }
 }

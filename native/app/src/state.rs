@@ -474,6 +474,7 @@ impl Shell {
         if route == Route::Community {
             self.community.trigger_power_on();
             self.ensure_matrix_active(cx);
+            self.read_temporary_rooms(true, cx);
         }
         self.message = None;
         cx.notify();

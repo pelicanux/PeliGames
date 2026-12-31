@@ -161,6 +161,7 @@ impl Shell {
             .is_some_and(|r| r.info.joined);
         let expected_call_id = call_id.clone();
         let join_room_id = room_id.clone();
+        let failed_room_id = room_id.clone();
         self.community.call.call_join_task = Some(cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
@@ -193,6 +194,7 @@ impl Shell {
                     }
                     Err(e) => {
                         s.community.call.voice_phase = VoicePhase::Idle;
+                        s.leave_temporary_room(&failed_room_id, cx);
                         s.community.call.voice_room = None;
                         s.community.call.voice_call_id = None;
                         s.community.call.voice_error = Some(e.clone());
@@ -369,7 +371,9 @@ impl Shell {
     fn finish_matrix_call_cleanup(&mut self, error: Option<String>, cx: &mut Context<Self>) {
         self.community.call.call_poll_task = None;
         self.community.call.voice_phase = VoicePhase::Idle;
-        self.community.call.voice_room = None;
+        if let Some(room) = self.community.call.voice_room.take() {
+            self.leave_temporary_room(&room, cx);
+        }
         self.community.call.voice_call_id = None;
         self.community.call.voice_started_at = None;
         self.community.call.speaking.clear();

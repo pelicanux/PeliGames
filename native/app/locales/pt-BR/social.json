@@ -148,5 +148,15 @@
   "after_channel-2": "Nível 2",
   "badge_channel-2": "Membro do canal, nível 2",
   "after_channel-3": "Nível 3",
-  "badge_channel-3": "Membro do canal, nível 3"
+  "badge_channel-3": "Membro do canal, nível 3",
+  "rooms": "Salas de voz abertas agora",
+  "new_room": "Criar sala de voz",
+  "room_name": "Nome da sala",
+  "open_room": "Criar e entrar",
+  "room_note": "Todos da comunidade podem entrar. A sala some quando a última pessoa sair.",
+  "enter_room": "Entrar",
+  "leave_room": "Sair",
+  "close_room": "Fechar a sala para todos",
+  "room_closed": "A sala de voz foi fechada.",
+  "temporary_rooms": "# SALAS TEMPORÁRIAS"
 }

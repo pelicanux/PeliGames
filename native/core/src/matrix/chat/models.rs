@@ -190,6 +190,7 @@ pub struct RoomSyncDelta {
 #[derive(Clone, Debug)]
 pub struct SyncResult {
     pub friends: crate::matrix::friends::FriendNews,
+    pub temporary: crate::matrix::temporary::TemporaryNews,
     pub next_batch: String,
     pub filter_id: Option<String>,
     pub me: String,
@@ -605,7 +606,7 @@ pub(super) fn is_call_member_event(kind: &str) -> bool {
     )
 }
 
-pub(super) fn parse_call_member_event(
+pub(in crate::matrix) fn parse_call_member_event(
     event: &Value,
     now: i64,
 ) -> Option<(String, Vec<CallMemberEntry>)> {

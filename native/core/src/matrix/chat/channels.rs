@@ -1,7 +1,7 @@
 //! Matrix channels & room management: state summary, join, kick/ban moderation,
 //! joined members, channel create/delete, and space room list.
 use super::models::*;
-use crate::connections::matrix_account::{checked, client, get, session, API};
+use crate::connections::matrix_account::{checked, client, get, session, Session, API};
 use reqwest::StatusCode;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -328,10 +328,13 @@ mod hierarchy_tests {
     }
 }
 
-pub async fn create_channel(name: &str, kind: ChannelKind) -> Result<String, String> {
+/// The body that creates a room of the community, ruled by who rules the community.
+pub(in crate::matrix) async fn room_blueprint(
+    name: &str,
+    kind: ChannelKind,
+    data: &Session,
+) -> Result<Value, String> {
     let name = channel_name(name)?;
-    let data = session().await?;
-    let http = client()?;
     let room_state = get(
         &format!("/_matrix/client/v3/rooms/{}/state", room_path(ROOM)?),
         &data.access_token,
@@ -347,11 +350,15 @@ pub async fn create_channel(name: &str, kind: ChannelKind) -> Result<String, Str
     let room_version = create_ev
         .and_then(|e| e["content"]["room_version"].as_str())
         .unwrap_or("11");
-    let body = channel_body(&name, kind, &community_users, &data.user_id, room_version);
+    Ok(channel_body(&name, kind, &community_users, &data.user_id, room_version))
+}
+
+pub(in crate::matrix) async fn create_room(body: &Value, data: &Session) -> Result<String, String> {
     let response = checked(
-        http.post(format!("{API}/_matrix/client/v3/createRoom"))
+        client()?
+            .post(format!("{API}/_matrix/client/v3/createRoom"))
             .bearer_auth(&data.access_token)
-            .json(&body)
+            .json(body)
             .send()
             .await
             .map_err(|_| "Não foi possível conectar ao Matrix.".to_string())?,
@@ -362,10 +369,39 @@ pub async fn create_channel(name: &str, kind: ChannelKind) -> Result<String, Str
     if !(200..300).contains(&status) {
         return Err(channel_creation_error(status, &val));
     }
-    let new_room = val["room_id"]
+    Ok(val["room_id"]
         .as_str()
         .ok_or("Canal criado sem identificador.")?
-        .to_string();
+        .to_string())
+}
+
+/// Leaves a room that this account does not come back to.
+pub(in crate::matrix) async fn leave_room(room: &str) -> Result<(), String> {
+    let data = session().await?;
+    let path = room_path(room)?;
+    let post = |action: &str| {
+        let url = format!("{API}/_matrix/client/v3/rooms/{path}/{action}");
+        let token = data.access_token.clone();
+        async move {
+            let request = client()?.post(url).bearer_auth(token).json(&json!({}));
+            let sent = request.send().await;
+            checked(sent.map_err(|_| "Não foi possível conectar ao Matrix.".to_string())?).await
+        }
+    };
+    let status = post("leave").await?.status();
+    if !status.is_success() {
+        return Err(format!("O Matrix recusou sair da sala (HTTP {}).", status.as_u16()));
+    }
+    // The empty room would only take space in the account.
+    let _ = post("forget").await;
+    Ok(())
+}
+
+pub async fn create_channel(name: &str, kind: ChannelKind) -> Result<String, String> {
+    let data = session().await?;
+    let body = room_blueprint(name, kind, &data).await?;
+    let new_room = create_room(&body, &data).await?;
+    let http = client()?;
     let child_url = format!(
         "{API}/_matrix/client/v3/rooms/{}/state/m.space.child/{}",
         room_path(ROOM)?,

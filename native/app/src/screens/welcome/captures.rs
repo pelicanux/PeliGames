@@ -333,6 +333,7 @@ fn conversation() -> SyncResult {
             room("!voz:example.org", "Voz geral", "", true),
         ],
         friends: Default::default(),
+        temporary: Default::default(),
         invited_rooms: vec![],
         left_rooms: vec![],
     }

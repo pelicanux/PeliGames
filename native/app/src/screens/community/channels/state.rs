@@ -9,7 +9,7 @@ use gpui::*;
 use peligames_desktop::{
     matrix::{
         CallMemberEntry, ChannelChange, ChannelKind, ChannelSettings, ChatMessage, PREMIUM_ROOM,
-        ROOM, RoomInfo, RoomSyncDelta, TimelineItem,
+        ROOM, RoomInfo, RoomSyncDelta, TimelineItem, is_temporary,
     },
     preferences::Preferences,
 };
@@ -35,6 +35,8 @@ pub struct CommunityRoom {
     pub call_members: Vec<CallMemberEntry>,
     pub members: BTreeSet<String>,
     pub space_children: HashMap<String, Option<String>>,
+    /// It ends when everybody leaves, and is in no list of channels.
+    pub temporary: bool,
     pub reactions_by_event: HashMap<String, (String, String, String)>, // reaction_event_id -> (target, key, sender)
 }
 
@@ -188,6 +190,8 @@ pub struct ChannelsState {
     pub refreshing_rooms: bool,
     pub busy: bool,
     pub create_channel_kind: Option<ChannelKind>,
+    /// The name of a temporary voice room is being written in the same field.
+    pub naming_temporary: bool,
     pub create_channel_input: Entity<TextInput>,
     pub delete_channel_confirm: Option<String>,
     pub channel_menu: Option<ChannelMenuState>,
@@ -227,6 +231,7 @@ impl ChannelsState {
             refreshing_rooms: false,
             busy: false,
             create_channel_kind: None,
+            naming_temporary: false,
             create_channel_input,
             delete_channel_confirm: None,
             channel_menu: None,
@@ -247,10 +252,10 @@ impl ChannelsState {
         self.rooms.get(&self.selected_room)
     }
 
-    /// The room of a friendship is selected, which is in no list of the community.
-    fn with_friend(&self) -> bool {
+    /// The selected room is in no list of the community: a friendship or a temporary one.
+    fn outside_the_lists(&self) -> bool {
         self.current_room()
-            .is_some_and(CommunityRoom::is_friendship)
+            .is_some_and(|room| room.is_friendship() || room.temporary)
     }
 
     pub fn select_room(&mut self, room_id: &str) {
@@ -312,6 +317,9 @@ impl ChannelsState {
             }
             if let Some(room_type) = delta.room_type {
                 entry.info.room_type = room_type;
+            }
+            if delta.create_event.as_ref().is_some_and(is_temporary) {
+                entry.temporary = true;
             }
             if delta.encrypted {
                 entry.info.encrypted = true;
@@ -439,7 +447,7 @@ impl ChannelsState {
                 .collect();
             self.room_list = list;
             if !self.room_list.is_empty()
-                && !self.with_friend()
+                && !self.outside_the_lists()
                 && !self
                     .room_list
                     .iter()
@@ -477,6 +485,7 @@ impl ChannelsState {
                 if r.info.room_id.is_empty()
                     || r.info.is_space()
                     || r.is_friendship()
+                    || r.temporary
                     || r.info.name.is_empty()
                 {
                     return false;
@@ -519,7 +528,7 @@ impl ChannelsState {
         });
         self.room_list = list;
         if !self.room_list.is_empty()
-            && !self.with_friend()
+            && !self.outside_the_lists()
             && !self
                 .room_list
                 .iter()
@@ -549,6 +558,7 @@ impl ChannelsState {
         self.refreshing_rooms = false;
         self.busy = false;
         self.create_channel_kind = None;
+        self.naming_temporary = false;
         self.delete_channel_confirm = None;
         self.channel_menu = None;
         self.channel_settings_modal = None;
@@ -899,6 +909,11 @@ impl Shell {
     }
 
     pub fn delete_matrix_channel(&mut self, room_id: String, cx: &mut Context<Self>) {
+        if self.community.temporary.book.get(&room_id).is_some() {
+            self.community.channels.delete_channel_confirm = None;
+            self.close_temporary_room(&room_id, cx);
+            return;
+        }
         if self.community.channels.busy {
             return;
         }

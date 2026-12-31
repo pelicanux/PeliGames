@@ -227,6 +227,7 @@ impl Shell {
                                 let mentions = s.community.apply_sync_result(sync);
                                 s.clear_stale_own_call_memberships(cx);
                                 s.settle_friends(cx);
+                                s.settle_temporary_rooms(cx);
                                 s.settle_gallery();
                                 for (room, message) in
                                     std::mem::take(&mut s.community.channels.friend_messages)

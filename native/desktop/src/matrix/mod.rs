@@ -6,6 +6,7 @@ mod friends;
 pub mod attachment;
 pub mod gallery;
 mod pasted;
+mod temporary;
 mod videos;
 
 use crate::{DesktopServices, proton::runtime};
@@ -44,6 +45,9 @@ pub use peligames_core::matrix::{
     shortcuts::{
         ShortcutEvent, ShortcutPreferences, configure_voice_shortcuts, stop_shortcuts,
         validate as validate_shortcut,
+    },
+    temporary::{
+        Found, Notice, Opening, TemporaryBook, TemporaryNews, TemporaryRoom, is_temporary,
     },
     voice::{NoiseMode, VoiceMeter, run_mic_test},
 };

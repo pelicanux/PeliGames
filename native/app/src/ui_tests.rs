@@ -3151,6 +3151,7 @@ fn matrix_authenticated_channels_chat_reactions_and_modals_ui(cx: &mut TestAppCo
                 },
             ],
             friends: Default::default(),
+            temporary: Default::default(),
             invited_rooms: vec![],
             left_rooms: vec![],
         };
@@ -3201,6 +3202,7 @@ fn matrix_authenticated_channels_chat_reactions_and_modals_ui(cx: &mut TestAppCo
                 mention_alerts: vec![],
             }],
             friends: Default::default(),
+            temporary: Default::default(),
             invited_rooms: vec![],
             left_rooms: vec![],
         };
@@ -3499,6 +3501,7 @@ fn matrix_voice_call_stage_video_fullscreen_indicator_and_dock_ui(cx: &mut TestA
                 mention_alerts: vec![],
             }],
             friends: Default::default(),
+            temporary: Default::default(),
             invited_rooms: vec![],
             left_rooms: vec![],
         });
@@ -3720,6 +3723,7 @@ fn matrix_domain_lifecycle_room_switch_unread_logout_and_shutdown_ui(cx: &mut Te
                 },
             ],
             friends: Default::default(),
+            temporary: Default::default(),
             invited_rooms: vec![],
             left_rooms: vec![],
         });
@@ -3860,6 +3864,7 @@ fn matrix_voice_switch_and_popover_toggle_ui(cx: &mut TestAppContext) {
                 },
             ],
             friends: Default::default(),
+            temporary: Default::default(),
             invited_rooms: vec![],
             left_rooms: vec![],
         });

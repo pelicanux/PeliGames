@@ -17,6 +17,7 @@ mod menu;
 mod parts;
 mod people;
 mod post;
+mod rooms;
 mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
@@ -93,6 +94,12 @@ pub(crate) enum Event {
     Friend(String, FriendChange),
     /// Something in the conversation with someone.
     Talk(String, TalkChange),
+    /// Opens a voice room with this name, until everybody leaves it.
+    OpenRoom(String),
+    EnterRoom(String),
+    /// Leaves the call.
+    LeaveRoom,
+    CloseRoom(String),
     /// Shows a folder in the file manager.
     Folder(PathBuf),
     /// Goes to the profile, where it is changed.
@@ -149,6 +156,9 @@ pub(crate) struct Social {
     game: Entity<TextInput>,
     /// Who is looked for in the lists of people, or the address of a new friend.
     person: Entity<TextInput>,
+    /// The name of a new voice room, and whether it is being written.
+    room: Entity<TextInput>,
+    naming_room: bool,
     /// The address of the person was just copied.
     copied: Copied,
     games: ScrollbarState,
@@ -175,8 +185,9 @@ impl Social {
             field
         };
         let (comment, edit, text) = (field(), field(), field());
-        let (game, person) = (field(), field());
+        let (game, person, room) = (field(), field(), field());
         let chat = Chat::new(field(), cx);
+        room.update(cx, |field, _| field.set_max_len(Some(80)));
         text.update(cx, |field, _| {
             field.set_max_len(Some(POST_LETTERS));
             (field.rows, field.most_rows) = (3, 10);
@@ -208,6 +219,8 @@ impl Social {
             emojis: tray::emojis(cx),
             game,
             person,
+            room,
+            naming_room: false,
             copied: Copied::default(),
             games: ScrollbarState::new(),
             picking: None,
@@ -375,8 +388,9 @@ impl Render for Social {
             placeholders.map(|(field, key, letters)| (field.clone(), look.shared(s, key), letters));
         let game = (self.game.clone(), look.text(s, "search_game"), 13.);
         let person = (self.person.clone(), look.text(s, "find_person"), 13.);
+        let room = (self.room.clone(), look.text(s, "room_name"), 13.);
         let chat = (self.chat.field.clone(), look.text(s, "write_message"), 13.5);
-        let placeholders = placeholders.into_iter().chain([game, person, chat]);
+        let placeholders = placeholders.into_iter().chain([game, person, room, chat]);
         self.emojis.update(cx, |emojis, _| emojis.scale = look.scale);
         for (field, placeholder, letters) in placeholders {
             look.settle(&field, placeholder, letters, cx);

@@ -9,6 +9,7 @@ pub mod rtc;
 pub mod screen;
 pub mod screen_audio;
 pub mod shortcuts;
+pub mod temporary;
 pub mod voice;
 
 /// Installs the process-wide Rustls crypto provider needed by LiveKit and Matrix HTTPS clients.

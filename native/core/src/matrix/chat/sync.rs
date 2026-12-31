@@ -1,6 +1,6 @@
 //! Matrix `/sync` long-polling and response normalization.
 use super::models::*;
-use crate::matrix::friends::FriendNews;
+use crate::matrix::{friends::FriendNews, temporary::TemporaryNews};
 use crate::connections::matrix_account::{checked, client, forget, session, Session, API};
 use reqwest::StatusCode;
 use serde_json::{json, Value};
@@ -173,6 +173,7 @@ pub fn normalize_sync(value: &Value, me: &str, filter_id: Option<String>) -> Syn
 
     SyncResult {
         friends: FriendNews::read(value, me),
+        temporary: TemporaryNews::read(value),
         next_batch,
         filter_id,
         me: me.to_string(),

@@ -4,8 +4,8 @@ use crate::state::Shell;
 use peligames_desktop::{
     connections::Service,
     matrix::{
-        CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Membership,
-        ROOM, RoomInfo, RoomNews, Signal,
+        CallMemberEntry, ChatMessage, FRIENDSHIP_ROOM_TYPE, FriendNews, MatrixPresence, Found,
+        Membership, Notice, Opening, ROOM, RoomInfo, RoomNews, Signal, TemporaryNews,
         chat::{
             CardStyle, Cartridge, GALLERY_ROOM_TYPE, MediaKind, MemberCard, MemberKind,
             MorePicture, now_ms,
@@ -178,12 +178,28 @@ pub fn gather(shell: &mut Shell) {
 /// `name` is in the call of the friendship.
 pub fn call_from(shell: &mut Shell, name: &str) {
     let room = shell.community.channels.rooms.get_mut(&friendship(name)).unwrap();
-    room.call_members = vec![CallMemberEntry {
+    room.call_members = vec![call_entry(name)];
+}
+
+pub fn call_entry(name: &str) -> CallMemberEntry {
+    CallMemberEntry {
         state_key: user(name),
         user_id: user(name),
         device_id: "PC".into(),
         expires_at_ms: now_ms() + 600_000,
-    }];
+    }
+}
+
+/// `name` opened a temporary voice room, called `called`, and is in it. Returns the room.
+pub fn voice_room(shell: &mut Shell, name: &str, called: &str) -> String {
+    let id = format!("!sala-{name}:example.org");
+    let notice = Notice { place: ROOM.into(), event: format!("$sala-{name}") };
+    let opening = Opening { room: id.clone(), owner: user(name), notice };
+    let temporary = &mut shell.community.temporary;
+    temporary.apply(TemporaryNews { opened: vec![opening], withdrawn: vec![] });
+    let found = Found { name: called.into(), owner: user(name), people: vec![user(name)] };
+    temporary.book.inspected(&id, Some(found), now_ms());
+    id
 }
 
 /// The benefit that opens what is of the members.

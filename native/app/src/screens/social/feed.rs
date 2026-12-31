@@ -69,7 +69,8 @@ impl Social {
             .flex_col()
             .gap(look.px(GAP))
             .child(self.invitation(s, look, cx))
-            .child(self.around(s, look, needs, cx));
+            .child(self.around(s, look, needs, cx))
+            .children(self.rooms(s, look, needs, cx));
         if posts.is_empty() {
             return list.child(self.message(s, "no_posts", None, look, cx));
         }
