@@ -547,6 +547,18 @@ fn run_cancellable(
     }
 }
 
+/// The PowerShell of Wine does nothing and always succeeds. Installers made by electron-builder
+/// ask it whether the program is open, so the answer is always yes and they never go on. Without
+/// it they ask `tasklist`, which works. Only the installer goes without it.
+fn without_fake_powershell(command: &mut Command) {
+    const OFF: &str = "powershell.exe=d";
+    let overrides = match std::env::var("WINEDLLOVERRIDES") {
+        Ok(current) if !current.trim().is_empty() => format!("{current};{OFF}"),
+        _ => OFF.into(),
+    };
+    command.env("WINEDLLOVERRIDES", overrides);
+}
+
 fn build_install_command(
     paths: &ExecutionPaths,
     proton: &Path,
@@ -772,6 +784,10 @@ where
     } else {
         let mut command =
             build_install_command(paths, proton, executable, &prefix, &logs, name, cancel)?;
+        // The stores of the recipes are known to install as they are.
+        if launcher.is_none() {
+            without_fake_powershell(&mut command);
+        }
         prefix_preparation::log_to(&mut command, &log_path, name, proton, &prefix, executable)?;
         opens();
         run_cancellable(command, &prefix, executable, cancel)
@@ -1092,6 +1108,14 @@ printf 'installed\n'
         assert!(err.contains("cancelada"));
         assert!(!dest.exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_installer_does_not_see_the_powershell_that_always_succeeds() {
+        let mut command = Command::new("umu-run");
+        without_fake_powershell(&mut command);
+        let value = command.get_envs().find(|(key, _)| *key == "WINEDLLOVERRIDES").and_then(|(_, value)| value);
+        assert!(value.unwrap().to_str().unwrap().split(';').any(|item| item == "powershell.exe=d"));
     }
 
     #[test]
