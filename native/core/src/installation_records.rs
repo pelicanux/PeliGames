@@ -81,7 +81,7 @@ pub struct InstallationRecord<A: Default, P, K: Default> {
     /// Battle.net…) that installs a game adds a shortcut; new ones are offered.
     #[serde(default)]
     pub known_shortcuts: Option<Vec<String>>,
-    /// Executables of games a launcher installed (added or declined): separate
+    /// Games a launcher installed (added or declined), by their executable or shortcut: separate
     /// games, never alternatives to another executable of the installation.
     #[serde(default)]
     pub launcher_games: Vec<String>,
@@ -92,6 +92,18 @@ pub struct InstallationRecord<A: Default, P, K: Default> {
     /// How profiles of this launcher's games are made.
     #[serde(default)]
     pub profile_kind: K,
+    /// Whether the next game added from this launcher gets a profile of its own.
+    #[serde(default)]
+    pub separate_games: bool,
+}
+
+impl<A: Default, P, K: Default> InstallationRecord<A, P, K> {
+    /// The game with this shortcut does not enter the library by itself again.
+    pub fn remember_launcher_game(&mut self, shortcut: &str) {
+        if !self.launcher_games.iter().any(|known| known == shortcut) {
+            self.launcher_games.push(shortcut.into());
+        }
+    }
 }
 
 impl<A: Metadata + Default, P: Metadata, K: Metadata + Default> RecordInfo
@@ -305,6 +317,7 @@ fn add_in<A: Metadata + Default, P: Metadata, K: Metadata + Default>(
         launcher_games: vec![],
         install_shortcuts: None,
         profile_kind: Default::default(),
+        separate_games: false,
     });
     record.entries.push(entry.clone());
     record.overrides.push(EntryOverride {
@@ -574,6 +587,7 @@ pub fn register_copy_at<A: Metadata + Default, P: Metadata, K: Metadata + Defaul
             launcher_games: vec![],
             install_shortcuts: Some(vec![]),
             profile_kind: K::default(),
+            separate_games: false,
         };
         initialize_copy_shortcuts(&mut record);
         crate::installation_registry::store(index, &record)?;

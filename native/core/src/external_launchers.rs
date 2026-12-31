@@ -22,7 +22,7 @@ mod running;
 #[cfg(any(test, feature = "test-profile"))]
 pub mod lutris_fixture;
 pub use openbattlenet::{BATTLE_NET, openbattlenet};
-pub use running::check_launcher_closed;
+pub use running::{check_launcher_closed, needs_environment};
 pub(crate) use epic::epic_native_root_for;
 pub use epic::{
     EpicRoot, epic, epic_command, epic_installations, epic_launch_uri, epic_parts, epic_roots,

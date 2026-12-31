@@ -82,6 +82,12 @@ impl Shell {
                 match result {
                     Ok(snapshot) => {
                         s.set_library_games(snapshot.games);
+                        if !snapshot.added.is_empty() {
+                            let key = if snapshot.added.len() == 1 { "game_arrived" } else { "games_arrived" };
+                            let text = s.i18n.section("native-chrome", key);
+                            let text = text.replace("{games}", &snapshot.added.join(", "));
+                            s.push_notice("info", Some("PeliGames"), text, None, cx);
+                        }
                         s.refresh_cover_mods(cx);
                         if !snapshot.warnings.is_empty() {
                             s.message = Some(snapshot.warnings.join("\n"));

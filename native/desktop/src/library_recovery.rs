@@ -128,6 +128,9 @@ fn relocated(
         ] {
             t(s);
         }
+        if let Some(shortcut) = &mut e.shortcut {
+            t(shortcut);
+        }
         for arg in &mut e.launch_arguments {
             if Path::new(arg).is_absolute() {
                 t(arg);

@@ -35,15 +35,17 @@ fn check_at(
     let chosen_proton = !target.native_linux
         && !super::keeps_runner(target.launcher)
         && saved.as_ref().is_some_and(|saved| saved.proton.is_some());
-    let mut advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
-    // Judged as the command will be: an old script is worth what its add-on is worth now.
-    addon_launch::migrate(&mut advanced, root);
+    let advanced = saved.map(|saved| saved.advanced).unwrap_or_default();
     // A sandboxed launcher never receives the add-ons, open or closed.
-    let integrated = !target.flatpak && addon_launch::takes_part(&advanced, root)?;
+    let needed = if target.flatpak {
+        has_local_adjustments(&advanced)
+    } else {
+        needs_environment(&advanced, root)?
+    };
     let monitored = advanced.mangohud_enabled != Some(false)
         && mangohud_config::global_enabled_at(mangohud)?;
     let config = mangohud.join("MangoHud.conf");
-    let adjusted = chosen_proton || integrated || has_local_adjustments(&advanced);
+    let adjusted = chosen_proton || needed;
     if (adjusted && open(proc, programs, None))
         || (monitored && open(proc, programs, Some(&config)))
     {
@@ -53,6 +55,14 @@ fn check_at(
         ));
     }
     Ok(())
+}
+
+/// Whether these adjustments only reach a game through the environment of its command.
+pub fn needs_environment(settings: &AdvancedSettings, root: &Path) -> Result<bool, String> {
+    // Judged as the command will be: an old script is worth what its add-on is worth now.
+    let mut settings = settings.clone();
+    addon_launch::migrate(&mut settings, root);
+    Ok(has_local_adjustments(&settings) || addon_launch::takes_part(&settings, root)?)
 }
 
 /// Steam and Epic games do not depend on the environment of this command.

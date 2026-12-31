@@ -265,7 +265,11 @@ pub fn moved_launcher_program(prefix: &Path, executable: &Path) -> Option<PathBu
     }
     let marker: LauncherMarker =
         serde_json::from_slice(&fs::read(prefix.join(LAUNCHER_MARKER)).ok()?).ok()?;
-    if Path::new(&marker.executable) != executable {
+    // Its games open the same program, maybe already registered from a later folder.
+    let own = Path::new(&marker.executable);
+    if own != executable
+        && (own.file_name() != executable.file_name() || !executable.starts_with(prefix))
+    {
         return None;
     }
     find_launcher_recipe(&marker.id).ok()?.executable.find(prefix)
@@ -681,6 +685,7 @@ where
         launcher_games: Vec::new(),
         install_shortcuts: None,
         profile_kind: K::default(),
+        separate_games: false,
     };
     installation_records::with_library_lock(index, || {
         if launcher.is_none() {

@@ -711,6 +711,7 @@ mod tests {
             launcher_games: vec![],
             install_shortcuts: Some(vec![]),
             profile_kind: ProfileKind::default(),
+            separate_games: false,
         };
         installation_registry::store(&index, &record).unwrap();
         let mut roots = std::collections::BTreeSet::new();

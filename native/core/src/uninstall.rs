@@ -226,7 +226,9 @@ fn record_of<A: Metadata + Default, K: Metadata + Default>(
     Ok(None)
 }
 
-fn remove_shortcut_from_library_at<A: Metadata + Default, K: Metadata + Default>(
+/// Takes the game that `shortcut_id` opens out of the library. It stays installed in the launcher
+/// and does not come back by itself.
+pub(crate) fn remove_shortcut_from_library_at<A: Metadata + Default, K: Metadata + Default>(
     index: &Path,
     path: &str,
     shortcut_id: &str,
@@ -254,6 +256,7 @@ fn remove_shortcut_from_library_at<A: Metadata + Default, K: Metadata + Default>
     record
         .overrides
         .retain(|item| !removed.contains(&item.source));
+    record.remember_launcher_game(shortcut_id);
     installation_registry::store(index, &record)
 }
 
@@ -294,6 +297,10 @@ pub fn remove_entry_at<A: Metadata + Default, K: Metadata + Default>(
                         .into(),
                 );
             }
+            let shortcut = record.entries.iter().find(|entry| entry.path == path);
+            if let Some(id) = shortcut.and_then(|entry| entry.shortcut.clone()) {
+                record.remember_launcher_game(&id);
+            }
             record.entries.retain(|entry| entry.path != path);
             record.overrides.retain(|item| item.source != path);
             if !path.starts_with("peligames:") {
@@ -330,7 +337,7 @@ pub fn uninstall_at<A: Metadata + Default, K: Metadata + Default>(
             if let Some(shortcut_id) = record
                 .entries
                 .iter()
-                .find(|entry| entry.path == path && entry.profile.is_some())
+                .find(|entry| entry.path == path)
                 .and_then(|entry| entry.shortcut.as_deref())
             {
                 let removed: BTreeSet<_> = record
@@ -610,6 +617,7 @@ mod tests {
             launcher_games: vec![],
             install_shortcuts: None,
             profile_kind: ProfileKind::default(),
+            separate_games: false,
         };
         installation_registry::store(&index, &record).unwrap();
         let mut roots = installation_records::destinations(&index).unwrap();
@@ -797,6 +805,7 @@ mod tests {
             launcher_games: vec![],
             install_shortcuts: None,
             profile_kind: ProfileKind::Overlay,
+            separate_games: false,
         };
         installation_registry::store(&index, &copy_record).unwrap();
         let mut roots = installation_records::destinations(&index).unwrap();

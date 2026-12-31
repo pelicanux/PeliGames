@@ -1,6 +1,8 @@
-//! Games the Windows Battle.net installed in a prefix, from the record its agent keeps: a
-//! shortcut exists only for those the person asked one for.
-use super::{Shortcut, child, installed_executable_score, read};
+//! Games the Windows Battle.net installed in a prefix, from the record its agent keeps.
+use super::{
+    Shortcut, installed_executable_score, read,
+    stores::{StoreGame, folder},
+};
 use crate::{battle_net, game_installation::is_helper_name};
 use std::{
     fs,
@@ -10,8 +12,7 @@ use std::{
 const RECORD: &str = "drive_c/ProgramData/Battle.net/Agent/product.db";
 const PROGRAM: &str = "drive_c/Program Files (x86)/Battle.net/Battle.net.exe";
 
-/// Leaves out the games that one of the `known` shortcuts opens.
-pub fn battle_net_games(prefix: &Path, known: &[Shortcut]) -> Vec<Shortcut> {
+pub(super) fn games(prefix: &Path) -> Vec<StoreGame> {
     let program = prefix.join(PROGRAM);
     if !program.is_file() {
         return Vec::new();
@@ -20,34 +21,33 @@ pub fn battle_net_games(prefix: &Path, known: &[Shortcut]) -> Vec<Shortcut> {
     let mut games = Vec::new();
     for install in installs(&read(&record, 16 * 1024 * 1024).unwrap_or_default()) {
         let Some(folder) = folder(prefix, &install.path) else { continue };
-        let code = battle_net::launch_code(&install.product);
-        let opens = |shortcut: &Shortcut| {
-            shortcut.icon.as_ref().is_some_and(|icon| icon.starts_with(&folder))
-                || code.is_some_and(|code| shortcut.arguments.iter().any(|argument| argument.contains(&format!("launch {code}"))))
-        };
-        if known.iter().any(opens) {
-            continue;
-        }
         let label = battle_net::title(&install.product).map(str::to_owned).unwrap_or_else(|| {
             folder.file_name().unwrap_or_default().to_string_lossy().into_owned()
         });
-        let arguments = match code {
-            Some(code) => vec![format!("--exec=launch {code}")],
+        let (arguments, mark) = match battle_net::launch_code(&install.product) {
+            Some(code) => (vec![format!("--exec=launch {code}")], format!("launch {code}")),
             // The page of the game, as its own launcher does: the person presses Play there.
-            None => vec![
-                format!("--game={}", install.uid),
-                format!("--gamepath={}", install.path),
-                format!("--productcode={}", install.product),
-            ],
+            None => (
+                vec![
+                    format!("--game={}", install.uid),
+                    format!("--gamepath={}", install.path),
+                    format!("--productcode={}", install.product),
+                ],
+                String::new(),
+            ),
         };
-        games.push(Shortcut {
-            // The record has no file for each game.
-            file: record.join(&install.product),
-            icon: main_program(&folder, &label),
-            label,
-            target: Some(program.clone()),
-            arguments,
-            url: None,
+        games.push(StoreGame {
+            shortcut: Shortcut {
+                // The record has no file for each game.
+                file: record.join(&install.product),
+                icon: main_program(&folder, &label),
+                label,
+                target: Some(program.clone()),
+                arguments,
+                url: None,
+            },
+            folder,
+            mark,
         });
     }
     games
@@ -67,27 +67,6 @@ fn main_program(folder: &Path, name: &str) -> Option<PathBuf> {
             let size = fs::metadata(path).map_or(0, |meta| meta.len());
             (installed_executable_score(path, name, 0, None), size)
         })
-}
-
-/// The folder that Windows calls `value`, on any of the drives of the prefix.
-fn folder(prefix: &Path, value: &str) -> Option<PathBuf> {
-    let value = value.replace('\\', "/");
-    let (drive, rest) = value.split_once(":/")?;
-    if drive.len() != 1 || !drive.as_bytes()[0].is_ascii_alphabetic() || rest.contains('\0') {
-        return None;
-    }
-    let mut path = match drive.to_ascii_lowercase().as_str() {
-        "c" => prefix.join("drive_c"),
-        drive => prefix.join(format!("dosdevices/{drive}:")),
-    };
-    let parts = || rest.split('/').filter(|part| !part.is_empty() && *part != ".");
-    // Never a whole drive.
-    parts().next()?;
-    for part in parts() {
-        path = child(&path, part)?;
-    }
-    let path = path.canonicalize().ok()?;
-    path.is_dir().then_some(path)
 }
 
 struct Install {
@@ -214,31 +193,38 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn finds_the_games_that_can_be_played_and_have_no_shortcut() {
+    fn finds_the_games_that_can_be_played() {
         let prefix = std::env::temp_dir().join(format!("peligames-bnet-{}", uuid::Uuid::new_v4()));
-        assert!(battle_net_games(&prefix, &[]).is_empty());
+        assert!(games(&prefix).is_empty());
         fixture(&prefix);
-        let shortcut = Shortcut {
+        let shortcut = |argument: &str| Shortcut {
             file: prefix.join("Hearthstone.lnk"),
             label: "Hearthstone".into(),
             target: Some(prefix.join(PROGRAM)),
-            arguments: vec!["--exec=launch WTCG".into()],
+            arguments: vec![argument.into()],
             url: None,
             icon: None,
         };
-        let games = battle_net_games(&prefix, &[shortcut]);
-        let labels: Vec<_> = games.iter().map(|game| game.label.as_str()).collect();
-        assert_eq!(labels, ["Diablo IV", "Warcraft II: Remastered"]);
-        assert_eq!(games[0].arguments, ["--exec=launch Fen"]);
-        assert!(games[0].icon.as_ref().unwrap().ends_with("Diablo IV/Diablo IV.exe"));
-        assert_eq!(games[1].arguments, ["--game=w2r", "--gamepath=D:\\Warcraft II", "--productcode=w2r"]);
-        assert_ne!(games[0].file, games[1].file);
+        let found = games(&prefix);
+        let labels: Vec<_> = found.iter().map(|game| game.shortcut.label.as_str()).collect();
+        assert_eq!(labels, ["Diablo IV", "Hearthstone", "Warcraft II: Remastered"]);
+        assert!(found[1].is_opened_by(&shortcut("--exec=launch WTCG")));
+        assert!(!found[1].is_opened_by(&shortcut("--exec=launch Fen")));
+        assert!(!found[2].is_opened_by(&shortcut("--exec=launch Fen")), "it has no code");
+        let (diablo, warcraft) = (&found[0].shortcut, &found[2].shortcut);
+        assert_eq!(diablo.arguments, ["--exec=launch Fen"]);
+        assert!(diablo.icon.as_ref().unwrap().ends_with("Diablo IV/Diablo IV.exe"));
+        assert_eq!(
+            warcraft.arguments,
+            ["--game=w2r", "--gamepath=D:\\Warcraft II", "--productcode=w2r"]
+        );
+        assert_ne!(diablo.file, warcraft.file);
 
         // A record cut in the middle keeps what was read.
         let record = fs::read(prefix.join(RECORD)).unwrap();
         for size in 0..record.len() {
             fs::write(prefix.join(RECORD), &record[..size]).unwrap();
-            assert!(battle_net_games(&prefix, &[]).len() <= 3);
+            assert!(games(&prefix).len() <= 3);
         }
         fs::remove_dir_all(prefix).unwrap();
     }

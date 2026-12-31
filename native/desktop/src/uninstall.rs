@@ -14,13 +14,16 @@ pub enum UninstallTarget {
         path: String,
         name: String,
         prefix: String,
+        /// A game that only its launcher can uninstall: here it just leaves the library.
+        library_only: bool,
     },
     Steam {
         app_id: String,
     },
 }
 
-fn find_prefix_in_records(root: &Path, path: &str) -> Result<Option<String>, String> {
+/// The prefix of the entry, and whether it belongs to the launcher that installed the game.
+fn prefix_in_records(root: &Path, path: &str) -> Result<Option<(String, bool)>, String> {
     let index = paths::layout::join(root, "installed-destinations.json");
     for directory in installation_records::destinations(&index)? {
         let Some(record) =
@@ -29,24 +32,31 @@ fn find_prefix_in_records(root: &Path, path: &str) -> Result<Option<String>, Str
             continue;
         };
         if let Some(entry) = record.entries.iter().find(|entry| entry.path == path) {
-            return Ok(Some(entry.prefix.clone()));
+            let shared = entry.shortcut.is_some() && entry.profile.is_none();
+            return Ok(Some((entry.prefix.clone(), shared)));
         }
         if directory == path {
-            return Ok(Some(record.prefix));
+            return Ok(Some((record.prefix, false)));
         }
     }
     Ok(None)
+}
+
+/// Whether only the launcher that installed the game can uninstall it.
+fn library_only(root: &Path, path: &str) -> bool {
+    prefix_in_records(root, path).ok().flatten().is_some_and(|(_, shared)| shared)
 }
 
 pub fn target_for_game(root: &Path, game: &LibraryGame) -> Result<UninstallTarget, String> {
     match game.info.launcher.as_str() {
         "PeliGames" => {
             let path = game.id().to_string();
-            let prefix = find_prefix_in_records(root, &path)?.unwrap_or_default();
+            let (prefix, library_only) = prefix_in_records(root, &path)?.unwrap_or_default();
             Ok(UninstallTarget::PeliGames {
                 path,
                 name: game.info.name.clone(),
                 prefix,
+                library_only,
             })
         }
         "Steam" => {
@@ -142,6 +152,10 @@ pub fn uninstall_peligames(
 impl DesktopServices {
     pub fn uninstall_target(&self, game: &LibraryGame) -> Result<UninstallTarget, String> {
         target_for_game(self.root(), game)
+    }
+
+    pub fn only_leaves_the_library(&self, path: &str) -> bool {
+        library_only(self.root(), path)
     }
 
     pub fn remove_peligames_library_entry(&self, path: &str) -> Result<Vec<LibraryGame>, String> {

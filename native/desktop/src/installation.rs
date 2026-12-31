@@ -38,13 +38,11 @@ pub(crate) fn index(root: &Path) -> PathBuf {
     paths::layout::join(root, "installed-destinations.json")
 }
 pub(crate) fn view(entry: Entry) -> LibraryGame {
-    let is_launcher = game_installation::is_launcher_prefix(
-        Path::new(&entry.prefix),
-        Some(&entry.executable),
-    ) || game_installation::is_launcher_prefix(
-        Path::new(&entry.directory),
-        Some(&entry.executable),
-    );
+    // The game of a launcher opens with the program of the launcher.
+    let is_launcher = entry.shortcut.is_none()
+        && [&entry.prefix, &entry.directory].into_iter().any(|folder| {
+            game_installation::is_launcher_prefix(Path::new(folder), Some(&entry.executable))
+        });
     LibraryGame {
         info: GameInfo {
             name: entry.name,

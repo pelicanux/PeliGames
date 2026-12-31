@@ -4,5 +4,7 @@
   "addon_controls_pending": "This add-on’s controls have not been migrated to the native interface yet. The package remains installed; no settings have been changed.",
   "details_home": "Home",
   "addon_reserved_copy": "Manage add-ons for this reserved installation through its copy.",
-  "addon_nr_missing": "The DLSSNR add-on is unavailable. Open the Add-on Hub to manage it."
+  "addon_nr_missing": "The DLSSNR add-on is unavailable. Open the Add-on Hub to manage it.",
+  "game_arrived": "{games} is in the library, ready for mods.",
+  "games_arrived": "Now in the library: {games}."
 }

@@ -41,10 +41,7 @@ impl DesktopServices {
         let paths = self.execution_paths(home);
         let result = (|| -> Result<Option<ExecutionStatus>, String> {
             match game.info.launcher.as_str() {
-                "PeliGames" => self
-                    .executions
-                    .start_peligames_program(&paths, game.id(), None, &[])
-                    .map(Some),
+                "PeliGames" => self.start_registered(home, &paths, game.id()),
                 "Steam" => {
                     let app_id = game
                         .info

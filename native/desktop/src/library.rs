@@ -145,6 +145,8 @@ pub struct Sources {
 }
 pub struct Snapshot {
     pub games: Vec<LibraryGame>,
+    /// Games that a launcher of the library installed and came in now.
+    pub added: Vec<String>,
     pub warnings: Vec<String>,
 }
 pub fn detect_game_platform(
@@ -445,8 +447,17 @@ fn is_external_installation(game: &LibraryGame) -> bool {
 
 pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
     // A broken writable index must not be overwritten by a partial scan.
-    let mut games = read(root)?;
     let mut warnings = Vec::new();
+    let index = crate::installation::index(root);
+    let changes = peligames_core::launcher_games::register_installed_at(&index)
+        .unwrap_or_else(|error| {
+            warnings.push(error);
+            Default::default()
+        });
+    if !changes.removed.is_empty() {
+        prune_ids(root, &changes.removed)?;
+    }
+    let mut games = read(root)?;
     let mut discovered = Vec::new();
     let mut platforms = crate::platform_memory::PlatformMemory::open(root);
     for flatpak in [false, true] {
@@ -619,7 +630,7 @@ pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
     overrides.apply(&mut games);
     resolve_cached_artwork(root, &mut games);
     save_index(root, &games, unavailable)?;
-    Ok(Snapshot { games, warnings })
+    Ok(Snapshot { games, added: changes.added, warnings })
 }
 pub fn scan(home: &Path, root: &Path) -> Result<Vec<LibraryGame>, String> {
     discover(

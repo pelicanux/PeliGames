@@ -20,13 +20,15 @@ impl Assistant {
         let Some(program) = self.target().map(|target| target.program.clone()) else {
             return;
         };
+        let library_only = self.services.only_leaves_the_library(&program.id);
         let modal = Modal::new(
             program.id,
             program.name,
             program.prefix,
             cx.focus_handle(),
             Some(self.focus.clone()),
-        );
+        )
+        .library_only(library_only);
         self.show_dialog(Dialog::Uninstall(Box::new(modal)), window, cx);
     }
 

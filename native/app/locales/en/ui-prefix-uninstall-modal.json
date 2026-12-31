@@ -16,5 +16,7 @@
   "keeps_all_files_and_removes_only_this_peligames_entry": "Keeps all files and removes only this PeliGames entry.",
   "all_games_using_this_prefix_leave_the_library_with_their_shortcuts_complete_cleanup_incl": "All games using this prefix leave the library, with their shortcuts. Complete cleanup includes associated PeliGames data outside the prefix; external game files not owned by PeliGames are preserved.",
   "close_game_first": "Close the game before uninstalling.",
-  "finishing_library_work": "Updating library…"
+  "finishing_library_work": "Updating library…",
+  "launcher_game_leaves_the_library": "The game only leaves the library and stays installed. To uninstall it, use the launcher that installed it.",
+  "remove_from_library_ask": "Remove from the library?"
 }

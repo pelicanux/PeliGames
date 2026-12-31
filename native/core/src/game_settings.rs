@@ -1,16 +1,14 @@
-//! Per-game settings updates, executable choice resolution, and launcher shortcuts.
+//! Per-game settings updates, and executable choice resolution.
 
 use crate::{
     advanced_settings::AdvancedSettings,
-    game_profiles::{self, GameProfile, ProfileKind},
+    game_profiles::{GameProfile, ProfileKind},
     game_reset,
-    installation_layout,
     installation_records::{
         self, EntryOverride, InstallationRecord, InstalledEntry, copy_allows_executable,
         destinations, with_library_lock,
     },
     installation_registry,
-    installation_targets::{self, Shortcut},
     installation_validation::{validate_executable, validate_proton},
     uninstall,
 };
@@ -36,23 +34,6 @@ pub struct EntrySettings {
     #[serde(deserialize_with = "deserialize_proton")]
     pub proton: String,
     pub executable: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LauncherShortcut {
-    pub id: String,
-    pub name: String,
-    pub executable: Option<String>,
-    pub url: Option<String>,
-    pub icon: Option<String>,
-    pub in_library: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProfileOptions {
-    pub kind: ProfileKind,
-    pub overlay: bool,
-    pub reflink: bool,
 }
 
 fn same_location(a: &Path, b: &Path) -> bool {
@@ -149,16 +130,19 @@ pub fn update_settings_at(
             }
             entry.name = name.into();
             entry.proton = proton.to_string_lossy().into_owned();
-            if Path::new(&entry.executable) != executable {
-                entry.launch_arguments.clear();
-                entry.discovery_source = None;
+            // A game of a launcher opens a program that is not in its own folder.
+            if entry.shortcut.is_none() || !same_location(Path::new(&entry.executable), &executable) {
+                if Path::new(&entry.executable) != executable {
+                    entry.launch_arguments.clear();
+                    entry.discovery_source = None;
+                }
+                entry.executable = executable.to_string_lossy().into_owned();
+                entry.directory = executable
+                    .parent()
+                    .ok_or("Diretório inválido.")?
+                    .to_string_lossy()
+                    .into_owned();
             }
-            entry.executable = executable.to_string_lossy().into_owned();
-            entry.directory = executable
-                .parent()
-                .ok_or("Diretório inválido.")?
-                .to_string_lossy()
-                .into_owned();
             let updated = entry.clone();
             record.overrides.retain(|item| item.source != settings.path);
             record.overrides.push(EntryOverride {
@@ -396,238 +380,6 @@ pub fn choose_executable_at(index: &Path, path: &str) -> Result<SettingsInstalle
     })
 }
 
-fn record_shortcuts(record: &SettingsRecord) -> Vec<Shortcut> {
-    let prefix = Path::new(&record.prefix);
-    let mut shortcuts: Vec<Shortcut> = installation_targets::epic_games(prefix)
-        .into_iter()
-        .chain(installation_targets::shortcut_files(prefix))
-        .filter(|item| {
-            let own = match &record.install_shortcuts {
-                Some(list) => list.iter().any(|path| Path::new(path) == item.file),
-                None => !record.entries.iter().any(|entry| {
-                    entry
-                        .executable
-                        .eq_ignore_ascii_case(item.target.as_deref().unwrap_or(Path::new("")).to_string_lossy().as_ref())
-                }),
-            };
-            !own
-        })
-        .collect();
-    shortcuts.extend(installation_targets::battle_net_games(prefix, &shortcuts));
-    shortcuts
-}
-
-pub fn launcher_shortcuts_at(index: &Path, path: &str) -> Result<Vec<LauncherShortcut>, String> {
-    with_library_lock(index, || {
-        let Some((_, record)) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        else {
-            return Ok(vec![]);
-        };
-        if record
-            .entries
-            .iter()
-            .any(|entry| entry.path == path && entry.profile.is_some())
-        {
-            return Ok(vec![]);
-        }
-        Ok(record_shortcuts(&record)
-            .into_iter()
-            .map(|item| LauncherShortcut {
-                in_library: record
-                    .entries
-                    .iter()
-                    .any(|entry| entry.shortcut.as_deref() == Some(item.file.to_string_lossy().as_ref())),
-                id: item.file.to_string_lossy().into_owned(),
-                name: item.label,
-                executable: item.target.map(|target| target.to_string_lossy().into_owned()),
-                url: item.url,
-                icon: item.icon.map(|icon| icon.to_string_lossy().into_owned()),
-            })
-            .collect())
-    })
-}
-
-fn shortcut_program(
-    record: &SettingsRecord,
-    item: Shortcut,
-) -> Result<(String, Vec<String>), String> {
-    if let Some(target) = item.target {
-        return Ok((target.to_string_lossy().into_owned(), item.arguments));
-    }
-    let url = item.url.ok_or("Atalho sem destino.")?;
-    let start = Path::new(&record.prefix).join("drive_c/windows/system32/start.exe");
-    if !start.is_file() {
-        return Err("O prefixo não tem o start.exe do Wine.".into());
-    }
-    Ok((start.to_string_lossy().into_owned(), vec![url]))
-}
-
-pub fn shortcut_launch_at(
-    index: &Path,
-    path: &str,
-    id: &str,
-) -> Result<(String, Vec<String>), String> {
-    with_library_lock(index, || {
-        let (_, record) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        let item = record_shortcuts(&record)
-            .into_iter()
-            .find(|item| item.file.to_string_lossy() == id)
-            .ok_or("Atalho não encontrado no prefixo.")?;
-        shortcut_program(&record, item)
-    })
-}
-
-pub fn profile_options_at(index: &Path, path: &str) -> Result<ProfileOptions, String> {
-    with_library_lock(index, || {
-        let (_, record) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        let reflink = game_profiles::reflink_available(Path::new(&record.prefix))
-            && game_profiles::reflink_available(Path::new(&record.directory));
-        Ok(ProfileOptions {
-            kind: record.profile_kind,
-            overlay: game_profiles::overlay_available(),
-            reflink,
-        })
-    })
-}
-
-pub fn set_profile_kind_at(
-    index: &Path,
-    path: &str,
-    kind: ProfileKind,
-) -> Result<ProfileOptions, String> {
-    with_library_lock(index, || {
-        let (_, mut record) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        record.profile_kind = kind;
-        installation_registry::store(index, &record)?;
-        let reflink = game_profiles::reflink_available(Path::new(&record.prefix))
-            && game_profiles::reflink_available(Path::new(&record.directory));
-        Ok(ProfileOptions {
-            kind: record.profile_kind,
-            overlay: game_profiles::overlay_available(),
-            reflink,
-        })
-    })
-}
-
-pub fn add_shortcut_to_library_at(
-    index: &Path,
-    path: &str,
-    id: &str,
-) -> Result<SettingsInstalledEntry, String> {
-    with_library_lock(index, || {
-        let (_, mut record) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        if let Some(existing) = record
-            .entries
-            .iter()
-            .find(|entry| entry.shortcut.as_deref() == Some(id))
-        {
-            return Ok(existing.clone());
-        }
-        let launcher = record
-            .entries
-            .iter()
-            .find(|entry| entry.path == path)
-            .cloned()
-            .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        let item = record_shortcuts(&record)
-            .into_iter()
-            .find(|item| item.file.to_string_lossy() == id)
-            .ok_or("Atalho não encontrado no prefixo.")?;
-        let name = item.label.clone();
-        let folder = item.icon.as_ref().and_then(|icon| icon.parent()).map(Path::to_path_buf);
-        let (executable, arguments) = shortcut_program(&record, item)?;
-        let profiles =
-            installation_layout::profiles_dir(Path::new(&record.directory), Path::new(&record.prefix))?;
-        let profile =
-            game_profiles::create(Path::new(&record.prefix), &profiles, record.profile_kind, &name)?;
-        let directory = folder
-            .or_else(|| Path::new(&executable).parent().map(Path::to_path_buf))
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let entry = SettingsInstalledEntry {
-            discovery_source: Some("Atalho do launcher".into()),
-            recommended: false,
-            shortcut: Some(id.to_string()),
-            launch_arguments: arguments.iter().map(|arg| profile.translate(arg)).collect(),
-            advanced: launcher.advanced.clone(),
-            name,
-            path: format!("peligames:{}", uuid::Uuid::new_v4()),
-            directory: profile.translate(&directory),
-            executable: profile.translate(&executable),
-            prefix: profile.prefix().to_string_lossy().into_owned(),
-            proton: launcher.proton,
-            cover_url: None,
-            launcher: "PeliGames".into(),
-            profile: Some(profile),
-        };
-        record.entries.push(entry.clone());
-        installation_registry::store(index, &record)?;
-        Ok(entry)
-    })
-}
-
-pub fn remove_shortcut_from_library_at(
-    index: &Path,
-    path: &str,
-    id: &str,
-) -> Result<(), String> {
-    with_library_lock(index, || {
-        let (_, mut record) = installation_records::record_of_at::<
-            AdvancedSettings,
-            GameProfile,
-            ProfileKind,
-        >(index, path)?
-        .ok_or("Entrada não registrada na biblioteca PeliGames.")?;
-        let removed: Vec<String> = record
-            .entries
-            .iter()
-            .filter(|entry| entry.shortcut.as_deref() == Some(id))
-            .map(|entry| entry.path.clone())
-            .collect();
-        for profile in record
-            .entries
-            .iter()
-            .filter(|entry| entry.shortcut.as_deref() == Some(id))
-            .filter_map(|entry| entry.profile.as_ref())
-        {
-            game_profiles::remove(profile)?;
-        }
-        record
-            .entries
-            .retain(|entry| entry.shortcut.as_deref() != Some(id));
-        record
-            .overrides
-            .retain(|item| !removed.contains(&item.source));
-        installation_registry::store(index, &record)?;
-        Ok(())
-    })
-}
-
 /// Validates that `proton` supports Winetricks when required by `action`.
 pub fn validate_winetricks_runner(proton: &Path, action: &str) -> Result<(), String> {
     if crate::installation_validation::native_wine(proton).is_some() {
@@ -815,35 +567,6 @@ mod tests {
             .unwrap()
             .contains(&format!("--launch-game \"{}\"", added.path)));
 
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn a_battle_net_game_without_a_shortcut_is_offered() {
-        let root = std::env::temp_dir().join(format!("peligames-bnet-offer-{}", uuid::Uuid::new_v4()));
-        let program = root.join("Battle.net.exe");
-        mz_exe(&program);
-        let index = root.join("installed-destinations.json");
-        let proton = root.join("proton-ge");
-        proton_runner(&proton, "UMU_USE_STEAM");
-        let launcher = installation_records::add_at::<AdvancedSettings, GameProfile, ProfileKind>(
-            &index,
-            InstallationRequest {
-                name: "Battle.net".into(),
-                directory: root.join("Battle.net").to_string_lossy().into_owned(),
-                executable: program.to_string_lossy().into_owned(),
-                proton: proton.to_string_lossy().into_owned(),
-                cover_url: None,
-            },
-        )
-        .unwrap();
-        installation_targets::battle_net::tests::fixture(Path::new(&launcher.prefix));
-        let offered = launcher_shortcuts_at(&index, &launcher.path).unwrap();
-        let game = offered.iter().find(|item| item.name == "Diablo IV").unwrap();
-        assert!(!game.in_library);
-        let (executable, arguments) = shortcut_launch_at(&index, &launcher.path, &game.id).unwrap();
-        assert!(executable.ends_with("Battle.net.exe"));
-        assert_eq!(arguments, ["--exec=launch Fen"]);
         fs::remove_dir_all(root).unwrap();
     }
 }

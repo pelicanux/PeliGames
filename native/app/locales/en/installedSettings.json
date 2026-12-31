@@ -5,7 +5,7 @@
   "runProgram": "Run",
   "programsButton": "Programs",
   "programsTitle": "Programs and games",
-  "programsHint": "Games launchers installed in this prefix. Click to open them directly, without going through the launcher screen.",
+  "programsHint": "Games the launcher installs enter the library by themselves, ready for mods. Here you can open, remove or bring them back.",
   "programsEmpty": "No launcher-installed games in this prefix. Install them through the launcher (EA app, Battle.net, Ubisoft Connect…) and they show up here.",
   "programsLoading": "Looking for games…",
   "programsOpening": "Opening",
@@ -25,5 +25,7 @@
   "advancedTitle": "Advanced settings",
   "backToSettings": "Back to settings",
   "saving": "Please wait…",
-  "saved": "Settings saved."
+  "saved": "Settings saved.",
+  "profileShared": "Game folder",
+  "profileSharedHint": "Game folder: mods go straight to where the launcher installed the game. Recommended. The choice applies to the next games added here."
 }

@@ -1276,8 +1276,8 @@ impl Shell {
 
             if let Some(profile_opts) = s.profile_options {
                 let path = game.id().to_string();
-                let profile_btn = |id: &'static str, label: &'static str, kind: ProfileKind, enabled: bool| {
-                    details_segment_btn(cx, id, label.to_string(), profile_opts.kind == kind, !enabled)
+                let profile_btn = |id: &'static str, label: String, kind: Option<ProfileKind>, enabled: bool| {
+                    details_segment_btn(cx, id, label, profile_opts.kind == kind, !enabled)
                         .when(enabled, |p| {
                             let p_path = path.clone();
                             p.on_click(cx.listener(move |shell, _, _, cx| {
@@ -1314,18 +1314,34 @@ impl Shell {
                         .child(
                             details_segmented(cx)
                                 .child(profile_btn(
+                                    "opts-profile-shared",
+                                    self.i18n.section("installedSettings", "profileShared"),
+                                    None,
+                                    true,
+                                ))
+                                .child(profile_btn(
                                     "opts-profile-overlay",
-                                    "Overlay",
-                                    ProfileKind::Overlay,
+                                    "Overlay".into(),
+                                    Some(ProfileKind::Overlay),
                                     profile_opts.overlay,
                                 ))
                                 .child(profile_btn(
                                     "opts-profile-reflink",
-                                    "Reflink",
-                                    ProfileKind::Reflink,
+                                    "Reflink".into(),
+                                    Some(ProfileKind::Reflink),
                                     profile_opts.reflink,
                                 )),
                         ),
+                ).child(
+                    div()
+                        .text_size(px(12. * scale))
+                        .line_height(relative(1.45))
+                        .text_color(rgb(colors.muted))
+                        .child(self.i18n.section("installedSettings", match profile_opts.kind {
+                            None => "profileSharedHint",
+                            Some(ProfileKind::Overlay) => "profileOverlayHint",
+                            Some(ProfileKind::Reflink) => "profileReflinkHint",
+                        })),
                 );
             }
 
@@ -1436,7 +1452,7 @@ impl Shell {
                                         details_mini_btn(
                                             cx,
                                             SharedString::from(format!("sc-lib-{idx}")),
-                                            if in_lib { "Remover" } else { "Adicionar" },
+                                            self.i18n.section("installedSettings", if in_lib { "programsRemove" } else { "programsAdd" }),
                                             false,
                                             blocked,
                                         )

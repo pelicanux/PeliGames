@@ -182,10 +182,12 @@ fn prepare_peligames_launch_with(
     }
 
     if registered_program {
+        // Without its arguments, the program of a launcher would not know which game to open.
+        if settings.launch_options.is_none() || entry.shortcut.is_some() {
+            command.args(&entry.launch_arguments);
+        }
         if let Some(options) = &settings.launch_options {
             apply_custom_launch_options(&mut command, options)?;
-        } else {
-            command.args(&entry.launch_arguments);
         }
     } else {
         command.args(extra_arguments);
@@ -1087,6 +1089,7 @@ mod tests {
             launcher_games: vec![],
             install_shortcuts: None,
             profile_kind: ProfileKind::Overlay,
+            separate_games: false,
         };
         installation_registry::store(&paths.index, &record).unwrap();
         let mut roots = installation_records::destinations(&paths.index).unwrap();

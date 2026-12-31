@@ -411,7 +411,15 @@ impl Shell {
         if prev_active_paths != now_active_paths {
             self.sync_matrix_game_activity(cx);
         }
-        if was_active && !now_active {
+        // A launcher that was closed may have installed games.
+        let launcher_closed = prev_active_paths.difference(&now_active_paths).any(|path| {
+            self.games.iter().any(|game| {
+                game.id() == path && game.category.as_deref() == Some("Launchers")
+            })
+        });
+        if launcher_closed && !self.installation_busy {
+            self.rescan_library(cx);
+        } else if was_active && !now_active {
             self.refresh_execution_activity(cx);
         }
     }

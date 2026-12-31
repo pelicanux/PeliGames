@@ -31,12 +31,13 @@ impl Shell {
             return;
         }
         match self.services.uninstall_target(game) {
-            Ok(UninstallTarget::PeliGames { path, name, prefix }) => {
+            Ok(UninstallTarget::PeliGames { path, name, prefix, library_only }) => {
                 let return_focus = window.focused(cx);
                 let focus = cx.focus_handle();
                 window.focus(&focus);
-                self.library_uninstall.modal =
-                    Some(Modal::new(path, name, prefix, focus, return_focus));
+                self.library_uninstall.modal = Some(
+                    Modal::new(path, name, prefix, focus, return_focus).library_only(library_only),
+                );
                 cx.notify();
             }
             Ok(UninstallTarget::Steam { app_id }) => {

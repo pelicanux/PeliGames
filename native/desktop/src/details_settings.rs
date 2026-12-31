@@ -12,7 +12,8 @@ pub use peligames_core::{
     },
     game_profiles::ProfileKind,
     game_reset::Section as ResetSection,
-    game_settings::{EntrySettings, LauncherShortcut, ProfileOptions, SettingsInstalledEntry},
+    game_settings::{EntrySettings, SettingsInstalledEntry},
+    launcher_games::{LauncherShortcut, ProfileOptions},
     launch_profiles::Export as PeliRunExport,
 };
 use peligames_core::{
@@ -32,11 +33,11 @@ pub fn validate_executable_path(value: &str) -> Result<PathBuf, String> {
     installation_validation::validate_executable(value)
 }
 
-fn index(root: &Path) -> PathBuf {
+pub(crate) fn index(root: &Path) -> PathBuf {
     paths::layout::join(root, "installed-destinations.json")
 }
 
-fn entry_to_library_game(entry: SettingsInstalledEntry) -> Result<LibraryGame, String> {
+pub(crate) fn entry_to_library_game(entry: SettingsInstalledEntry) -> Result<LibraryGame, String> {
     let raw: Entry =
         serde_json::from_value(serde_json::to_value(entry).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -115,35 +116,6 @@ impl DesktopServices {
         entry_to_library_game(entry)
     }
 
-    pub fn launcher_shortcuts(&self, path: &str) -> Result<Vec<LauncherShortcut>, String> {
-        game_settings::launcher_shortcuts_at(&index(self.root()), path)
-    }
-
-    pub fn add_shortcut_to_library(
-        &self,
-        path: &str,
-        id: &str,
-    ) -> Result<LibraryGame, String> {
-        let entry = game_settings::add_shortcut_to_library_at(&index(self.root()), path, id)?;
-        entry_to_library_game(entry)
-    }
-
-    pub fn remove_shortcut_from_library(&self, path: &str, id: &str) -> Result<(), String> {
-        game_settings::remove_shortcut_from_library_at(&index(self.root()), path, id)
-    }
-
-    pub fn profile_options(&self, path: &str) -> Result<ProfileOptions, String> {
-        game_settings::profile_options_at(&index(self.root()), path)
-    }
-
-    pub fn set_profile_kind(
-        &self,
-        path: &str,
-        kind: ProfileKind,
-    ) -> Result<ProfileOptions, String> {
-        game_settings::set_profile_kind_at(&index(self.root()), path, kind)
-    }
-
     pub fn run_peligames_program(
         &self,
         home: &Path,
@@ -159,17 +131,7 @@ impl DesktopServices {
             return Err("O prefixo Wine ainda não foi inicializado.".into());
         }
         let exec_paths = self.execution_paths(home);
-        let active_same_prefix = self
-            .execution_statuses(home)?
-            .into_iter()
-            .filter(|status| status.active())
-            .any(|status| {
-                find_registered_entry(self.root(), &status.path)
-                    .ok()
-                    .and_then(|active_entry| Path::new(&active_entry.prefix).canonicalize().ok())
-                    .is_some_and(|active_prefix| active_prefix == prefix_path)
-            });
-        if active_same_prefix || execution::prefix_in_use(&prefix_path) {
+        if self.prefix_active(home, &prefix_path)? {
             self.executions
                 .run_in_prefix(&exec_paths, path, executable, args)?;
             Ok(None)
@@ -178,16 +140,6 @@ impl DesktopServices {
                 .start_peligames_program(&exec_paths, path, Some(executable), args)
                 .map(Some)
         }
-    }
-
-    pub fn launch_shortcut(
-        &self,
-        home: &Path,
-        path: &str,
-        id: &str,
-    ) -> Result<Option<crate::execution::ExecutionStatus>, String> {
-        let (program, args) = game_settings::shortcut_launch_at(&index(self.root()), path, id)?;
-        self.run_peligames_program(home, path, &program, &args)
     }
 
     pub(crate) fn registered_wine_prefix(&self, path: &str) -> Result<(PathBuf, PathBuf), String> {

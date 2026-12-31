@@ -14,6 +14,8 @@ pub struct Modal {
     pub remove_prefix: bool,
     pub remove_settings: bool,
     pub remove_only: bool,
+    /// The game is uninstalled in its launcher: nothing else to choose here.
+    pub library_only: bool,
     pub busy: bool,
     pub error: Option<String>,
     pub focus: FocusHandle,
@@ -36,12 +38,19 @@ impl Modal {
             remove_prefix: false,
             remove_settings: false,
             remove_only: false,
+            library_only: false,
             busy: false,
             error: None,
             focus,
             return_focus,
             material: Default::default(),
         }
+    }
+
+    pub fn library_only(mut self, library_only: bool) -> Self {
+        self.library_only = library_only;
+        self.remove_only = library_only;
+        self
     }
 
     pub fn effective_prefix(&self) -> bool {
@@ -97,7 +106,9 @@ pub fn layer<S: 'static>(
     let t = |key: &str| i18n.section("ui-prefix-uninstall-modal", key);
     let accent = Hsla::from(rgb(colors.accent));
 
-    let summary = if remove_only {
+    let summary = if modal.library_only {
+        t("launcher_game_leaves_the_library")
+    } else if remove_only {
         t(
             "only_this_entry_leaves_the_library_game_files_prefix_saves_settings_logs_and_shortcuts_s",
         )
@@ -311,7 +322,7 @@ pub fn layer<S: 'static>(
                         .line_height(px(22. * scale))
                         .font_weight(FontWeight(650.))
                         .truncate()
-                        .child(t("uninstall")),
+                        .child(t(if modal.library_only { "remove_from_library_ask" } else { "uninstall" })),
                 )
                 .child(close_button),
         )
@@ -345,16 +356,18 @@ pub fn layer<S: 'static>(
                             )
                         }),
                 )
-                .child(
-                    div()
-                        .mt(px(14.))
-                        .flex()
-                        .flex_col()
-                        .gap(px(10.))
-                        .child(prefix_card)
-                        .child(settings_card)
-                        .child(only_card),
-                )
+                .when(!modal.library_only, |d| {
+                    d.child(
+                        div()
+                            .mt(px(14.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .child(prefix_card)
+                            .child(settings_card)
+                            .child(only_card),
+                    )
+                })
                 .child(
                     div()
                         .mt(px(14.))

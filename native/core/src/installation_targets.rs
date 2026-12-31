@@ -7,7 +7,11 @@ use std::{
 };
 
 pub(crate) mod battle_net;
-pub use battle_net::battle_net_games;
+mod ea;
+mod epic;
+mod stores;
+mod ubisoft;
+pub use stores::{StoreGame, store_games};
 
 #[derive(Clone, Debug)]
 pub struct Target {
@@ -502,35 +506,6 @@ fn shortcut_files_in(root: &Path, prefix: &Path, found: &mut Vec<Shortcut>, dept
             found.push(Shortcut { file: path, label, target: None, arguments: Vec::new(), url: Some(url), icon });
         }
     }
-}
-/// Games the Epic Games Launcher installed, from its install manifests (it
-/// creates no Start Menu entry, and a desktop shortcut only on request). They
-/// open through the launcher's address, as its own shortcuts do.
-pub fn epic_games(prefix: &Path) -> Vec<Shortcut> {
-    let folder = prefix.join("drive_c/ProgramData/Epic/EpicGamesLauncher/Data/Manifests");
-    let Ok(entries) = fs::read_dir(&folder) else { return Vec::new(); };
-    let encode = |text: &str| text.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)).then(|| text.to_string());
-    let mut games = Vec::new();
-    for entry in entries.flatten().take(2000) {
-        let path = entry.path();
-        if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("item")) { continue; }
-        let Some(value) = read(&path, 1_048_576).and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else { continue; };
-        let text = |key: &str| value[key].as_str().map(str::trim).filter(|s| !s.is_empty());
-        if value["bIsIncompleteInstall"].as_bool() == Some(true) { continue; }
-        // Add-ons and tools without a program of their own are not games.
-        let (Some(name), Some(app), Some(location), Some(program)) = (text("DisplayName"), text("AppName"), text("InstallLocation"), text("LaunchExecutable")) else { continue; };
-        let Some(app) = encode(app) else { continue; };
-        let id = match (text("CatalogNamespace").and_then(encode), text("CatalogItemId").and_then(encode)) {
-            (Some(namespace), Some(item)) => format!("{namespace}%3A{item}%3A{app}"),
-            _ => app,
-        };
-        let icon = resolve(prefix, &format!("{}\\{}", location.trim_end_matches(['\\', '/']), program.replace('/', "\\")));
-        games.push(Shortcut {
-            file: path, label: name.chars().take(120).collect(), target: None, arguments: Vec::new(),
-            url: Some(format!("com.epicgames.launcher://apps/{id}?action=launch&silent=true")), icon,
-        });
-    }
-    games
 }
 /// Desktop and Start Menu shortcuts of the prefix (all users).
 pub fn shortcut_files(prefix: &Path) -> Vec<Shortcut> {

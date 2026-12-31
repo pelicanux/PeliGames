@@ -5,7 +5,7 @@
   "runProgram": "Executar",
   "programsButton": "Programas",
   "programsTitle": "Programas e jogos",
-  "programsHint": "Jogos que os launchers instalaram neste prefixo. Clique para abrir direto, sem passar pela tela do launcher.",
+  "programsHint": "Os jogos que o launcher instala entram sozinhos na biblioteca, prontos para mods. Aqui você abre, remove ou traz de volta.",
   "programsEmpty": "Nenhum jogo instalado por launcher neste prefixo. Instale pelo launcher (EA app, Battle.net, Ubisoft Connect…) e ele aparece aqui.",
   "programsLoading": "Procurando jogos…",
   "programsOpening": "Abrindo",
@@ -25,5 +25,7 @@
   "advancedTitle": "Configurações avançadas",
   "backToSettings": "Voltar às configurações",
   "saving": "Aguarde…",
-  "saved": "Configurações salvas."
+  "saved": "Configurações salvas.",
+  "profileShared": "Pasta do jogo",
+  "profileSharedHint": "Pasta do jogo: os mods vão direto para onde o launcher instalou. É o recomendado. A escolha vale para os próximos jogos adicionados aqui."
 }
