@@ -155,7 +155,7 @@ impl Shell {
             - 1.;
         let target = CoverPose::from_pointer(x, y);
         let platform = match surface {
-            CoverSurface::Library => CoverPlatform::from_kind(game.platform.as_deref()),
+            CoverSurface::Library if !self.preferences.library_list => CoverPlatform::from_kind(game.platform.as_deref()),
             _ => CoverPlatform::None,
         };
         // Neon Wave shapes the library cards; the details cover is the same in every theme.
@@ -163,7 +163,7 @@ impl Shell {
         let corners = match surface {
             CoverSurface::Library if wave => neon::corners(0.),
             CoverSurface::Library => CoverFrame::of(cx)
-                .map_or(px(16. * self.preferences.scale).max(px(0.)), CoverFrame::corner)
+                .map_or(px(self.library_cover_radius()), CoverFrame::corner)
                 .into(),
             _ => {
                 crate::screens::details::cover::details_cover_radius(card_width).into()
@@ -211,7 +211,10 @@ impl Shell {
             Some(path) => CoverArt::Local(path),
             None => {
                 let (name, width) = (&game.info.name, appearance.card_width);
+                // The name is beside the covers of the list.
+                let beside = surface == CoverSurface::Library && self.preferences.library_list;
                 let label = LabelText::of(surface, width, self.preferences.scale)
+                    .filter(|_| !beside)
                     .and_then(|text| self.scene.label.get(name, text, width, cx));
                 CoverArt::Generic(peligames_scene::GenericArt::of(name), label)
             }
@@ -272,7 +275,7 @@ impl Shell {
         self.render_pending_cover(cx);
     }
     fn library_cover_overlay(&self, index: usize, cx: &App) -> CoverOverlay {
-        let Some(game) = self.games.get(index) else {
+        let Some(game) = self.games.get(index).filter(|_| !self.preferences.library_list) else {
             return CoverOverlay::default();
         };
         let hovered = self.library_runtime.hovered == Some(index);

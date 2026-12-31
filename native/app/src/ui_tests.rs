@@ -842,7 +842,7 @@ fn library_grid_recents_and_list_keep_original_geometry_and_persist_favorites(
     assert!(host.preferences().unwrap().library_list);
     assert_eq!(cx.debug_bounds("library-scroll").unwrap().top(), grid_y);
     let row = cx.debug_bounds("library-cover-0").unwrap();
-    assert!((f32::from(row.size.height) - 76.).abs() < 3.);
+    assert!((f32::from(row.size.height) - 123.).abs() < 3.);
     cx.simulate_resize(size(px(960.), px(850.)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("library-cover-0").unwrap().right() <= px(960.));

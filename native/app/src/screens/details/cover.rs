@@ -120,7 +120,6 @@ impl Shell {
                             game,
                             6. * self.preferences.scale,
                             self.preferences.scale,
-                            false,
                             cx,
                         )),
                 )

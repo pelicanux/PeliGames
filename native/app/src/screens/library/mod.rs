@@ -16,6 +16,7 @@ pub(crate) mod execution;
 pub(crate) mod launch_effect;
 pub(crate) mod launch_message;
 mod layout;
+mod list_row;
 pub(crate) mod logs;
 pub(crate) mod model;
 pub(crate) mod picture;
@@ -308,7 +309,7 @@ impl Shell {
             );
             let list_mode = self.preferences.library_list;
             let gap_x = 16. * scale;
-            let gap_y = if list_mode { 8. * scale } else { 18. * scale };
+            let gap_y = if list_mode { 14. * scale } else { 18. * scale };
             let columns = if list_mode { 1usize } else { grid_cols };
             let scroll = (!installing).then_some(&self.library_runtime.scroll);
             let place = self.library_runtime.places[usize::from(installing)].clone();
@@ -359,7 +360,11 @@ impl Shell {
                                     .into_any_element();
                             }
                         }
-                        self.library_card(index, width, window, cx)
+                        if list_mode {
+                            self.library_row(index, width, window, cx)
+                        } else {
+                            self.library_card(index, width, window, cx)
+                        }
                     }))
                     .child(place.follow(place_top, scroll)),
             );

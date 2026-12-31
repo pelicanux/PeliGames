@@ -65,10 +65,10 @@ fn only_the_games_near_the_window_are_drawn(cx: &mut TestAppContext) {
 
         // With fewer games the place of before does not exist any more.
         shell.update(cx, |shell, cx| {
-            shell.games.truncate(12);
+            shell.games.truncate(6);
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(drawn(cx), (0, 11, 12));
+        assert_eq!(drawn(cx), (0, 5, 6));
     }
 }

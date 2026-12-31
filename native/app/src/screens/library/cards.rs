@@ -44,16 +44,15 @@ pub(crate) fn platform(
     game: &LibraryGame,
     offset: f32,
     scale: f32,
-    list: bool,
     cx: &App,
 ) -> Option<AnyElement> {
-    platform_badge(game, scale, list).map(|badge| {
+    platform_badge(game, scale).map(|badge| {
         let badge = if neon::active(cx) { neon::badge(badge) } else { badge };
         badge.right(px(offset)).bottom(px(offset)).into_any_element()
     })
 }
 
-fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
+fn platform_badge(game: &LibraryGame, scale: f32) -> Option<Div> {
     use peligames_scene::CoverPlatform;
     let drawing = match CoverPlatform::from_kind(game.platform.as_deref()) {
         CoverPlatform::Windows => "library-windows",
@@ -63,7 +62,7 @@ fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
     Some(
         div()
             .absolute()
-            .size(px(if list { 21. } else { 24. } * scale))
+            .size(px(24. * scale))
             .rounded(px(4. * scale))
             .border_1()
             .border_color(rgba(0xb4b9c240))
@@ -73,20 +72,16 @@ fn platform_badge(game: &LibraryGame, scale: f32, list: bool) -> Option<Div> {
             .justify_center()
             .child(
                 icon_colored(drawing, rgb(0xa4a9b2))
-                    .size(px(if drawing == "library-linux" {
-                        if list { 17. * scale } else { 19. * scale }
-                    } else {
-                        if list { 15. * scale } else { 16. * scale }
-                    }))
+                    .size(px(if drawing == "library-linux" { 19. } else { 16. } * scale))
                     .opacity(0.8),
             ),
     )
 }
 
 /// How much of the collection a game takes: its cover with the texts under it or, in the list, its
-/// line, which is never smaller than the picture and its border.
+/// line.
 pub(super) fn card_height(width: f32, list: bool, scale: f32) -> f32 {
-    if list { (76. * scale).max(72. * scale + 2.) } else { width * 1.5 + 47.25 * scale + 2. }
+    if list { list_row::height(scale) } else { width * 1.5 + 47.25 * scale + 2. }
 }
 
 impl Shell {
@@ -100,6 +95,12 @@ impl Shell {
             (!waiting).then(|| cover().unwrap_or_else(|| generic_source(&game.info.name)))
         })
     }
+    pub(crate) fn library_cover_radius(&self) -> f32 {
+        let radius = if self.preferences.library_list { 10. } else { 16. };
+        radius * self.preferences.scale
+    }
+
+    /// In the list the cover is alone, for `library_row` to say everything else.
     pub(super) fn library_card(
         &self,
         index: usize,
@@ -117,7 +118,6 @@ impl Shell {
         let keyboard_focus = self.keyboard_navigation && focus.contains_focused(window, cx);
         let hovered = pointer_over || keyboard_focus;
         let (wave, frame) = (neon::active(cx), CoverFrame::of(cx));
-        let status = self.game_status(game.id());
         let caption = if let Some(caption) = self.status_caption(game.id()) {
             caption
         } else {
@@ -137,8 +137,8 @@ impl Shell {
             }
         };
         let is_away = self.is_cover_away(&game) || self.is_cover_launched_away(&game);
-        // In the grid the cover goes into the console, and nothing else is over it.
-        let console = if is_away || list { None } else { self.console(game.id()) };
+        // The cover goes into the console, and nothing else is over it.
+        let console = if is_away { None } else { self.console(game.id()) };
         let held_there = console.is_some();
         let active_hold = self.active_hold_for(&game);
         let (hold_scale, hold_dx, hold_dy) = self.card_hold_transform(&game);
@@ -157,7 +157,8 @@ impl Shell {
         let identity = model::identity(&game);
         let portrait_bounds = self.library_runtime.portrait_bounds.clone();
         // modern.css: 1rem outer radius, inset by the one-pixel border.
-        let inner_radius = (16. * scale - 1.).max(0.);
+        let outer_radius = self.library_cover_radius();
+        let inner_radius = (outer_radius - 1.).max(0.);
         let art_corners = if wave {
             neon::corners(1.)
         } else if let Some(frame) = frame {
@@ -168,8 +169,8 @@ impl Shell {
         let art = artwork_styled(
             game.info.cover_url.as_deref(),
             art_corners,
-            if list { 48. * scale } else { width - 2. },
-            if list { 72. * scale } else { width * 1.5 - 2. },
+            width - 2.,
+            width * 1.5 - 2.,
             false,
             is_away,
         );
@@ -185,7 +186,7 @@ impl Shell {
                 .filter(|(i, _, _)| *i == index && self.scene.active == Some(index))
                 .map(|(_, image, pose)| (image.clone(), *pose))
         };
-        let has_3d = !list && latest.is_some();
+        let has_3d = latest.is_some();
         let pose = latest.as_ref().map(|(_, p)| *p).unwrap_or_default();
         let half_w = width * 0.5;
         let half_h = width * 0.75;
@@ -195,12 +196,8 @@ impl Shell {
         } else {
             (0., 0.)
         };
-        let portrait_w = if list {
-            48. * scale
-        } else {
-            (width - 2.).max(0.)
-        };
-        let portrait_h = if list { 72. * scale } else { width * 1.5 - 2. };
+        let portrait_w = (width - 2.).max(0.);
+        let portrait_h = width * 1.5 - 2.;
         // Match the centers painted by cover.wgsl using the displayed frame's pose.
         let control_offset = |inset: f32, bottom: bool| {
             has_3d.then(|| {
@@ -265,12 +262,11 @@ impl Shell {
                         .child(game.info.name.clone()),
                 )
             })
-            .when(!has_3d && !held_there && ((!hovered && !active) || !launchable), |d| {
-                d.children(platform(&game, 8. * scale, scale, list, cx))
+            .when(!list && !has_3d && !held_there && ((!hovered && !active) || !launchable), |d| {
+                d.children(platform(&game, 8. * scale, scale, cx))
             });
-        let outer_radius = 16. * scale;
         let room = size(px(portrait_w), px(portrait_h));
-        let stoppable = hovered && console.as_ref().is_some_and(|console| console.can_stop);
+        let stoppable = !list && hovered && console.as_ref().is_some_and(|console| console.can_stop);
         let portrait_inner = match &console {
             Some(console) => console.hold(portrait_inner, room, stoppable, cx).into_any_element(),
             None => portrait_inner.into_any_element(),
@@ -283,16 +279,7 @@ impl Shell {
             .flex()
             .items_center()
             .justify_center()
-            .child(portrait_inner)
-            .when(list, |d| {
-                d.children(self.card_hold_overlay(
-                    &game,
-                    inner_radius,
-                    false,
-                    (portrait_w, portrait_h),
-                    cx,
-                ))
-            });
+            .child(portrait_inner);
         let mut cover = div()
             .id(SharedString::from(format!("library-cover-{index}")))
             .debug_selector(move || format!("library-cover-{index}"))
@@ -316,7 +303,7 @@ impl Shell {
                 palette(cx).card2.into()
             })
             .when(
-                !list && !has_3d && !held_there && !is_away && self.launch_teleport.is_none(),
+                !has_3d && !held_there && !is_away && self.launch_teleport.is_none(),
                 |d| {
                     d.shadow(vec![BoxShadow {
                         color: rgba(0x0000004d).into(),
@@ -327,7 +314,6 @@ impl Shell {
                 },
             )
             .cursor_pointer()
-            .when(list, |d| d.overflow_hidden())
             .when(!has_3d && !held_there && !is_away && !wave, |d| {
                 d.hover(|d| d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.7)))
             })
@@ -337,25 +323,18 @@ impl Shell {
                 neon::card(d, lit, cx)
             })
             .child(portrait)
-            .when(!list, |d| {
-                d.children(self.card_hold_overlay(
-                    &game,
-                    outer_radius,
-                    true,
-                    (width, width * 1.5),
-                    cx,
-                ))
-            })
+            .children(self.card_hold_overlay(&game, outer_radius, true, (width, width * 1.5), cx))
             .on_hover(cx.listener(move |s, over, w, cx| {
                 let over = *over && s.route == Route::Library && s.launch_teleport.is_none();
                 if over {
                     s.library_runtime.hovered = Some(index);
                     s.library_runtime.mods.leave_button();
-                    if !s.preferences.library_list && !is_away {
+                    if !is_away {
                         s.enter_cover(index, w.mouse_position(), cx);
                     }
                 } else {
-                    if s.library_runtime.hovered == Some(index) {
+                    // In the list the pointer may still be over the panel of the game.
+                    if !list && s.library_runtime.hovered == Some(index) {
                         s.library_runtime.hovered = None;
                     }
                     if s.scene.surface == crate::scene_bridge::CoverSurface::Library
@@ -369,7 +348,6 @@ impl Shell {
             .on_mouse_move(cx.listener(move |s, e: &MouseMoveEvent, _, cx| {
                 if s.route == Route::Library
                     && s.library_runtime.hovered == Some(index)
-                    && !s.preferences.library_list
                     && !is_away
                 {
                     s.request_cover(index, e.position, cx);
@@ -407,7 +385,7 @@ impl Shell {
         if held_there {
             let label = self.i18n.section("gameExecution", "cancel");
             cover = cover.children(stoppable.then(|| super::actions::stop_key(index, label, room, cx)));
-        } else if launchable && !is_away && (active || hovered) && !self.open_with_mods(game.id()) {
+        } else if !list && launchable && !is_away && (active || hovered) && !self.open_with_mods(game.id()) {
             cover = cover.child(super::actions::quick_play(
                 index,
                 false,
@@ -419,7 +397,7 @@ impl Shell {
                 cx,
             ));
         }
-        if !is_away && !held_there {
+        if !list && !is_away && !held_there {
             let [right, bottom] = peligames_scene::CoverOverlay::MODS;
             let lift = has_3d.then(|| {
                 let (x, y) = (portrait_w * 0.5 - right * scale, portrait_h * 0.5 - bottom * scale);
@@ -428,9 +406,6 @@ impl Shell {
             let mods = self.cover_mods_button(index, hovered, lift, cx);
             cover = cover.children(mods);
         }
-        if status == Some("running") && list && !is_away {
-            cover = cover.child(running::running_frame(px(outer_radius), scale, cx));
-        }
         if wave && !has_3d && !held_there {
             cover = cover.child(neon::frame(if hovered && !is_away { 1. } else { 0. }));
         }
@@ -438,29 +413,9 @@ impl Shell {
             cover = cover.child(frame.draw(if hovered && !is_away { 1. } else { 0. }));
         }
         if list {
-            cover = cover.flex().items_center().min_h(px(card_height(width, true, scale))).child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .ml(px(22. * scale))
-                    .child(
-                        div()
-                            .text_ellipsis()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(13.5 * scale))
-                            .line_height(px(20.25 * scale))
-                            .child(game.info.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(px(12. * scale))
-                            .line_height(px(18. * scale))
-                            .text_color(rgb(palette(cx).muted))
-                            .child(caption.clone()),
-                    ),
-            );
-        } else if !is_away {
+            return cover.into_any_element();
+        }
+        if !is_away {
             let (favorite_dx, favorite_dy) = match &console {
                 Some(console) => {
                     let (inside, down) = console.corner(room);
@@ -552,42 +507,41 @@ impl Shell {
             .id(SharedString::from(format!("game-{index}")))
             .debug_selector(move || format!("game-{index}"))
             .w(px(width))
-            .when(!list, |d| d.relative().h(px(card_height(width, false, scale))))
+            .relative()
+            .h(px(card_height(width, false, scale)))
             .min_w_0()
             .child(cover)
-            .when(!list, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .top(px(width * 1.5 + 9. * scale))
-                        .px(px(2.))
-                        .child(
-                            div()
-                                .text_ellipsis()
-                                .font_family(typography::display(cx))
-                                .when(wave, |d| d.text_color(rgb(neon::CAPTION)))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_size(px(13.5 * scale))
-                                .line_height(px(20.25 * scale))
-                                .child(game.info.name),
-                        )
-                        .child(
-                            div()
-                                .mt(px(2.))
-                                .text_ellipsis()
-                                .text_size(px(12. * scale))
-                                .line_height(px(18. * scale))
-                                .text_color(rgb(if wave {
-                                    neon::CAPTION_NOTE
-                                } else {
-                                    palette(cx).muted
-                                }))
-                                .child(caption),
-                        ),
-                )
-            })
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(width * 1.5 + 9. * scale))
+                    .px(px(2.))
+                    .child(
+                        div()
+                            .text_ellipsis()
+                            .font_family(typography::display(cx))
+                            .when(wave, |d| d.text_color(rgb(neon::CAPTION)))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(13.5 * scale))
+                            .line_height(px(20.25 * scale))
+                            .child(game.info.name),
+                    )
+                    .child(
+                        div()
+                            .mt(px(2.))
+                            .text_ellipsis()
+                            .text_size(px(12. * scale))
+                            .line_height(px(18. * scale))
+                            .text_color(rgb(if wave {
+                                neon::CAPTION_NOTE
+                            } else {
+                                palette(cx).muted
+                            }))
+                            .child(caption),
+                    ),
+            )
             .into_any_element()
     }
     pub(super) fn library_recent(
@@ -672,7 +626,7 @@ impl Shell {
             )
             .when(
                 (!hovered && ease < 0.05 && !active) || !game.is_launchable(),
-                |d| d.children(platform(&game, 12. * scale, scale, false, cx)),
+                |d| d.children(platform(&game, 12. * scale, scale, cx)),
             )
             .child(
                 div()
