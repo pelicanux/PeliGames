@@ -43,6 +43,7 @@ const EDITION_SUFFIXES: &[&str] = &[
     "ultimate edition",
     "complete edition",
     "enhanced edition",
+    "infernal edition",
     "standard edition",
     "deluxe edition",
     "goty edition",
@@ -121,23 +122,11 @@ pub fn title_score(query: &str, title: &str) -> u8 {
         return 95;
     }
     // Only allow known edition suffixes; a sequel, DLC or demo is a different game.
-    const EDITIONS: &[&str] = &[
-        "standardedition",
-        "ultimateedition",
-        "definitiveedition",
-        "completeedition",
-        "enhancededition",
-        "goldedition",
-        "deluxeedition",
-        "gameoftheyearedition",
-        "gotyedition",
-        "anniversaryedition",
-    ];
+    let is_edition = |rest: Option<&str>| {
+        rest.is_some_and(|rest| EDITION_SUFFIXES.iter().any(|name| name.replace(' ', "") == rest))
+    };
     if query.len() >= 4
-        && EDITIONS.iter().any(|edition| {
-            title.strip_prefix(query) == Some(*edition)
-                || query.strip_prefix(title) == Some(*edition)
-        })
+        && (is_edition(title.strip_prefix(query)) || is_edition(query.strip_prefix(title)))
     {
         return 90;
     }
@@ -533,6 +522,11 @@ mod banner_tests {
         ]});
         assert_eq!(steam_match_ids("Game", &response), vec![1, 4]);
         assert!(steam_match_ids("Other game", &response).is_empty());
+        let response = json!({"items":[
+            {"id":2536520,"name":"Diablo II: Resurrected – Infernal Edition"},
+            {"id":4523200,"name":"Diablo II: Resurrected - Original Soundtrack"}
+        ]});
+        assert_eq!(steam_match_ids("Diablo II: Resurrected", &response), vec![2536520]);
     }
     #[test]
     fn banner_uses_horizontal_asset_not_the_portrait() {
