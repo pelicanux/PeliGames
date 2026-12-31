@@ -285,6 +285,13 @@ impl Shell {
             running,
             self.library_execution.is_stopping(game.id()),
         );
+        let mods = self.cover_mods(game).filter(|_| hovered && !running);
+        let overlay = match mods {
+            Some(button) => {
+                overlay.with_mods(button.enabled, self.library_runtime.mods.points_at(index))
+            }
+            None => overlay,
+        };
         if neon::active(cx) {
             overlay.without_launcher()
         } else {

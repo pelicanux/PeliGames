@@ -1,7 +1,8 @@
 //! The button that add-ons give to the covers of the games that have mods, to play with them.
 use super::*;
-use crate::widgets::icons::icon_colored;
+use crate::widgets::{icons::icon_colored, neon};
 use peligames_desktop::cover_actions::Offer;
+use peligames_scene::CoverOverlay;
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
@@ -24,6 +25,8 @@ pub(crate) struct State {
     /// When each game that is open was first seen so.
     since: HashMap<String, Instant>,
     reader: Option<Task<()>>,
+    /// The cover whose button is under the pointer.
+    pointed: Option<usize>,
 }
 
 struct Asked {
@@ -32,6 +35,15 @@ struct Asked {
 }
 
 impl State {
+    /// A button that disappeared does not say that the pointer left it.
+    pub(super) fn leave_button(&mut self) {
+        self.pointed = None;
+    }
+
+    pub(crate) fn points_at(&self, index: usize) -> bool {
+        self.pointed == Some(index)
+    }
+
     /// What the game is doing, as a text of `gameExecution`, when an add-on has it open.
     pub(super) fn status(&self, game: &str) -> Option<&'static str> {
         let running = self.offers.get(game).is_some_and(|offer| offer.action.running);
@@ -203,13 +215,13 @@ impl Shell {
         self.save_preferences(cx);
     }
 
-    /// The button over the cover of `index`, for whoever is pointing at it. `lift` is how far
-    /// the bottom of the cover is from its place while it is tilted.
+    /// The button over the cover of `index`, for whoever is pointing at it. A cover that is
+    /// tilted has it in its picture, `lift` from its place, and only the place to press is here.
     pub(super) fn cover_mods_button(
         &self,
         index: usize,
         pointed: bool,
-        lift: (f32, f32),
+        lift: Option<(f32, f32)>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let game = &self.games[index];
@@ -219,38 +231,34 @@ impl Shell {
             return None;
         }
         let scale = self.preferences.scale;
-        let list = self.preferences.library_list;
-        let accent = Hsla::from(rgb(if button.running { 0xef4444 } else { palette(cx).accent }));
-        let picture = if button.working {
-            icons::loading_ring(cx, px(15. * scale), self.preferences.reduce_motion)
+        let [right, bottom] = if self.preferences.library_list {
+            // Beside the button that plays.
+            [75., 27.]
         } else {
-            icon_colored(button.icon(), white()).size(px(15. * scale)).into_any_element()
+            CoverOverlay::MODS
         };
-        let ink = Hsla::from(rgb(0x0a0e18));
-        let plate = div()
+        let (dx, dy) = lift.unwrap_or_default();
+        let place = |middle: f32| (middle - SIDE * 0.5) * scale;
+        let key = div()
             .id(SharedString::from(format!("library-mods-{index}")))
             .debug_selector(move || format!("library-mods-{index}"))
             .focusable()
-            .h(px(30. * scale))
-            .px(px(9. * scale))
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(6. * scale))
-            .rounded(px(9. * scale))
-            .border_1()
-            .border_color(accent.opacity(0.75))
-            .bg(ink.blend(accent.opacity(0.22)).opacity(0.94))
-            .text_color(white())
-            .text_size(px(12. * scale))
-            .line_height(px(16. * scale))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(picture)
-            .child(div().min_w_0().truncate().child(button.label.clone()))
-            .when(button.enabled, |d| {
-                d.cursor_pointer().hover(move |d| d.bg(ink.blend(accent.opacity(0.55))))
-            })
-            .when(!button.enabled && !button.working, |d| d.opacity(0.5))
+            .absolute()
+            .right(px(place(right) - dx))
+            .bottom(px(place(bottom) - dy))
+            .size(px(SIDE * scale))
+            .tooltip(crate::widgets::hint::label(button.label.clone()))
+            .when(button.enabled, |d| d.cursor_pointer())
+            .when(lift.is_none(), |d| d.child(self.mods_key(&button, index, cx)))
+            .on_hover(cx.listener(move |s, over, _, cx| {
+                let pointed = &mut s.library_runtime.mods.pointed;
+                if *over {
+                    *pointed = Some(index);
+                } else if *pointed == Some(index) {
+                    *pointed = None;
+                }
+                cx.notify();
+            }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |s, event: &ClickEvent, _, cx| {
                 // The keyboard already answered when the key went down.
@@ -265,24 +273,43 @@ impl Shell {
                     cx.stop_propagation();
                 }
             }));
-        let place = div().absolute().flex();
-        Some(if list {
-            // Beside the button that plays.
-            place.right(px(60. * scale)).bottom(px(12. * scale)).child(plate)
-        } else {
-            let (dx, dy) = lift;
-            place
-                .left(px(8. * scale + dx))
-                .right(px(8. * scale - dx))
-                .bottom(px(ABOVE_PLAY * scale - dy))
-                .child(plate.w_full())
-        }
-        .into_any_element())
+        Some(key.into_any_element())
+    }
+
+    /// The same drawing that `cover.wgsl` has.
+    fn mods_key(&self, button: &Button, index: usize, cx: &App) -> Div {
+        let scale = self.preferences.scale;
+        let over = self.library_runtime.mods.points_at(index);
+        let color = Hsla::from(rgb(if button.running { 0xef4444 } else { palette(cx).accent }));
+        let color = color.blend(white().opacity(if over { 0.22 } else { 0. }));
+        let tone = Rgba::from(color);
+        let light = 0.299 * tone.r + 0.587 * tone.g + 0.114 * tone.b > 0.7;
+        let ink = Hsla::from(rgb(if light { 0x0a0e18 } else { 0xffffff }));
+        let radius = if neon::active(cx) { 9. } else { SIDE * 0.5 };
+        div()
+            .size_full()
+            .rounded(px(radius * scale))
+            .bg(color)
+            .when(!button.enabled && !button.working, |d| d.opacity(0.5))
+            .shadow(vec![BoxShadow {
+                color: color.opacity(if over { 0.6 } else { 0.4 }),
+                offset: point(px(0.), px(0.)),
+                blur_radius: px(16. * scale),
+                spread_radius: px(0.),
+            }])
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(if button.working {
+                icons::loading_ring(cx, px(18. * scale), self.preferences.reduce_motion)
+            } else {
+                icon_colored(button.icon(), ink).size(px(20. * scale)).into_any_element()
+            })
     }
 }
 
-/// Over the store and the button that plays, at the bottom of the cover.
-const ABOVE_PLAY: f32 = 56.;
+/// Of the button, like the one that plays.
+const SIDE: f32 = 38.;
 
 #[cfg(test)]
 pub(crate) mod tests {

@@ -55,6 +55,9 @@ pub struct CoverAppearance {
 pub struct CoverOverlay(u32);
 
 impl CoverOverlay {
+    /// From the bottom and from the right of the cover to the middle of the key of `with_mods`.
+    pub const MODS: [f32; 2] = [27., 75.];
+
     pub fn library(
         launcher: &str,
         favorite_visible: bool,
@@ -83,6 +86,11 @@ impl CoverOverlay {
             | (u32::from(play_visible) << 10)
             | (u32::from(running) << 11)
             | (u32::from(stopping) << 12))
+    }
+
+    /// The key that plays with mods, over the one that plays.
+    pub fn with_mods(self, enabled: bool, pointed: bool) -> Self {
+        Self(self.0 | 1 << 13 | (u32::from(enabled) << 14) | (u32::from(pointed) << 15))
     }
 
     /// Leaves the launcher label to the interface, for finishes the atlas does not have.

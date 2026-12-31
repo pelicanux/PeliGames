@@ -350,6 +350,7 @@ impl Shell {
                 let over = *over && s.route == Route::Library && s.launch_teleport.is_none();
                 if over {
                     s.library_runtime.hovered = Some(index);
+                    s.library_runtime.mods.leave_button();
                     if !s.preferences.library_list && !is_away {
                         s.enter_cover(index, w.mouse_position(), cx);
                     }
@@ -419,8 +420,12 @@ impl Shell {
             ));
         }
         if !is_away && !held_there {
-            let lift = has_3d.then(|| pose.project_offset(0., portrait_h * 0.5));
-            let mods = self.cover_mods_button(index, hovered, lift.unwrap_or_default(), cx);
+            let [right, bottom] = peligames_scene::CoverOverlay::MODS;
+            let lift = has_3d.then(|| {
+                let (x, y) = (portrait_w * 0.5 - right * scale, portrait_h * 0.5 - bottom * scale);
+                pose.project_offset(x, y)
+            });
+            let mods = self.cover_mods_button(index, hovered, lift, cx);
             cover = cover.children(mods);
         }
         if status == Some("running") && list && !is_away {

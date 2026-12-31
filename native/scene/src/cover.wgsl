@@ -132,6 +132,21 @@ fn control_icon(row: u32, point: vec2f, size: f32) -> f32 {
   card_srgb = mix(card_srgb, foreground, control_icon(select(13u, 14u, running), offset, 18.) * visibility);
  }
 
+ if (p.overlay & 8192u) != 0u {
+  // At `CoverOverlay::MODS`, like `key` of the interface.
+  let offset = px_pt - (card_size - vec2f(27., 75.));
+  let distance = round_rect(offset, vec2f(19.), select(19., 9., neon));
+  let shape = 1. - smoothstep(-px_aa * .5, px_aa * .5, distance);
+  let visibility = select(.5, 1., (p.overlay & 16384u) != 0u);
+  let pointed = (p.overlay & 32768u) != 0u;
+  let background = mix(p.accent, vec3f(1.), select(0., .22, pointed));
+  let light = dot(background, vec3f(.299, .587, .114)) > .7;
+  let glow = max(distance, 0.);
+  card_srgb = mix(card_srgb, background, select(.40, .60, pointed) * visibility * exp(-.022 * glow * glow));
+  card_srgb = mix(card_srgb, background, shape * visibility);
+  card_srgb = mix(card_srgb, select(vec3f(1.), vec3f(.039, .055, .094), light), control_icon(16u, offset, 20.) * visibility);
+ }
+
  let pointer = clamp(p.tilt / .104719755 * .5 + .5, vec2f(0.), vec2f(1.));
  // The three reflection layers follow modern.css .glare, including its
  // 115-degree projection and the original stops around --glare-sheen.
