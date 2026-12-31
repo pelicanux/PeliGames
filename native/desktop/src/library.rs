@@ -456,6 +456,10 @@ pub fn discover(sources: &Sources, root: &Path) -> Result<Snapshot, String> {
         });
     if !changes.removed.is_empty() {
         prune_ids(root, &changes.removed)?;
+        let folders = crate::uninstall::shortcut_directories(&sources.home);
+        if let Err(error) = peligames_core::desktop_shortcuts::remove_at(&folders, &changes.removed) {
+            warnings.push(error);
+        }
     }
     let mut games = read(root)?;
     let mut discovered = Vec::new();

@@ -29,10 +29,9 @@
   "preparing_or_running_the_tool_please_wait": "Preparando ou executando a ferramenta. Aguarde…",
   "select_a_proton_version_to_use_these_tools": "Selecione uma versão do Proton para usar as ferramentas.",
   "choose": "Escolher",
-  "desktop_shortcut": "Atalho na área de trabalho",
-  "desktop_shortcut_uses_name": "Usa o nome ao lado",
-  "desktop_shortcut_created": "Atalho criado na área de trabalho.",
-  "create": "Criar",
+  "game_shortcuts": "Atalhos do jogo",
+  "shortcut_created": "Atalho criado.",
+  "shortcut_removed": "Atalho removido.",
   "uninstall_game": "Desinstalar jogo",
   "uninstall": "Desinstalar",
   "uninstallation_is_managed_by_the_source_launcher": "A desinstalação é gerenciada pelo launcher de origem."

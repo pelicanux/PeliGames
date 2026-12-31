@@ -120,7 +120,7 @@ impl Shell {
                 .background_executor()
                 .spawn(async move {
                     if remove_only {
-                        host.remove_peligames_library_entry(&path)
+                        host.remove_peligames_library_entry(&home, &path)
                             .map(|games| UninstallResult {
                                 games,
                                 cleared_workspaces: Default::default(),

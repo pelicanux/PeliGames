@@ -21,6 +21,7 @@ pub mod interface;
 mod launch_profiles;
 pub mod launch_request;
 mod launcher_games;
+mod game_shortcuts;
 pub mod library;
 pub mod nav_hover;
 pub mod openbattlenet;

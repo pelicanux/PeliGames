@@ -65,7 +65,7 @@ impl Shell {
                                     .child(game.info.name.clone()),
                             ),
                     )
-                    .child(self.desktop_shortcut_field(shortcut_blocked, cx)),
+                    .child(self.game_shortcuts_field(shortcut_blocked, cx)),
             )
             .child(
                 div()

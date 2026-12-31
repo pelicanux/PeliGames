@@ -94,12 +94,19 @@ pub struct UninstallResult {
     pub warnings: Vec<String>,
 }
 
-pub fn remove_peligames_entry(root: &Path, path: &str) -> Result<Vec<LibraryGame>, String> {
+/// The entry and its shortcuts, which would open nothing without it.
+pub fn remove_peligames_entry(
+    root: &Path,
+    home: &Path,
+    path: &str,
+) -> Result<Vec<LibraryGame>, String> {
     let index = paths::layout::join(root, "installed-destinations.json");
     peligames_core::uninstall::remove_entry_at::<installation::Settings, installation::ProfileKind>(
         &index, path,
     )?;
-    super::library::prune_ids(root, &BTreeSet::from([path.to_owned()]))?;
+    let entries = BTreeSet::from([path.to_owned()]);
+    peligames_core::desktop_shortcuts::remove_at(&shortcut_directories(home), &entries)?;
+    super::library::prune_ids(root, &entries)?;
     super::library::read(root)
 }
 
@@ -158,8 +165,12 @@ impl DesktopServices {
         library_only(self.root(), path)
     }
 
-    pub fn remove_peligames_library_entry(&self, path: &str) -> Result<Vec<LibraryGame>, String> {
-        remove_peligames_entry(self.root(), path)
+    pub fn remove_peligames_library_entry(
+        &self,
+        home: &Path,
+        path: &str,
+    ) -> Result<Vec<LibraryGame>, String> {
+        remove_peligames_entry(self.root(), home, path)
     }
 
     pub fn uninstall_peligames_entry(
@@ -216,7 +227,7 @@ mod tests {
         };
         assert_eq!(Path::new(&prefix), game_dir.canonicalize().unwrap());
 
-        let remaining_after_entry_remove = services.remove_peligames_library_entry(&path).unwrap();
+        let remaining_after_entry_remove = services.remove_peligames_library_entry(&home, &path).unwrap();
         assert!(remaining_after_entry_remove.is_empty());
         assert!(game_dir.exists());
 

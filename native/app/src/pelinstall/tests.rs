@@ -323,7 +323,7 @@ fn a_folder_left_by_a_removed_game_is_only_recreated_when_acknowledged(cx: &mut 
         .remove(0);
     fixture
         .services
-        .remove_peligames_library_entry(&program.id)
+        .remove_peligames_library_entry(&home, &program.id)
         .unwrap();
     fs::write(folder.join("save.dat"), b"save").unwrap();
 

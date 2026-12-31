@@ -1,6 +1,6 @@
 {
   "uninstall": "Desinstalar?",
-  "only_this_entry_leaves_the_library_game_files_prefix_saves_settings_logs_and_shortcuts_s": "Somente esta entrada sai da biblioteca. O jogo, o prefixo, os saves, as configurações, os logs e os atalhos permanecem no disco.",
+  "only_this_entry_leaves_the_library_game_files_prefix_saves_settings_logs_and_shortcuts_s": "Somente esta entrada sai da biblioteca, com seus atalhos do menu e da área de trabalho. O jogo, o prefixo, os saves, as configurações e os logs permanecem no disco.",
   "the_prefix_will_be_permanently_deleted_with_the_game_programs_and_saves_inside_it": "O prefixo será apagado permanentemente, com o jogo, os programas e os saves que estão dentro dele.",
   "the_prefix_and_the_game_stay_on_disk_they_only_leave_the_library": "O prefixo e o jogo continuam no disco; só saem da biblioteca.",
   "cancel": "Cancelar",

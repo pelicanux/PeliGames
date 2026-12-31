@@ -29,10 +29,9 @@
   "preparing_or_running_the_tool_please_wait": "Preparing or running the tool. Please wait…",
   "select_a_proton_version_to_use_these_tools": "Select a Proton version to use these tools.",
   "choose": "Choose",
-  "desktop_shortcut": "Desktop shortcut",
-  "desktop_shortcut_uses_name": "Uses the name beside it",
-  "desktop_shortcut_created": "Desktop shortcut created.",
-  "create": "Create",
+  "game_shortcuts": "Game shortcuts",
+  "shortcut_created": "Shortcut created.",
+  "shortcut_removed": "Shortcut removed.",
   "uninstall_game": "Uninstall game",
   "uninstall": "Uninstall",
   "uninstallation_is_managed_by_the_source_launcher": "Uninstallation is managed by the source launcher."

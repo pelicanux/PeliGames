@@ -14,7 +14,7 @@ pub struct ShortcutPlaces {
 
 impl ShortcutPlaces {
     /// Only the real home follows the folders of the session, as in `shortcut_directories`.
-    fn folders(self, home: &Path) -> Vec<PathBuf> {
+    pub(crate) fn folders(self, home: &Path) -> Vec<PathBuf> {
         let own = dirs::home_dir().as_deref() == Some(home);
         let folder = |wanted: bool, session: Option<PathBuf>, usual: &str| {
             wanted.then(|| session.filter(|_| own).unwrap_or_else(|| home.join(usual)))

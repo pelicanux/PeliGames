@@ -20,6 +20,7 @@ mod play_button;
 mod report;
 mod reset;
 mod settings_state;
+mod shortcut_field;
 mod steam_setup;
 mod tab_drag;
 mod winetricks;

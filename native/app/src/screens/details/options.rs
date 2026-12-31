@@ -1025,7 +1025,7 @@ impl Shell {
                                     .into_any_element(),
                                 None,
                             )))
-                            .child(self.desktop_shortcut_field(blocked, cx)),
+                            .child(self.game_shortcuts_field(blocked, cx)),
                     )
                     .child(field_block(
                         self.i18n.section("gameInfo", "prefixDirectory"),
@@ -1077,67 +1077,6 @@ impl Shell {
             )
             .child(self.render_prefix_programs_section(game, cx))
             .child(details_action_feedback(s, scale))
-    }
-
-    /// The desktop shortcut is named after the game, so it is offered beside the name field.
-    pub(super) fn desktop_shortcut_field(&self, blocked: bool, cx: &mut Context<Self>) -> Div {
-        let scale = self.preferences.scale;
-        let colors = palette(cx);
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .text_size(px(12. * scale))
-                    .text_color(rgb(colors.muted))
-                    .child(self.i18n.section("ui-modern-game-options", "desktop_shortcut")),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h(px(38.))
-                    .pl(px(12.))
-                    .pr(px(3.))
-                    .rounded(px(9.))
-                    .border_1()
-                    .border_color(colors.line)
-                    .bg(colors.card2)
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(13. * scale))
-                            .text_color(rgb(colors.muted))
-                            .child(
-                                self.i18n
-                                    .section("ui-modern-game-options", "desktop_shortcut_uses_name"),
-                            ),
-                    )
-                    .child(self.desktop_shortcut_button(blocked, cx)),
-            )
-    }
-
-    fn desktop_shortcut_button(&self, blocked: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        details_mini_btn(
-            cx,
-            "opts-desktop-shortcut",
-            self.i18n.section("ui-modern-game-options", "create"),
-            false,
-            blocked,
-        )
-        .debug_selector(|| "opts-desktop-shortcut".into())
-        .when(!blocked, |b| {
-            b.on_click(cx.listener(|shell, _, _, cx| {
-                shell.create_details_desktop_shortcut(cx);
-            }))
-        })
     }
 
     fn render_prefix_programs_section(&self, game: &LibraryGame, cx: &mut Context<Self>) -> Stateful<Div> {

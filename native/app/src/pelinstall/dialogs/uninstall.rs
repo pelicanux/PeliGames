@@ -55,7 +55,7 @@ impl Assistant {
             cx,
             move |services, home| {
                 if remove_only {
-                    services.remove_peligames_library_entry(&id)?;
+                    services.remove_peligames_library_entry(home, &id)?;
                     return Ok(None);
                 }
                 let reason = "Encerre a execução antes de desinstalar.";

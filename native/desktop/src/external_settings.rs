@@ -164,33 +164,6 @@ impl DesktopServices {
             None,
         )
     }
-    pub fn create_details_shortcut(
-        &self,
-        game: &LibraryGame,
-        target_dir: Option<&Path>,
-    ) -> Result<PathBuf, String> {
-        if game.external_id.is_none() {
-            return self.create_desktop_shortcut(game.id(), target_dir);
-        }
-        let desktop = target_dir
-            .map(Path::to_path_buf)
-            .or_else(dirs::desktop_dir)
-            .or_else(|| dirs::home_dir().map(|h| h.join("Desktop")))
-            .ok_or("Área de trabalho indisponível.")?;
-        let identity = format!(
-            "external:{}",
-            game.external_id
-                .as_deref()
-                .ok_or("Identificação externa ausente.")?
-        );
-        peligames_core::desktop_shortcuts::write_at(
-            &desktop,
-            &game.info.name,
-            &identity,
-            &crate::launch_request::shortcut_launcher()?,
-            &self.shortcut_icon(&external_executable(game).unwrap_or_default()),
-        )
-    }
     pub fn run_details_program(
         &self,
         home: &Path,
@@ -286,7 +259,7 @@ impl DesktopServices {
 
 /// The program whose icon stands for an external game: the one its launcher reports, or the
 /// likeliest in the installation folder when the launcher, such as Steam, names none.
-fn external_executable(game: &LibraryGame) -> Option<PathBuf> {
+pub(crate) fn external_executable(game: &LibraryGame) -> Option<PathBuf> {
     let directory = game.directory.as_deref().map(Path::new);
     if let Some(executable) = game.executable.as_deref().map(Path::new) {
         return Some(match directory {

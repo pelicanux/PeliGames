@@ -77,6 +77,8 @@ pub struct DetailsSettingsState {
     pub monitoring_profile: Option<MonitoringProfile>,
     pub shortcuts: Vec<LauncherShortcut>,
     pub profile_options: Option<ProfileOptions>,
+    pub shortcut_places: peligames_desktop::pelinstall::ShortcutPlaces,
+    pub shortcuts_changing: bool,
     pub busy: bool,
     pub error: Option<String>,
     pub status: Option<String>,
@@ -140,6 +142,8 @@ impl Default for DetailsSettingsState {
             monitoring_profile: None,
             shortcuts: Vec::new(),
             profile_options: None,
+            shortcut_places: Default::default(),
+            shortcuts_changing: false,
             busy: false,
             error: None,
             status: None,
@@ -675,6 +679,7 @@ impl Shell {
                     let monitoring_profile = host.monitoring_profile().ok().map(|p| p.settings);
                     let shortcuts = host.launcher_shortcuts(game_clone.id()).unwrap_or_default();
                     let profile_options = host.profile_options(game_clone.id()).ok();
+                    let places = host.game_shortcuts(&home, &game_clone).unwrap_or_default();
                     (
                         advanced,
                         runners,
@@ -682,6 +687,7 @@ impl Shell {
                         monitoring_profile,
                         shortcuts,
                         profile_options,
+                        places,
                     )
                 })
                 .await;
@@ -689,7 +695,9 @@ impl Shell {
                 if !Arc::ptr_eq(&token, &s.details_runtime.request) {
                     return;
                 }
-                let (advanced, runners, capabilities, monitoring_profile, shortcuts, profile_options) = loaded;
+                let (advanced, runners, capabilities, monitoring_profile, shortcuts, profile_options, places) = loaded;
+                s.details_runtime.settings.shortcut_places = places;
+                s.details_runtime.settings.shortcuts_changing = false;
                 s.details_runtime.settings.loaded_key = Some(key);
                 s.details_runtime.settings.status = None;
                 s.details_runtime.settings.status_task = None;
@@ -1013,36 +1021,6 @@ impl Shell {
                     Err(error) => {
                         s.details_runtime.settings.error = Some(error);
                     }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    pub(super) fn create_details_desktop_shortcut(&mut self, cx: &mut Context<Self>) {
-        let Some(game) = self.details_runtime.selected.clone() else {
-            return;
-        };
-        let host = self.services.clone();
-        let ok_msg = self
-            .i18n
-            .section("ui-modern-game-options", "desktop_shortcut_created");
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { host.create_details_shortcut(&game, None) })
-                .await;
-            let _ = this.update(cx, |s, cx| {
-                match result {
-                    Ok(saved) => {
-                        s.details_runtime.settings.error = None;
-                        s.set_details_save_status(
-                            Some(format!("{ok_msg} ({})", saved.display())),
-                            cx,
-                        );
-                    }
-                    Err(error) => s.details_runtime.settings.error = Some(error),
                 }
                 cx.notify();
             });

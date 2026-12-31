@@ -1,6 +1,6 @@
 {
   "uninstall": "Uninstall?",
-  "only_this_entry_leaves_the_library_game_files_prefix_saves_settings_logs_and_shortcuts_s": "Only this entry leaves the library. Game files, prefix, saves, settings, logs and shortcuts stay on disk.",
+  "only_this_entry_leaves_the_library_game_files_prefix_saves_settings_logs_and_shortcuts_s": "Only this entry leaves the library, with its menu and desktop shortcuts. Game files, prefix, saves, settings and logs stay on disk.",
   "the_prefix_will_be_permanently_deleted_with_the_game_programs_and_saves_inside_it": "The prefix will be permanently deleted, with the game, programs and saves inside it.",
   "the_prefix_and_the_game_stay_on_disk_they_only_leave_the_library": "The prefix and the game stay on disk; they only leave the library.",
   "cancel": "Cancel",
