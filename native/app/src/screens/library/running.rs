@@ -150,7 +150,7 @@ mod tests {
     #[gpui::test]
     fn a_game_with_mods_is_open_like_the_one_that_the_launcher_started(cx: &mut TestAppContext) {
         let mut mode = Mode::window("running-games", games(4, 2), cx);
-        assert!(!mode.shows("titlebar-running") && !mode.shows("running-frame"));
+        assert!(!mode.shows("titlebar-running") && !mode.shows("running-console"));
         mode.change(|shell, _| {
             give(shell, "/fixture/1", true);
             shell.library_execution.statuses = vec![ExecutionStatus {
@@ -161,7 +161,7 @@ mod tests {
                 error: None,
             }];
         });
-        assert!(mode.shows("titlebar-running") && mode.shows("running-frame"));
+        assert!(mode.shows("titlebar-running") && mode.shows("running-console"));
         mode.change(|shell, _| {
             let open: Vec<_> =
                 shell.running_games().iter().map(|game| (game.index, game.status)).collect();

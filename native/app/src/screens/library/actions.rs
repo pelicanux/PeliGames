@@ -1,51 +1,6 @@
 //! Quick-play and execution status shared by portrait covers and recent banners.
 use super::*;
 use crate::widgets::{icons::icon_colored, neon};
-pub(crate) fn status_badge(key: &str, label: String, scale: f32, cx: &App) -> Div {
-    let accent = Hsla::from(rgb(match key {
-        "preparing" | "loading" | "starting" => 0xee6675,
-        "stopping" => 0xf0a54d,
-        _ => palette(cx).accent,
-    }));
-    let running = key == "running";
-    div()
-        .min_w_0()
-        .max_w_full()
-        .flex()
-        .items_center()
-        .gap(px(5. * scale))
-        .px(px(7. * scale))
-        .py(px(3. * scale))
-        .rounded(px(6. * scale))
-        .border_1()
-        .border_color(accent.opacity(0.5))
-        .bg(if running { accent } else { rgba(0x0a0e18e0).into() })
-        .text_size(px(10. * scale))
-        .line_height(px(12. * scale))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(if running { on(accent) } else { white().blend(accent.opacity(0.38)) })
-        .child(
-            div()
-                .size(px(5. * scale))
-                .flex_shrink_0()
-                .rounded_full()
-                .bg(if running { on(accent) } else { accent }),
-        )
-        .child(div().min_w_0().truncate().child(label))
-}
-
-/// The badge in the middle of a cover: the point that a tilted cover turns around.
-pub(crate) fn in_the_middle(badge: Div) -> Div {
-    div().absolute().inset_0().px(px(6.)).flex().items_center().justify_center().child(badge)
-}
-
-/// The ink that is read over `color`.
-fn on(color: Hsla) -> Hsla {
-    let color = Rgba::from(color);
-    let light = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b > 0.5;
-    if light { rgb(0x0a0e18).into() } else { white() }
-}
-
 pub(super) fn quick_play(
     index: usize,
     recent: bool,
@@ -127,4 +82,57 @@ pub(super) fn quick_play(
             }
         }))
         .into_any_element()
+}
+
+/// The key over the console that holds the cover, which closes its game.
+pub(super) fn stop_key(
+    index: usize,
+    label: String,
+    room: Size<Pixels>,
+    cx: &mut Context<Shell>,
+) -> impl IntoElement + use<> {
+    let part = |of: f32| room.width * of;
+    let key = div()
+        .id(SharedString::from(format!("library-play-{index}")))
+        .debug_selector(move || format!("library-play-{index}"))
+        .focusable()
+        .h(part(0.19))
+        .px(part(0.07))
+        .flex()
+        .items_center()
+        .gap(part(0.045))
+        .rounded(part(0.04))
+        .border(part(0.012))
+        .border_color(rgb(0x16141f))
+        .bg(rgb(0xd8323c))
+        .hover(|d| d.bg(rgb(0xef4444)))
+        .cursor_pointer()
+        .text_color(white())
+        .font_family(crate::widgets::typography::RETRO)
+        .text_size(part(0.14))
+        .line_height(part(0.16))
+        .child(div().size(part(0.06)).flex_shrink_0().bg(white()))
+        .child(label.to_uppercase())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(move |s, event: &ClickEvent, _, cx| {
+            // The keyboard already answered when the key went down.
+            if matches!(event, ClickEvent::Mouse(_)) {
+                s.start_game_at(index, cx);
+            }
+            cx.stop_propagation();
+        }))
+        .on_key_down(cx.listener(move |s, event: &KeyDownEvent, _, cx| {
+            if ["enter", "space"].contains(&event.keystroke.key.as_str()) {
+                s.start_game_at(index, cx);
+                cx.stop_propagation();
+            }
+        }));
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(console::Console::key_bottom(room))
+        .flex()
+        .justify_center()
+        .child(key)
 }

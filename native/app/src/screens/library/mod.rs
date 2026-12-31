@@ -3,6 +3,7 @@ mod actions;
 pub(crate) mod artwork;
 mod backend;
 pub(crate) mod cards;
+pub(crate) mod console;
 mod context_actions;
 mod context_menu;
 mod context_model;
@@ -29,7 +30,6 @@ pub(crate) mod turned_cover;
 pub(crate) mod running;
 pub(crate) mod uninstall;
 pub(crate) mod uninstall_dialog;
-pub(crate) use actions::{in_the_middle, status_badge};
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 use peligames_desktop::library::LibraryGame;
@@ -46,6 +46,7 @@ pub struct State {
     pub toolbar_focus: super::library_toolbar::FocusState,
     recovery: recovery::State,
     pub(crate) mods: cover_mods::State,
+    seats: console::Seats,
     context: Option<context_model::Menu>,
     remove_target: Option<LibraryGame>,
     remove_focus: Option<FocusHandle>,
@@ -95,6 +96,7 @@ impl Default for State {
         Self {
             recovery: Default::default(),
             mods: Default::default(),
+            seats: Default::default(),
             toolbar_focus: Default::default(),
             context: None,
             remove_target: None,

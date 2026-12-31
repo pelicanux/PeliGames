@@ -350,9 +350,11 @@ pub(crate) mod tests {
     fn an_open_game_shows_how_to_close_it_and_a_failure_is_said(cx: &mut TestAppContext) {
         let mut mode = Mode::window("cover-mods-running", games(3, 0), cx);
         mode.change(|shell, _| give(shell, "/fixture/1", true));
-        assert!(mode.shows("library-mods-1"), "also without pointing at it");
+        assert!(mode.shows("running-console") && !mode.shows("library-mods-1"));
+        assert!(!mode.shows("library-play-1"), "only for whoever points at the cover");
+        point_at(&mut mode, "library-cover-1");
         mode.cx.executor().allow_parking();
-        click(mode.cx, "library-mods-1");
+        click(mode.cx, "library-play-1");
         mode.cx.run_until_parked();
         let (route, errors) = mode.shell.read_with(mode.cx, |shell, _| {
             let notices = shell.chrome_ui.store.items.iter();

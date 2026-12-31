@@ -117,7 +117,7 @@ mod tests {
         let mut mode = Mode::open("full-screen-running", games(8, 0), cx);
         assert!(!mode.shows(RUNNING));
         mode.change(|shell, _| give(shell, "/fixture/1", true));
-        assert!(mode.shows(RUNNING) && mode.shows("running-frame"));
+        assert!(mode.shows(RUNNING) && mode.shows("running-console"));
         mode.press("up up right right right right right right right");
         assert_eq!(mode.focused(), RUNNING);
         mode.press("enter");

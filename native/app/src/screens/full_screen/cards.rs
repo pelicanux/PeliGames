@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     scene_bridge::{CoverSurface, paint_cover_scene},
-    screens::library::{artwork, in_the_middle, running::{running_frame, running_glow}, status_badge},
+    screens::library::{artwork, console::Console, running::{running_frame, running_glow}},
     state::Shell,
     widgets::{cover_frame::CoverFrame, focus_nav::Target, icons::icon_colored, palette},
 };
@@ -26,7 +26,8 @@ pub(super) struct Card {
     art: Option<AnyElement>,
     lifted: Option<Frame>,
     favorite: bool,
-    badge: Option<Div>,
+    /// What holds the cover of an open game.
+    console: Option<Console>,
     running: bool,
     /// What is drawn over it while it is held, and how it shakes or shrinks.
     held: Option<AnyElement>,
@@ -55,9 +56,10 @@ impl FullScreen {
             artwork::artwork(game.info.cover_url.as_deref(), radius, width, height, false)
                 .or_else(|| artwork::generic_cover(&game.info.name, radius))
         };
-        let status = s.game_status(game.id());
-        let lifted = (!recent).then(|| s.scene.frame(index, CoverSurface::FullScreen)).flatten();
-        let zoom = lifted.as_ref().map_or(1., |(_, pose)| pose.scale);
+        let console = (!recent).then(|| s.console(game.id())).flatten();
+        let lifted = (!recent && console.is_none())
+            .then(|| s.scene.frame(index, CoverSurface::FullScreen))
+            .flatten();
         Card {
             focused: !self.covered() && self.library.nav.is(&target.id),
             name: game.info.name.clone(),
@@ -65,12 +67,8 @@ impl FullScreen {
             art,
             lifted,
             favorite: game.favorite,
-            running: status == Some("running"),
-            badge: status.map(|key| {
-                let label = s.i18n.section("gameExecution", key);
-                // The badge is drawn with a text of 10 px.
-                status_badge(key, label, metrics.of(SMALL / 10. * zoom), cx)
-            }),
+            running: recent && s.game_status(game.id()) == Some("running"),
+            console,
             held: s.card_hold_overlay(
                 game,
                 radius.into(),
@@ -100,8 +98,12 @@ impl FullScreen {
         // The mark of a favorite goes with its corner of the cover.
         let corner = size(card.area.size.width, card.area.size.height) / metrics.scale / 2.;
         let mark = pose.project_offset(f32::from(corner.width) - 23., 23. - f32::from(corner.height));
+        let mark = card.console.as_ref().map_or(mark, |console| {
+            let (inside, down) = console.corner(card.area.size);
+            (-f32::from(inside) / metrics.scale, f32::from(down) / metrics.scale)
+        });
         // A lifted cover leaves the place that the frame is around.
-        let frame = CoverFrame::of(cx).filter(|_| card.lifted.is_none());
+        let frame = CoverFrame::of(cx).filter(|_| card.lifted.is_none() && card.console.is_none());
         let picture = div()
             .relative()
             .size_full()
@@ -115,7 +117,21 @@ impl FullScreen {
                         .absolute()
                         .inset_0(),
                 ),
-                (None, art) => d.bg(colors.card2).children(art),
+                (None, art) => match &card.console {
+                    Some(console) => {
+                        let zoom = console.zoom();
+                        let art = div()
+                            .relative()
+                            .w(card.area.size.width * zoom)
+                            .h(card.area.size.height * zoom)
+                            .flex_shrink_0()
+                            .rounded(radius)
+                            .bg(colors.card2)
+                            .children(art);
+                        d.child(console.hold(art, card.area.size, false, cx))
+                    }
+                    None => d.bg(colors.card2).children(art),
+                },
             })
             .when(banner, |d| {
                 d.child(
@@ -175,8 +191,7 @@ impl FullScreen {
             })
             .when(card.running && frame.is_none(), |d| {
                 d.child(running_frame(radius, metrics.scale, cx))
-            })
-            .children(card.badge.map(in_the_middle));
+            });
         let (scale, x, y) = card.shake;
         let picture = div()
             .relative()

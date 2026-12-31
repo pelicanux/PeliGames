@@ -60,7 +60,8 @@ impl Shell {
         let lift = self.full_screen.read(cx).lift(&metrics);
         let Some((lift, index)) = lift.and_then(|lift| {
             let index = self.game_index(&lift.identity)?;
-            Some((lift, index))
+            // The cover of an open game is in its console.
+            self.game_status(self.games[index].id()).is_none().then_some((lift, index))
         }) else {
             if self.scene.surface == CoverSurface::FullScreen
                 && let Some(index) = self.scene.hovered

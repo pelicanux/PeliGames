@@ -145,6 +145,10 @@ impl Shell {
         let Some(game) = self.games.get(index) else {
             return;
         };
+        // The cover of an open game is in its console.
+        if surface == CoverSurface::Library && self.game_status(game.id()).is_some() {
+            return;
+        }
         let card_width = f32::from(bounds.size.width).max(1.);
         let x = f32::from(position.x - bounds.origin.x) / card_width * 2. - 1.;
         let y = f32::from(position.y - bounds.origin.y) / f32::from(bounds.size.height).max(1.) * 2.

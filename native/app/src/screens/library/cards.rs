@@ -137,8 +137,15 @@ impl Shell {
             }
         };
         let is_away = self.is_cover_away(&game) || self.is_cover_launched_away(&game);
+        // In the grid the cover goes into the console, and nothing else is over it.
+        let console = if is_away || list { None } else { self.console(game.id()) };
+        let held_there = console.is_some();
         let active_hold = self.active_hold_for(&game);
         let (hold_scale, hold_dx, hold_dy) = self.card_hold_transform(&game);
+        let hold_scale = match &console {
+            Some(console) => hold_scale * console.zoom(),
+            None => hold_scale,
+        };
         let hold_dim = match active_hold {
             Some((peligames_desktop::interface::LaunchEffect::Particles, p))
                 if !self.preferences.reduce_motion =>
@@ -169,7 +176,7 @@ impl Shell {
         let held_corners = art_corners.map(|radius| *radius * hold_scale);
         let has_art = art.is_some();
         let bounds = self.scene.bounds.clone();
-        let latest = if is_away {
+        let latest = if is_away || held_there {
             None
         } else {
             self.scene
@@ -258,10 +265,16 @@ impl Shell {
                         .child(game.info.name.clone()),
                 )
             })
-            .when(!has_3d && ((!hovered && !active) || !launchable), |d| {
+            .when(!has_3d && !held_there && ((!hovered && !active) || !launchable), |d| {
                 d.children(platform(&game, 8. * scale, scale, list, cx))
             });
         let outer_radius = 16. * scale;
+        let room = size(px(portrait_w), px(portrait_h));
+        let stoppable = hovered && console.as_ref().is_some_and(|console| console.can_stop);
+        let portrait_inner = match &console {
+            Some(console) => console.hold(portrait_inner, room, stoppable, cx).into_any_element(),
+            None => portrait_inner.into_any_element(),
+        };
         let portrait = div()
             .relative()
             .w(px(portrait_w))
@@ -290,20 +303,20 @@ impl Shell {
             .w_full()
             .rounded(px(outer_radius))
             .border_1()
-            .border_color(if has_3d {
+            .border_color(if has_3d || held_there {
                 transparent_black()
             } else if is_away {
                 rgba(0xffffff1f).into()
             } else {
                 rgba(0xffffff1a).into()
             })
-            .bg(if has_3d {
+            .bg(if has_3d || held_there {
                 transparent_black()
             } else {
                 palette(cx).card2.into()
             })
             .when(
-                !list && !has_3d && !is_away && self.launch_teleport.is_none(),
+                !list && !has_3d && !held_there && !is_away && self.launch_teleport.is_none(),
                 |d| {
                     d.shadow(vec![BoxShadow {
                         color: rgba(0x0000004d).into(),
@@ -313,16 +326,13 @@ impl Shell {
                     }])
                 },
             )
-            .when(status == Some("running") && !has_3d && !is_away, |d| {
-                d.shadow(running::running_glow(scale, cx))
-            })
             .cursor_pointer()
             .when(list, |d| d.overflow_hidden())
-            .when(!has_3d && !is_away && !wave, |d| {
+            .when(!has_3d && !held_there && !is_away && !wave, |d| {
                 d.hover(|d| d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.7)))
             })
-            .when_some(frame.filter(|_| !has_3d), |d, frame| frame.card(d))
-            .when(wave && !has_3d, |d| {
+            .when_some(frame.filter(|_| !has_3d && !held_there), |d, frame| frame.card(d))
+            .when(wave && !has_3d && !held_there, |d| {
                 let lit = if hovered && !is_away { 1. } else { 0. };
                 neon::card(d, lit, cx)
             })
@@ -393,7 +403,10 @@ impl Shell {
                     cx.stop_propagation();
                 }
             }));
-        if launchable && !is_away && (active || hovered) && !self.open_with_mods(game.id()) {
+        if held_there {
+            let label = self.i18n.section("gameExecution", "cancel");
+            cover = cover.children(stoppable.then(|| super::actions::stop_key(index, label, room, cx)));
+        } else if launchable && !is_away && (active || hovered) && !self.open_with_mods(game.id()) {
             cover = cover.child(super::actions::quick_play(
                 index,
                 false,
@@ -405,36 +418,18 @@ impl Shell {
                 cx,
             ));
         }
-        if !is_away {
+        if !is_away && !held_there {
             let lift = has_3d.then(|| pose.project_offset(0., portrait_h * 0.5));
             let mods = self.cover_mods_button(index, hovered, lift.unwrap_or_default(), cx);
             cover = cover.children(mods);
         }
-        if let Some(key) = status.filter(|_| !is_away) {
-            // It grows with the cover that is lifted.
-            let zoom = if has_3d { pose.scale } else { 1. };
-            let label = self.i18n.section("gameExecution", key);
-            let badge = status_badge(key, label, scale * zoom, cx);
-            cover = cover.child(if list {
-                div()
-                    .absolute()
-                    .left(px(7. * scale))
-                    .right(px(7. * scale))
-                    .bottom(px(5. * scale))
-                    .flex()
-                    .justify_center()
-                    .child(badge)
-            } else {
-                in_the_middle(badge)
-            });
-        }
-        if status == Some("running") && !has_3d && !is_away {
+        if status == Some("running") && list && !is_away {
             cover = cover.child(running::running_frame(px(outer_radius), scale, cx));
         }
-        if wave && !has_3d {
+        if wave && !has_3d && !held_there {
             cover = cover.child(neon::frame(if hovered && !is_away { 1. } else { 0. }));
         }
-        if let Some(frame) = frame.filter(|_| !has_3d) {
+        if let Some(frame) = frame.filter(|_| !has_3d && !held_there) {
             cover = cover.child(frame.draw(if hovered && !is_away { 1. } else { 0. }));
         }
         if list {
@@ -461,10 +456,16 @@ impl Shell {
                     ),
             );
         } else if !is_away {
-            let (favorite_dx, favorite_dy) = control_offset(24., false).unwrap_or_default();
+            let (favorite_dx, favorite_dy) = match &console {
+                Some(console) => {
+                    let (inside, down) = console.corner(room);
+                    (-f32::from(inside), f32::from(down))
+                }
+                None => control_offset(24., false).unwrap_or_default(),
+            };
             let favorite_hit_padding = 2. * scale;
             cover = cover
-                .when(!store_in_scene, |d| d.child(
+                .when(!store_in_scene && !held_there, |d| d.child(
                     div()
                         .absolute()
                         .left(px(8. * scale + store_shift.0))
@@ -664,10 +665,6 @@ impl Shell {
                         linear_color_stop(rgba(0x000000d9), 1.),
                     )),
             )
-            .children(status.map(|key| {
-                let label = self.i18n.section("gameExecution", key);
-                in_the_middle(status_badge(key, label, scale, cx))
-            }))
             .when(
                 (!hovered && ease < 0.05 && !active) || !game.is_launchable(),
                 |d| d.children(platform(&game, 12. * scale, scale, false, cx)),
