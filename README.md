@@ -91,18 +91,7 @@ Use **Reportar erro**, nos detalhes do jogo. O PeliGames reúne os ajustes e os 
 - [Chat Matrix](docs/matrix-community.md)
 - [Navegação nas configurações](docs/interface-navigation.md)
 
-## Compilar a partir do código
-
-A compilação é feita em Ubuntu 24.04 ou mais novo, no sistema ou em um contêiner. Depois de instalar os [requisitos](docs/compilation.md#o-que-o-contêiner-precisa-ter):
-
-```sh
-git clone https://github.com/pelicanux/PeliGames.git
-cd PeliGames
-scripts/build-release.sh none                # somente os executáveis
-scripts/build-release.sh deb,rpm,appimage    # também os pacotes
-```
-
-O resultado fica em `Release/`. O [guia de compilação](docs/compilation.md) explica cada etapa.
+## Contribuir
 
 Para contribuir, veja a [organização do código](native/README.md), o [kit para criar add-ons](addons/_infra/README.md) e o [guia de tradução](docs/translations.md).
 

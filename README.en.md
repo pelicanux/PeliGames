@@ -91,18 +91,7 @@ These guides are in Portuguese.
 - [Launch options and PeliRun](docs/steam-launch-runtime.md)
 - [Matrix chat](docs/matrix-community.md)
 
-## Building from source
-
-Builds are made on Ubuntu 24.04 or newer, on the system or in a container. After installing the [requirements](docs/compilation.md):
-
-```sh
-git clone https://github.com/pelicanux/PeliGames.git
-cd PeliGames
-scripts/build-release.sh none                # only the executables
-scripts/build-release.sh deb,rpm,appimage    # the packages too
-```
-
-The result is in `Release/`. The [build guide](docs/compilation.md) explains each step.
+## Contributing
 
 To contribute, see the [organization of the code](native/README.md), the [kit for making add-ons](addons/_infra/README.md) and the [translation guide](docs/translations.md).
 
