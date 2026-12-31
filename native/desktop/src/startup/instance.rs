@@ -243,7 +243,7 @@ fn answer(mut stream: UnixStream, requests: &mpsc::UnboundedSender<OpenRequest>)
 
 /// Another copy of this launcher.
 pub(super) fn launcher_command() -> Result<Command, String> {
-    crate::launch_request::shortcut_launcher().map(|launcher| command_of(&launcher))
+    crate::launch_request::own_launcher().map(|launcher| command_of(&launcher))
 }
 
 /// Leaves out the loader variables of a mounted AppImage.

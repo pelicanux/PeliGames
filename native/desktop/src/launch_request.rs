@@ -44,9 +44,30 @@ fn read_report(reader: &mut impl BufRead) -> Result<Option<ExecutionStatus>, Str
     Err("O monitor de execução encerrou sem resposta.".into())
 }
 
-/// Desktop entries must use the installed command or the AppImage path, which survives
-/// unmounting its AppDir.
+/// What a desktop entry opens. A launcher in the temporary folder, as one that is being developed,
+/// is gone after a restart, so the installed one is used in its place.
 pub(crate) fn shortcut_launcher() -> Result<PathBuf, String> {
+    let own = own_launcher()?;
+    Ok(lasting(own, &std::env::temp_dir(), || {
+        let root = pelinstall::install_root().ok();
+        root.map(|root| root.join("peligames"))
+            .into_iter()
+            .chain([PathBuf::from("/usr/bin/peligames")])
+            .find(|command| command.is_file())
+    }))
+}
+
+fn lasting(
+    own: PathBuf,
+    temporary: &Path,
+    installed: impl FnOnce() -> Option<PathBuf>,
+) -> PathBuf {
+    if own.starts_with(temporary) { installed().unwrap_or(own) } else { own }
+}
+
+/// This same launcher: the installed command or the AppImage path, which survives unmounting its
+/// AppDir.
+pub(crate) fn own_launcher() -> Result<PathBuf, String> {
     if let Some(command) = pelinstall::installed_command() {
         return Ok(command);
     }
@@ -219,6 +240,18 @@ mod tests {
     fn a_program_updated_while_open_keeps_its_path() {
         assert_eq!(in_place("/opt/peligames (deleted)".into()), Path::new("/opt/peligames"));
         assert_eq!(in_place("/opt/peligames".into()), Path::new("/opt/peligames"));
+    }
+
+    #[test]
+    fn a_launcher_that_will_be_gone_leaves_the_shortcuts_to_the_installed_one() {
+        let installed = PathBuf::from("/home/ana/.local/share/PeliGames/peligames");
+        let of = |own: &str, installed: Option<PathBuf>| {
+            lasting(own.into(), Path::new("/tmp"), || installed)
+        };
+        let own = "/tmp/check/peligames-native";
+        assert_eq!(of(own, Some(installed.clone())), installed);
+        assert_eq!(of(own, None), Path::new(own));
+        assert_eq!(of("/opt/peligames", Some(installed)), Path::new("/opt/peligames"));
     }
 
     #[test]
