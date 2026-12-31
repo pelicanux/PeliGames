@@ -130,6 +130,8 @@ impl Shell {
             let candidate = self
                 .games
                 .iter()
+                // A search for the name of a store would bring the picture of some game.
+                .filter(|g| peligames_scene::GenericArt::of_store(&g.info.name).is_none())
                 .filter(|g| {
                     g.info
                         .cover_url
