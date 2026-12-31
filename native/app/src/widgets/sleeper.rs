@@ -1,4 +1,5 @@
-//! A pelican that sleeps in the grass, for the places where nobody is around.
+//! The drawings of who is around: some people and, for when nobody is, a pelican that sleeps in
+//! the grass.
 use gpui::{prelude::*, *};
 
 const PELICAN: [&str; 21] = [
@@ -24,7 +25,28 @@ const PELICAN: [&str; 21] = [
     ".....ooosssssssssooo................",
     "........ooffffoffffo................",
 ];
-/// Its eye, over the closed one, and where that is.
+/// Someone, from the waist up. The hair and the shirt are of each one.
+const PERSON: [&str; 12] = [
+    "...oooo...",
+    "..ohhhho..",
+    ".ohhhhhho.",
+    ".ohaaaaho.",
+    ".oaoaaoao.",
+    ".oaaaaaao.",
+    "..oaaaao..",
+    ".oouuuuoo.",
+    "ouuuuuuuuo",
+    "ouuuuuuuuo",
+    "ouuuuuuuuo",
+    "oooooooooo",
+];
+/// The hair, the skin and the shirt of each one, and where it is. The last is in front.
+const PEOPLE: [([u32; 3], (f32, f32)); 3] = [
+    ([0x5a3424, 0xffd2a8, 0x3fbf7f], (0., 2.)),
+    ([0xf08a3c, 0xffe0c2, 0xe8588f], (14., 2.)),
+    ([0x2b2f4a, 0xd99a6c, 0x3f7bff], (7., 0.)),
+];
+/// The eye of the pelican, over the closed one, and where that is.
 const AWAKE: [&str; 3] = ["wwoow", "wwovw", "wwoow"];
 const EYE: (f32, f32) = (18., 7.);
 const DREAM: [&str; 13] = [
@@ -61,7 +83,13 @@ fn ink(point: char) -> Option<Hsla> {
     Some(rgb(color).into())
 }
 
-fn paint(rows: &[&str], origin: Point<Pixels>, side: Pixels, window: &mut Window) {
+fn paint(
+    rows: &[&str],
+    ink: impl Fn(char) -> Option<Hsla>,
+    origin: Point<Pixels>,
+    side: Pixels,
+    window: &mut Window,
+) {
     for (y, row) in rows.iter().enumerate() {
         for (x, point_ink) in row.chars().enumerate() {
             if let Some(color) = ink(point_ink) {
@@ -74,10 +102,37 @@ fn paint(rows: &[&str], origin: Point<Pixels>, side: Pixels, window: &mut Window
 
 /// `rows` in points of `side`, taking only the room of the drawing.
 fn drawing(rows: &'static [&'static str], side: Pixels) -> impl IntoElement + Styled {
-    canvas(|_, _, _| {}, move |bounds, _, window, _| paint(rows, bounds.origin, side, window))
-        .w(side * rows[0].len() as f32)
-        .h(side * rows.len() as f32)
-        .flex_shrink_0()
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            paint(rows, ink, bounds.origin, side, window);
+        },
+    )
+    .w(side * rows[0].len() as f32)
+    .h(side * rows.len() as f32)
+    .flex_shrink_0()
+}
+
+/// Three people together, in points of `side`.
+pub fn people(side: Pixels) -> impl IntoElement + Styled {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            for ([hair, skin, shirt], (x, y)) in PEOPLE {
+                let color = |point: char| match point {
+                    'h' => Some(rgb(hair).into()),
+                    'a' => Some(rgb(skin).into()),
+                    'u' => Some(rgb(shirt).into()),
+                    _ => ink(point),
+                };
+                let origin = bounds.origin + point(side * x, side * y);
+                paint(&PERSON, color, origin, side, window);
+            }
+        },
+    )
+    .w(side * 24.)
+    .h(side * 14.)
+    .flex_shrink_0()
 }
 
 /// The pelican, which opens an eye while the pointer is over the element that has `group`.
@@ -93,7 +148,7 @@ pub fn pelican(group: impl Into<SharedString>, side: Pixels) -> Div {
         .child(dream.child(drawing(&DREAM, side)))
 }
 
-/// The night around it: some stars before the text, which is at the end, and the grass where it is.
+/// The night around it: some stars after the text, which is at the beginning, and the grass where it is.
 pub fn night(radius: Pixels, side: Pixels) -> Div {
     let scene = canvas(
         |_, _, _| {},
@@ -107,7 +162,7 @@ pub fn night(radius: Pixels, side: Pixels) -> Div {
                 // Spread without a pattern that is seen, and always the same.
                 let at = |step: f32| (star as f32 * step + 0.21).fract();
                 let light = white().opacity(0.2 + 0.5 * at(0.37));
-                spot((0.02 + 0.4 * at(0.618)) * width, at(0.414) * height * 0.7, 1., 1., light);
+                spot((0.58 + 0.4 * at(0.618)) * width, at(0.414) * height * 0.7, 1., 1., light);
             }
             for blade in 0..width.ceil() as i32 {
                 let tall = 1. + (blade * blade * 31 % 17 % 5) as f32 * 0.6;

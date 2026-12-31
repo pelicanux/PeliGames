@@ -132,7 +132,14 @@ impl Social {
         let gone = (-self.scroll.scroll.offset().y - look.px(PADDING)) / high;
         let seen = ((gone - 0.6) / 0.4).clamp(0., 1.);
         (seen > 0.).then(|| {
-            look.button("social-post", "library-edit", look.text(s, "post"), true)
+            look.pill("social-post", Some(look.text(s, "post")), "community-post", true)
+                .flex_row_reverse()
+                .shadow(vec![BoxShadow {
+                    color: black().opacity(0.45),
+                    offset: point(px(0.), look.px(2.)),
+                    blur_radius: look.px(8.),
+                    spread_radius: px(0.),
+                }])
                 .opacity(seen)
                 .on_click(cx.listener(|s, _, window, cx| s.compose(window, cx)))
         })

@@ -137,6 +137,17 @@ impl Look {
         label: Option<String>,
         ready: bool,
     ) -> Stateful<Div> {
+        self.pill(id, label, "community-send", ready)
+    }
+
+    /// The most seen of the buttons. Without a `label` it is round.
+    pub fn pill(
+        self,
+        id: impl Into<SharedString>,
+        label: Option<String>,
+        icon: &str,
+        ready: bool,
+    ) -> Stateful<Div> {
         let (id, accent) = (id.into(), self.accent);
         let selector = id.to_string();
         let ink = match ready {
@@ -158,7 +169,7 @@ impl Look {
             .text_color(ink)
             .font_weight(FontWeight::SEMIBOLD)
             .children(label)
-            .child(icon_colored("community-send", ink).size(self.px(16.)))
+            .child(icon_colored(icon, ink).size(self.px(16.)))
     }
 
     /// A small drawing to press, whose name is seen under the mouse.
@@ -223,12 +234,7 @@ impl Look {
     }
 
     /// One of some things of which a single one is chosen.
-    pub fn option(
-        self,
-        id: impl Into<SharedString>,
-        label: String,
-        chosen: bool,
-    ) -> Stateful<Div> {
+    pub fn option(self, id: impl Into<SharedString>, label: String, chosen: bool) -> Stateful<Div> {
         let (id, accent) = (id.into(), self.accent);
         let selector = id.to_string();
         self.row(8.)

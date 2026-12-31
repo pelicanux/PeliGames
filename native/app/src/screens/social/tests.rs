@@ -576,6 +576,9 @@ const ME: &str = "social-member-@jogador:example.org";
 fn the_address_is_copied_without_leaving_for_the_profile(cx: &mut TestAppContext) {
     let mut window = window("social-address", cx);
     window.click("social");
+    let photo = window.cx.debug_bounds("social-profile").unwrap();
+    window.clicks(point(photo.right() + px(40.), photo.top() + px(2.)), 1);
+    assert!(window.shows(PANEL) && window.last().is_none(), "only the picture opens the profile");
     window.click("social-address");
     let copied = window.cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("@jogador:example.org"));

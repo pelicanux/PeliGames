@@ -11,7 +11,7 @@ use peligames_desktop::matrix::{
 };
 
 /// How many pictures the line over the posts has room for.
-const FACES: usize = 7;
+const FACES: usize = 4;
 
 pub(crate) struct Member {
     pub user: String,
@@ -161,31 +161,45 @@ pub(super) fn who(
     look: Look,
     cx: &App,
 ) -> Div {
-    let backdrop = member_card::backdrop_of(card);
+    let portrait = portrait(s, &member, card, look);
+    let name = named(s, member, card, under, look, cx);
+    look.row(13.).flex_1().min_w_0().child(portrait).child(name)
+}
+
+fn portrait(s: &Shell, member: &Member, card: Option<MemberCard>, look: Look) -> Div {
     let frame = card.map_or(Frame::None, |card| card.style.frame);
+    face(member, look.picture(s, &member.user, 34., frame), 34., look)
+}
+
+fn named(
+    s: &Shell,
+    member: Member,
+    card: Option<MemberCard>,
+    under: Option<AnyElement>,
+    look: Look,
+    cx: &App,
+) -> Div {
+    let backdrop = member_card::backdrop_of(card);
     let quiet = quiet(card, look);
     let doing = || {
         let doing = look.shared(s, "playing").replace("{name}", member.game.as_ref()?);
         Some(look.note(doing).truncate().text_color(quiet).into_any_element())
     };
     let under = under.or_else(doing);
-    let picture = look.picture(s, &member.user, 34., frame);
-    look.row(13.).flex_1().min_w_0().child(face(&member, picture, 34., look)).child(
-        div().flex_1().min_w_0().flex().child(member_card::label(
-            backdrop,
-            look.badge(s, card, &format!("social-who-{}", member.user)),
-            div().child(look.name(s, member.name, card, cx)).children(under),
-            look.scale,
-        )),
-    )
+    div().flex_1().min_w_0().flex().child(member_card::label(
+        backdrop,
+        look.badge(s, card, &format!("social-who-{}", member.user)),
+        div().child(look.name(s, member.name, card, cx)).children(under),
+        look.scale,
+    ))
 }
 
 /// What the button takes of the end of the profile.
 const SIDE: f32 = 52.;
 
 impl Social {
-    /// The top of the panel: how the person appears to the others, which leads to where it is
-    /// changed, with the button that `close`s over it.
+    /// The top of the panel: how the person appears to the others, with the button that `close`s
+    /// over it. Only the picture leads to where it is changed.
     pub(super) fn profile(
         &self,
         s: &Shell,
@@ -200,26 +214,19 @@ impl Social {
         let member = member(s, &s.matrix_friends(), &user);
         let card = s.member_card(&user);
         let backdrop = member_card::backdrop_of(card);
-        let over = |button, radius| {
-            member_card::solid(backdrop, look.px(radius), cx).flex_shrink_0().child(button)
-        };
-        let post = post.map(|post| over(post, 10.));
-        let close = over(close, 8.);
+        let close = member_card::solid(backdrop, look.px(8.), cx).flex_shrink_0().child(close);
         let address = self.address(s, user, quiet(card, look), look, cx).into_any_element();
         let profile = div()
             .id("social-profile")
             .debug_selector(|| "social-profile".into())
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .items_center()
             .cursor_pointer()
+            .hover(|d| d.opacity(0.8))
             .tooltip(look.hint(look.text(s, "edit_profile")))
-            .child(who(s, member, card, Some(address), look, cx))
+            .child(portrait(s, &member, card, look))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Profile)));
         dressed(look.row(8.), card, px(0.), Some(look.px(SIDE)))
             .child(profile)
+            .child(named(s, member, card, Some(address), look, cx).ml(look.px(5.)))
             .children(post)
             .child(close)
     }
@@ -246,8 +253,6 @@ impl Social {
             .child(look.note(text).min_w_0().truncate().text_color(ink))
             .child(icon_colored(icon, ink).size(look.px(12.)))
             .on_click(cx.listener(move |s, _, _, cx| {
-                // The profile, which is around it, is not opened.
-                cx.stop_propagation();
                 Copied::copy(s, user.clone(), |s| &mut s.copied, cx);
             }))
     }
@@ -282,6 +287,8 @@ impl Social {
                 .child(icon_colored("community-comment", accent).size(look.px(16.)))
                 .child(look.count(unread))
         });
+        // Its place is of the new messages, when there are any.
+        let asleep = alone && unread == 0;
         // The new messages are in the list of the conversations.
         let to = if unread > 0 { Circle::Friends } else { circle };
         let corner = look.px(14.);
@@ -291,7 +298,7 @@ impl Social {
             .relative()
             .debug_selector(|| "social-around".into())
             .px(look.px(12.))
-            .py(look.px(9.))
+            .h(look.px(54.))
             .rounded(corner)
             .border_1()
             .border_color(look.border)
@@ -299,24 +306,39 @@ impl Social {
             .cursor_pointer()
             .hover(move |d| d.border_color(accent.opacity(0.6)))
             .when(alone, |d| {
-                d.text_color(rgb(0xdfe8ff))
-                    .h(look.px(54.))
-                    .child(sleeper::night(corner - px(1.), look.px(2.)))
-                    .child(
-                        sleeper::pelican("social-around", look.px(2.))
-                            .absolute()
-                            .left(look.px(12.))
-                            .bottom(look.px(2.)),
-                    )
+                d.text_color(rgb(0xdfe8ff)).child(sleeper::night(corner - px(1.), look.px(2.)))
             })
+            .when(asleep, |d| {
+                d.child(
+                    sleeper::pelican("social-around", look.px(2.))
+                        .absolute()
+                        .right(look.px(58.))
+                        .bottom(look.px(2.)),
+                )
+            })
+            .child(sleeper::people(look.px(2.)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    // The pelican is after it.
+                    .when(asleep, |d| d.pr(look.px(118.)))
+                    .child(
+                        div()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(look.text(s, "friends_and_members")),
+                    )
+                    .child(
+                        look.note(label).truncate().when(alone, |d| d.text_color(rgb(0xb7c4ea))),
+                    ),
+            )
             .children(
                 here.iter()
                     .take(FACES)
                     .map(|member| face(member, look.avatar(s, &member.user, 28.), 28., look)),
             )
-            .child(div().flex_1())
             .children(news)
-            .child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).child(label))
             .child(icon_colored("hub-right", look.muted).size(look.px(15.)))
             .on_click(cx.listener(move |s, _, _, cx| s.show(View::Members(to), cx)))
     }
