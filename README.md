@@ -1,5 +1,4 @@
 <p align="center">
-
   <img src="public/images/readme-header.svg" alt="PeliGames" width="900" />
 </p>
 
@@ -8,10 +7,10 @@
 Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos e programas do Windows com Proton e aplica mods e melhorias em poucos cliques, sem terminal.
 
 <p align="center">
-  <img src="public/images/interface-preview.webp" alt="Biblioteca do PeliGames, com os jogos recentes no topo e todos os jogos em capas" width="1200" />
+  <img src="native/app/assets/welcome/library.jpg" alt="Biblioteca do PeliGames, com os jogos recentes no topo e todos os jogos em capas" width="1200" />
 </p>
 
-> **Versão 0.6:** a primeira com a nova interface nativa, feita em Rust. Baixe em [Releases](https://github.com/pelicanux/PeliGames/releases) e veja [o que mudou](docs/releases/0.6.1.md). A captura de gameplay ainda não está disponível nela.
+> **Versão 0.6:** interface nativa, feita em Rust. Baixe em [Releases](https://github.com/pelicanux/PeliGames/releases) e veja [o que mudou](docs/releases/0.6.1.md). A captura de gameplay ainda não está disponível nela.
 
 ## O que ele faz
 
@@ -19,10 +18,12 @@ Launcher de jogos para Linux. Reúne sua biblioteca num só lugar, instala jogos
 - **Jogos e programas do Windows:** escolha o instalador (`.exe` ou `.msi`), a pasta e a versão do Proton. O PeliGames prepara tudo e encontra o executável do jogo.
 - **Launchers do Windows:** instala EA app, Battle.net, Ubisoft Connect e Epic Games, e os jogos instalados por eles podem entrar na biblioteca.
 - **Ajustes por jogo:** Proton, variáveis, bibliotecas do Wine, desempenho e cópias do mesmo jogo com configurações separadas.
-- **Mods e melhorias:** instalados como [add-ons](#add-ons), só o que você quiser usar.
-- **Tela cheia:** interface grande para usar no sofá, com teclado ou controle.
+- **Mods e melhorias:** instalados como [add-ons](#add-ons), só o que você quiser usar. Jogos com mods ligados ganham o botão **Com mods** na capa.
+- **Tela cheia:** interface grande para usar no sofá, com teclado ou controle. Dá para adicionar o PeliGames à Steam e abrir direto nela.
+- **PeliSocial:** publicações com imagens, GIFs e vídeos, comentários, amigos e conversas entre os membros, com a sua conta Matrix.
 - **Discos:** automontagem de HDs e SSDs.
-- **Comunidade:** Discord e chat Matrix dentro do launcher.
+- **Comunidade:** Discord e chat Matrix, com canais de voz e transmissão de tela, dentro do launcher.
+- **Temas:** cores e fundos para mudar a cara do launcher, como Pixel Valley, Cartucho e 16 Bits.
 
 ## Tela cheia e controle
 
@@ -37,7 +38,7 @@ Aperte **F11** ou use o botão na barra de título. O nome **PeliGames**, no top
 | Menu | F10 | Start |
 | Voltar para a janela | F11 | **Opções → Voltar para a janela** |
 
-Nas telas comuns do launcher, o analógico esquerdo move um ponteiro, **A** clica e o analógico direito rola a página. Em **Opções** você liga ou desliga os sons e escolhe se os botões aparecem no estilo Xbox ou PlayStation. Para digitar, ainda é preciso um teclado.
+Nas telas comuns do launcher, o analógico esquerdo move um ponteiro, **A** clica e o analógico direito rola a página. Em **Opções** você liga ou desliga os sons e escolhe se os botões aparecem no estilo Xbox ou PlayStation. Na tela cheia, dá para digitar pelo controle com o teclado na tela.
 
 ## Add-ons
 
@@ -53,15 +54,13 @@ Os add-ons são instalados pelo **Add-on Hub**, no menu lateral. Cada um tem a t
 | **MangoHud** | FPS e desempenho na tela do jogo |
 | **GPU Screen Recorder** | Gravar a tela e os jogos |
 
-O Hub mostra os add-ons já publicados; os demais chegam conforme ficam prontos para a 0.6.
-
 > **Jogos online:** mods, geração de quadros e overlays podem ser interpretados como trapaça por sistemas anti-cheat e levar ao banimento da conta. O uso em jogos online é por conta e risco de quem joga.
 
 O suporte a mods do Nexus cobre **239 jogos**. Veja a [lista completa e o estado de cada um](https://github.com/pelicanux/pg-addons/blob/main/docs/supported-games.md).
 
 ## Instalação
 
-Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases). É preciso glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, Arch, CachyOS, Nobara e Bazzite.
+Baixe AppImage, RPM ou DEB em [Releases](https://github.com/pelicanux/PeliGames/releases). É preciso glibc 2.39 ou mais nova: Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 e posteriores, openSUSE Tumbleweed, Arch, CachyOS, Nobara e Bazzite.
 
 - **AppImage:** dê permissão de execução e abra. Ele funciona direto; se preferir, clique em **Instalar agora** quando o PeliGames perguntar, para ter o atalho no menu e o comando `peligames`, sem senha.
 - **RPM e DEB:** instalam o PeliGames e o Pelinstall em `/opt/PeliGames`, com atalhos no menu de aplicativos.
