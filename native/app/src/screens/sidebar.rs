@@ -54,15 +54,17 @@ impl Shell {
             self.motion_time(),
             self.preferences.reduce_motion,
         );
-        let look::Highlight { ink, selected: open } =
-            self.dock_highlight(&hint_key, self.nav_hover == Some(target), selected, cx);
-        let arrow = look::arrow(horizontal, if horizontal { 2. } else { 3. }, open, ink);
+        let look = self.dock_highlight(&hint_key, self.nav_hover == Some(target), selected, cx);
+        let ink = look.ink;
+        let underline = look.underline(&hint_key, cx);
+        let arrow = look::arrow(horizontal, if horizontal { 2. } else { 3. }, look.selected, ink);
         div()
             .id(SharedString::from(format!("nav-{target:?}")))
             .track_focus(&self.nav_focus[&target])
             .tab_index(0)
             .relative()
             .child(crate::widgets::hint::anchor(hint_anchor))
+            .child(underline)
             .when(horizontal, |d| {
                 d.w(px(46.)).h(px(BOTTOM_DOCK_ITEM_HEIGHT)).justify_center()
             })

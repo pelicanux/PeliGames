@@ -1,14 +1,32 @@
 //! How the dock looks: the menu of an old game, with an arrow at the page that is open.
 use crate::{
     state::Shell,
-    widgets::{category_rail::mix_hsla, palette, typography::RETRO},
+    widgets::{
+        category_rail::{mix_hsla, render_underline},
+        palette,
+        typography::RETRO,
+    },
 };
 use gpui::{prelude::*, *};
 
-/// The color of an item, and how much of it is shown as open, from 0 to 1.
+/// The color of an item, and how much of it is shown as pointed and as open, from 0 to 1.
 pub(in crate::screens) struct Highlight {
     pub ink: Hsla,
+    hover: f32,
     pub selected: f32,
+}
+
+impl Highlight {
+    /// The line of light under an item, which grows under the mouse and stays at the open page.
+    pub(in crate::screens) fn underline(&self, id: &str, cx: &App) -> Div {
+        let id = format!("dock-line-{id}");
+        div()
+            .absolute()
+            .bottom_0()
+            .left(px(5.))
+            .right(px(5.))
+            .child(render_underline(id, palette(cx), true, self.hover, self.selected))
+    }
 }
 
 impl Shell {
@@ -35,7 +53,7 @@ impl Shell {
         let selected = sample("selected", selected, 0.16);
         let quiet =
             mix_hsla(rgb(colors.muted).into(), rgb(colors.text).into(), 0.35 + 0.65 * hover);
-        Highlight { ink: mix_hsla(quiet, rgb(colors.accent).into(), selected), selected }
+        Highlight { ink: mix_hsla(quiet, rgb(colors.accent).into(), selected), hover, selected }
     }
 }
 

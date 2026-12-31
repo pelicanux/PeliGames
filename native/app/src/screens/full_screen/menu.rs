@@ -373,7 +373,7 @@ impl Item {
             shell.motion_time(),
             shell.preferences.reduce_motion,
         );
-        let look::Highlight { ink, selected: open } =
+        let look::Highlight { ink, selected: open, .. } =
             shell.dock_highlight(&self.id, focused, self.selected, cx);
         let scale = metrics.scale * 1.1;
         let badge = shell.dock_badge(self.icon, ink, scale, hover.scale, cx);

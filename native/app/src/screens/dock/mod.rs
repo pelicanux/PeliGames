@@ -345,8 +345,8 @@ impl Shell {
             .hints
             .register("dock-launcher".into(), format!("{label}\n{description}"));
         let shell = cx.entity().downgrade();
-        let look::Highlight { ink, .. } =
-            self.dock_highlight("launcher", self.dock.button_hover, selected, cx);
+        let look = self.dock_highlight("launcher", self.dock.button_hover, selected, cx);
+        let ink = look.ink;
         div()
             .id("dock-launcher")
             .when(self.can_drag_dock(), |button| {
@@ -379,6 +379,7 @@ impl Shell {
                     .pr(px(12.))
                     .py(px(SIDE_ROW_PAD))
             })
+            .child(look.underline("launcher", cx))
             .child(crate::widgets::hint::anchor(anchor))
             .child(self.dock_shortcut_icon("dock-brand", ink, horizontal, 1., cx))
             .when(!horizontal, |d| {
