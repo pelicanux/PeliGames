@@ -1,6 +1,11 @@
 //! The choice of the Proton that runs the game, with the search in its list.
 use super::{fields::frame, stages::Stage, *};
 
+/// The most that the list takes. It opens upwards, where the form leaves room for it, and only
+/// goes down when the panel is scrolled and there is less than this above.
+const LIST_HEIGHT: f32 = 250.;
+const GAP: f32 = 8.;
+
 impl Shell {
     pub(super) fn proton_stage(&self, cx: &mut Context<Self>) -> Div {
         let scale = self.preferences.scale;
@@ -137,6 +142,7 @@ impl Shell {
                     }))
                     .into_any_element();
                     let trigger_anchor = proton_anchor.clone();
+                    let above = proton_anchor.get().top() >= px(LIST_HEIGHT + 2. * GAP);
                     view.child(
                         deferred(
                             crate::widgets::selection::compact_surface(
@@ -147,8 +153,13 @@ impl Shell {
                             .debug_selector(|| "installation-runners-list".into())
                             .absolute()
                             .left_0()
-                            .top(relative(1.))
-                            .mt(px(8.))
+                            .map(|list| {
+                                if above {
+                                    list.bottom(relative(1.)).mb(px(GAP))
+                                } else {
+                                    list.top(relative(1.)).mt(px(GAP))
+                                }
+                            })
                             .w_full()
                             .on_mouse_down_out(cx.listener(
                                 move |s, event: &MouseDownEvent, _, cx| {
@@ -174,7 +185,7 @@ impl Shell {
                                     rows,
                                     manage,
                                     self.entry_text("noInstalledProtons"),
-                                    300.,
+                                    LIST_HEIGHT,
                                     scale,
                                     cx,
                                 ),

@@ -317,7 +317,8 @@ fn installation_form_submits_to_the_real_registry(cx: &mut TestAppContext) {
     let proton_trigger = cx.debug_bounds("installation-proton").unwrap();
     cx.simulate_click(proton_trigger.center(), Modifiers::default());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("installation-runners-list").is_some());
+    let list = cx.debug_bounds("installation-runners-list").unwrap();
+    assert!(list.bottom() <= proton_trigger.top() && list.top() >= px(0.), "it opens upwards");
     let runner_row = cx.debug_bounds("installation-runner-0").unwrap();
     cx.simulate_click(runner_row.center(), Modifiers::default());
     cx.run_until_parked();
