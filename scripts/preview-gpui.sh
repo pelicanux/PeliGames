@@ -11,7 +11,7 @@ preview_pid=
 usage() {
     echo "Uso: $0 [preview|watch|build|run]"
     echo "  preview  Compila com 8 tarefas e abre a janela (padrão)."
-    echo "  watch    Recompila e reabre ao salvar alterações; Ctrl+C encerra."
+    echo "  watch    Recompila e reabre ao salvar alterações, menos com um jogo aberto; Ctrl+C encerra."
     echo "  build    Somente compila no contêiner ubuntu-24-dev."
     echo "  run      Abre a última compilação, sem recompilar."
 }
@@ -73,6 +73,10 @@ snapshot() {
         -printf '%p\0%i:%s:%T@:%C@\0' |
         sort -z | sha256sum
 }
+playing() {
+    # The monitor of a session of the launcher, or any game in Proton or Wine.
+    pgrep -f -- '--monitor-game' >/dev/null || pgrep -x wineserver >/dev/null
+}
 case "$mode" in
     build) build ;;
     run) start_preview; wait "$preview_pid" ;;
@@ -82,7 +86,16 @@ case "$mode" in
         previous=$(snapshot)
         if build; then start_preview; else echo "Build falhou; aguardando a próxima alteração." >&2; fi
         previous_binary=$(binary_snapshot)
+        waiting=
         while sleep 0.5; do
+            # A build makes the game stutter, and reopening the window closes the full screen.
+            if playing; then
+                [[ -n "$waiting" ]] || echo "Jogo aberto: a prévia só recompila e reabre quando ele fechar."
+                waiting=1
+                sleep 2
+                continue
+            fi
+            waiting=
             current_binary=$(binary_snapshot)
             if [[ -n "$current_binary" && "$current_binary" != "$previous_binary" ]]; then
                 echo "Compilação externa detectada; reabrindo a prévia…"
