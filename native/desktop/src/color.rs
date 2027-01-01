@@ -1,6 +1,4 @@
 //! Colors by hue, as a person chooses them.
-use crate::interface::Appearance;
-use std::ops::RangeInclusive;
 
 /// The hue goes from 0 to 360, and the others from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,34 +37,6 @@ impl Hsv {
         };
         part(5.) << 16 | part(3.) << 8 | part(1.)
     }
-
-    /// The closest one that is inside `limits`.
-    pub fn within(self, limits: &Limits) -> Self {
-        Self {
-            saturation: self.saturation.min(limits.saturation),
-            value: self.value.clamp(*limits.value.start(), *limits.value.end()),
-            ..self
-        }
-    }
-}
-
-/// What can be chosen for something, from no saturation.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Limits {
-    pub saturation: f32,
-    pub value: RangeInclusive<f32>,
-}
-
-impl Limits {
-    pub const ACCENT: Self = Self { saturation: 1., value: 0.3..=1. };
-
-    /// Behind the texts of the launcher, which are light or dark.
-    pub fn background(appearance: Appearance) -> Self {
-        match appearance {
-            Appearance::Dark => Self { saturation: 0.85, value: 0.03..=0.26 },
-            Appearance::Light => Self { saturation: 0.16, value: 0.9..=1. },
-        }
-    }
 }
 
 /// The color that is written in `text`, as `#1f9bff` or without the sign.
@@ -87,15 +57,6 @@ mod tests {
             assert_eq!(Hsv::of(color).rgb(), color, "{color:06x}");
         }
         assert_eq!(Hsv::of(0xff00ff).hue, 300.);
-    }
-
-    #[test]
-    fn a_background_always_lets_the_texts_be_read() {
-        let chosen = Hsv::of(0xffff00);
-        let dark = chosen.within(&Limits::background(Appearance::Dark)).rgb();
-        let light = chosen.within(&Limits::background(Appearance::Light)).rgb();
-        assert!(Hsv::of(dark).value < 0.27 && Hsv::of(light).value > 0.89);
-        assert_eq!(Hsv::of(dark).hue.round(), 60.);
     }
 
     #[test]

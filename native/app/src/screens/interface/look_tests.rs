@@ -59,20 +59,15 @@ fn a_color_is_dragged_in_the_palette_and_saved_when_released(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn the_background_is_a_color_or_a_picture_only_in_the_standard_theme(cx: &mut TestAppContext) {
+fn the_background_is_a_picture_only_in_the_standard_theme(cx: &mut TestAppContext) {
     let (shell, cx) = appearance("own-background", cx);
-    let standard = cx.update(|_, cx| palette(cx).background);
-    click(cx, "interface-background-color");
-    assert_eq!(saved(&shell, cx).background.kind, Scenery::Color);
-    assert!(cx.debug_bounds("interface-own-background-shades").is_some());
-    assert_ne!(cx.update(|_, cx| palette(cx).background), standard);
-
     let picture = image::DynamicImage::new_rgb8(16, 9);
     shell.update(cx, |shell, _| {
         let path = shell.services.keep_picture(Place::Window, &picture).unwrap();
         shell.interface_runtime.picture.path = Some(path);
     });
     click(cx, "interface-background-picture");
+    assert_eq!(saved(&shell, cx).background.kind, Scenery::Picture);
     assert!(cx.debug_bounds("window-picture").is_some());
     assert!(cx.debug_bounds("interface-background-veil").is_some());
     assert!(cx.update(|_, cx| palette(cx).page_blur) > 0., "the panels blur a picture");

@@ -351,11 +351,10 @@ impl Shell {
             } else {
                 rgba(0xffffff0d)
             })
-            .bg(match (colors.theme, colors.light) {
-                // It may be a color of the person.
-                (InterfaceTheme::Standard, _) => Rgba { a: 0.55, ..rgb(colors.background) },
-                (_, true) => rgba(0xfafaff99),
-                (_, false) => rgba(0x0e0f188c),
+            .bg(if colors.light {
+                rgba(0xfafaff99)
+            } else {
+                rgba(0x0e0f188c)
             })
             .rounded_t(px(16.))
             .when_some(cover_frame::CoverFrame::of(cx).and_then(|it| it.bands()), |d, b| d.child(b))

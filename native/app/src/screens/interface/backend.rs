@@ -16,7 +16,7 @@ pub enum RGBMenu {
 }
 pub struct Runtime {
     pub sliders: super::slider::Sliders,
-    pub pickers: super::picker::Pickers,
+    pub picker: super::picker::Picker,
     pub picture: super::scenery::Picture,
     pub connection: Connection,
     pub devices: Vec<Device>,
@@ -32,7 +32,7 @@ impl Runtime {
     pub fn new(cx: &mut App) -> Self {
         Self {
             sliders: super::slider::Sliders::new(cx),
-            pickers: super::picker::Pickers::new(cx),
+            picker: super::picker::Picker::new(cx),
             picture: Default::default(),
             connection: Connection::default(),
             devices: vec![],
@@ -94,7 +94,6 @@ impl Shell {
         );
         if previous.accent != colors.accent
             || previous.light != colors.light
-            || previous.background != colors.background
             || previous.theme != colors.theme
         {
             let old = std::mem::replace(
@@ -136,10 +135,6 @@ impl Shell {
             p.background.accent = None;
         };
         self.update_interface(change, cx);
-    }
-    pub(super) fn background_color(&self) -> u32 {
-        let interface = &self.preferences.interface;
-        interface.background_color(interface.appearance)
     }
     pub(crate) fn choose_theme(
         &mut self,

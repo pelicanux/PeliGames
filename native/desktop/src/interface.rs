@@ -1,5 +1,4 @@
 //! Typed settings corresponding to ThemeProvider, accentTheme and glassPreferences.
-use crate::color::{Hsv, Limits};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -164,19 +163,19 @@ impl Default for OwnAccent {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scenery {
+    /// Also what stays of a choice that is no longer offered.
     #[default]
+    #[serde(alias = "color")]
     Theme,
-    Color,
     Picture,
 }
 impl Scenery {
-    pub const ALL: [Self; 3] = [Self::Theme, Self::Color, Self::Picture];
+    pub const ALL: [Self; 2] = [Self::Theme, Self::Picture];
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Background {
     pub kind: Scenery,
-    pub color: u32,
     /// How much of a picture is covered, in percent, for the texts over it.
     pub veil: u8,
     /// The colors that were found in the picture.
@@ -189,7 +188,7 @@ impl Background {
 }
 impl Default for Background {
     fn default() -> Self {
-        Self { kind: Scenery::Theme, color: 0x1b1440, veil: 65, accents: vec![], accent: None }
+        Self { kind: Scenery::Theme, veil: 65, accents: vec![], accent: None }
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -239,7 +238,6 @@ impl Preferences {
             return Err("Configuração do Neon Wave inválida.".into());
         }
         if self.own_accent.color > 0xffffff
-            || self.background.color > 0xffffff
             || self.background.accents.iter().chain(&self.background.accent).any(|c| *c > 0xffffff)
             || !Background::VEIL.contains(&self.background.veil)
         {
@@ -252,10 +250,6 @@ impl Preferences {
     pub fn own_color(&self) -> Option<u32> {
         let picture = self.background.accent.filter(|_| self.background.kind == Scenery::Picture);
         picture.or(self.own_accent.on.then_some(self.own_accent.color))
-    }
-    /// The color of the person behind the launcher, as light or dark as the texts need.
-    pub fn background_color(&self, appearance: Appearance) -> u32 {
-        Hsv::of(self.background.color).within(&Limits::background(appearance)).rgb()
     }
     // Entitlements are verified by the account integration, never read from user settings.
     pub fn effective_theme(&self, entitled: bool) -> InterfaceTheme {
@@ -347,10 +341,10 @@ mod tests {
     }
     #[test]
     fn own_colors_are_kept_and_old_settings_have_none() {
-        let mut p: Preferences = serde_json::from_str(r#"{"accent":"green"}"#).unwrap();
+        let mut p: Preferences = serde_json::from_str(r#"{"accent":"green","background":{"kind":"color","color":9}}"#).unwrap();
         assert!(!p.own_accent.on && p.background.kind == Scenery::Theme);
         p.own_accent = OwnAccent { on: true, color: 0x123456 };
-        p.background = Background { kind: Scenery::Picture, color: 0xffffff, veil: 40, ..p.background };
+        p.background = Background { kind: Scenery::Picture, veil: 40, ..p.background };
         assert_eq!(p.own_color(), Some(0x123456));
         p.background.accents = vec![0xff0000, 0x00ff00];
         p.background.accent = Some(0x00ff00);

@@ -1,5 +1,5 @@
-//! What is behind the launcher in the standard theme: its own background, a color or a picture.
-use super::{picker::Target, slider::Slider, *};
+//! What is behind the launcher in the standard theme: its own background or a picture.
+use super::{slider::Slider, *};
 use crate::widgets::progress_outline::{Progress, progress_outline};
 use peligames_desktop::{
     interface::{InterfaceTheme, Preferences, Scenery},
@@ -198,7 +198,6 @@ impl Shell {
         let chosen = self.preferences.interface.background.kind == kind;
         let (id, name) = match kind {
             Scenery::Theme => ("interface-background-theme", "background_standard"),
-            Scenery::Color => ("interface-background-color", "background_color"),
             Scenery::Picture => ("interface-background-picture", "background_picture"),
         };
         let accent = Hsla::from(rgb(colors.accent));
@@ -217,7 +216,6 @@ impl Shell {
                 .justify_center()
                 .bg(colors.card2)
                 .child(icon_colored("interface-image", rgb(colors.muted)).size(px(24.))),
-            (Scenery::Color, _) => sample.bg(rgb(self.background_color())),
             (Scenery::Theme, _) => {
                 let base = rgb(if colors.light { 0xf4f5f9 } else { 0x101119 });
                 let glow = Hsla::from(base).blend(accent.opacity(0.3));
@@ -238,7 +236,7 @@ impl Shell {
             .cursor_pointer()
             .tab_index(0)
             .hover(move |d| d.border_color(accent.opacity(0.7)))
-            .child(div().relative().w_full().h(px(116.)).child(sample).children(change))
+            .child(div().relative().w_full().h(px(150.)).child(sample).children(change))
             .child(
                 div()
                     .px(px(11.))
@@ -320,7 +318,6 @@ impl Shell {
         let details = match background.kind {
             _ if locked => None,
             Scenery::Theme => None,
-            Scenery::Color => Some(self.color_picker(Target::Background, scale, cx)),
             Scenery::Picture => Some(self.picture_details(scale, cx)),
         };
         card(cx)

@@ -205,7 +205,7 @@ impl Palette {
                 },
             ),
         };
-        let colors = Self {
+        Self {
             theme: p.theme,
             accent,
             text_scale: 1.,
@@ -241,31 +241,6 @@ impl Palette {
             },
             tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
             caret: (p.theme == InterfaceTheme::Hackerman).then(|| rgb(0x77bd8d)),
-        };
-        if p.theme == InterfaceTheme::Standard && p.background.kind == Scenery::Color {
-            return colors.over(p.background_color(appearance));
-        }
-        colors
-    }
-
-    /// The same palette with every solid surface made from `background`.
-    fn over(self, background: u32) -> Self {
-        let raised = |part: f32| {
-            if self.light {
-                mix_rgb(background, 0xffffff, part * 8.)
-            } else {
-                mix_rgb(background, self.text, part)
-            }
-        };
-        let solid = |part: f32, kept: Rgba| if self.opaque { rgb(raised(part)) } else { kept };
-        Self {
-            background,
-            surface: raised(0.05),
-            border: mix_rgb(background, self.text, 0.16),
-            card: solid(0.06, self.card),
-            card2: solid(0.12, self.card2),
-            overlay: Rgba { a: self.overlay.a, ..rgb(raised(0.03)) },
-            ..self
         }
     }
 

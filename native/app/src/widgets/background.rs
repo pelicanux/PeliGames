@@ -4,9 +4,9 @@ use gpui::*;
 use std::sync::{Arc, OnceLock};
 
 pub fn standard(palette: super::theme::Palette) -> Arc<RenderImage> {
+    let accent = palette.accent;
     const SIZE: u32 = 128;
-    let [base, accent] = [palette.background, palette.accent]
-        .map(|color| [(color >> 16) as u8, (color >> 8) as u8, color as u8]);
+    let rgb = [(accent >> 16) as u8, (accent >> 8) as u8, accent as u8];
     let mut pixels = image::RgbaImage::new(SIZE, SIZE);
     let inv = 1. / (SIZE - 1) as f32;
     let appearance = if palette.light {
@@ -17,7 +17,7 @@ pub fn standard(palette: super::theme::Palette) -> Arc<RenderImage> {
     for (x, y, pixel) in pixels.enumerate_pixels_mut() {
         let u = x as f32 * inv;
         let v = y as f32 * inv;
-        let [r, g, b, a] = peligames_desktop::background::sample(u, v, base, accent, appearance);
+        let [r, g, b, a] = peligames_desktop::background::sample(u, v, rgb, appearance);
         // RenderImage uses BGRA, matching the existing native image pipeline.
         *pixel = image::Rgba([b, g, r, a]);
     }

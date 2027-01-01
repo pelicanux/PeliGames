@@ -1,4 +1,4 @@
-use super::{picker::Target, slider::Slider, *};
+use super::{slider::Slider, *};
 use peligames_desktop::interface::{Accent, Appearance, InterfaceTheme};
 impl Shell {
     pub(super) fn interface_appearance(
@@ -144,7 +144,7 @@ impl Shell {
                     .child(self.own_accent(!locked && !synced, scale, cx)),
             )
             .when(own && !locked && !synced, |d| {
-                d.child(self.color_picker(Target::Accent, scale, cx))
+                d.child(self.color_picker(scale, cx))
             })
             .when(synced, |s| {
                 s.child(div().mt(px(20.)).child(copy(
