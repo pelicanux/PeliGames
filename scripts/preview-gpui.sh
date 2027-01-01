@@ -7,6 +7,9 @@ mode=${1:-preview}
 container=ubuntu-24-dev
 output_dir=/tmp/peligames-gpui-check
 preview_pid=
+# The process of the open `watch`, which reopens its window when another one is asked for.
+watch_file=$output_dir/watch.pid
+reopen=
 
 usage() {
     echo "Uso: $0 [preview|watch|build|run]"
@@ -26,7 +29,16 @@ stop_preview() {
         preview_pid=
     fi
 }
-cleanup() { stop_preview; }
+cleanup() {
+    stop_preview
+    if [[ "$(cat "$watch_file" 2>/dev/null)" == "$$" ]]; then rm -f -- "$watch_file"; fi
+}
+ask_open_watch() {
+    local pid
+    pid=$(cat "$watch_file" 2>/dev/null) && [[ -n "$pid" ]] &&
+        [[ "$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)" == *preview-gpui.sh\ watch* ]] &&
+        kill -USR1 "$pid"
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -37,7 +49,15 @@ if [[ "$mode" != run ]]; then
     command -v flock >/dev/null || { echo "flock não encontrado." >&2; exit 1; }
     mkdir -p -- "$output_dir"
     exec 9>"$output_dir/preview.lock"
-    flock -n 9 || { echo "Outra prévia/compilação está usando este script." >&2; exit 1; }
+    if ! flock -n 9; then
+        if [[ "$mode" == watch ]] && ask_open_watch; then
+            echo "A prévia já está ligada em outro terminal. Pedi para ela abrir o PeliGames."
+            exit 0
+        fi
+        echo "Outra prévia ou compilação está em andamento em outro terminal. Encerre-a com Ctrl+C," >&2
+        echo "ou abra a última compilação com: $0 run" >&2
+        exit 1
+    fi
     [[ $(podman inspect --format '{{.State.Running}}' "$container" 2>/dev/null) == true ]] || {
         echo "Inicie o contêiner de desenvolvimento: podman start $container" >&2
         exit 1
@@ -84,11 +104,21 @@ case "$mode" in
     preview) build; start_preview; wait "$preview_pid" ;;
     watch)
         echo "Observando native/. Salve para recompilar. Ctrl+C encerra esta prévia."
+        trap 'reopen=1' USR1
+        echo "$$" > "$watch_file"
         previous=$(snapshot)
         if build; then start_preview; else echo "Build falhou; aguardando a próxima alteração." >&2; fi
         previous_binary=$(binary_snapshot)
         waiting=
-        while sleep 0.5; do
+        # The request may interrupt the wait.
+        while sleep 0.5 || true; do
+            if [[ -n "$reopen" ]]; then
+                reopen=
+                if [[ -z "$preview_pid" ]] || ! kill -0 "$preview_pid" 2>/dev/null; then
+                    stop_preview
+                    start_preview
+                fi
+            fi
             # A build makes the game stutter, and reopening the window closes the full screen.
             if playing; then
                 [[ -n "$waiting" ]] || echo "Jogo aberto: a prévia só recompila e reabre quando ele fechar."
