@@ -4,6 +4,7 @@
 use super::{
     FullScreen, arrange, filter,
     metrics::{HEADER, HINTS, Metrics, SECTION},
+    opening,
     roll::Roll,
 };
 use crate::widgets::{
@@ -27,6 +28,8 @@ pub(super) enum Kind {
     Arrange,
     Filter,
     Appearance,
+    /// What is shown when the launcher comes to the mode.
+    Opening,
     /// The status that the friends see.
     Status,
     /// A friend, by the account.
@@ -64,6 +67,7 @@ impl FullScreen {
             Some(Kind::Arrange) => self.arrange(id, cx),
             Some(Kind::Filter) => self.filter(id),
             Some(Kind::Appearance) => self.dress(id, cx),
+            Some(Kind::Opening) => self.confirm_opening(id, cx),
             Some(Kind::Status) => self.confirm_status(id, cx),
             Some(Kind::Person(user)) => self.confirm_person(&user, id, cx),
             Some(Kind::Post(post)) => self.confirm_post(post, id, cx),
@@ -86,6 +90,7 @@ impl FullScreen {
             Kind::Appearance => named("appearance", self.appearance_lines(s, metrics, cx)),
             Kind::Arrange => named("arrange", arrange::lines(s, cx)),
             Kind::Filter => named("filter", filter::lines(s, &self.library.filter, metrics, cx)),
+            Kind::Opening => named("opening", opening::lines(s, cx)),
             Kind::Status => named("status", self.status_lines(s, cx)),
             Kind::Compose => named("new_post", self.compose_lines(s, cx)),
             Kind::Person(user) => {

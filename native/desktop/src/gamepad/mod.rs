@@ -121,6 +121,8 @@ pub enum Signal {
     Unavailable(String),
     Press(Button),
     Release(Button),
+    /// A button without an action was pressed.
+    Other,
     /// What the directional pad points to.
     Pad(Option<Direction>),
     Sticks(Sticks),

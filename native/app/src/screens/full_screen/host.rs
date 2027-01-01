@@ -34,6 +34,9 @@ pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<Ful
         }
         let _ = shell.update(cx, |shell, cx| {
             shell.full_screen.update(cx, |screen, cx| screen.key_used(cx));
+            if shell.key_over_opening(stroke, cx) {
+                return;
+            }
             if stroke.key == "f11" && !stroke.modifiers.modified() {
                 shell.full_screen_key(window, cx);
             } else {
@@ -58,10 +61,19 @@ impl Shell {
             }
         });
         if self.full_screen.read(cx).is_active() {
-            self.achieve(Deed::FullScreen, cx);
+            self.open_full_screen(cx);
+            self.reward_full_screen(cx);
         }
         self.clear_cover();
         cx.notify();
+    }
+
+    /// The trophy waits for the opening, which has a sound too.
+    fn reward_full_screen(&mut self, cx: &mut Context<Self>) {
+        let screen = self.full_screen.read(cx);
+        if screen.is_active() && !screen.openings.is_shown() {
+            self.achieve(Deed::FullScreen, cx);
+        }
     }
 
     pub(crate) fn enter_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -82,6 +94,19 @@ impl Shell {
             self.toggle_full_screen(window, cx);
             cx.stop_propagation();
         }
+    }
+
+    /// Any key ends the opening. The F11 that came here may still be down, and repeats.
+    fn key_over_opening(&mut self, stroke: &Keystroke, cx: &mut Context<Self>) -> bool {
+        let now = cx.background_executor().now();
+        let taken = self.full_screen.update(cx, |screen, cx| {
+            screen.openings.is_shown()
+                && ((stroke.key == "f11" && screen.keys.holds_toggle(now)) || screen.skip_opening(cx))
+        });
+        if taken {
+            cx.stop_propagation();
+        }
+        taken
     }
 
     fn answer_full_screen(&mut self, event: &Event, window: &mut Window, cx: &mut Context<Self>) {
@@ -162,6 +187,8 @@ impl Shell {
                 self.preferences.button_style = self.preferences.button_style.other();
                 self.save_preferences(cx);
             }
+            Event::Opening(change) => self.change_opening(*change, cx),
+            Event::OpeningEnded => self.reward_full_screen(cx),
             Event::Say(message) => self.push_notice("info", None, message.clone(), None, cx),
             Event::ControllerFailed(error) => {
                 let source = self.i18n.section("full-screen", "controller");

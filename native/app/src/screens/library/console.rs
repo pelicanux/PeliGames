@@ -7,9 +7,9 @@ use std::{
 };
 
 /// The drawing, in points.
-const POINTS: Size<f32> = Size { width: 88., height: 34. };
+pub(crate) const POINTS: Size<f32> = Size { width: 88., height: 34. };
 /// Where the cover disappears, from the top of the drawing.
-const SLOT: f32 = 5.;
+pub(crate) const SLOT: f32 = 5.;
 /// Of the cover while it is in the console.
 const SIZE: f32 = 0.88;
 /// How far it goes down for that, in widths of the cover.
@@ -89,10 +89,10 @@ impl Shell {
 
 /// What the console shows in its lights and in its key.
 #[derive(Clone, Copy)]
-struct Lights {
-    line: Hsla,
-    key: Hsla,
-    lamp: Hsla,
+pub(crate) struct Lights {
+    pub line: Hsla,
+    pub key: Hsla,
+    pub lamp: Hsla,
 }
 
 impl Console {
@@ -278,14 +278,14 @@ fn retro(text: &str, letters: Pixels, line: Pixels) -> Div {
 }
 
 /// Paints in points of the drawing, without lines between one and the other.
-struct Pen<'a> {
-    origin: Point<Pixels>,
-    side: Pixels,
-    window: &'a mut Window,
+pub(crate) struct Pen<'a> {
+    pub origin: Point<Pixels>,
+    pub side: Pixels,
+    pub window: &'a mut Window,
 }
 
 impl Pen<'_> {
-    fn spot(&mut self, x: f32, y: f32, width: f32, height: f32, color: impl Into<Hsla>) {
+    pub fn spot(&mut self, x: f32, y: f32, width: f32, height: f32, color: impl Into<Hsla>) {
         let dots = self.window.scale_factor();
         let snap = |place: Pixels| px((f32::from(place) * dots).round() / dots);
         let at = |x: f32, y: f32| {
@@ -296,7 +296,7 @@ impl Pen<'_> {
     }
 }
 
-fn paint_console(bounds: Bounds<Pixels>, lights: Lights, window: &mut Window) {
+pub(crate) fn paint_console(bounds: Bounds<Pixels>, lights: Lights, window: &mut Window) {
     let side = bounds.size.width / POINTS.width;
     let mut pen = Pen { origin: bounds.origin, side, window };
     let mut spot = |x, y, w, h, color: Hsla| pen.spot(x, y, w, h, color);

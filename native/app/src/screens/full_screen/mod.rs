@@ -26,6 +26,7 @@ mod line;
 mod menu;
 mod metrics;
 mod notice;
+mod opening;
 mod options;
 mod pad;
 mod page_field;
@@ -99,6 +100,9 @@ pub(crate) enum Event {
     ToggleLetters,
     ToggleAtStart,
     ToggleButtonStyle,
+    Opening(opening::Change),
+    /// The opening was seen or skipped.
+    OpeningEnded,
     /// Something the person should know, without having asked.
     Say(String),
     /// Controllers cannot be used, and why.
@@ -138,6 +142,7 @@ pub(crate) struct FullScreen {
     press: Option<hold::Press>,
     play: PlayMotion,
     launching: bool,
+    openings: opening::Openings,
     /// The options over the current screen, while they are open.
     options: Option<FocusNav>,
     menu: Option<Menu>,
@@ -176,6 +181,7 @@ impl FullScreen {
             press: None,
             play: Default::default(),
             launching: false,
+            openings: Default::default(),
             options: None,
             menu: None,
             sounds: false,
@@ -215,6 +221,7 @@ impl FullScreen {
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.active = false;
         self.clock = None;
+        self.skip_opening(cx);
         self.search.leave_page();
         self.window.leave(window);
         self.menu = None;
@@ -322,6 +329,7 @@ impl Render for FullScreen {
             .children(self.options_layer(&metrics, cx))
             .child(self.mouse_watch(cx))
             .children(self.notice.as_ref().map(|notice| notice.element(&metrics, cx)))
+            .children(self.opening_layer(&metrics, window, cx))
             .into_any_element()
     }
 }

@@ -142,6 +142,11 @@ impl FullScreen {
     }
 
     fn hear(&mut self, signal: Signal, window: &mut Window, cx: &mut Context<Self>) {
+        let pressed = matches!(signal, Signal::Press(_) | Signal::Other | Signal::Pad(Some(_)));
+        if pressed && self.skip_opening(cx) {
+            self.pad.in_use = true;
+            return;
+        }
         match signal {
             Signal::Controllers(names) => self.controllers_changed(names, cx),
             Signal::Unavailable(error) => {
@@ -157,7 +162,7 @@ impl FullScreen {
                 self.release_game(cx);
                 self.release(window, cx);
             }
-            Signal::Release(_) => {}
+            Signal::Release(_) | Signal::Other => {}
             Signal::Pad(direction) => {
                 self.pad.in_use |= direction.is_some();
                 self.pad.directional = direction;

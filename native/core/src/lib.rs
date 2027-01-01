@@ -35,6 +35,8 @@ pub mod release_features;
 pub mod discord_socket;
 
 mod audio_output;
+mod synth;
+pub mod opening;
 pub mod navigation_sound;
 pub mod notification_sound;
 

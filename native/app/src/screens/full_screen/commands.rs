@@ -1,6 +1,6 @@
 //! What each command does where the focus is, and how the keys and the mouse give them.
 use super::{
-    Event, FullScreen, bar, game, input::Command, library, options, running, search::Purpose, side::Kind,
+    Event, FullScreen, bar, game, input::Command, library, opening, options, running, search::Purpose, side::Kind,
     titles, tools,
 };
 use crate::{navigation::Route, widgets::focus_nav::FocusNav};
@@ -144,6 +144,10 @@ impl FullScreen {
             options::LETTERS => cx.emit(Event::ToggleLetters),
             options::AT_START => cx.emit(Event::ToggleAtStart),
             options::BUTTON_STYLE => cx.emit(Event::ToggleButtonStyle),
+            opening::OPENINGS => {
+                self.options = None;
+                self.open_side(Kind::Opening, cx);
+            }
             bar::BRAND => {
                 // It has a sound of its own.
                 self.toggle_menu(cx);

@@ -224,6 +224,7 @@ fn the_hints_follow_what_was_used_last_and_the_style(cx: &mut TestAppContext) {
     assert_eq!(mode.focused(), "full-screen-at-start");
     mode.tap(South);
     mode.aim(Direction::Down);
+    mode.aim(Direction::Down);
     assert_eq!(mode.focused(), "full-screen-button-style");
     mode.tap(South);
     assert!(mode.shows("full-screen-pad-cross") && !mode.shows("full-screen-pad-a"), "at once");

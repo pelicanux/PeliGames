@@ -7,6 +7,7 @@ mod game;
 mod library;
 mod lift;
 mod menu;
+mod opening;
 mod pad;
 mod page_field;
 mod sound;

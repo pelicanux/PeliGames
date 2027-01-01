@@ -2,10 +2,11 @@
 use super::{
     FullScreen,
     metrics::{CONTROL, Metrics, TITLE},
+    opening::{self, OPENINGS},
     pad::Glyph,
     parts::RADIUS,
 };
-use crate::widgets::{focus_nav::Target, palette};
+use crate::widgets::{focus_nav::Target, icons::icon_colored, palette};
 use gpui::{prelude::*, *};
 use peligames_desktop::gamepad::ButtonStyle;
 
@@ -26,40 +27,40 @@ impl FullScreen {
         metrics: &Metrics,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let nav = self.options.as_mut()?;
+        self.options.as_ref()?;
         let area = |row: f32| {
             Bounds::new(
                 point(metrics.px(PADDING), metrics.px(PADDING + HEADING + row * (CONTROL + GAP))),
                 size(metrics.px(WIDTH - 2. * PADDING), metrics.px(CONTROL)),
             )
         };
+        let (shows_letters, at_start, opening) =
+            self.shell.upgrade().map_or((true, false, String::new()), |shell| {
+                let shell = shell.read(cx);
+                let chosen = &shell.preferences.full_screen;
+                (chosen.letters, chosen.at_start, opening::name(shell))
+            });
         let rows = [
-            (SOUNDS, area(0.)),
-            (LETTERS, area(1.)),
-            (AT_START, area(2.)),
-            (BUTTON_STYLE, area(3.)),
+            (SOUNDS, self.switch_row("sounds", self.sounds, metrics, cx)),
+            (LETTERS, self.switch_row("screen_letters", shows_letters, metrics, cx)),
+            (AT_START, self.switch_row("at_start", at_start, metrics, cx)),
+            (OPENINGS, self.more_row("opening", opening, metrics, cx)),
+            (BUTTON_STYLE, self.style_row(metrics, cx)),
         ];
-        let target =
-            |(id, area): (&'static str, _)| Target { id: id.into(), group: "options", area };
-        nav.sync(rows.map(target).to_vec());
-        let [sounds_focused, letters_focused, start_focused, style_focused] =
-            rows.map(|(id, _)| nav.is(id));
-        let sounds = self.switch_row("sounds", self.sounds, metrics, cx);
-        let sounds =
-            self.target(SOUNDS.into(), rows[0].1, sounds_focused, RADIUS, sounds, metrics, cx);
-        let (shows_letters, at_start) = self.shell.upgrade().map_or((true, false), |shell| {
-            let chosen = &shell.read(cx).preferences.full_screen;
-            (chosen.letters, chosen.at_start)
+        let bottom = area(rows.len() as f32 - 1.).bottom();
+        let nav = self.options.as_mut()?;
+        let targets = rows.iter().enumerate().map(|(row, (id, _))| Target {
+            id: (*id).into(),
+            group: "options",
+            area: area(row as f32),
         });
-        let letters = self.switch_row("screen_letters", shows_letters, metrics, cx);
-        let letters =
-            self.target(LETTERS.into(), rows[1].1, letters_focused, RADIUS, letters, metrics, cx);
-        let start = self.switch_row("at_start", at_start, metrics, cx);
-        let start =
-            self.target(AT_START.into(), rows[2].1, start_focused, RADIUS, start, metrics, cx);
-        let style = self.style_row(metrics, cx);
-        let style =
-            self.target(BUTTON_STYLE.into(), rows[3].1, style_focused, RADIUS, style, metrics, cx);
+        nav.sync(targets.collect());
+        let chosen = nav.current().map(|target| target.id.clone());
+        let rows = rows.into_iter().enumerate().map(|(row, (id, face))| {
+            let focused = chosen.as_ref().is_some_and(|chosen| chosen == id);
+            self.target(id.into(), area(row as f32), focused, RADIUS, face, metrics, cx)
+        });
+        let rows: Vec<_> = rows.collect();
         let colors = palette(cx);
         let (controller, ink) = match self.pad.recognized() {
             Some(name) => (format!("{}: {name}", self.text("controller", cx)), colors.text),
@@ -68,7 +69,7 @@ impl FullScreen {
         let controller = div()
             .debug_selector(|| "full-screen-controller".into())
             .absolute()
-            .top(rows[3].1.bottom() + metrics.px(GAP))
+            .top(bottom + metrics.px(GAP))
             .left(metrics.px(PADDING))
             .right(metrics.px(PADDING))
             .h(metrics.px(STATUS))
@@ -79,7 +80,7 @@ impl FullScreen {
             .debug_selector(|| "full-screen-options".into())
             .relative()
             .w(metrics.px(WIDTH))
-            .h(rows[3].1.bottom() + metrics.px(GAP + STATUS + PADDING))
+            .h(bottom + metrics.px(GAP + STATUS + PADDING))
             .rounded(metrics.px(24.))
             .border_1()
             .border_color(rgb(colors.border))
@@ -93,10 +94,7 @@ impl FullScreen {
                     .font_weight(FontWeight::BOLD)
                     .child(self.text("options", cx)),
             )
-            .child(sounds)
-            .child(letters)
-            .child(start)
-            .child(style)
+            .children(rows)
             .child(controller);
         Some(
             div()
@@ -114,6 +112,14 @@ impl FullScreen {
                 .child(panel)
                 .into_any_element(),
         )
+    }
+
+    /// An option with more to choose, in a panel. `now` is what is chosen.
+    fn more_row(&self, label: &str, now: String, metrics: &Metrics, cx: &App) -> Div {
+        let muted = rgb(palette(cx).muted);
+        self.row(label, metrics, cx)
+            .child(div().text_color(muted).child(now))
+            .child(icon_colored("hub-right", muted).size(metrics.px(20.)))
     }
 
     /// The style of the buttons, with the buttons drawn in it.

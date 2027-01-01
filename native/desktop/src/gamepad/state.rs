@@ -129,6 +129,8 @@ impl State {
                     } else if !self.waiting && self.reads(id) && self.pressed.insert((id, button)) {
                         signals.push(Signal::Press(button));
                     }
+                } else if down && !self.waiting && self.reads(id) {
+                    signals.push(Signal::Other);
                 }
             }
             Input::Pad { direction, down } => {

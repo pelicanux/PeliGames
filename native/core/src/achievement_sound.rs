@@ -1,21 +1,16 @@
 //! The tune of a trophy, longer and richer the rarer it is. Made here, like those of the old
 //! consoles: narrow square waves with a short echo.
-use crate::achievements::Rarity;
+use crate::{
+    achievements::Rarity,
+    synth::{Note, Track},
+};
 use std::{
-    f32::consts::{PI, TAU},
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
-/// When it starts, how long it is held, its number in the piano and how loud it is.
-type Note = (f32, f32, i32, f32);
-
 /// Loudest value of a sample; the notification chime reaches 0.08.
 const PEAK: f32 = 0.1;
-const DUTY: f32 = 0.25;
-const ATTACK: f32 = 0.004;
-/// What is still heard of a note after it was held.
-const RELEASE: f32 = 0.12;
 const ECHO: (f32, f32) = (0.11, 0.22);
 
 const COMMON: &[Note] = &[(0., 0.07, 76, 0.5), (0.08, 0.22, 83, 0.55)];
@@ -70,44 +65,14 @@ fn notes(rarity: Rarity) -> Vec<Note> {
 }
 
 fn samples(rarity: Rarity, rate: u32) -> Vec<f32> {
-    let rate = rate as f32;
     let notes = notes(rarity);
     let end = notes.iter().map(|(start, held, ..)| start + held).fold(0., f32::max);
-    let mut samples = vec![0f32; ((end + 0.45) * rate) as usize];
-    let trembles = rarity >= Rarity::Epic;
-    for (start, held, key, volume) in notes {
-        let frequency = 440. * 2f32.powf((key - 69) as f32 / 12.);
-        let length = held + RELEASE;
-        let mut phase = 0f32;
-        let first = (start * rate) as usize;
-        for index in 0..(length * rate) as usize {
-            let time = index as f32 / rate;
-            let vibrato = if trembles && held > 0.3 { 1. + 0.006 * (time * 38.).sin() } else { 1. };
-            phase = (phase + frequency * vibrato / rate).fract();
-            let envelope = (time / ATTACK).min(1.)
-                * (-(time - held * 0.5).max(0.) * 7.).exp()
-                * (1. - time / length);
-            // The first harmonics of the square wave: without the others it is not harsh.
-            let wave: f32 = (1..9)
-                .map(|harmonic| {
-                    let harmonic = harmonic as f32;
-                    (PI * harmonic * DUTY).sin() * (TAU * harmonic * (phase - DUTY / 2.)).cos()
-                        / harmonic
-                })
-                .sum();
-            if let Some(sample) = samples.get_mut(first + index) {
-                *sample += wave * envelope * volume;
-            }
-        }
+    let mut track = Track::new(end + 0.45, rate);
+    for note in notes {
+        track.square(note, rarity >= Rarity::Epic);
     }
-    let (delay, repeated) = ECHO;
-    let delay = (delay * rate) as usize;
-    for index in delay..samples.len() {
-        samples[index] += samples[index - delay] * repeated;
-    }
-    let loudest = samples.iter().fold(f32::EPSILON, |peak, value| peak.max(value.abs()));
-    samples.iter_mut().for_each(|sample| *sample *= PEAK / loudest);
-    samples
+    track.echo(ECHO.0, ECHO.1);
+    track.finish(PEAK)
 }
 
 /// Plays the tune and returns at once. While one is playing the others are not heard.

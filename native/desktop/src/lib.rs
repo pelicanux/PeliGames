@@ -42,7 +42,7 @@ pub mod tooltip;
 
 pub use peligames_core::external_launchers::keeps_runner;
 pub use peligames_core::{
-    achievement_sound, achievements, config, game_logs, library::GameInfo, navigation_sound, neon_wave, paths,
+    achievement_sound, achievements, config, game_logs, library::GameInfo, navigation_sound, neon_wave, opening, paths,
 };
 use std::{
     path::{Path, PathBuf},
