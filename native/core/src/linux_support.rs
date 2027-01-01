@@ -132,7 +132,7 @@ pub async fn fetch(
     app_id: Option<u32>,
     name: &str,
 ) -> Result<Option<LinuxSupport>, String> {
-    let key = app_id.map_or_else(|| name.to_lowercase(), |id| id.to_string());
+    let key = app_id.map_or_else(|| store_artwork::search_query(name).to_lowercase(), |id| id.to_string());
     let (known, generation) = {
         let generation = game_info_cache::lock_generation();
         (load(root).remove(&key), *generation)
@@ -242,7 +242,9 @@ mod tests {
         let by_name = fetch(&root, None, "Baldur's Gate 3").await.unwrap().unwrap();
         assert!(by_name.by_name && by_name.app_id == 1086940);
         assert_eq!(fetch(&root, None, "A game that nobody made 42").await, Ok(None));
-        assert_eq!(load(&root).len(), 3);
+        let dash = fetch(&root, None, "The Witcher 3: Wild Hunt — Remastered").await.unwrap();
+        assert_eq!(dash.map(|support| support.app_id), Some(292030));
+        assert_eq!(load(&root).len(), 4);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

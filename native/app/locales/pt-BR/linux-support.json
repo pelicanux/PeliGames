@@ -29,6 +29,8 @@
   "see_reports": "Ver relatos",
   "by_name": "Informações da versão da Steam, encontrada pelo nome do jogo.",
   "asking": "Consultando a Steam e o ProtonDB…",
+  "missing": "Não encontrado na Steam",
+  "missing_means": "Se o jogo existe lá, deixe o nome dele aqui igual ao da loja.",
   "failed": "Sem resposta agora",
   "failed_means": "Não deu para consultar a Steam. Verifique a internet e abra os detalhes de novo."
 }

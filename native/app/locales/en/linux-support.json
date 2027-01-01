@@ -29,6 +29,8 @@
   "see_reports": "See reports",
   "by_name": "From the Steam version, found by the name of the game.",
   "asking": "Asking Steam and ProtonDB…",
+  "missing": "Not found in Steam",
+  "missing_means": "If the game is there, give it here the same name as in the store.",
   "failed": "No answer now",
   "failed_means": "Steam could not be reached. Check your connection and open the details again."
 }

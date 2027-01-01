@@ -93,11 +93,10 @@ impl Shell {
             .collect()
     }
 
-    /// Nothing for a game that Steam does not have: there is no one to ask.
     pub(super) fn linux_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let support = match &self.details_runtime.linux {
-            LinuxState::Unasked | LinuxState::Known(None) => return None,
-            LinuxState::Asking | LinuxState::Failed => None,
+            LinuxState::Unasked => return None,
+            LinuxState::Asking | LinuxState::Failed | LinuxState::Known(None) => None,
             LinuxState::Known(Some(support)) => Some(support),
         };
         let colors = palette(cx);
@@ -112,7 +111,10 @@ impl Shell {
             (None, ..) if self.details_runtime.linux == LinuxState::Failed => {
                 (self.linux_text("failed"), Some("failed_means".into()))
             }
-            (None, ..) => (self.linux_text("asking"), None),
+            (None, ..) if self.details_runtime.linux == LinuxState::Asking => {
+                (self.linux_text("asking"), None)
+            }
+            (None, ..) => (self.linux_text("missing"), Some("missing_means".into())),
             (_, Some((key, _)), Some(count)) => {
                 (format!("{} · {count}", self.linux_text(key)), Some(format!("{key}_means")))
             }
@@ -299,15 +301,16 @@ mod tests {
         cx.simulate_click(reports.center(), Modifiers::default());
         assert_eq!(cx.opened_url().as_deref(), Some("https://www.protondb.com/app/10"));
 
-        // A game that Steam does not have shows nothing, and one without an answer says so.
-        for (state, card) in [(LinuxState::Known(None), false), (LinuxState::Failed, true)] {
+        // Without an answer there is no verdict, and the overview says why.
+        for state in [LinuxState::Known(None), LinuxState::Failed] {
             view.update(cx, |s, cx| {
                 s.details_runtime.linux = state;
                 cx.notify();
             });
             cx.run_until_parked();
             assert!(chips.iter().all(|chip| cx.debug_bounds(chip).is_none()));
-            assert_eq!(cx.debug_bounds("details-linux-card").is_some(), card);
+            assert!(cx.debug_bounds("details-linux-card").is_some());
+            assert!(cx.debug_bounds("details-linux-reports").is_none());
         }
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -76,9 +76,11 @@ pub fn base_edition_title(title: &str) -> Option<&str> {
 /// Cleans catalog query text for external store search endpoints without altering title matching.
 pub fn search_query(title: &str) -> String {
     catalog_title(title)
-        .replace('_', " ")
+        // The store of Steam finds nothing for a name with a loose dash, even its own.
+        .replace(['_', '–', '—'], " ")
         .replace(['™', '®'], "")
         .split_whitespace()
+        .filter(|word| *word != "-")
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -629,5 +631,23 @@ mod banner_tests {
                 "https://cdn2.steamgriddb.com/2.png",
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::{search_query, title_score};
+
+    #[test]
+    fn loose_dashes_leave_the_search_and_the_name_is_still_the_same() {
+        for (title, query) in [
+            ("The Witcher 3: Wild Hunt — Remastered", "The Witcher 3: Wild Hunt Remastered"),
+            ("The Smurfs – Dreams", "The Smurfs Dreams"),
+            ("The Last of Us - Part I", "The Last of Us Part I"),
+            ("Marvel’s Spider-Man", "Marvel’s Spider-Man"),
+        ] {
+            assert_eq!(search_query(title), query);
+            assert_eq!(title_score(title, query), 100);
+        }
     }
 }
