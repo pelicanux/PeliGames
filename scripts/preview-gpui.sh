@@ -46,7 +46,7 @@ fi
 build() {
     echo "Compilando GPUI no $container · 8 tarefas · temporários em /tmp…"
     podman exec --user "$(id -u):$(id -g)" --env CARGO_INCREMENTAL=1 --workdir "$project_dir" "$container" \
-        sh ./scripts/experimento-gpui.sh build
+        sh ./scripts/experimento-gpui.sh build 9>&-
 }
 start_preview() {
     local binary="$output_dir/debug/peligames-native"
@@ -55,7 +55,8 @@ start_preview() {
         return 1
     }
     echo "Abrindo GPUI com o perfil padrão em ~/.config/PeliGames."
-    "$binary" &
+    # What the launcher leaves running, as the monitor of a game, must not keep the lock.
+    "$binary" 9>&- &
     preview_pid=$!
 }
 binary_snapshot() {
