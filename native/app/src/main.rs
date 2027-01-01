@@ -14,6 +14,7 @@ mod widgets;
 mod window_identity;
 
 fn main() {
+    peligames_desktop::process_identity::name_process(window_identity::PROCESS);
     memory::return_large_blocks();
     let args: Vec<String> = std::env::args().collect();
     if let Some(code) = peligames_desktop::monitoring::run_helper(&args) {

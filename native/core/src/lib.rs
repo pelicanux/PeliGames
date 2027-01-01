@@ -110,6 +110,7 @@ pub mod game_mod_paths;
 
 mod prefix_preparation;
 pub mod prefix_processes;
+pub mod process_identity;
 pub mod prefix_repair;
 pub mod removed_destination;
 pub mod wine_tools;

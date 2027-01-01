@@ -25,6 +25,9 @@ pub fn run(opening: Opening) {
     if matches!(opening, Opening::Done) {
         return;
     }
+    if matches!(opening, Opening::Launcher(_)) {
+        peligames_desktop::process_identity::join_application(window_identity::LAUNCHER);
+    }
     Application::new()
         .with_assets(widgets::icons::Assets)
         .run(move |cx| {

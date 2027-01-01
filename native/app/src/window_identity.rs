@@ -5,6 +5,8 @@
 
 /// The launcher, its notices and its auxiliary windows: `PeliGames.desktop`.
 pub const LAUNCHER: &str = "PeliGames";
+/// The process, as system monitors show it. At most 15 letters.
+pub const PROCESS: &std::ffi::CStr = c"PeliGames";
 /// The installation assistant: `pelinstall.desktop`.
 pub const INSTALLER: &str = "pelinstall";
 
