@@ -64,7 +64,9 @@ impl Shell {
             cx.notify();
             return;
         }
-        let looks = |p: &InterfacePreferences| (p.theme, p.accent, p.own_accent, p.appearance, p.background.kind);
+        let looks = |p: &InterfacePreferences| {
+            (p.theme, p.accent, p.own_color(), p.appearance, p.background.kind)
+        };
         if looks(&next.interface) != looks(&self.preferences.interface) {
             self.achieve(Deed::ChangeLook, cx);
         }
@@ -120,6 +122,7 @@ impl Shell {
         let change = |p: &mut InterfacePreferences| {
             p.accent = accent;
             p.own_accent.on = false;
+            p.background.accent = None;
         };
         self.update_interface(change, cx);
     }
@@ -128,7 +131,11 @@ impl Shell {
         if self.palette_locked(cx) || self.preferences.interface.openrgb.enabled {
             return;
         }
-        self.update_interface(|p| p.own_accent.on = true, cx);
+        let change = |p: &mut InterfacePreferences| {
+            p.own_accent.on = true;
+            p.background.accent = None;
+        };
+        self.update_interface(change, cx);
     }
     pub(super) fn background_color(&self) -> u32 {
         let interface = &self.preferences.interface;

@@ -12,7 +12,9 @@ impl Shell {
         let locked = exclusive || self.theme_transitioning(cx);
         let synced =
             self.preferences.interface.openrgb.enabled && !theme.has_fixed_colors();
-        let own = self.preferences.interface.own_accent;
+        let ready = self.preferences.interface.own_color().is_none();
+        let painted = self.picture_accent().is_some();
+        let own = self.preferences.interface.own_accent.on && !painted;
         let single = width <= 560.;
         let available = width - 16.;
         let left = if single { width } else { available * 0.45 };
@@ -118,7 +120,7 @@ impl Shell {
                     .children(Accent::ALL.into_iter().map(|accent| {
                         let id = accent.id();
                         let color = accent.color();
-                        let selected = !synced && !own.on && accent == self.preferences.interface.accent;
+                        let selected = !synced && ready && accent == self.preferences.interface.accent;
                         div()
                             .id(SharedString::from(format!("interface-accent-{id}")))
                             .debug_selector(move || format!("interface-accent-{id}"))
@@ -141,7 +143,7 @@ impl Shell {
                     }))
                     .child(self.own_accent(!locked && !synced, scale, cx)),
             )
-            .when(own.on && !locked && !synced, |d| {
+            .when(own && !locked && !synced, |d| {
                 d.child(self.color_picker(Target::Accent, scale, cx))
             })
             .when(synced, |s| {
@@ -172,11 +174,6 @@ impl Shell {
                             }),
                     )
                     .child(copy(cx, self.pref_text("glassHint"), 12. * scale))
-                    .child(copy(
-                        cx,
-                        self.interface_text("native_blur_pending"),
-                        12. * scale,
-                    ))
                     .child(self.slider(Slider::Glass, self.preferences.interface.windows, cx))
                     .child(
                         div()
@@ -237,7 +234,7 @@ impl Shell {
         const ID: &str = "interface-accent-own";
         let colors = palette(cx);
         let own = self.preferences.interface.own_accent;
-        let chosen = own.on && open;
+        let chosen = own.on && open && self.picture_accent().is_none();
         let accent = Hsla::from(rgb(colors.accent));
         div()
             .id(ID)

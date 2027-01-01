@@ -11,6 +11,8 @@ pub struct Palette {
     pub accent: u32,
     pub text_scale: f32,
     pub panel_blur: f32,
+    /// For the panels of the pages. Only a picture behind them needs it, as it has a cost.
+    pub page_blur: f32,
     pub backdrop_blur: f32,
     pub performance: bool,
     pub brand_hue: i32,
@@ -52,11 +54,11 @@ impl Palette {
         }
         let led = led.filter(|_| p.openrgb.enabled && !p.theme.has_fixed_colors());
         // A color of the person is followed in the same way as the one of the lights.
-        let own = p.own_accent.on && p.theme == InterfaceTheme::Standard;
-        let led = led.or_else(|| {
-            let [_, r, g, b] = p.own_accent.color.to_be_bytes();
-            own.then_some([r, g, b])
-        });
+        let own = p.own_color().filter(|_| p.theme == InterfaceTheme::Standard);
+        let led = led.or(own.map(|color| {
+            let [_, r, g, b] = color.to_be_bytes();
+            [r, g, b]
+        }));
         if let Some(led) = led {
             accent = readable_rgb(led, appearance);
         }
@@ -209,6 +211,12 @@ impl Palette {
             text_scale: 1.,
             performance: false,
             panel_blur: 8. * p.windows as f32 / 50.,
+            page_blur: match (p.theme, p.background.kind) {
+                (InterfaceTheme::Standard, Scenery::Picture) if !opaque => {
+                    20. * p.windows as f32 / 50.
+                }
+                _ => 0.,
+            },
             backdrop_blur: 4. * p.backdrop as f32 / 50.,
             // Same base blue (210deg) as accentTheme.ts / --brand-hue.
             brand_hue: (brand_hue - 210.).round() as i32,
@@ -309,6 +317,7 @@ pub fn apply(
     colors.performance = preferences.reduce_motion;
     if preferences.reduce_motion {
         colors.panel_blur = 0.;
+        colors.page_blur = 0.;
     }
     super::typography::follow(&colors, cx);
     cx.set_global(Theme(colors));

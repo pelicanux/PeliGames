@@ -66,6 +66,7 @@ fn card(cx: &App) -> Div {
         } else {
             palette(cx).card
         })
+        .backdrop_blur(px(palette(cx).page_blur))
 }
 fn badge(cx: &App, text: String) -> Div {
     let ink = rgb(if palette(cx).light { 0x1c7350 } else { 0x84c8ac });

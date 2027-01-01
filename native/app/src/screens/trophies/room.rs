@@ -159,6 +159,7 @@ impl Shell {
                     .border_1()
                     .border_color(colors.line)
                     .bg(colors.card)
+                    .backdrop_blur(px(colors.page_blur))
                     .child(art::picture(star, Look::Won, 1.5 * scale))
                     .child(
                         div()

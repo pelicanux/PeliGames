@@ -56,6 +56,7 @@ impl Shell {
             .border_1()
             .border_color(border)
             .bg(colors.card2)
+            .backdrop_blur(px(colors.page_blur))
             .when(neon::active(cx), |d| neon::card(d, if hovered { 1. } else { 0. }, cx))
             .cursor_pointer()
             .flex()

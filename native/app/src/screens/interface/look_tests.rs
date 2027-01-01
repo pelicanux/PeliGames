@@ -75,6 +75,7 @@ fn the_background_is_a_color_or_a_picture_only_in_the_standard_theme(cx: &mut Te
     click(cx, "interface-background-picture");
     assert!(cx.debug_bounds("window-picture").is_some());
     assert!(cx.debug_bounds("interface-background-veil").is_some());
+    assert!(cx.update(|_, cx| palette(cx).page_blur) > 0., "the panels blur a picture");
 
     shell.update(cx, |shell, cx| {
         crate::screens::community::made_up::entitle(shell, "youtube");
@@ -83,4 +84,32 @@ fn the_background_is_a_color_or_a_picture_only_in_the_standard_theme(cx: &mut Te
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("window-picture").is_none(), "the other themes have their own");
+}
+
+#[gpui::test]
+fn the_launcher_follows_a_color_of_the_picture_when_asked(cx: &mut TestAppContext) {
+    let (shell, cx) = appearance("picture-colors", cx);
+    assert_eq!(cx.update(|_, cx| palette(cx).page_blur), 0., "nothing to blur, no cost");
+    let picture = image::RgbImage::from_fn(90, 90, |x, _| {
+        image::Rgb(if x < 60 { [210, 40, 40] } else { [30, 180, 60] })
+    });
+    shell.update(cx, |shell, _| {
+        let path = shell.services.keep_picture(Place::Window, &picture.into()).unwrap();
+        shell.interface_runtime.picture.path = Some(path);
+    });
+    click(cx, "interface-background-picture");
+    assert_eq!(saved(&shell, cx).own_color(), None, "it is only followed when asked");
+    click(cx, "interface-picture-colors");
+    let background = saved(&shell, cx).background;
+    assert_eq!(background.accents.len(), 2);
+    assert_eq!(background.accent, background.accents.first().copied());
+    click(cx, "interface-picture-color-1");
+    assert_eq!(saved(&shell, cx).own_color(), Some(background.accents[1]));
+    click(cx, "interface-accent-green");
+    let now = saved(&shell, cx);
+    assert!(now.own_color().is_none() && now.accent == Accent::Green);
+    click(cx, "interface-picture-colors");
+    assert_eq!(saved(&shell, cx).own_color(), Some(background.accents[0]));
+    click(cx, "interface-picture-colors");
+    assert_eq!(saved(&shell, cx).own_color(), None);
 }

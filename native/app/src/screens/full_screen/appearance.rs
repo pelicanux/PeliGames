@@ -88,11 +88,12 @@ impl FullScreen {
         if theme == InterfaceTheme::Standard && !chosen.openrgb.enabled {
             lines.push(Line::Heading(text("color")));
             let own = chosen.own_accent;
+            let ready = chosen.own_color().is_none();
             let ready = Accent::ALL.map(|accent| {
                 let id = format!("{ACCENT}{}", accent.id());
-                (id.into(), accent.color(), !own.on && accent == chosen.accent)
+                (id.into(), accent.color(), ready && accent == chosen.accent)
             });
-            let own = (OWN_ACCENT.into(), own.color, own.on);
+            let own = (OWN_ACCENT.into(), own.color, chosen.own_color() == Some(own.color));
             lines.push(Line::Colors(ready.into_iter().chain([own]).collect()));
         }
         lines.push(Line::Heading(text("background")));

@@ -313,6 +313,7 @@ impl Shell {
             .gap(px(11.))
             .rounded(px(14.))
             .border_1()
+            .backdrop_blur(px(palette(cx).page_blur))
             .border_color(p.line)
             .text_size(px(12.))
             .line_height(relative(1.6))

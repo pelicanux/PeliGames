@@ -209,6 +209,7 @@ impl Shell {
             .border_1()
             .border_color(p.line)
             .bg(p.card)
+            .backdrop_blur(px(p.page_blur))
             .flex()
             .flex_col()
             .gap(px(12.))
@@ -267,6 +268,7 @@ impl Shell {
             .border_1()
             .border_color(p.line)
             .bg(p.card)
+            .backdrop_blur(px(p.page_blur))
             .flex()
             .flex_col();
 
@@ -368,6 +370,7 @@ impl Shell {
             .border_1()
             .border_color(p.line)
             .bg(p.card)
+            .backdrop_blur(px(p.page_blur))
             .p(px(14.))
             .child(
                 div()

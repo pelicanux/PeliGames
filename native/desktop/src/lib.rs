@@ -29,6 +29,7 @@ pub mod nav_hover;
 pub mod openbattlenet;
 pub mod openrgb;
 pub mod pelinstall;
+pub mod picture_colors;
 pub mod preferences;
 pub mod dock;
 pub mod profile;

@@ -47,6 +47,7 @@ fn card(look: Look, cx: &App) -> Div {
         .border_1()
         .border_color(palette(cx).line)
         .bg(palette(cx).card)
+        .backdrop_blur(px(palette(cx).page_blur))
 }
 
 fn title(look: Look, text: String) -> Div {

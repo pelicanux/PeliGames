@@ -76,6 +76,7 @@ impl Shell {
                             } else {
                                 palette(cx).card.into()
                             })
+                            .backdrop_blur(px(palette(cx).page_blur))
                             .when(locked, |s| s.opacity(0.65))
                             .cursor_pointer()
                             .on_click(

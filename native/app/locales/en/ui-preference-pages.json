@@ -25,7 +25,6 @@
   "welcome_to_peligames": "Welcome to PeliGames",
   "revisit_the_launcher_s_features_and_shortcuts_whenever_you_like": "Revisit the launcher's features and shortcuts whenever you like.",
   "view_the_tour": "View the tour",
-  "native_blur_pending": "Backdrop blur is still being migrated to GPUI. The value is saved; 100% makes panels opaque.",
   "pixel_valley": "Pixel Valley",
   "a_little_farm_in_pixel_art_that_follows_the_time_of_day": "A little pixel art farm where the sun rises and sets with your day.",
   "console": "Console",
@@ -40,5 +39,8 @@
   "background_color": "A color",
   "background_picture": "Your picture",
   "another_picture": "Change picture",
-  "picture_veil": "Soften the picture"
+  "picture_veil": "Soften the picture",
+  "picture_colors": "Use the colors of the picture",
+  "picture_colors_hint": "The accent of the launcher follows the picture.",
+  "picture_without_colors": "This picture has no strong color to use."
 }

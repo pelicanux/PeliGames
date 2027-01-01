@@ -2,7 +2,7 @@
 use super::{picker::Target, slider::Slider, *};
 use crate::widgets::progress_outline::{Progress, progress_outline};
 use peligames_desktop::{
-    interface::{InterfaceTheme, Scenery},
+    interface::{InterfaceTheme, Preferences, Scenery},
     kept_picture::Place,
 };
 use std::time::Instant;
@@ -14,6 +14,10 @@ const PICK: &str = "interface-background-pick";
 pub struct Picture {
     pub path: Option<std::path::PathBuf>,
     reading: Option<Instant>,
+    /// Since when its colors are being looked for.
+    searching: Option<Instant>,
+    /// It was seen that it has no color to follow.
+    gray: bool,
 }
 
 impl Shell {
@@ -63,11 +67,125 @@ impl Shell {
                 shell.interface_runtime.picture.reading = None;
                 if let Some(path) = kept {
                     shell.interface_runtime.picture.path = Some(path);
-                    shell.update_interface(|p| p.background.kind = Scenery::Picture, cx);
+                    shell.interface_runtime.picture.gray = false;
+                    let followed = shell.preferences.interface.background.accent.is_some();
+                    let change = |p: &mut Preferences| {
+                        p.background.kind = Scenery::Picture;
+                        // They were of the picture before.
+                        p.background.accents.clear();
+                        p.background.accent = None;
+                    };
+                    shell.update_interface(change, cx);
+                    if followed {
+                        shell.find_picture_colors(cx);
+                    }
                 }
             },
             cx,
         );
+    }
+
+    /// The color of the picture that the launcher follows, if it does.
+    pub(super) fn picture_accent(&self) -> Option<u32> {
+        let background = &self.preferences.interface.background;
+        background.accent.filter(|_| background.kind == Scenery::Picture)
+    }
+
+    fn follow_picture_color(&mut self, color: Option<u32>, cx: &mut Context<Self>) {
+        self.update_interface(|p| p.background.accent = color, cx);
+    }
+
+    fn toggle_picture_colors(&mut self, cx: &mut Context<Self>) {
+        let background = &self.preferences.interface.background;
+        if background.accent.is_some() {
+            self.follow_picture_color(None, cx);
+        } else if let Some(&first) = background.accents.first() {
+            self.follow_picture_color(Some(first), cx);
+        } else {
+            self.find_picture_colors(cx);
+        }
+    }
+
+    /// Looks for the colors of the picture and follows the strongest one.
+    fn find_picture_colors(&mut self, cx: &mut Context<Self>) {
+        let picture = &mut self.interface_runtime.picture;
+        if picture.searching.is_some() {
+            return;
+        }
+        picture.searching = Some(Instant::now());
+        let path = picture.path.clone();
+        let services = self.services.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { services.picture_colors(Place::Window) })
+                .await;
+            let _ = this.update(cx, |shell, cx| {
+                let picture = &mut shell.interface_runtime.picture;
+                picture.searching = None;
+                if picture.path != path {
+                    return;
+                }
+                match found {
+                    Ok(colors) => {
+                        picture.gray = colors.is_empty();
+                        let change = |p: &mut Preferences| {
+                            p.background.accent = colors.first().copied();
+                            p.background.accents = colors;
+                        };
+                        shell.update_interface(change, cx);
+                    }
+                    Err(error) => {
+                        let source = shell.interface_text("background");
+                        shell.push_notice("error", Some(&source), error, None, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The switch to follow the colors of the picture and, when it is on, which one.
+    fn picture_colors(&self, cx: &mut Context<Self>) -> Div {
+        const SWITCH: &str = "interface-picture-colors";
+        let background = &self.preferences.interface.background;
+        let picture = &self.interface_runtime.picture;
+        let on = background.accent.is_some() || picture.searching.is_some();
+        let hint = match picture.gray {
+            true => "picture_without_colors",
+            false => "picture_colors_hint",
+        };
+        let texts = [self.interface_text("picture_colors"), self.interface_text(hint)];
+        let [title, hint] = texts;
+        let dots = background.accents.iter().enumerate().map(|(index, &color)| {
+            let chosen = background.accent == Some(color);
+            div()
+                .id(("interface-picture-color", index))
+                .debug_selector(move || format!("interface-picture-color-{index}"))
+                .size(px(28.))
+                .rounded(px(if chosen { 7. } else { 14. }))
+                .border_1()
+                .border_color(rgba(0xffffff22))
+                .bg(rgb(color))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .when(chosen, |d| d.child(icon(cx, "interface-check").size(px(19.))))
+                .on_click(cx.listener(move |s, _, _, cx| s.follow_picture_color(Some(color), cx)))
+        });
+        let dots = background.accent.is_some().then(|| {
+            div().mt(px(6.)).flex().flex_wrap().gap(px(10.)).children(dots.collect::<Vec<_>>())
+        });
+        div()
+            .mt(px(10.))
+            .child(
+                toggle::row(cx, SWITCH, title, hint, on)
+                    .on_click(cx.listener(|s, _, _, cx| s.toggle_picture_colors(cx))),
+            )
+            .children(dots)
     }
 
     /// A choice, with a sample of it over its name.
@@ -166,7 +284,12 @@ impl Shell {
             Scenery::Color => Some(self.color_picker(Target::Background, scale, cx)),
             Scenery::Picture => {
                 let picture = picture();
-                Some(picture.child(self.slider(Slider::Veil, veil, cx)))
+                let synced = self.preferences.interface.openrgb.enabled;
+                Some(
+                    picture
+                        .child(self.slider(Slider::Veil, veil, cx))
+                        .when(!synced, |d| d.child(self.picture_colors(cx))),
+                )
             }
         };
         card(cx)

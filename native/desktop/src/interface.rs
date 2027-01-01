@@ -172,20 +172,24 @@ pub enum Scenery {
 impl Scenery {
     pub const ALL: [Self; 3] = [Self::Theme, Self::Color, Self::Picture];
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Background {
     pub kind: Scenery,
     pub color: u32,
     /// How much of a picture is covered, in percent, for the texts over it.
     pub veil: u8,
+    /// The colors that were found in the picture.
+    pub accents: Vec<u32>,
+    /// The one of them that the launcher follows.
+    pub accent: Option<u32>,
 }
 impl Background {
     pub const VEIL: std::ops::RangeInclusive<u8> = 20..=95;
 }
 impl Default for Background {
     fn default() -> Self {
-        Self { kind: Scenery::Theme, color: 0x1b1440, veil: 65 }
+        Self { kind: Scenery::Theme, color: 0x1b1440, veil: 65, accents: vec![], accent: None }
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -236,11 +240,18 @@ impl Preferences {
         }
         if self.own_accent.color > 0xffffff
             || self.background.color > 0xffffff
+            || self.background.accents.iter().chain(&self.background.accent).any(|c| *c > 0xffffff)
             || !Background::VEIL.contains(&self.background.veil)
         {
             return Err("Cor ou plano de fundo inválido.".into());
         }
         Ok(())
+    }
+    /// The color that is followed in the place of the ready ones: one of the picture behind the
+    /// launcher or the one of the person.
+    pub fn own_color(&self) -> Option<u32> {
+        let picture = self.background.accent.filter(|_| self.background.kind == Scenery::Picture);
+        picture.or(self.own_accent.on.then_some(self.own_accent.color))
     }
     /// The color of the person behind the launcher, as light or dark as the texts need.
     pub fn background_color(&self, appearance: Appearance) -> u32 {
@@ -339,7 +350,11 @@ mod tests {
         let mut p: Preferences = serde_json::from_str(r#"{"accent":"green"}"#).unwrap();
         assert!(!p.own_accent.on && p.background.kind == Scenery::Theme);
         p.own_accent = OwnAccent { on: true, color: 0x123456 };
-        p.background = Background { kind: Scenery::Picture, color: 0xffffff, veil: 40 };
+        p.background = Background { kind: Scenery::Picture, color: 0xffffff, veil: 40, ..p.background };
+        assert_eq!(p.own_color(), Some(0x123456));
+        p.background.accents = vec![0xff0000, 0x00ff00];
+        p.background.accent = Some(0x00ff00);
+        assert_eq!(p.own_color(), Some(0x00ff00), "the picture comes first");
         assert!(p.validate().is_ok());
         let saved = serde_json::to_string(&p).unwrap();
         assert_eq!(serde_json::from_str::<Preferences>(&saved).unwrap(), p);

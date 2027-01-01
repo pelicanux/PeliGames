@@ -172,6 +172,7 @@ impl Shell {
         .rounded(px(shape.radius))
         .border_color(shape.border)
         .bg(p.card)
+        .backdrop_blur(px(p.page_blur))
         // A shadow is also painted behind its element, so it needs a surface that covers it.
         .hover(move |d| {
             d.bg(rgb(p.surface))

@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const LIMITS: chosen_image::Limits = chosen_image::Limits { megabytes: 40, side: 8192 };
+pub(crate) const LIMITS: chosen_image::Limits = chosen_image::Limits { megabytes: 40, side: 8192 };
 /// More than this is not seen behind a veil.
 const SIZE: (u32, u32) = (2560, 1440);
 const QUALITY: u8 = 90;

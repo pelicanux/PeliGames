@@ -89,6 +89,7 @@ impl Shell {
                             } else {
                                 palette(cx).card.into()
                             })
+                            .backdrop_blur(px(palette(cx).page_blur))
                             .when(locked || transitioning, |s| s.opacity(0.65))
                             .when(!locked && !transitioning, |s| {
                                 s.cursor_pointer().hover(|s| {
