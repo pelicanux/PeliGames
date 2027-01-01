@@ -117,7 +117,7 @@ fn ways_out(shell: &Shell) -> Vec<Item> {
     };
     vec![
         item(EXIT, Choice::Leave, "exit-fullscreen", "exit"),
-        item(QUIT, Choice::Quit, "power", "quit"),
+        item(QUIT, Choice::Quit, "exit-door", "quit"),
     ]
 }
 
