@@ -27,6 +27,7 @@ mod metrics;
 mod notice;
 mod options;
 mod pad;
+mod page_field;
 mod parts;
 mod roll;
 mod running;
@@ -91,6 +92,8 @@ pub(crate) enum Event {
     Join,
     Community(community::Ask),
     Sound(Tone),
+    /// A key for the field of the page that has the focus.
+    Type(Keystroke),
     ToggleSounds,
     ToggleLetters,
     ToggleAtStart,
@@ -211,6 +214,7 @@ impl FullScreen {
     fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.active = false;
         self.clock = None;
+        self.search.leave_page();
         self.window.leave(window);
         self.menu = None;
         self.cancel_press(cx);

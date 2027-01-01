@@ -266,6 +266,7 @@ impl FullScreen {
         self.visiting = visiting;
         self.mouse_only = false;
         self.stepped_from = None;
+        self.search.leave_page();
         self.menu = None;
         self.options = None;
         self.behind = None;
@@ -287,6 +288,9 @@ impl FullScreen {
             } else if self.pad.in_use {
                 self.show_pointer(window, cx);
             }
+        }
+        if self.visiting {
+            self.settle_page_field(window, cx);
         }
         if self.search.typing && !self.visiting && self.menu.is_none() {
             let field = self.search.focus(cx);
@@ -315,6 +319,7 @@ impl FullScreen {
         div()
             .absolute()
             .inset_0()
+            .children(self.letters_layer(&metrics, cx))
             .children(menu.map(|menu| menu.absolute().inset_0()))
             .child(self.visit_bar(&metrics, cx))
             .child(self.mouse_watch(cx))

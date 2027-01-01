@@ -133,6 +133,21 @@ impl Shell {
             // A test asks for the sounds without playing them.
             Event::Sound(_) if cfg!(test) => {}
             Event::Sound(tone) => navigation_sound::play(*tone),
+            Event::Type(stroke) => {
+                let stroke = stroke.clone();
+                pad::send(&self.full_screen, window, cx, move |window, cx| {
+                    if stroke.key_char.is_some() {
+                        window.dispatch_keystroke(stroke, cx);
+                    } else {
+                        // The other way would also write what the key is called: Enter, a new line.
+                        let keystroke = stroke.clone();
+                        let down = KeyDownEvent { keystroke, is_held: false };
+                        window.dispatch_event(PlatformInput::KeyDown(down), cx);
+                        let up = KeyUpEvent { keystroke: stroke };
+                        window.dispatch_event(PlatformInput::KeyUp(up), cx);
+                    }
+                });
+            }
             Event::ToggleSounds => {
                 self.preferences.navigation_sounds = !self.preferences.navigation_sounds;
                 self.save_preferences(cx);

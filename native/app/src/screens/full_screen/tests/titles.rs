@@ -42,7 +42,7 @@ impl Mode<'_> {
         })
     }
 
-    fn query(&mut self) -> String {
+    pub(super) fn query(&mut self) -> String {
         self.shell.read_with(self.cx, |shell, cx| shell.full_screen.read(cx).search.query(cx))
     }
 }

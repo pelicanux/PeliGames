@@ -56,7 +56,7 @@ impl Mode<'_> {
     }
 
     /// Puts the pointer over an element, as a person would with the stick.
-    fn point_at(&mut self, id: &'static str) {
+    pub(super) fn point_at(&mut self, id: &'static str) {
         let target = self.cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} is not shown")).center();
         for _ in 0..600 {
             let Point { x, y } = target - self.pointer().unwrap_or_default();

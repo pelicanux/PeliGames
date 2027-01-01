@@ -169,6 +169,8 @@ impl FullScreen {
         let accent = Hsla::from(rgb(colors.accent));
         let hints: &[_] = if self.menu.is_some() {
             hints::MENU
+        } else if self.search.letters.is_some() {
+            hints::LETTERS
         } else if self.pad.pointer.is_shown() {
             hints::POINTER
         } else if self.mouse_only {

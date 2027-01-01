@@ -8,6 +8,7 @@ mod library;
 mod lift;
 mod menu;
 mod pad;
+mod page_field;
 mod sound;
 mod titles;
 mod visit;

@@ -4,7 +4,7 @@ mod glyph;
 mod pointer;
 pub(super) use glyph::Glyph;
 
-use super::{Event, FullScreen, input::Command};
+use super::{Event, FullScreen, input::Command, page_field::Pressed};
 use crate::{state::Shell, widgets::focus_nav::Direction};
 use gpui::*;
 use peligames_desktop::gamepad::{
@@ -36,6 +36,10 @@ pub(super) struct Pad {
     repeat: Option<Task<()>>,
     /// The key held down over a screen of the window by the button that confirms.
     key_down: bool,
+    /// What the button that confirms pressed over a screen of the window.
+    press: Option<Pressed>,
+    /// The same once it was released, until the next frame sees what it did.
+    pub pressed: Option<Pressed>,
     pub pointer: Pointer,
     mouse: Option<Point<Pixels>>,
 }
@@ -59,6 +63,8 @@ impl Pad {
             sticks: Default::default(),
             repeat: None,
             key_down: false,
+            press: None,
+            pressed: None,
             pointer: Default::default(),
             mouse: None,
         };
@@ -131,8 +137,8 @@ impl Shell {
 
 impl FullScreen {
     /// Whether the controller goes around a screen of the window, and not one of the mode.
-    fn over_page(&self) -> bool {
-        self.visiting && self.menu.is_none()
+    pub(super) fn over_page(&self) -> bool {
+        self.visiting && self.menu.is_none() && self.search.letters.is_none()
     }
 
     fn hear(&mut self, signal: Signal, window: &mut Window, cx: &mut Context<Self>) {
@@ -208,12 +214,16 @@ impl FullScreen {
             }
             return;
         }
+        if button == Button::South {
+            self.pad.press = Some(self.pressed_now(window, cx));
+        }
         match button {
             Button::South if self.pad.pointer.is_shown() => self.pointer_down(window, cx),
             // Nothing is in focus to be confirmed: the pointer is what reaches this screen.
             Button::South if window.focused(cx).is_none_or(|focus| focus == self.page_focus) => {
                 self.show_pointer(window, cx);
             }
+            Button::South if self.answer_field(window, cx) => self.pad.press = None,
             Button::South => {
                 self.pad.key_down = true;
                 self.send_key("enter", true, false, window, cx);
@@ -227,13 +237,15 @@ impl FullScreen {
                 self.pad.pointer.hide();
                 self.run(Command::Menu, cx);
             }
-            Button::North | Button::LeftShoulder | Button::RightShoulder => {}
+            Button::North => drop(self.write_on_page(window, cx)),
+            Button::LeftShoulder | Button::RightShoulder => {}
         }
     }
 
     /// Lets go of what the button that confirms holds down.
     fn release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pointer_up(window, cx);
+        self.pad.pressed = self.pad.press.take();
         if std::mem::take(&mut self.pad.key_down) {
             self.send_key("enter", false, false, window, cx);
         }
@@ -314,6 +326,8 @@ impl FullScreen {
     /// A key arrived at the window.
     pub(super) fn key_used(&mut self, cx: &mut Context<Self>) {
         if !self.pad.sending {
+            // The field already has the keyboard of the person.
+            self.search.leave_page();
             self.controller_left_for_others(cx);
         }
     }

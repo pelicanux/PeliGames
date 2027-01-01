@@ -4,6 +4,7 @@ use super::{
     FullScreen,
     input::Command,
     metrics::{CONTROL, HINTS, Metrics, SECTION, SMALL},
+    page_field::PageField,
     tools,
 };
 use crate::widgets::{
@@ -18,6 +19,8 @@ use peligames_desktop::{matrix::chat::POST_LETTERS, navigation_sound::Tone};
 const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
 const ACCENTS: &str = "áãçéêíóõú";
 const SIGNS: &str = "@:._-,!?";
+/// Of paths, addresses and launch options.
+const MORE_SIGNS: &str = "=%/\\;\"'+&#";
 const PREFIX: &str = "full-screen-letter-";
 const SPACE: &str = "full-screen-letter-space";
 const ERASE: &str = "full-screen-letter-erase";
@@ -41,6 +44,8 @@ pub(super) enum Purpose {
     Comment,
     /// A comment that was already sent.
     Edit,
+    /// A field of a screen of the window; see `page_field`.
+    Page,
 }
 
 impl Purpose {
@@ -53,7 +58,7 @@ impl Purpose {
         match self {
             Self::Games | Self::People | Self::Tag => 80,
             Self::Post => POST_LETTERS,
-            Self::Comment | Self::Edit => 500,
+            Self::Comment | Self::Edit | Self::Page => 500,
         }
     }
 
@@ -68,7 +73,7 @@ impl Purpose {
             Self::Games | Self::Tag => "search_games",
             Self::People => "search_people",
             Self::Post => "write_post",
-            Self::Comment | Self::Edit => "write_comment",
+            Self::Comment | Self::Edit | Self::Page => "write_comment",
         }
     }
 
@@ -77,7 +82,7 @@ impl Purpose {
         match self {
             Self::Games => "see_games",
             Self::People => "see_people",
-            Self::Post | Self::Tag => "done",
+            Self::Post | Self::Tag | Self::Page => "done",
             Self::Comment => "send",
             Self::Edit => "save",
         }
@@ -88,6 +93,7 @@ impl Purpose {
             Self::Games | Self::Tag => &[],
             Self::People => &[SIGNS],
             Self::Post | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
+            Self::Page => &[ACCENTS, SIGNS, MORE_SIGNS],
         };
         LETTERS.iter().chain(more).copied().collect()
     }
@@ -124,6 +130,8 @@ pub(super) struct Search {
     pub typing: bool,
     /// The letters on the screen, while they are open.
     pub letters: Option<FocusNav>,
+    /// The field of a page that the letters write in.
+    pub page: Option<PageField>,
     case: Case,
     cleared: bool,
 }
@@ -142,6 +150,7 @@ impl Search {
             field,
             typing: false,
             letters: None,
+            page: None,
             case: Case::Small,
             cleared: false,
         }
@@ -167,6 +176,10 @@ impl Search {
     /// Whether `purpose` is being written now.
     pub fn writes(&self, purpose: Purpose) -> bool {
         self.purpose == purpose && (self.typing || self.letters.is_some())
+    }
+
+    pub fn small_letters(&mut self) {
+        self.case = Case::Small;
     }
 
     /// A text begins with a capital, as the person would write it.
@@ -197,6 +210,7 @@ impl Search {
 impl FullScreen {
     /// Starts to write after `text`, with what was used to ask for it.
     pub(super) fn begin_writing(&mut self, purpose: Purpose, text: String, cx: &mut Context<Self>) {
+        let letters = self.chooses_letters(cx);
         let search = &mut self.search;
         search.cleared = false;
         search.purpose = purpose;
@@ -206,10 +220,6 @@ impl FullScreen {
             field.set_max_len(Some(purpose.longest()));
             field.set_content(text, cx);
         });
-        let letters = self
-            .shell
-            .upgrade()
-            .is_some_and(|shell| shell.read(cx).preferences.full_screen.letters);
         if self.pad.in_use && letters {
             search.letters = Some(FocusNav::default());
         } else {
@@ -217,8 +227,17 @@ impl FullScreen {
         }
     }
 
+    /// Whether the controller writes with the letters on the screen.
+    pub(super) fn chooses_letters(&self, cx: &App) -> bool {
+        let shell = self.shell.upgrade();
+        shell.is_some_and(|shell| shell.read(cx).preferences.full_screen.letters)
+    }
+
     /// What is written is ready.
     fn end_writing(&mut self, cx: &mut Context<Self>) {
+        if self.search.purpose == Purpose::Page {
+            return self.end_page_field(cx);
+        }
         self.search.typing = false;
         self.search.letters = None;
         match self.search.purpose {
@@ -233,6 +252,7 @@ impl FullScreen {
                 self.keep_text(cx);
                 self.send_edit(cx);
             }
+            Purpose::Page => {}
         }
     }
 
@@ -249,6 +269,9 @@ impl FullScreen {
 
     /// Stops writing. Returns whether it was being done.
     pub(super) fn stop_writing(&mut self) -> bool {
+        if self.search.leave_page() {
+            return true;
+        }
         let writing = self.search.letters.take().is_some() || self.search.typing;
         self.search.typing = false;
         if writing && self.search.purpose == Purpose::Edit {
@@ -352,6 +375,9 @@ impl FullScreen {
 
     /// Presses a letter of the screen.
     pub(super) fn press_letter(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.search.purpose == Purpose::Page {
+            return self.press_page_letter(id, cx);
+        }
         let mut query = self.search.query(cx);
         match id {
             DONE => return self.end_writing(cx),
@@ -370,6 +396,22 @@ impl FullScreen {
             }
         }
         self.search.field.update(cx, |field, cx| field.set_content(query, cx));
+    }
+
+    fn press_page_letter(&mut self, id: &str, cx: &mut Context<Self>) {
+        match id {
+            DONE => self.end_writing(cx),
+            CASE => self.search.case = self.search.case.next(),
+            ERASE => self.type_on_page("backspace", None, cx),
+            SPACE => self.type_on_page("space", Some(" ".into()), cx),
+            id => {
+                let letter = id.strip_prefix(PREFIX).unwrap_or_default();
+                self.type_on_page(letter, Some(self.search.case.write(letter)), cx);
+                if self.search.case == Case::Once {
+                    self.search.case = Case::Small;
+                }
+            }
+        }
     }
 
     /// Between small letters, one capital and all capitals.
@@ -465,13 +507,16 @@ impl FullScreen {
             .collect();
         let rows = rows.len() as f32 + 1.;
         let text = (!purpose.searches()).then(|| {
-            let field = self.search_field(true, metrics, cx);
+            let field = self
+                .page_mirror(metrics, cx)
+                .unwrap_or_else(|| self.search_field(true, metrics, cx));
             div().h(metrics.px(CONTROL)).pb(metrics.px(GAP)).child(field)
         });
         Some(
             div()
                 .absolute()
-                .bottom(metrics.px(HINTS))
+                // A page has its hints at the top.
+                .bottom(metrics.px(if self.visiting { 0. } else { HINTS }))
                 .left_0()
                 .w_full()
                 .flex()

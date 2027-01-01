@@ -27,6 +27,11 @@ impl Pointer {
         self.shown
     }
 
+    /// Where it is, while it is shown.
+    pub fn place(&self) -> Option<Point<Pixels>> {
+        self.position.filter(|_| self.shown)
+    }
+
     pub fn hide(&mut self) {
         self.shown = false;
         self.motion = None;

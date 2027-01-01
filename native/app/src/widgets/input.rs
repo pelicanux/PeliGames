@@ -11,9 +11,9 @@ use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use gpui::{
     App, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
-    EntityInputHandler, FocusHandle, Focusable, GlobalElementId, Image, KeyBinding, LayoutId, MouseButton,
+    EntityInputHandler, FocusHandle, Focusable, Global, GlobalElementId, Image, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, Window, actions, div, fill,
+    SharedString, Style, TextRun, TextStyle, UTF16Selection, UnderlineStyle, WeakEntity, Window, actions, div, fill,
     point, prelude::*, px, relative, rgb, size,
 };
 use unicode_segmentation::*;
@@ -70,6 +70,16 @@ impl Pasted {
     }
 }
 
+/// The field that had the focus last.
+struct LastFocused(WeakEntity<TextInput>);
+impl Global for LastFocused {}
+
+/// The field that is being written, for who writes in it from elsewhere.
+pub(crate) fn focused(window: &Window, cx: &App) -> Option<Entity<TextInput>> {
+    let field = cx.try_global::<LastFocused>()?.0.upgrade()?;
+    field.read(cx).focus_handle.is_focused(window).then_some(field)
+}
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
@@ -115,6 +125,21 @@ pub struct TextInput {
 impl TextInput {
     pub(crate) fn enable_tab_stop(&mut self) {
         self.focus_handle = self.focus_handle.clone().tab_stop(true);
+    }
+
+    /// What the field shows, and whether it is only what it says while empty.
+    pub(crate) fn seen(&self) -> (SharedString, bool) {
+        if self.content.is_empty() {
+            (self.placeholder.clone(), true)
+        } else if self.masked {
+            ("•".repeat(self.content.chars().count()).into(), false)
+        } else {
+            (self.content.clone(), false)
+        }
+    }
+
+    pub(crate) fn is_near(&self, place: Point<Pixels>, edge: Pixels) -> bool {
+        self.last_bounds.is_some_and(|bounds| bounds.dilate(edge).contains(&place))
     }
 
     pub fn set_placeholder(&mut self, placeholder: String, cx: &mut Context<Self>) {
@@ -774,6 +799,10 @@ impl Render for TextInput {
         let focused = window.is_window_active() && self.focus_handle.is_focused(window);
         if !self.focus_handle.is_focused(window) {
             self.menu = None;
+        } else if !self.read_only
+            && cx.try_global::<LastFocused>().is_none_or(|last| last.0 != cx.entity())
+        {
+            cx.set_global(LastFocused(cx.weak_entity()));
         }
         if self.read_only {
             let gained = !self.was_focused;

@@ -107,7 +107,7 @@ impl Community {
                     edit.text = text;
                 }
             }
-            Purpose::Games | Purpose::People => {}
+            Purpose::Games | Purpose::People | Purpose::Page => {}
         }
     }
 

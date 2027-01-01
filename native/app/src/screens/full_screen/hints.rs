@@ -14,6 +14,15 @@ pub(super) type Hint = (&'static str, &'static str);
 pub(super) const MENU: &[Hint] =
     &[("key_arrows", "move"), ("key_enter", "choose"), ("key_escape", "back")];
 
+/// With the letters on the screen.
+pub(super) const LETTERS: &[Hint] = &[
+    ("key_arrows", "move"),
+    ("key_enter", "choose"),
+    ("key_f", "erase"),
+    ("key_q", "capitals"),
+    ("key_escape", "close"),
+];
+
 /// While the controller moves the pointer.
 pub(super) const POINTER: &[Hint] = &[
     ("left_stick", "point"),
@@ -76,13 +85,9 @@ impl FullScreen {
             return MENU.to_vec();
         }
         if self.search.letters.is_some() {
-            let mut hints =
-                vec![("key_arrows", "move"), ("key_enter", "choose"), ("key_f", "erase")];
-            if self.search.purpose.has_capitals() {
-                hints.push(("key_q", "capitals"));
-            }
-            hints.push(("key_escape", "close"));
-            return hints;
+            let capitals = self.search.purpose.has_capitals();
+            let all = LETTERS.iter().copied();
+            return all.filter(|hint| capitals || hint.1 != "capitals").collect();
         }
         if self.search.typing {
             // The same button that erases with them.
