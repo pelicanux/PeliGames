@@ -5,7 +5,10 @@ use super::{
     metrics::{CONTROL, HINTS, Metrics, SECTION, SMALL},
     search::Purpose,
 };
-use crate::widgets::{focus_nav::Target, icons::icon_colored, palette};
+use crate::{
+    i18n::Translations,
+    widgets::{focus_nav::Target, icons::icon_colored, palette},
+};
 use gpui::{prelude::*, *};
 use peligames_desktop::navigation_sound::Tone;
 
@@ -38,13 +41,23 @@ pub(super) enum Sheet {
 }
 
 impl Sheet {
-    /// With 10, 12, 10 and 10 keys, which the wide ones complete.
-    fn rows(self) -> [&'static str; 4] {
-        match self {
-            Self::Letters => ["1234567890", "qwertyuiop-_", "asdfghjklç", "zxcvbnm,.?"],
+    /// With 10, 12, 10 and 10 keys, which the wide ones complete. Each language has its letters
+    /// among its texts, in the order that its keyboards have.
+    fn rows(self, i18n: &Translations) -> [String; 4] {
+        let signs = match self {
+            Self::Letters => {
+                let row = |key: &str| i18n.section("full-screen", key);
+                return [
+                    "1234567890".into(),
+                    row("letters_top"),
+                    row("letters_middle"),
+                    row("letters_bottom"),
+                ];
+            }
             Self::Signs => ["1234567890", "#$%&*()+=[]|", "!\"';<>\\{}~", "^`°´¨€£,.?"],
             Self::Accents => ["1234567890", "áàâãéêíóôõúü", "èìòùëïöñºª", "«»¿¡§·…,.?"],
-        }
+        };
+        signs.map(Into::into)
     }
 
     /// The same key goes to a sheet and comes back.
@@ -154,8 +167,9 @@ impl FullScreen {
         self.sound(Tone::Back, cx);
     }
 
-    fn keys(&self, cx: &App) -> Vec<Key> {
+    fn keys(&self, i18n: &Translations) -> Vec<Key> {
         let (case, sheet) = (self.search.case, self.search.sheet);
+        let text = |key: &str| i18n.section("full-screen", key);
         let letter = |letter: char, row: f32, column: f32| Key {
             id: format!("{PREFIX}{letter}"),
             face: Face::Letter(case.write(&letter.to_string())),
@@ -173,7 +187,7 @@ impl FullScreen {
             same,
         };
         let mut keys = vec![];
-        for (row, letters) in sheet.rows().into_iter().enumerate() {
+        for (row, letters) in sheet.rows(i18n).iter().enumerate() {
             // The last row begins with the key of the capitals.
             let first = if row == 3 { 2. } else { 0. };
             let letters = letters.chars().enumerate();
@@ -183,8 +197,8 @@ impl FullScreen {
         let shift = if case == Case::Capitals { "letters-shift-on" } else { "letters-shift" };
         let back = || Face::Word("ABC".into());
         let signs = if sheet == Sheet::Signs { back() } else { Face::Word("#+=".into()) };
-        let accents = if sheet == Sheet::Accents { back() } else { Face::Word("áéõ".into()) };
-        let done = Face::Word(self.text(self.search.purpose.end(), cx));
+        let accents = if sheet == Sheet::Accents { back() } else { Face::Word(text("letters_accents")) };
+        let done = Face::Word(text(self.search.purpose.end()));
         keys.extend([
             wide(ERASE, Face::Drawing("letters-erase"), 0., 10., 2., Some("key_f")),
             wide(DONE, done, 2., 10., 2., None),
@@ -247,8 +261,9 @@ impl FullScreen {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.search.letters.as_ref()?;
+        let shell = self.shell.upgrade()?;
         let keys: Vec<_> = self
-            .keys(cx)
+            .keys(&shell.read(cx).i18n)
             .into_iter()
             .map(|key| {
                 let (id, area) = (key.id.clone().into(), key.area(metrics));
@@ -313,15 +328,29 @@ impl FullScreen {
 #[cfg(test)]
 mod tests {
     use super::{LAST, Sheet};
+    use crate::i18n::Translations;
     use std::collections::BTreeSet;
 
     #[test]
     fn every_sheet_fills_the_block_and_has_each_key_once() {
-        for sheet in [Sheet::Letters, Sheet::Signs, Sheet::Accents] {
-            let rows = sheet.rows();
-            assert_eq!(rows.map(|row| row.chars().count()), [10, 12, 10, 10], "{sheet:?}");
-            let keys: Vec<_> = rows.iter().flat_map(|row| row.chars()).chain(LAST.chars()).collect();
-            assert_eq!(keys.iter().collect::<BTreeSet<_>>().len(), keys.len(), "{sheet:?}");
+        for language in ["pt-BR", "en"] {
+            let i18n = Translations::new(language);
+            for sheet in [Sheet::Letters, Sheet::Signs, Sheet::Accents] {
+                let rows = sheet.rows(&i18n);
+                let keys: Vec<_> =
+                    rows.iter().flat_map(|row| row.chars()).chain(LAST.chars()).collect();
+                let counts = rows.each_ref().map(|row| row.chars().count());
+                assert_eq!(counts, [10, 12, 10, 10], "{language} {sheet:?}");
+                let once: BTreeSet<_> = keys.iter().collect();
+                assert_eq!(once.len(), keys.len(), "{language} {sheet:?}");
+            }
         }
+    }
+
+    #[test]
+    fn the_letters_follow_the_language() {
+        let middle = |language| Sheet::Letters.rows(&Translations::new(language))[2].clone();
+        assert!(middle("pt-BR").ends_with('ç'));
+        assert!(!middle("en").contains('ç'));
     }
 }
