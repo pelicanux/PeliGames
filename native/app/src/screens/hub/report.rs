@@ -398,13 +398,14 @@ impl Shell {
         } else if !m.sent {
             actions = actions.child(primary);
         }
+        let top = px(crate::screens::titlebar::height(cx));
         Some(dialog::form::modal(
             cx,
             dialog::form::Frame {
                 id: "hub-report-dialog",
                 close_id: "hub-report-close",
                 icon: "bug",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title,
                 focus: &m.focus,
                 material: &m.material,

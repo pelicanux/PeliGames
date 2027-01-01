@@ -131,7 +131,7 @@ impl Shell {
             self.render_standard_editor(window, &editor, cx)
         };
 
-        let max_h = (f32::from(window.viewport_size().height) - 66.).max(280.);
+        let max_h = (f32::from(window.viewport_size().height) - crate::screens::titlebar::height(cx) - 22.).max(280.);
         let wizard_h = max_h.min(680.);
         let width = 680_f32.min(f32::from(window.viewport_size().width) - 32.);
         let scrollbar = crate::widgets::scrollbar::vertical_scrollbar(
@@ -152,7 +152,7 @@ impl Shell {
                 .id("disk-editor-backdrop")
                 .debug_selector(|| "disk-editor-backdrop".into())
                 .absolute()
-                .top(px(50.))
+                .top(px(crate::screens::titlebar::height(cx) + 6.))
                 .bottom_0()
                 .left_0()
                 .right_0()

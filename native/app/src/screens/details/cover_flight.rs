@@ -309,7 +309,7 @@ impl Shell {
     pub(crate) fn cover_flight_layer(
         &mut self,
         _window: &mut Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let flight = self.cover_flight.as_ref()?.clone();
         let now = Instant::now();
@@ -349,7 +349,7 @@ impl Shell {
             div()
                 .id("cover-flight-layer")
                 .absolute()
-                .top(px(crate::screens::titlebar::HEIGHT))
+                .top(px(crate::screens::titlebar::height(cx)))
                 .bottom_0()
                 .left_0()
                 .right_0()

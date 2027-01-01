@@ -241,13 +241,14 @@ impl Shell {
                 .tab_index(0)
                 .on_click(cx.listener(|shell, _, window, cx| shell.close_launch_report(window, cx))),
         );
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "launch-report-dialog",
                 close_id: "launch-report-close",
                 icon: "menu-gamepad",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: self.startup_text("could_not_run"),
                 focus: &dialog.focus,
                 material: &dialog.material,

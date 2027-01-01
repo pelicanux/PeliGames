@@ -403,13 +403,14 @@ impl Shell {
                 !busy && state.plan.is_some() && !state.selected.is_empty(),
                 cx,
             ));
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "library-recovery-dialog",
                 close_id: "recovery-close",
                 icon: "details-folder",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: self.recovery_text("title"),
                 focus: state.focus.as_ref()?,
                 material: &state.material,

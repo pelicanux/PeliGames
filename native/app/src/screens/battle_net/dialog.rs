@@ -43,7 +43,7 @@ impl Shell {
         Some(
             div()
                 .absolute()
-                .top(px(44.))
+                .top(px(crate::screens::titlebar::height(cx)))
                 .bottom_0()
                 .left_0()
                 .right_0()

@@ -50,6 +50,7 @@ impl Render for Shell {
         }
         // The full-screen mode shows this screen without the title bar and the sidebar.
         let visiting = self.visiting(cx);
+        titlebar::set_height(self.top_bar_height(visiting, window), cx);
         if !window.is_window_active() {
             self.cover_hold = None;
             self.suppress_hold_click = None;

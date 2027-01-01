@@ -161,10 +161,10 @@ impl FullScreen {
             }))
     }
 
-    /// Takes the place of the title bar over a screen of the window, with its height.
+    /// Takes the place of the title bar over a screen of the window.
     pub(super) fn visit_bar(&self, screen: &Metrics, cx: &mut Context<Self>) -> Stateful<Div> {
-        // The height is fixed; only a small window makes the texts smaller.
-        let metrics = &Metrics { scale: screen.scale.min(1.), ..*screen };
+        let metrics = &Metrics { scale: screen.visit_scale(), ..*screen };
+        let height = titlebar::height(cx);
         let colors = palette(cx);
         let accent = Hsla::from(rgb(colors.accent));
         let hints: &[_] = if self.menu.is_some() {
@@ -197,7 +197,7 @@ impl FullScreen {
             .top_0()
             .left_0()
             .w_full()
-            .h(px(titlebar::HEIGHT))
+            .h(px(height))
             .px(metrics.px(16.))
             .flex()
             .items_center()
@@ -210,7 +210,7 @@ impl FullScreen {
                 div()
                     .id("full-screen-return")
                     .debug_selector(|| "full-screen-return".into())
-                    .h(px(titlebar::HEIGHT - 12.))
+                    .h(px(height * 0.73))
                     .px(metrics.px(14.))
                     .flex()
                     .flex_shrink_0()

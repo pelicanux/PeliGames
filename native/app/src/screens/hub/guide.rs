@@ -87,7 +87,7 @@ impl Shell {
         if !covered && !self.hub.guide.focus.contains_focused(window, cx) {
             self.hub.guide.focus.focus(window);
         }
-        let look = Look::of(px(titlebar::HEIGHT), cx);
+        let look = Look::of(px(titlebar::height(cx)), cx);
         let width = (f32::from(window.viewport_size().width) - 40.).min(860.);
         let fit = Fit {
             compact: width < 800.,

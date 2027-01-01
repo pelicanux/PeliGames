@@ -32,6 +32,12 @@ impl Metrics {
         }
     }
 
+    /// Of the bar over a screen of the window and of the top of the details: they grow with the
+    /// screen, but leave the room to the page.
+    pub fn visit_scale(&self) -> f32 {
+        self.scale.min(1.5)
+    }
+
     pub fn of(&self, base: f32) -> f32 {
         base * self.scale
     }

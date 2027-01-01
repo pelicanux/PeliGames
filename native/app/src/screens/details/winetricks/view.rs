@@ -329,13 +329,14 @@ impl Shell {
             }),
         );
         let technical_log = state.show_log.then(|| self.winetricks_log(state, cx));
+        let top = px(crate::screens::titlebar::height(cx));
         Some(crate::widgets::dialog::form::modal(
             cx,
             crate::widgets::dialog::form::Frame {
                 id: "winetricks-modal",
                 close_id: "winetricks-close",
                 icon: "menu-cube",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: format!("Winetricks · {}", state.game.info.name),
                 focus: &state.focus,
                 material: &state.material,

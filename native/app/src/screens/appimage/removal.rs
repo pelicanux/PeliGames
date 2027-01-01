@@ -203,13 +203,14 @@ impl Integration {
                 .child(text(if busy { "please_wait" } else { "uninstall_and_close" }))
                 .on_click(cx.listener(|this, _, _, cx| this.confirm_removal(cx))),
             );
+        let top = px(titlebar::height(cx));
         form::modal_with_width(
             cx,
             form::Frame {
                 id: "appimage-removal",
                 close_id: "appimage-removal-close",
                 icon: "library-trash",
-                top: px(titlebar::HEIGHT),
+                top,
                 title: text("uninstall_appimage"),
                 focus: &self.focus,
                 material: &self.material,

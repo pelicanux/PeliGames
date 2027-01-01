@@ -7,6 +7,22 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::interface::InterfaceTheme;
 pub(crate) const HEIGHT: f32 = 44.;
+
+/// Of the bar drawn now: the full screen has a bigger one over the screens of the window.
+struct Height(f32);
+impl Global for Height {}
+
+/// Where the dialogs and the pages start.
+pub(crate) fn height(cx: &App) -> f32 {
+    cx.try_global::<Height>().map_or(HEIGHT, |height| height.0)
+}
+
+pub(super) fn set_height(now: f32, cx: &mut App) {
+    if height(cx) != now {
+        cx.set_global(Height(now));
+    }
+}
+
 /// The tag of the general actions, which hangs from the top of the window.
 const TAG_HEIGHT: f32 = 38.;
 const FULL_SCREEN: &str = "enter-full-screen";

@@ -223,13 +223,14 @@ impl Shell {
             window.focus(&popup.focus);
         }
         let title = format!("PeliRun · {}", popup.view.read(cx).export.id);
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "details-pelirun-modal",
                 close_id: "pelirun-close",
                 icon: "hub-puzzle",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title,
                 focus: &popup.focus,
                 material: &popup.material,

@@ -425,7 +425,7 @@ impl Shell {
                 .id("drop-import-backdrop")
                 .debug_selector(|| "drop-import-backdrop".into())
                 .absolute()
-                .top(px(50.))
+                .top(px(crate::screens::titlebar::height(cx) + 6.))
                 .bottom_0()
                 .left_0()
                 .right_0()

@@ -254,13 +254,14 @@ impl Shell {
                     ))
                 }),
             );
+        let top = px(titlebar::height(cx));
         Some(dialog::form::modal(
             cx,
             dialog::form::Frame {
                 id: "installation-executable-choice",
                 close_id: "installation-executables-close",
                 icon: "menu-document",
-                top: px(titlebar::HEIGHT),
+                top,
                 title: tr("chooseExecutableTitle"),
                 focus: &state.focus,
                 material: &state.material,

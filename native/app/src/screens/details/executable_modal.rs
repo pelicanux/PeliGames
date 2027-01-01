@@ -142,7 +142,7 @@ impl Shell {
                 .id("executable-choice-backdrop")
                 .debug_selector(|| "executable-choice-backdrop".into())
                 .absolute()
-                .top(px(crate::screens::titlebar::HEIGHT))
+                .top(px(crate::screens::titlebar::height(cx)))
                 .bottom_0()
                 .left_0()
                 .right_0()

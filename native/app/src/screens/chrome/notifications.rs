@@ -89,7 +89,7 @@ impl Shell {
         let toast = self.chrome_toast(w, cx);
         div()
             .absolute()
-            .top(px(crate::screens::titlebar::HEIGHT))
+            .top(px(crate::screens::titlebar::height(cx)))
             .bottom_0()
             .left_0()
             .right_0()
@@ -154,7 +154,9 @@ impl Shell {
                 - (1. - visible) * (list_height + 150.)))
             .right(px(12.))
             .w(px(width))
-            .max_h(px(f32::from(w.viewport_size().height) - 80.))
+            .max_h(px(
+                f32::from(w.viewport_size().height) - crate::screens::titlebar::height(cx) - 36.
+            ))
             .when(open && visible > 0.98, |d| d.occlude())
             .opacity(visible)
             .p(px(16.))

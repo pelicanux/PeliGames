@@ -92,14 +92,14 @@ impl Shell {
 
         let btn_color = if danger { 0xef4444 } else { 0x10b981 };
         let max_w = 450_f32.min(f32::from(window.viewport_size().width) - 32.);
-        let max_h = (f32::from(window.viewport_size().height) - 82.).max(240.);
+        let max_h = (f32::from(window.viewport_size().height) - crate::screens::titlebar::height(cx) - 38.).max(240.);
 
         Some(
             div()
                 .id("disk-confirm-backdrop")
                 .debug_selector(|| "disk-confirm-backdrop".into())
                 .absolute()
-                .top(px(50.))
+                .top(px(crate::screens::titlebar::height(cx) + 6.))
                 .bottom_0()
                 .left_0()
                 .right_0()
@@ -234,14 +234,14 @@ impl Shell {
         let colors = palette(cx);
         let scale = self.preferences.scale;
         let max_w = 680_f32.min(f32::from(window.viewport_size().width) - 32.);
-        let max_h = (f32::from(window.viewport_size().height) - 82.).max(240.);
+        let max_h = (f32::from(window.viewport_size().height) - crate::screens::titlebar::height(cx) - 38.).max(240.);
 
         Some(
             div()
                 .id("disk-result-backdrop")
                 .debug_selector(|| "disk-result-backdrop".into())
                 .absolute()
-                .top(px(50.))
+                .top(px(crate::screens::titlebar::height(cx) + 6.))
                 .bottom_0()
                 .left_0()
                 .right_0()

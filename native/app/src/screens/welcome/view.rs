@@ -42,7 +42,7 @@ impl Tour {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let look = Look::of(px(titlebar::HEIGHT), cx);
+        let look = Look::of(px(titlebar::height(cx)), cx);
         let slide = self.slide(cx);
         let width = (f32::from(window.viewport_size().width) - 40.).min(1180.);
         let picture = self.picture(slide, columns(width).1, look.line, window, cx);

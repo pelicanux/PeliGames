@@ -276,7 +276,7 @@ impl Shell {
         let width = f32::from(window.viewport_size().width);
         let height = f32::from(window.viewport_size().height);
         let dw = 2000_f32.min(width - 40.).min(1200_f32.max(width * 0.84));
-        let dh = (height - 90.).min(800_f32.max(height * 0.82));
+        let dh = (height - crate::screens::titlebar::height(cx) - 46.).min(800_f32.max(height * 0.82));
         self.details_runtime.order.borrow_mut().clear();
         let close_focus = self.detail_control("game-details-close", cx);
         let scale = self.preferences.scale;
@@ -605,7 +605,7 @@ impl Shell {
                 .occlude()
                 .debug_selector(|| "game-details-overlay".into())
                 .absolute()
-                .top(px(crate::screens::titlebar::HEIGHT))
+                .top(px(crate::screens::titlebar::height(cx)))
                 .bottom_0()
                 .left_0()
                 .right_0()

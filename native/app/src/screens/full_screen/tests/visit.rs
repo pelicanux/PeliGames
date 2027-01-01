@@ -157,3 +157,22 @@ fn what_is_running_is_not_thrown_away(cx: &mut TestAppContext) {
     go(&mut mode, "Hub");
     assert!(mode.visiting() && mode.route() == Route::AddonHub);
 }
+
+#[gpui::test]
+fn the_bar_grows_with_the_screen_and_the_page_starts_below_it(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-visit-size", games(8, 0), cx);
+    go(&mut mode, "Settings");
+    for (width, height, bar) in [(1280., 800., 44.), (2560., 1440., 66.), (1000., 600., 44.)] {
+        mode.cx.simulate_resize(size(px(width), px(height)));
+        mode.settle();
+        assert_eq!(mode.cx.debug_bounds(BAR).unwrap().size.height, px(bar), "{width}x{height}");
+        let back = mode.cx.debug_bounds("full-screen-return").unwrap();
+        assert!(back.size.height < px(bar), "{width}x{height}");
+    }
+    mode.cx.simulate_resize(size(px(2560.), px(1440.)));
+    mode.press("escape f11");
+    mode.change(|shell, cx| shell.library_open(1, cx));
+    mode.settle();
+    let overlay = mode.cx.debug_bounds("game-details-overlay").unwrap();
+    assert!(overlay.top() < px(50.), "the window keeps its own title bar");
+}

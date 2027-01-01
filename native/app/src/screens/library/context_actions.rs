@@ -212,13 +212,14 @@ impl Shell {
                     }),
             );
 
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "library-remove-dialog",
                 close_id: "library-remove-close",
                 icon: "library-trash",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: t("removeTitle"),
                 focus,
                 material: &self.library_runtime.remove_material,

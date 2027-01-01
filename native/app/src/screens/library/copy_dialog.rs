@@ -828,13 +828,14 @@ impl Shell {
                     }),
                 );
 
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "game-copy-dialog",
                 close_id: "game-copy-close",
                 icon: "library-copy",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: format!("Criar cópia · {}", modal.game_name),
                 focus: &modal.focus,
                 material: &modal.material,

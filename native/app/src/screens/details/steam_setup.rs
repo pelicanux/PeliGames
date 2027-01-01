@@ -410,13 +410,14 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD),
             );
 
+        let top = px(crate::screens::titlebar::height(cx));
         Some(form::modal_with_width(
             cx,
             form::Frame {
                 id: "steam-setup-dialog",
                 close_id: "steam-setup-close",
                 icon: "hub-settings",
-                top: px(crate::screens::titlebar::HEIGHT),
+                top,
                 title: self.steam_text("configure_in_steam"),
                 focus: &dialog.focus,
                 material: &dialog.material,

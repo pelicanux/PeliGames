@@ -243,13 +243,21 @@ impl Shell {
         if !self.visiting(cx) {
             return 1.;
         }
-        super::Metrics::new(window.viewport_size()).scale.clamp(1.2, 1.5)
+        super::Metrics::new(window.viewport_size()).visit_scale().max(1.2)
+    }
+
+    /// The title bar, or the bar that takes its place in a visit.
+    pub(crate) fn top_bar_height(&self, visiting: bool, window: &Window) -> f32 {
+        if !visiting {
+            return titlebar::HEIGHT;
+        }
+        titlebar::HEIGHT * super::Metrics::new(window.viewport_size()).visit_scale().max(1.)
     }
 
     /// What goes around the page during a visit: where the keys arrive when no control has the
     /// focus, and the place of the bar at the top.
     pub(crate) fn frame_visit(&self, root: Stateful<Div>, cx: &App) -> Stateful<Div> {
-        root.track_focus(&self.full_screen.read(cx).page_focus).pt(px(titlebar::HEIGHT))
+        root.track_focus(&self.full_screen.read(cx).page_focus).pt(px(titlebar::height(cx)))
     }
 }
 
@@ -302,7 +310,7 @@ impl FullScreen {
     pub(super) fn visit_layer(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let metrics = super::Metrics::new(window.viewport_size());
         let menu = self
-            .menu_layer(px(titlebar::HEIGHT), px(0.), &metrics, window, cx)
+            .menu_layer(px(titlebar::height(cx)), px(0.), &metrics, window, cx)
             .map(|menu| self.receives_keys(div().id("full-screen-menu-keys"), cx).child(menu));
         div()
             .absolute()
