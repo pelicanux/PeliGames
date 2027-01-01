@@ -234,9 +234,10 @@ impl Shell {
     }
     fn workspace_mark(&mut self, tab: &Tab, cx: &mut Context<Self>) -> AnyElement {
         let colors = palette(cx);
+        let head = self.details_runtime.head_scale;
         if let Tab::Addon(id) = tab {
             let icon_source = self.hub_addon_presentation(id).and_then(|page| page.icon);
-            return self.hub_addon_icon(id, icon_source.as_deref(), 25., cx);
+            return self.hub_addon_icon(id, icon_source.as_deref(), 25. * head, cx);
         }
         let mark = match tab {
             Tab::Core(GameTab::Home) => "details-home",
@@ -247,7 +248,7 @@ impl Shell {
             _ => "hub-puzzle",
         };
         icon(cx, mark)
-            .size(px(15.))
+            .size(px(15. * head))
             .text_color(rgb(if *tab == self.selected_detail_tab() {
                 colors.accent
             } else {
@@ -264,6 +265,7 @@ impl Shell {
             .as_ref()
             .is_some_and(|m| m.copy.reserved());
         let colors = palette(cx);
+        let head = self.details_runtime.head_scale;
         let mut row = div()
             .id("game-tabs-row")
             .flex_1()
@@ -465,12 +467,12 @@ impl Shell {
                         self.details_runtime.workspace.rail_motion.offset(tab)
                     },
                 ))
-                .min_w(px(if closable { 124. } else { 94. }))
-                .max_w(px(236.))
-                .h(px(38.))
-                .pl(px(7.))
-                .pr(px(if closable { 6. } else { 12. }))
-                .rounded(px(12.))
+                .min_w(px(if closable { 124. } else { 94. } * head))
+                .max_w(px(236. * head))
+                .h(px(38. * head))
+                .pl(px(7. * head))
+                .pr(px(if closable { 6. } else { 12. } * head))
+                .rounded(px(12. * head))
                 .border_1()
                 .border_color(
                     tint.opacity(0.08 + 0.4 * selection + 0.13 * hover * (1. - selection)),
@@ -496,7 +498,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .text_size(px(13. * self.preferences.scale))
+                .text_size(px(13. * self.details_scale()))
                 .text_color(rgb(if active { selected_text } else { colors.muted }))
                 .when(!enabled, |d| d.opacity(0.45))
                 .when(enabled, |d| d.cursor_pointer())
@@ -505,9 +507,9 @@ impl Shell {
                         div().flex_shrink_0().child(mark)
                     } else {
                         div()
-                            .size(px(25.))
+                            .size(px(25. * head))
                             .flex_shrink_0()
-                            .rounded(px(8.))
+                            .rounded(px(8. * head))
                             .bg(tint.opacity(
                                 0.025 + 0.095 * selection + 0.035 * hover * (1. - selection),
                             ))
@@ -578,9 +580,9 @@ impl Shell {
                         div()
                             .id(SharedString::from(format!("close-detail-tab-{close:?}")))
                             .debug_selector(move || format!("close-detail-tab-{close:?}"))
-                            .size(px(22.))
+                            .size(px(22. * head))
                             .flex_shrink_0()
-                            .rounded(px(7.))
+                            .rounded(px(7. * head))
                             .bg(Hsla::from(rgb(colors.accent)).opacity(0.12 * close_hover))
                             .on_hover(cx.listener(move |s, over, _, cx| {
                                 s.set_detail_hover(&close_key, *over, cx)
@@ -588,7 +590,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(icon(cx, "close").size(px(12.)).text_color(
+                            .child(icon(cx, "close").size(px(12. * head)).text_color(
                                 Hsla::from(rgb(colors.text)).opacity(0.5 + 0.5 * close_hover),
                             ))
                             .on_click({
@@ -619,7 +621,7 @@ impl Shell {
                     div()
                         .id(SharedString::from(format!("workspace-hitbox-{tab:?}")))
                         .relative()
-                        .h(px(38.))
+                        .h(px(38. * head))
                         .flex_shrink_0()
                         .when(closable, |d| {
                             d.on_drag(drag, |drag, grab, _, cx| {

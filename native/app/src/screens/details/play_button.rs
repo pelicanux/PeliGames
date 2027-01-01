@@ -3,6 +3,9 @@ use super::*;
 use crate::screens::library::play_state::PlayState;
 
 impl Shell {
+    pub(super) fn details_play_width(&self) -> f32 {
+        (210. * self.preferences.scale).min(230.) * self.details_runtime.head_scale
+    }
     pub(super) fn details_play_button(
         &self,
         game: &LibraryGame,
@@ -33,8 +36,9 @@ impl Shell {
             state.label(&self.i18n)
         };
         let reduced = self.preferences.reduce_motion;
+        let (scale, head) = (self.details_scale(), self.details_runtime.head_scale);
         let motion = &self.details_runtime.motion.play;
-        let face = motion.face(game.id(), &state, 16., self.motion_time(), reduced);
+        let face = motion.face(game.id(), &state, 16. * head, self.motion_time(), reduced);
         let ink = face.ink;
         div()
             .id("details-play")
@@ -42,16 +46,16 @@ impl Shell {
             .track_focus(&self.detail_control("details-play", cx))
             .tab_index(0)
             .relative()
-            .w(px((210. * self.preferences.scale).min(230.)))
+            .w(px(self.details_play_width()))
             .max_w_full()
-            .h(px(56.))
+            .h(px(56. * head))
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
             .child(face.frame)
             .text_color(ink)
-            .text_size(px(18. * self.preferences.scale))
+            .text_size(px(18. * scale))
             .line_height(relative(1.5))
             .font_weight(FontWeight::EXTRA_BOLD)
             .when(!actionable && !stopping, |d| d.opacity(0.45))
@@ -62,7 +66,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .gap(px(10.))
+                    .gap(px(10. * head))
                     .child(
                         icon(
                             cx,
@@ -72,7 +76,7 @@ impl Shell {
                                 state.icon()
                             },
                         )
-                        .size(px(20.))
+                        .size(px(20. * head))
                         .text_color(ink),
                     )
                     .child(
@@ -88,8 +92,8 @@ impl Shell {
                                 .debug_selector(|| "details-run-timer".into())
                                 .font(timer_font())
                                 .relative()
-                                .top(timer_baseline_shift(cx, self.preferences.scale))
-                                .text_size(px(13. * self.preferences.scale))
+                                .top(timer_baseline_shift(cx, scale))
+                                .text_size(px(13. * scale))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(elapsed),
                         )

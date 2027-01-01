@@ -90,8 +90,8 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(0.))
-            .rounded_bl(px(14.))
-            .rounded_br(px(14.))
+            .rounded_bl(px(14. * self.details_runtime.head_scale))
+            .rounded_br(px(14. * self.details_runtime.head_scale))
             .border_l_1()
             .border_r_1()
             .border_b_1()
@@ -233,6 +233,7 @@ impl Shell {
         is_last: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let head = self.details_runtime.head_scale;
         let colors = palette(cx);
         let handle = self.detail_control(&id, cx);
         let hover_key = format!("shortcut-hover-{id}");
@@ -259,15 +260,15 @@ impl Shell {
             .id(SharedString::from(id.clone()))
             .debug_selector(move || id.clone())
             .track_focus(&handle)
-            .h(px(36.))
-            .px(px(16.))
-            .when(is_first, |d| d.rounded_bl(px(13.)))
-            .when(is_last, |d| d.rounded_br(px(13.)))
+            .h(px(36. * head))
+            .px(px(16. * head))
+            .when(is_first, |d| d.rounded_bl(px(13. * head)))
+            .when(is_last, |d| d.rounded_br(px(13. * head)))
             .bg(bg)
             .flex()
             .items_center()
-            .gap(px(8.))
-            .text_size(px(12.8 * self.preferences.scale))
+            .gap(px(8. * head))
+            .text_size(px(12.8 * self.details_scale()))
             .font_weight(if active {
                 FontWeight::SEMIBOLD
             } else {
@@ -282,7 +283,7 @@ impl Shell {
             })
             .child(
                 icon(cx, mark)
-                    .size(px(15.))
+                    .size(px(15. * head))
                     .flex_shrink_0()
                     .text_color(icon_col),
             )

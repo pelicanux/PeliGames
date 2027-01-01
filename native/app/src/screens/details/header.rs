@@ -13,7 +13,7 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.details_scale();
         let browsing = self.addon_browsing_amount(window);
         let compact = width <= 920.;
         let full_cover = if compact {
@@ -121,7 +121,7 @@ impl Shell {
                     .text_size(px(12. * scale))
                     .font_weight(FontWeight::EXTRA_BOLD)
                     .text_color(rgb(colors.muted))
-                    .children(launcher(cx, &game.info.launcher, 14.))
+                    .children(launcher(cx, &game.info.launcher, 14. * self.details_runtime.head_scale))
                     .child(game.info.launcher.to_uppercase()),
             )
             .child(
@@ -220,8 +220,12 @@ impl Shell {
             )
             .into_any_element()
     }
+    /// Of what is at the top of the details: the one of the settings, and bigger in the full screen.
+    pub(super) fn details_scale(&self) -> f32 {
+        self.preferences.scale * self.details_runtime.head_scale
+    }
     fn details_chip(&self, text: String, cx: &App) -> Div {
-        let scale = self.preferences.scale;
+        let scale = self.details_scale();
         div()
             .px(px(8. * scale))
             .py(px(3. * scale))
@@ -249,7 +253,8 @@ impl Shell {
         } else {
             self.details_play_button(game, state, cx).into_any_element()
         };
-        let mut quick = div().flex().items_center().justify_end().gap(px(8.));
+        let head = self.details_runtime.head_scale;
+        let mut quick = div().flex().items_center().justify_end().gap(px(8. * head));
         for (action, drawing) in [
             (
                 "favorite",
@@ -281,12 +286,12 @@ impl Shell {
                     .debug_selector(move || format!("details-{action}"))
                     .track_focus(&self.detail_control(&format!("details-{action}"), cx))
                     .tab_index(0)
-                    .size(px(40.))
+                    .size(px(40. * head))
                     .flex_shrink_0()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(12.))
+                    .rounded(px(12. * head))
                     .border_1()
                     .border_color(rgba(0xffffff1f))
                     .bg(white().opacity(0.08 + 0.08 * hover))
@@ -294,7 +299,7 @@ impl Shell {
                     .when(!enabled, |d| d.opacity(0.45))
                     .child(
                         icon(cx, drawing)
-                            .size(px(18.))
+                            .size(px(18. * head))
                             .when(action == "favorite" && game.favorite, |i| {
                                 i.text_color(rgb(0xff5c8a))
                             }),
@@ -336,14 +341,14 @@ impl Shell {
         }
         div()
             .id("details-actions")
-            .w(px(if pending { 304. } else { (210. * self.preferences.scale).min(230.) }))
+            .w(px(if pending { 304. } else { self.details_play_width() }))
             .when(width <= 560., |d| d.w_full())
             .flex_shrink_0()
             .debug_selector(|| "details-actions".into())
             .flex()
             .flex_col()
             .items_end()
-            .gap(px(10.))
+            .gap(px(10. * head))
             .child(play)
             .child(quick)
             .into_any_element()

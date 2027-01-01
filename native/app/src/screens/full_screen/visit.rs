@@ -237,6 +237,15 @@ impl Shell {
         });
     }
 
+    /// How much bigger what is at the top of the details of a game is seen: it is as far away as
+    /// everything else of this mode, and the window has sizes of its own.
+    pub(crate) fn details_head_scale(&self, window: &Window, cx: &App) -> f32 {
+        if !self.visiting(cx) {
+            return 1.;
+        }
+        super::Metrics::new(window.viewport_size()).scale.clamp(1.2, 1.5)
+    }
+
     /// What goes around the page during a visit: where the keys arrive when no control has the
     /// focus, and the place of the bar at the top.
     pub(crate) fn frame_visit(&self, root: Stateful<Div>, cx: &App) -> Stateful<Div> {

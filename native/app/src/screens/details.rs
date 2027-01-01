@@ -89,6 +89,8 @@ pub struct State {
     controls: std::cell::RefCell<BTreeMap<String, FocusHandle>>,
     order: std::cell::RefCell<Vec<String>>,
     header_height: Rc<Cell<f32>>,
+    /// Of the cover, the title, the buttons and the tabs.
+    head_scale: f32,
     overview_height: Rc<Cell<Option<f32>>>,
     pub scrollbar: crate::widgets::scrollbar::ScrollbarState,
     pub active_scrollbar: bool,
@@ -278,6 +280,8 @@ impl Shell {
         self.details_runtime.order.borrow_mut().clear();
         let close_focus = self.detail_control("game-details-close", cx);
         let scale = self.preferences.scale;
+        let head = self.details_head_scale(window, cx);
+        self.details_runtime.head_scale = head;
         let colors = palette(cx);
         self.restore_detail_workspace();
         let browsing = self.tab == GameTab::Addon && self.details_runtime.addon_fullscreen;
@@ -335,10 +339,10 @@ impl Shell {
                         .id("game-details-catalog-back")
                         .debug_selector(|| "game-details-catalog-back".into())
                         .absolute()
-                        .top(px(58.))
+                        .top(px(14. + 34. * head + 10.))
                         .right(px(14.))
-                        .max_w(px(if dw <= 600. { 170. } else { 188. }))
-                        .min_h(px(36.))
+                        .max_w(px(if dw <= 600. { 170. } else { 188. } * head))
+                        .min_h(px(36. * head))
                         .px(px(12.))
                         .py(px(8.))
                         .rounded(px(11.))
@@ -355,7 +359,7 @@ impl Shell {
                         .items_center()
                         .justify_center()
                         .gap(px(if dw <= 600. { 6. } else { 8. }))
-                        .text_size(px(if dw <= 600. { 12. } else { 13. }))
+                        .text_size(px(if dw <= 600. { 12. } else { 13. } * head))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(colors.text))
                         .when(!active, |d| d.opacity(0.45))
@@ -365,7 +369,7 @@ impl Shell {
                         })
                         .child(
                             icon(cx, "hub-left")
-                                .size(px(18.))
+                                .size(px(18. * head))
                                 .flex_shrink_0()
                                 .text_color(rgb(colors.text)),
                         )
@@ -570,7 +574,7 @@ impl Shell {
             .absolute()
             .top(px(14.))
             .right(px(14.))
-            .size(px(34.))
+            .size(px(34. * head))
             .rounded_full()
             .border_1()
             .border_color(rgba(0xffffff2e))
@@ -585,7 +589,7 @@ impl Shell {
             .track_focus(&close_focus)
             .tab_index(0)
             .hover(|d| d.bg(rgba(0xef444466)))
-            .child(icon(cx, "close").size(px(16.)).text_color(white()))
+            .child(icon(cx, "close").size(px(16. * head)).text_color(white()))
             .on_click(cx.listener(|s, _, w, cx| s.close_game_details(w, cx)))
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if ["enter", "space"].contains(&e.keystroke.key.as_str()) {

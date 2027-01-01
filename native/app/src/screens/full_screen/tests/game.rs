@@ -74,6 +74,36 @@ fn the_details_are_the_page_of_the_window_and_come_back_to_the_card(cx: &mut Tes
     assert_ring_around(&mut mode, COVER);
 }
 
+/// The window has sizes of its own, which are small for who is far from a big screen.
+#[gpui::test]
+fn the_top_of_the_details_is_bigger_than_in_the_window(cx: &mut TestAppContext) {
+    const TOP: [&str; 6] = [
+        "details-play",
+        "details-folder",
+        "details-info",
+        "game-tab-Home",
+        "details-home-Overview",
+        "game-details-close",
+    ];
+    let mut mode = Mode::window("full-screen-details-size", games(8, 0), cx);
+    mode.cx.simulate_resize(size(px(2560.), px(1440.)));
+    mode.change(|shell, cx| shell.library_open(1, cx));
+    mode.settle();
+    let in_the_window = TOP.map(|id| mode.cx.debug_bounds(id).unwrap().size.height);
+    mode.press("escape");
+    mode.settle();
+
+    mode.press("f11 right enter");
+    mode.settle();
+    mode.press("down enter");
+    mode.settle();
+    assert!(mode.visiting());
+    for (id, before) in TOP.into_iter().zip(in_the_window) {
+        let now = mode.cx.debug_bounds(id).unwrap().size.height;
+        assert!(now > before * 1.3, "{id}: {before:?} in the window, {now:?} here");
+    }
+}
+
 #[gpui::test]
 fn holding_enter_on_the_details_does_not_start_the_game(cx: &mut TestAppContext) {
     let mut mode = card("full-screen-details-held", cx);
