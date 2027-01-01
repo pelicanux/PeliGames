@@ -176,11 +176,15 @@ impl Shell {
                 .when(chosen, |d| d.child(icon(cx, "interface-check").size(px(19.))))
                 .on_click(cx.listener(move |s, _, _, cx| s.follow_picture_color(Some(color), cx)))
         });
-        let dots = background.accent.is_some().then(|| {
-            div().mt(px(6.)).flex().flex_wrap().gap(px(10.)).children(dots.collect::<Vec<_>>())
-        });
+        let dots = background
+            .accent
+            .is_some()
+            .then(|| div().flex().flex_wrap().gap(px(10.)).children(dots.collect::<Vec<_>>()));
         div()
-            .mt(px(10.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(20.))
             .child(
                 toggle::row(cx, SWITCH, title, hint, on)
                     .on_click(cx.listener(|s, _, _, cx| s.toggle_picture_colors(cx))),
@@ -199,6 +203,9 @@ impl Shell {
         };
         let accent = Hsla::from(rgb(colors.accent));
         let busy = self.interface_runtime.picture.reading.filter(|_| kind == Scenery::Picture);
+        let has_picture = self.interface_runtime.picture.path.is_some();
+        let change = (kind == Scenery::Picture && has_picture && !self.palette_locked(cx))
+            .then(|| self.change_picture(scale, cx));
         let sample = div().absolute().inset_0().rounded_t(px(11.)).clip_corners();
         let sample = match (kind, &self.interface_runtime.picture.path) {
             (Scenery::Picture, Some(path)) => {
@@ -223,8 +230,7 @@ impl Shell {
             .debug_selector(move || id.into())
             .relative()
             .flex_1()
-            .min_w(px(130.))
-            .max_w(px(220.))
+            .min_w(px(180.))
             .rounded(px(12.))
             .border_1()
             .border_color(if chosen { accent.opacity(0.7) } else { colors.line.into() })
@@ -232,7 +238,7 @@ impl Shell {
             .cursor_pointer()
             .tab_index(0)
             .hover(move |d| d.border_color(accent.opacity(0.7)))
-            .child(div().relative().w_full().h(px(74.)).child(sample))
+            .child(div().relative().w_full().h(px(116.)).child(sample).children(change))
             .child(
                 div()
                     .px(px(11.))
@@ -253,44 +259,69 @@ impl Shell {
             .on_click(cx.listener(move |s, _, _, cx| s.choose_scenery(kind, cx)))
     }
 
+    /// How the chosen picture is seen and the colors that it gives, side by side.
+    fn picture_details(&self, scale: f32, cx: &mut Context<Self>) -> Div {
+        let interface = &self.preferences.interface;
+        let veil = interface.background.veil;
+        let half = || div().flex_1().min_w(px(280.));
+        let softness = half()
+            .child(
+                div()
+                    .mb(px(8.))
+                    .flex()
+                    .justify_between()
+                    .text_size(px(14.))
+                    .child(self.interface_text("picture_veil"))
+                    .child(format!("{veil}%")),
+            )
+            .child(self.slider(Slider::Veil, veil, cx));
+        div()
+            .mt(px(18.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(36.))
+            .gap_y(px(12.))
+            .child(softness)
+            .when(!interface.openrgb.enabled, |d| d.child(half().child(self.picture_colors(cx))))
+            .text_size(px(13. * scale))
+    }
+
+    /// Over the picture itself, to put another one in its place.
+    fn change_picture(&self, scale: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        let accent = Hsla::from(rgb(palette(cx).accent));
+        div()
+            .id(PICK)
+            .debug_selector(|| PICK.into())
+            .absolute()
+            .right(px(8.))
+            .bottom(px(8.))
+            .px(px(11.))
+            .py(px(5.))
+            .rounded_full()
+            .border_1()
+            .border_color(white().opacity(0.25))
+            .bg(black().opacity(0.62))
+            .text_size(px(12. * scale))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(white())
+            .tab_index(0)
+            .hover(move |d| d.border_color(accent).bg(black().opacity(0.82)))
+            .child(self.interface_text("another_picture"))
+            .on_click(cx.listener(|s, _, _, cx| {
+                cx.stop_propagation();
+                s.pick_window_picture(cx);
+            }))
+    }
+
     pub(super) fn interface_scenery(&self, scale: f32, cx: &mut Context<Self>) -> Div {
         let background = &self.preferences.interface.background;
         let locked = self.palette_locked(cx);
-        let picture = || {
-            let label = self.interface_text("another_picture");
-            div()
-                .mt(px(16.))
-                .max_w(px(440.))
-                .child(
-                    button(cx, PICK, label)
-                        .debug_selector(|| PICK.into())
-                        .on_click(cx.listener(|s, _, _, cx| s.pick_window_picture(cx))),
-                )
-                .child(
-                    div()
-                        .mt(px(14.))
-                        .flex()
-                        .justify_between()
-                        .text_size(px(13. * scale))
-                        .child(self.interface_text("picture_veil"))
-                        .child(format!("{}%", background.veil)),
-                )
-        };
-        let kind = background.kind;
-        let veil = background.veil;
-        let details = match kind {
+        let details = match background.kind {
             _ if locked => None,
             Scenery::Theme => None,
             Scenery::Color => Some(self.color_picker(Target::Background, scale, cx)),
-            Scenery::Picture => {
-                let picture = picture();
-                let synced = self.preferences.interface.openrgb.enabled;
-                Some(
-                    picture
-                        .child(self.slider(Slider::Veil, veil, cx))
-                        .when(!synced, |d| d.child(self.picture_colors(cx))),
-                )
-            }
+            Scenery::Picture => Some(self.picture_details(scale, cx)),
         };
         card(cx)
             .debug_selector(|| "interface-scenery".into())

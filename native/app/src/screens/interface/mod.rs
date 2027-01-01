@@ -168,9 +168,6 @@ impl Shell {
             (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
         let toolbar = div()
             .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(16.))
             .mb(px(18.))
             .child(
                 div()
@@ -232,33 +229,6 @@ impl Shell {
                                 }
                             }))
                     })),
-            )
-            .child(
-                div()
-                    .id("interface-search")
-                    .h(px(36.))
-                    .px(px(9.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .rounded(px(12.))
-                    .border_1()
-                    .border_color(palette(cx).line)
-                    .bg(palette(cx).card)
-                    .cursor_pointer()
-                    .child(
-                        icon(cx, "search")
-                            .size(px(17.))
-                            .text_color(rgb(palette(cx).muted)),
-                    )
-                    .when(width > 1120., |s| {
-                        s.w(px(132.)).child(copy(
-                            cx,
-                            self.i18n.section("ui-settings-modal", "search"),
-                            12. * scale,
-                        ))
-                    })
-                    .on_click(cx.listener(|s, _, _, cx| s.pending("Busca das configurações", cx))),
             );
         let content = match self.interface_tab {
             InterfaceTab::Themes => self.interface_themes(width, scale, cx),

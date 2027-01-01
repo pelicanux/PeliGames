@@ -294,44 +294,47 @@ impl Shell {
     pub(super) fn color_picker(&self, target: Target, scale: f32, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let code = self.interface_runtime.pickers.of[target as usize].code.clone();
+        // Side by side when there is room, and one over the other when there is not.
+        let column = || div().flex_1().min_w(px(320.)).flex().flex_col().gap(px(14.));
         div()
             .debug_selector(move || target.id().into())
-            .w_full()
-            .max_w(px(440.))
             .mt(px(16.))
             .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(self.color_area(target, Part::Shades, 132., cx))
-            .child(self.color_area(target, Part::Hues, 14., cx))
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(28.))
+            .gap_y(px(14.))
+            .child(column().child(self.color_area(target, Part::Shades, 132., cx)))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .size(px(30.))
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_color(colors.line)
-                            .bg(rgb(self.picked(target).rgb())),
-                    )
-                    .child(
-                        div()
-                            .w(px(104.))
-                            .p(px(7.))
-                            .rounded(px(8.))
-                            .border_1()
-                            .border_color(colors.line)
-                            .bg(colors.card)
-                            .child(code),
-                    )
-                    .child(
-                        copy(cx, self.interface_text("drag_to_choose"), 12. * scale)
-                            .flex_1()
-                            .min_w_0(),
-                    ),
+                column().child(self.color_area(target, Part::Hues, 14., cx)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .size(px(30.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(colors.line)
+                                .bg(rgb(self.picked(target).rgb())),
+                        )
+                        .child(
+                            div()
+                                .w(px(104.))
+                                .p(px(7.))
+                                .rounded(px(8.))
+                                .border_1()
+                                .border_color(colors.line)
+                                .bg(colors.card)
+                                .child(code),
+                        )
+                        .child(
+                            copy(cx, self.interface_text("drag_to_choose"), 12. * scale)
+                                .flex_1()
+                                .min_w_0(),
+                        ),
+                ),
             )
     }
 }
