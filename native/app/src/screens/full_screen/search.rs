@@ -3,32 +3,19 @@
 use super::{
     FullScreen,
     input::Command,
-    metrics::{CONTROL, HINTS, Metrics, SECTION, SMALL},
+    letters::{Case, Sheet},
+    metrics::{Metrics, SMALL},
     page_field::PageField,
     tools,
 };
 use crate::widgets::{
-    focus_nav::{Direction, FocusNav, Target},
+    focus_nav::{Direction, FocusNav},
     icons::icon_colored,
     input::TextInput,
     palette,
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::{matrix::chat::POST_LETTERS, navigation_sound::Tone};
-
-const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
-const ACCENTS: &str = "áãçéêíóõú";
-const SIGNS: &str = "@:._-,!?";
-/// Of paths, addresses and launch options.
-const MORE_SIGNS: &str = "=%/\\;\"'+&#";
-const PREFIX: &str = "full-screen-letter-";
-const SPACE: &str = "full-screen-letter-space";
-const ERASE: &str = "full-screen-letter-erase";
-const CASE: &str = "full-screen-letter-case";
-const DONE: &str = "full-screen-letter-done";
-const KEY: f32 = 52.;
-const GAP: f32 = 8.;
-const PADDING: f32 = 18.;
 
 /// What is being written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,7 +36,7 @@ pub(super) enum Purpose {
 }
 
 impl Purpose {
-    fn searches(self) -> bool {
+    pub fn searches(self) -> bool {
         matches!(self, Self::Games | Self::People)
     }
 
@@ -87,40 +74,6 @@ impl Purpose {
             Self::Edit => "save",
         }
     }
-
-    fn rows(self) -> Vec<&'static str> {
-        let more: &[&str] = match self {
-            Self::Games | Self::Tag => &[],
-            Self::People => &[SIGNS],
-            Self::Post | Self::Comment | Self::Edit => &[ACCENTS, SIGNS],
-            Self::Page => &[ACCENTS, SIGNS, MORE_SIGNS],
-        };
-        LETTERS.iter().chain(more).copied().collect()
-    }
-}
-
-/// How the letters on the screen are written.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Case {
-    #[default]
-    Small,
-    /// Only the next one is a capital.
-    Once,
-    Capitals,
-}
-
-impl Case {
-    fn next(self) -> Self {
-        match self {
-            Self::Small => Self::Once,
-            Self::Once => Self::Capitals,
-            Self::Capitals => Self::Small,
-        }
-    }
-
-    fn write(self, letter: &str) -> String {
-        if self == Self::Small { letter.to_owned() } else { letter.to_uppercase() }
-    }
 }
 
 pub(super) struct Search {
@@ -132,7 +85,8 @@ pub(super) struct Search {
     pub letters: Option<FocusNav>,
     /// The field of a page that the letters write in.
     pub page: Option<PageField>,
-    case: Case,
+    pub case: Case,
+    pub sheet: Sheet,
     cleared: bool,
 }
 
@@ -152,6 +106,7 @@ impl Search {
             letters: None,
             page: None,
             case: Case::Small,
+            sheet: Sheet::Letters,
             cleared: false,
         }
     }
@@ -178,12 +133,17 @@ impl Search {
         self.purpose == purpose && (self.typing || self.letters.is_some())
     }
 
+    /// The letters as they are at first.
     pub fn small_letters(&mut self) {
-        self.case = Case::Small;
+        (self.case, self.sheet) = (Case::Small, Sheet::Letters);
+    }
+
+    pub fn set_text(&self, text: String, cx: &mut App) {
+        self.field.update(cx, |field, cx| field.set_content(text, cx));
     }
 
     /// A text begins with a capital, as the person would write it.
-    fn begin_case(&mut self, empty: bool) {
+    pub fn begin_case(&mut self, empty: bool) {
         if self.purpose.has_capitals() && empty && self.case == Case::Small {
             self.case = Case::Once;
         }
@@ -214,7 +174,7 @@ impl FullScreen {
         let search = &mut self.search;
         search.cleared = false;
         search.purpose = purpose;
-        search.case = Case::Small;
+        search.small_letters();
         search.begin_case(text.is_empty());
         search.field.update(cx, |field, cx| {
             field.set_max_len(Some(purpose.longest()));
@@ -234,7 +194,7 @@ impl FullScreen {
     }
 
     /// What is written is ready.
-    fn end_writing(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn end_writing(&mut self, cx: &mut Context<Self>) {
         if self.search.purpose == Purpose::Page {
             return self.end_page_field(cx);
         }
@@ -330,7 +290,7 @@ impl FullScreen {
         let text = self.search.query(cx) + letter;
         self.search.letters = None;
         self.search.typing = true;
-        self.search.field.update(cx, |field, cx| field.set_content(text, cx));
+        self.search.set_text(text, cx);
         cx.notify();
         true
     }
@@ -371,176 +331,5 @@ impl FullScreen {
         tools::plate(focused || self.search.typing, metrics, cx)
             .child(icon_colored(icon, muted).flex_shrink_0().size(metrics.px(18.)))
             .child(div().flex_1().min_w_0().child(self.search.field.clone()))
-    }
-
-    /// Presses a letter of the screen.
-    pub(super) fn press_letter(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.search.purpose == Purpose::Page {
-            return self.press_page_letter(id, cx);
-        }
-        let mut query = self.search.query(cx);
-        match id {
-            DONE => return self.end_writing(cx),
-            CASE => return self.search.case = self.search.case.next(),
-            ERASE => {
-                query.pop();
-                self.search.begin_case(query.is_empty());
-            }
-            SPACE => query.push(' '),
-            id => {
-                let letter = id.strip_prefix(PREFIX).unwrap_or_default();
-                query.push_str(&self.search.case.write(letter));
-                if self.search.case == Case::Once {
-                    self.search.case = Case::Small;
-                }
-            }
-        }
-        self.search.field.update(cx, |field, cx| field.set_content(query, cx));
-    }
-
-    fn press_page_letter(&mut self, id: &str, cx: &mut Context<Self>) {
-        match id {
-            DONE => self.end_writing(cx),
-            CASE => self.search.case = self.search.case.next(),
-            ERASE => self.type_on_page("backspace", None, cx),
-            SPACE => self.type_on_page("space", Some(" ".into()), cx),
-            id => {
-                let letter = id.strip_prefix(PREFIX).unwrap_or_default();
-                self.type_on_page(letter, Some(self.search.case.write(letter)), cx);
-                if self.search.case == Case::Once {
-                    self.search.case = Case::Small;
-                }
-            }
-        }
-    }
-
-    /// Between small letters, one capital and all capitals.
-    pub(super) fn turn_case(&mut self, cx: &mut Context<Self>) {
-        if self.search.purpose.has_capitals() {
-            self.press_letter(CASE, cx);
-            self.sound(Tone::Move, cx);
-        }
-    }
-
-    pub(super) fn erase_letter(&mut self, cx: &mut Context<Self>) {
-        self.press_letter(ERASE, cx);
-        self.sound(Tone::Back, cx);
-    }
-
-    /// The letters, under what is being found or with the text that they write.
-    pub(super) fn letters_layer(
-        &mut self,
-        metrics: &Metrics,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        self.search.letters.as_ref()?;
-        let width = 10. * KEY + 9. * GAP;
-        let mut keys = vec![];
-        let (purpose, case) = (self.search.purpose, self.search.case);
-        let rows = purpose.rows();
-        for (row, letters) in rows.iter().enumerate() {
-            let left = (width - letters.chars().count() as f32 * (KEY + GAP) + GAP) / 2.;
-            keys.extend(letters.chars().enumerate().map(|(column, letter)| {
-                let left = left + column as f32 * (KEY + GAP);
-                (format!("{PREFIX}{letter}"), case.write(&letter.to_string()), (row, left, KEY))
-            }));
-        }
-        let words = [(ERASE, "erase"), (SPACE, "space"), (DONE, purpose.end())];
-        let words = purpose.has_capitals().then_some((CASE, "capitals")).into_iter().chain(words);
-        let words: Vec<_> = words.collect();
-        let count = words.len() as f32;
-        let wide = (width - (count - 1.) * GAP) / count;
-        keys.extend(words.into_iter().enumerate().map(|(index, (id, label))| {
-            let left = index as f32 * (wide + GAP);
-            (id.to_owned(), self.text(label, cx), (rows.len(), left, wide))
-        }));
-        let keys: Vec<_> = keys
-            .into_iter()
-            .map(|(id, label, (row, left, width))| {
-                let area = Bounds::new(
-                    point(metrics.px(left), metrics.px(row as f32 * (KEY + GAP))),
-                    size(metrics.px(width), metrics.px(KEY)),
-                );
-                (Target { id: id.into(), group: "letters", area }, label)
-            })
-            .collect();
-        let nav = self.search.letters.as_mut()?;
-        let fresh = nav.current().is_none();
-        nav.sync(keys.iter().map(|(target, _)| target.clone()).collect());
-        if fresh {
-            nav.focus("full-screen-letter-g");
-        }
-        let focused = nav.current().map(|target| target.id.clone());
-        let covered = self.menu.is_some();
-        let colors = palette(cx);
-        let accent = Hsla::from(rgb(colors.accent));
-        let keys: Vec<_> = keys
-            .into_iter()
-            .map(|(Target { id, area, .. }, label)| {
-                let lit = !covered && focused.as_ref() == Some(&id);
-                let case = if id == CASE { case } else { Case::Small };
-                let face = div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(metrics.px(10.))
-                    .border_1()
-                    .border_color(rgb(colors.border))
-                    .bg(rgb(colors.surface))
-                    .text_size(metrics.px(if label.chars().count() > 1 {
-                        SMALL + 1.
-                    } else {
-                        SECTION
-                    }))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    // Lit for the next letter and full while it stays.
-                    .when(case == Case::Once, |d| {
-                        d.border_color(accent).text_color(accent).bg(accent.opacity(0.14))
-                    })
-                    .when(case == Case::Capitals, |d| {
-                        d.border_color(accent).text_color(rgb(colors.background)).bg(accent)
-                    })
-                    .child(label);
-                self.target(id, area, lit, 10., face, metrics, cx)
-            })
-            .collect();
-        let rows = rows.len() as f32 + 1.;
-        let text = (!purpose.searches()).then(|| {
-            let field = self
-                .page_mirror(metrics, cx)
-                .unwrap_or_else(|| self.search_field(true, metrics, cx));
-            div().h(metrics.px(CONTROL)).pb(metrics.px(GAP)).child(field)
-        });
-        Some(
-            div()
-                .absolute()
-                // A page has its hints at the top.
-                .bottom(metrics.px(if self.visiting { 0. } else { HINTS }))
-                .left_0()
-                .w_full()
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .id("full-screen-letters")
-                        .debug_selector(|| "full-screen-letters".into())
-                        .occlude()
-                        .p(metrics.px(PADDING))
-                        .rounded_t(metrics.px(24.))
-                        .border_1()
-                        .border_color(rgb(colors.border))
-                        .bg(rgb(colors.background))
-                        .children(text)
-                        .child(
-                            div()
-                                .relative()
-                                .w(metrics.px(width))
-                                .h(metrics.px(rows * (KEY + GAP) - GAP))
-                                .children(keys),
-                        ),
-                )
-                .into_any_element(),
-        )
     }
 }

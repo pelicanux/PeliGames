@@ -69,12 +69,14 @@ impl FullScreen {
         }
     }
 
-    pub(super) fn type_on_page(&self, key: &str, text: Option<String>, cx: &mut Context<Self>) {
-        cx.emit(Event::Type(Keystroke {
-            key: key.into(),
-            key_char: text,
-            ..Default::default()
-        }));
+    /// Writes `text` or, without it, erases.
+    pub(super) fn type_on_page(&self, text: Option<String>, cx: &mut Context<Self>) {
+        let key = match text.as_deref() {
+            None => "backspace".into(),
+            Some(" ") => "space".into(),
+            Some(text) => text.to_lowercase(),
+        };
+        cx.emit(Event::Type(Keystroke { key, key_char: text, ..Default::default() }));
     }
 
     /// Enter ends a field of one line; in the others it would be one more line.
@@ -82,7 +84,7 @@ impl FullScreen {
         let field = self.search.page.as_ref().and_then(|page| page.field.upgrade());
         self.search.leave_page();
         if field.is_some_and(|field| field.read(cx).rows == 0) {
-            self.type_on_page("enter", None, cx);
+            cx.emit(Event::Type(Keystroke { key: "enter".into(), ..Default::default() }));
         }
     }
 

@@ -82,7 +82,9 @@ impl FullScreen {
                 }
                 self.sound(Tone::Back, cx);
             }
-            Command::Title { .. } if self.search.letters.is_some() => self.turn_case(cx),
+            Command::Title { backwards } if self.search.letters.is_some() => {
+                if backwards { self.turn_case(cx) } else { self.write_space(cx) }
+            }
             Command::Title { backwards } => self.turn_title(backwards, cx),
             Command::Favorite if self.search.letters.is_some() => self.erase_letter(cx),
             Command::Favorite if self.like_chosen_post(cx) => self.sound(Tone::Confirm, cx),

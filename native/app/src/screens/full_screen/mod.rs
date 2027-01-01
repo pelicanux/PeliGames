@@ -19,6 +19,7 @@ mod hold;
 mod host;
 mod input;
 mod layout;
+mod letters;
 mod library;
 mod lift;
 mod line;

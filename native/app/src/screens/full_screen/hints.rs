@@ -85,9 +85,7 @@ impl FullScreen {
             return MENU.to_vec();
         }
         if self.search.letters.is_some() {
-            let capitals = self.search.purpose.has_capitals();
-            let all = LETTERS.iter().copied();
-            return all.filter(|hint| capitals || hint.1 != "capitals").collect();
+            return LETTERS.to_vec();
         }
         if self.search.typing {
             // The same button that erases with them.

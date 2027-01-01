@@ -40,6 +40,7 @@ fn the_controller_writes_in_a_field_of_the_details(cx: &mut TestAppContext) {
     mode.tap(South);
     click(mode.cx, "full-screen-letter-case");
     click(mode.cx, "full-screen-letter-a");
+    click(mode.cx, "full-screen-letter-signs");
     click(mode.cx, "full-screen-letter-=");
     click(mode.cx, "full-screen-letter-1");
     click(mode.cx, "full-screen-letter-space");
@@ -47,6 +48,8 @@ fn the_controller_writes_in_a_field_of_the_details(cx: &mut TestAppContext) {
     assert_eq!(written(&mut mode), "gA=1 %");
     mode.tap(North);
     assert_eq!(written(&mut mode), "gA=1 ");
+    click(mode.cx, "full-screen-letter-signs");
+    assert!(mode.shows("full-screen-letter-q"), "the same key comes back to the letters");
 
     mode.tap(East);
     assert!(!mode.shows(LETTERS) && mode.visiting(), "back only closes the letters");
