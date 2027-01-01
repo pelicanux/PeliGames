@@ -41,7 +41,7 @@ and a `title`:
 | --- | --- |
 | `settings` | **Configure**, in the page of the add-on in the Hub |
 | `game-mods`, `game-frame-generation`, `game-captures`, `game-monitoring` | A tab in the page of each game |
-| `game-overview` | Reserved for add-ons made together with PeliGames |
+| `game-overview` | Reserved for add-ons made together with PeliGames. Answer with one `text` control while the add-on is in the game; its category `enabled` tells whether it is turned on |
 
 An add-on can have one screen in `settings` and one in the games; of several for games,
 PeliGames opens the first. `descriptions` is optional and has the text of the card in the

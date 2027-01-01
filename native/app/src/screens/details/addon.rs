@@ -1,7 +1,10 @@
 //! Mount native contributions through the generic host, retaining the per-game identity.
 use super::*;
 use crate::screens::addon_panel::{Event, Panel};
-use peligames_addon_kit::{manifest::Capability, native_ui};
+use peligames_addon_kit::{
+    manifest::{Capability, Manifest, Target},
+    native_ui,
+};
 pub(crate) struct Mounted {
     key: String,
     pub(crate) panel: Entity<Panel>,
@@ -44,11 +47,7 @@ impl Shell {
             .or(game.executable.as_deref())
             .map(std::path::PathBuf::from);
         let mochi = id == "dlssnr-mochizuki";
-        let target = if mochi {
-            &peligames_addon_kit::manifest::Target::GameFrameGeneration
-        } else {
-            &contribution.target
-        };
+        let target = files_target(&manifest);
         let declares = |capability| manifest.capabilities.contains(&capability);
         let game_files = declares(Capability::GameFiles);
         let directory = game_files.then(|| resolve_addon_directory(
@@ -302,36 +301,22 @@ impl Shell {
     }
 }
 
-pub(super) fn mochi_overview(
-    host: &peligames_desktop::DesktopServices,
-    sources: &peligames_desktop::library::Sources,
-    game: &LibraryGame,
-    route: &str,
-    language: String,
-    executable: Option<String>,
-) -> Option<(String, String)> {
-    let destination = host.addon_game_destination(sources, game).ok()?;
-    let directory = destination.dlss_destination?.into();
-    let executable = destination.executable.or(executable);
-    let session = host.native_addon_session("dlssnr-mochizuki", peligames_addon_kit::manifest::Target::GameOverview, route).ok()?;
-    let context = native_ui::Context {
-        language, directory: Some(directory), game_id: Some(game.id().into()),
-        executable: executable.map(Into::into), overview: true,
-        ..Default::default()
-    };
-    let raw = host.native_addon_call(&session, "native.view", serde_json::json!({"context": context, "action": null})).ok()?;
-    let view: native_ui::View = serde_json::from_value(raw).ok()?;
-    native_ui::validate(&view).ok()?;
-    view.categories.into_iter()
-        .flat_map(|category| category.sections)
-        .flat_map(|section| section.controls)
-        .find_map(|control| match control {
-            native_ui::Control::Text { label, text } => Some((label, text)),
-            _ => None,
-        })
+/// Which folder of the game the add-on works in, as the kind of its page tells.
+pub(super) fn files_target(manifest: &Manifest) -> &Target {
+    let page = manifest
+        .contributions
+        .iter()
+        .map(|it| &it.target)
+        .find(|target| !matches!(target, Target::Settings | Target::GameOverview));
+    match page {
+        // It is among the mods and works beside the executable.
+        _ if manifest.id == "dlssnr-mochizuki" => &Target::GameFrameGeneration,
+        Some(target) => target,
+        None => &Target::GameOverview,
+    }
 }
 
-fn resolve_addon_directory(
+pub(super) fn resolve_addon_directory(
     target: &peligames_addon_kit::manifest::Target,
     root: Option<&str>,
     platform: Option<&str>,

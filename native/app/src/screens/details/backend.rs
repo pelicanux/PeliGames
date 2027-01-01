@@ -11,10 +11,6 @@ impl Shell {
         let game = game.clone();
         let key = crate::screens::library::model::identity(&game);
         let token = self.details_runtime.request.clone();
-        let mochi_route = self.installed_detail_addons().into_iter().find(|addon| addon.id == "dlssnr-mochizuki")
-            .and_then(|addon| addon.contributions.into_iter().find(|item| item.target == peligames_addon_kit::manifest::Target::GameOverview))
-            .map(|item| item.route);
-        let language = self.preferences.language.clone();
         cx.spawn(async move |this, cx| {
             let request = game.clone();
             let metadata = cx
@@ -48,29 +44,21 @@ impl Shell {
                         s.tab = GameTab::Home;
                     }
                     s.load_details_settings(&game, cx);
+                    s.ask_linux_support(game.clone(), key.clone(), token.clone(), cx);
+                    let question = super::addon_status::Question {
+                        host: s.services.clone(),
+                        sources,
+                        game: game.clone(),
+                        metadata: metadata.clone(),
+                        language: s.preferences.language.clone(),
+                    };
+                    s.ask_addon_status(question, key.clone(), token.clone(), cx);
                     cx.notify();
                     true
                 })
                 .unwrap_or(false);
             if !accepted {
                 return;
-            }
-            if let Some(route) = mochi_route.filter(|_| game.platform.as_deref() != Some("native")) {
-                let host = host.clone();
-                let game = game.clone();
-                let executable = metadata.executable.clone().or(game.executable.clone());
-                let (key, token, this) = (key.clone(), token.clone(), this.clone());
-                cx.spawn(async move |cx| {
-                    let status = cx.background_executor().spawn(async move {
-                        super::addon::mochi_overview(&host, &sources, &game, &route, language, executable)
-                    }).await;
-                    let _ = this.update(cx, |s, cx| {
-                        if s.detail_matches(&key, &token) {
-                            s.details_runtime.mochi_status = status;
-                            cx.notify();
-                        }
-                    });
-                }).detach();
             }
             // Release lookup is independent: a slow network response must not withhold
             // the completed executable analysis from the overview.

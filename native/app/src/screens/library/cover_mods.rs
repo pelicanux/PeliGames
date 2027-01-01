@@ -46,6 +46,11 @@ impl State {
         self.pointed == Some(index)
     }
 
+    /// The add-on that has mods turned on for the game.
+    pub(crate) fn addon_of(&self, game: &str) -> Option<&str> {
+        self.offers.get(game).map(|offer| offer.session.id.as_str())
+    }
+
     /// What the game is doing, as a text of `gameExecution`, when an add-on has it open.
     pub(super) fn status(&self, game: &str) -> Option<&'static str> {
         let running = self.offers.get(game).is_some_and(|offer| offer.action.running);

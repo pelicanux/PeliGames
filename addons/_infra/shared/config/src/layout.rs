@@ -58,6 +58,7 @@ pub const MOVES: &[(&str, &str)] = &[
     ("icons", "cache/icons"),
     ("analyzer_cache.json", "cache/games/analyzer.json"),
     ("release_date_cache.json", "cache/games/release-dates.json"),
+    ("linux_support_cache.json", "cache/games/linux-support.json"),
     ("official-build.json", "cache/official-build.json"),
     ("updates", "cache/updates"),
     ("launcher.log", "logs/launcher.log"),

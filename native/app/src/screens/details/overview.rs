@@ -120,8 +120,8 @@ impl Shell {
                 .child(fact(self.i18n.modern("graphicsApi"), "…".into()))
                 .child(fact(self.i18n.modern("architecture"), "…".into()));
         }
-        if let Some((label, status)) = &self.details_runtime.mochi_status {
-            facts = facts.child(fact(label.clone(), status.clone()));
+        for status in &self.details_runtime.addon_status {
+            facts = facts.child(fact(status.label.clone(), status.text.clone()));
         }
         let path_count = self.details_runtime.metadata.as_ref().map(|m| {
             usize::from(m.directory.as_ref().is_some_and(|v| known(v)))
@@ -209,6 +209,7 @@ impl Shell {
             .flex_col()
             .gap(px(8.))
             .child(facts)
+            .children(self.linux_card(cx))
             .child(paths)
             // Measure only the fact/path rows; the surrounding dialog keeps
             // the original fixed height. Extra available space is not overflow.

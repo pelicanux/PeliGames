@@ -174,12 +174,12 @@ async fn fetch_steam_asset_kind(
 }
 
 /// What the Steam catalog tells about each program. `None` when it does not answer.
-async fn steam_items(app_ids: &[u32]) -> Option<Vec<Value>> {
+pub(crate) async fn steam_items(app_ids: &[u32]) -> Option<Vec<Value>> {
     if app_ids.is_empty() {
         return Some(Vec::new());
     }
     let input = json!({"ids":app_ids.iter().map(|id| json!({"appid":id})).collect::<Vec<_>>(),
-        "context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}});
+        "context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true,"include_platforms":true}});
     let url = format!(
         "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}",
         urlencoding::encode(&input.to_string())
@@ -228,6 +228,11 @@ async fn steam_search_ids(name: &str) -> Option<Vec<u32>> {
         }
     }
     had_response.then(Vec::new)
+}
+
+/// The number in Steam of the game with this name. `None` when the store does not answer.
+pub(crate) async fn steam_id_of(name: &str) -> Option<Option<u32>> {
+    Some(steam_search_ids(name).await?.into_iter().next())
 }
 
 fn steam_match_ids(name: &str, response: &Value) -> Vec<u32> {

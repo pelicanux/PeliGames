@@ -91,6 +91,7 @@ pub mod game_info_cache;
 pub mod upscalers;
 
 pub mod release_date;
+pub mod linux_support;
 
 pub mod launcher_updates;
 

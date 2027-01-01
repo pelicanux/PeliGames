@@ -4,7 +4,10 @@ use crate::{
     installation::Record,
     library::{LibraryGame, Sources},
 };
-pub use peligames_core::analyzer::GameAnalysisResult;
+pub use peligames_core::{
+    analyzer::GameAnalysisResult,
+    linux_support::{LinuxSupport, Rating, Reports, Tier},
+};
 use peligames_core::{installation_records, installation_registry, paths};
 use std::path::{Path, PathBuf};
 #[derive(Clone, Default)]
@@ -191,6 +194,16 @@ impl DesktopServices {
                 id,
             ))
             .map(Some)
+    }
+    /// What Steam and ProtonDB tell about the game on Linux. `None` when Steam does not have it.
+    pub fn linux_support(&self, game: &LibraryGame) -> Result<Option<LinuxSupport>, String> {
+        let steam = (game.info.launcher == "Steam").then_some(game.info.app_id.as_deref());
+        let id = match steam {
+            Some(id) => Some(id.and_then(|id| id.parse().ok()).ok_or("Steam game without a number")?),
+            None => None,
+        };
+        let found = peligames_core::linux_support::fetch(self.root(), id, &game.info.name);
+        crate::proton::runtime()?.block_on(found)
     }
     pub fn open_game_folder(&self, path: &str) -> Result<(), String> {
         if !Path::new(path).is_absolute() || !Path::new(path).is_dir() {

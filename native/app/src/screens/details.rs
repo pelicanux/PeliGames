@@ -1,14 +1,17 @@
 //! ModernGameDetails + GameDetailsOverlay.
 mod addon;
+mod addon_status;
 mod advanced;
 pub(crate) mod artwork_motion;
 mod backend;
+mod badges;
 mod banner;
 pub(crate) mod cover;
 pub(crate) mod cover_flight;
 mod executable_modal;
 mod external_options;
 mod header;
+mod linux_support;
 pub(crate) mod material;
 pub(crate) mod motion;
 mod options;
@@ -81,7 +84,8 @@ pub struct State {
     metadata: Option<Metadata>,
     analysis: Option<GameAnalysisResult>,
     release: Option<String>,
-    mochi_status: Option<(String, String)>,
+    linux: linux_support::LinuxState,
+    addon_status: Vec<addon_status::AddonStatus>,
     focus: Option<FocusHandle>,
     return_focus: Option<FocusHandle>,
     pub(crate) opened_with_keyboard: bool,
