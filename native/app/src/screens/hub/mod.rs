@@ -101,7 +101,6 @@ pub struct State {
     pub native_panel: Option<(String, Entity<super::addon_panel::Panel>)>,
     pub focus: BTreeMap<String, FocusHandle>,
     pub switches: peligames_desktop::nav_hover::RailMotion,
-    banner_media: banners::Media,
     pub banner: usize,
     pub banner_transition: u64,
     pub previous_banner: Option<usize>,
@@ -175,7 +174,6 @@ impl State {
         cx.observe(&search, |shell, _, cx| shell.hub_search_changed(cx)).detach();
         Self {
             switches: Default::default(),
-            banner_media: Default::default(),
             search,
             overview: None,
             loaded: false,

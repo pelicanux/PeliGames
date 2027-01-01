@@ -27,6 +27,7 @@ pub mod pelican_loading;
 pub mod picture_cache;
 pub mod plastic;
 pub(crate) mod progress_button;
+pub(crate) mod retro_art;
 pub mod progress_outline;
 pub mod progress_ring;
 pub mod scrollbar;

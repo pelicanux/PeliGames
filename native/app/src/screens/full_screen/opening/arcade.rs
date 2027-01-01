@@ -108,7 +108,7 @@ pub fn draw(stage: Stage, credit: String, start: String) -> Vec<AnyElement> {
 
 /// The lamps of the frame, lit one after the other.
 fn lamps(
-    pen: &mut crate::screens::library::console::Pen,
+    pen: &mut super::stage::Pen,
     stage: &Stage,
     (width, height): (f32, f32),
     on: f32,

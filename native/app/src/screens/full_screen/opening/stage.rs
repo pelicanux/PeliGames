@@ -1,39 +1,10 @@
 //! What the drawings of the openings share: the screen, the time and the brand in the end.
-use crate::{
-    screens::library::console::Pen,
-    widgets::{brand, typography::RETRO},
-};
+pub use crate::widgets::retro_art::{Pen, STRIPES, arrive, ink, part, pop, scatter};
+use crate::widgets::{brand, typography::RETRO};
 use gpui::{prelude::*, *};
 
-/// The stripes of the cartridges.
-pub const STRIPES: [u32; 5] = [0xe2504f, 0xf2902c, 0xf6c84a, 0x2cb8a0, 0x3f7fe0];
 pub const LOGO: f32 = 230.;
 const NAME: f32 = 92.;
-
-/// How much of the time between two moments has passed, from 0 to 1.
-pub fn part(time: f32, from: f32, to: f32) -> f32 {
-    ((time - from) / (to - from)).clamp(0., 1.)
-}
-
-/// Arrives slowly.
-pub fn arrive(part: f32) -> f32 {
-    1. - (1. - part).powi(3)
-}
-
-/// Goes a little too far and comes back.
-pub fn pop(part: f32) -> f32 {
-    let rest = 1. - part;
-    1. + rest * rest * (1.7 - 2.7 * rest)
-}
-
-/// A place for `index` that looks like chance and is always the same.
-pub fn scatter(index: usize, step: f32) -> f32 {
-    (index as f32 * step + 0.21).fract()
-}
-
-pub fn ink(color: u32) -> Hsla {
-    rgb(color).into()
-}
 
 /// The screen, in the units of the window, and the seconds since the opening began.
 #[derive(Clone, Copy)]

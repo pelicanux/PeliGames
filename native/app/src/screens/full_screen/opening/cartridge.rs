@@ -1,16 +1,16 @@
 //! A cartridge comes down into the console, which turns on.
 use super::stage::{LOGO, STRIPES, Stage, arrive, ink, part, pop};
 use crate::{
-    screens::library::console::{Lights, POINTS, Pen, SLOT, paint_console},
-    widgets::{brand, palette},
+    screens::library::console::{Lights, POINTS, SLOT, paint_console},
+    widgets::{
+        brand, palette,
+        retro_art::cartridge::{GREY, INSIDE, SIZE as CARTRIDGE, paint as paint_cartridge},
+    },
 };
 use gpui::{prelude::*, *};
 
 /// The side of a point of the drawing.
 const POINT: f32 = 5.5;
-/// The cartridge, in points, and how much of it goes into the console.
-const CARTRIDGE: (f32, f32) = (44., 46.);
-const INSIDE: f32 = 12.;
 /// Where the logo is over its label, and its side.
 const LABEL: (f32, f32, f32) = (13., 9., 18.);
 /// Where the console ends, as a part of the height.
@@ -62,7 +62,7 @@ pub fn draw(stage: Stage, cx: &App) -> Vec<AnyElement> {
         .overflow_hidden()
         .child(stage.paint(side, move |pen, _| {
             pen.origin += point(px(left), px(top));
-            paint_cartridge(pen);
+            paint_cartridge(pen, GREY);
         }))
         .child(
             picture
@@ -108,39 +108,4 @@ pub fn draw(stage: Stage, cx: &App) -> Vec<AnyElement> {
         brand.into_any_element(),
         flash.into_any_element(),
     ]
-}
-
-fn paint_cartridge(pen: &mut Pen) {
-    const OUTLINE: u32 = 0x1a1c2c;
-    const BODY: u32 = 0xb9bccb;
-    const LIGHT: u32 = 0xe4e6f0;
-    const SHADE: u32 = 0x8689a0;
-    let (width, height) = CARTRIDGE;
-    for (x, y, w, h, color) in [
-        (2., 0., width - 4., height, OUTLINE),
-        (1., 1., width - 2., height, OUTLINE),
-        (0., 2., width, height, OUTLINE),
-        (2., 1., width - 4., height, BODY),
-        (1., 2., width - 2., height, BODY),
-        (2., 1., width - 4., 1., LIGHT),
-        (1., 2., 1., height, LIGHT),
-        (width - 2., 2., 1., height, SHADE),
-        // Where the fingers hold it.
-        (6., 3., 32., 1., SHADE),
-        (6., 5., 32., 1., SHADE),
-        (2., 10., 3., 1., SHADE),
-        (2., 12., 3., 1., SHADE),
-        (2., 14., 3., 1., SHADE),
-        (width - 5., 10., 3., 1., SHADE),
-        (width - 5., 12., 3., 1., SHADE),
-        (width - 5., 14., 3., 1., SHADE),
-        // The label.
-        (7., 7., 30., 31., OUTLINE),
-        (8., 8., 28., 29., 0x101a3a),
-    ] {
-        pen.spot(x, y, w, h, ink(color));
-    }
-    for (row, color) in STRIPES.into_iter().enumerate() {
-        pen.spot(8., 28. + row as f32, 28., 1., ink(color));
-    }
 }

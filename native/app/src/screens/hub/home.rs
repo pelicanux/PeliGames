@@ -28,13 +28,14 @@ fn card_width(width: f32, columns: u16) -> f32 {
 }
 
 /// The featured add-ons: the ones already chosen, so that no card moves after being installed,
-/// or the first candidates.
+/// or the first candidates and, without enough of them, the first of the list.
 fn feature(chosen: &[String], listed: &[&str], candidates: &[&str]) -> Vec<String> {
     let kept = chosen.len() == FEATURED && chosen.iter().all(|id| listed.contains(&id.as_str()));
     if kept {
         chosen.to_vec()
-    } else if candidates.len() >= FEATURED {
-        candidates[..FEATURED].iter().map(|id| id.to_string()).collect()
+    } else if listed.len() >= FEATURED {
+        let rest = listed.iter().filter(|id| !candidates.contains(id));
+        candidates.iter().chain(rest).take(FEATURED).map(|id| id.to_string()).collect()
     } else {
         Vec::new()
     }
@@ -393,8 +394,10 @@ mod tests {
     #[core::prelude::v1::test]
     fn the_featured_add_ons_are_two_and_stay_after_being_installed() {
         let listed = ["a", "b", "c"];
-        assert!(feature(&[], &listed, &[]).is_empty());
-        assert!(feature(&[], &listed, &["b"]).is_empty());
+        assert!(feature(&[], &["a"], &["a"]).is_empty());
+        // What is installed takes the places that are left.
+        assert_eq!(feature(&[], &listed, &[]), ["a", "b"]);
+        assert_eq!(feature(&[], &listed, &["b"]), ["b", "a"]);
         let chosen = feature(&[], &listed, &["a", "c"]);
         assert_eq!(chosen, ["a", "c"]);
         assert_eq!(feature(&chosen, &listed, &["b"]), chosen);

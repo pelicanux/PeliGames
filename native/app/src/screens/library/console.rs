@@ -1,6 +1,6 @@
 //! The console that holds the cover of an open game, which goes into it like a cartridge.
 use super::*;
-use crate::widgets::typography::RETRO;
+use crate::widgets::{retro_art::Pen, typography::RETRO};
 use std::{
     collections::HashMap,
     time::{Duration, Instant},
@@ -275,25 +275,6 @@ fn retro(text: &str, letters: Pixels, line: Pixels) -> Div {
         .line_height(line)
         .child(copy(rgb(0x0a0c18).into(), letters * 0.08))
         .child(copy(white(), px(0.)))
-}
-
-/// Paints in points of the drawing, without lines between one and the other.
-pub(crate) struct Pen<'a> {
-    pub origin: Point<Pixels>,
-    pub side: Pixels,
-    pub window: &'a mut Window,
-}
-
-impl Pen<'_> {
-    pub fn spot(&mut self, x: f32, y: f32, width: f32, height: f32, color: impl Into<Hsla>) {
-        let dots = self.window.scale_factor();
-        let snap = |place: Pixels| px((f32::from(place) * dots).round() / dots);
-        let at = |x: f32, y: f32| {
-            point(snap(self.origin.x + self.side * x), snap(self.origin.y + self.side * y))
-        };
-        let area = Bounds::from_corners(at(x, y), at(x + width, y + height));
-        self.window.paint_quad(fill(area, color.into()));
-    }
 }
 
 pub(crate) fn paint_console(bounds: Bounds<Pixels>, lights: Lights, window: &mut Window) {

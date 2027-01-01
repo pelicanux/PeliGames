@@ -1,13 +1,14 @@
 //! A pelican crosses the night over the sea and becomes the logo.
-use super::stage::{Stage, arrive, ink, part, pop, scatter};
-use crate::screens::library::console::Pen;
+use super::{
+    pelican,
+    stage::{Pen, Stage, arrive, ink, part, pop, scatter},
+};
 use gpui::{prelude::*, *};
 use std::f32::consts::{PI, TAU};
 
 /// The side of a point of the pelican and of the sky.
 const POINT: f32 = 6.;
-/// The drawing of the pelican, in points, and its beats of the wings in a second.
-const PELICAN: (usize, usize) = (50, 40);
+/// The beats of the wings in a second.
 const BEATS: f32 = 2.4;
 const STARS: usize = 110;
 const SPARKS: usize = 28;
@@ -18,7 +19,7 @@ pub fn draw(stage: Stage) -> Vec<AnyElement> {
     let flown = part(stage.time, 0., stage.moment);
     let leaves = stage.after(-0.12, 0.1);
     let bird = (leaves < 1.).then(|| {
-        let (width, height) = (PELICAN.0 as f32 * side, PELICAN.1 as f32 * side);
+        let (width, height) = (pelican::SIZE.0 as f32 * side, pelican::SIZE.1 as f32 * side);
         let middle = (
             -width * 0.6 + (stage.width / 2. + width * 0.6) * flown,
             stage.height * (0.62 - 0.2 * (flown * PI / 2.).sin()),
@@ -29,7 +30,7 @@ pub fn draw(stage: Stage) -> Vec<AnyElement> {
                 pen.origin += point(px(middle.0 - width / 2.), px(middle.1 - height / 2.));
                 // Drawn a few times in a second, like in a game.
                 let beat = (stage.time * 16.).floor() / 16. * BEATS * TAU;
-                paint_pelican(pen, beat.sin());
+                pelican::paint(pen, beat.sin());
             },
         ))
     });
@@ -93,89 +94,6 @@ fn paint_sky(pen: &mut Pen, stage: &Stage) {
             for wave in 0..14 {
                 let x = scatter(wave * 31 + row, 0.618) * width + moved;
                 pen.spot(x.floor(), sea + row as f32, 9., 1., ink(0x4a68b8).opacity(0.35));
-            }
-        }
-    }
-}
-
-type Spot = (f32, f32);
-
-fn inside(at: Spot, corners: &[Spot]) -> bool {
-    let mut inside = false;
-    for (index, a) in corners.iter().enumerate() {
-        let b = corners[(index + 1) % corners.len()];
-        if (a.1 > at.1) != (b.1 > at.1) && at.0 < (b.0 - a.0) * (at.1 - a.1) / (b.1 - a.1) + a.0 {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
-fn round(at: Spot, middle: Spot, radius: Spot) -> bool {
-    ((at.0 - middle.0) / radius.0).powi(2) + ((at.1 - middle.1) / radius.1).powi(2) <= 1.
-}
-
-/// The corners of a wing that is `up` by this much, from -1 to 1, with the shoulder at `root`.
-fn wing(root: Spot, up: f32) -> [Spot; 5] {
-    let (x, y) = root;
-    let (elbow, tip) = (y - 9. * up, y - 16. * up - 1.5);
-    [(x + 5., y), (x + 3., elbow), (x - 7., tip), (x - 9., elbow + 2.), (x - 7., y + 1.5)]
-}
-
-/// The color of a point of the pelican, which flies to the right.
-fn pelican(at: Spot, up: f32) -> Option<u32> {
-    const WHITE: u32 = 0xf6f8ff;
-    const SHADE: u32 = 0xb9c6ef;
-    const DARK: u32 = 0x3a4680;
-    const BILL: u32 = 0xffc04d;
-    const POUCH: u32 = 0xef8a2c;
-    let feathers = |root: Spot, near: u32| {
-        let corners = wing(root, up);
-        inside(at, &corners).then(|| {
-            let out = ((at.1 - root.1) / (corners[2].1 - root.1)).clamp(0., 1.);
-            if out > 0.62 || at.0 < root.0 - 6. { DARK } else { near }
-        })
-    };
-    if let Some(color) = feathers((24., 20.), WHITE) {
-        return Some(color);
-    }
-    if round(at, (36.5, 15.5), (0.8, 0.8)) {
-        return Some(0x1a2148);
-    }
-    if inside(at, &[(38., 14.5), (49., 18.5), (38., 18.)]) {
-        return Some(BILL);
-    }
-    if inside(at, &[(36.5, 17.5), (49., 18.), (43., 21.5), (38.5, 22.)]) {
-        return Some(POUCH);
-    }
-    if round(at, (35.5, 16.), (3.4, 3.2))
-        || inside(at, &[(29., 19.), (33., 14.5), (37., 18.), (32., 24.)])
-    {
-        return Some(WHITE);
-    }
-    if round(at, (23., 22.5), (11.5, 4.8))
-        || inside(at, &[(14., 20.), (6., 20.), (7., 24.), (15., 25.)])
-    {
-        return Some(if at.1 > 24. { SHADE } else { WHITE });
-    }
-    if inside(at, &[(13., 24.5), (8., 26.), (9., 27.5), (15., 26.5)]) {
-        return Some(POUCH);
-    }
-    feathers((28., 19.), SHADE)
-}
-
-fn paint_pelican(pen: &mut Pen, up: f32) {
-    let point = |x: i32, y: i32| pelican((x as f32 + 0.5, y as f32 + 0.5), up);
-    for y in 0..PELICAN.1 as i32 {
-        for x in 0..PELICAN.0 as i32 {
-            let near = || {
-                [(1, 0), (-1, 0), (0, 1), (0, -1)]
-                    .iter()
-                    .any(|(a, b)| point(x + a, y + b).is_some())
-            };
-            let color = point(x, y).or_else(|| near().then_some(0x1a2148));
-            if let Some(color) = color {
-                pen.spot(x as f32, y as f32, 1., 1., ink(color));
             }
         }
     }

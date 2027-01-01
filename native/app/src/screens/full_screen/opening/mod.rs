@@ -4,6 +4,7 @@
 mod arcade;
 mod cartridge;
 mod flight;
+mod pelican;
 mod panel;
 mod stage;
 mod television;

@@ -172,6 +172,23 @@ fn the_banner_keeps_its_height_for_every_text(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_clicked_banner_goes_on_after_the_mouse_leaves(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = store("hub-banner-focus", cx);
+    let held = |cx: &mut VisualTestContext| {
+        let focus = shell.read_with(cx, |shell, _| shell.hub.banner_focus.clone());
+        cx.update(|window, cx| focus.contains_focused(window, cx))
+    };
+    let arrow = cx.debug_bounds("hub-banner-next").unwrap().center();
+    cx.simulate_mouse_move(arrow, None, Default::default());
+    click(cx, "hub-banner-next");
+    assert_eq!(shell.read_with(cx, |shell, _| shell.hub.banner), 1);
+    assert!(held(cx));
+    cx.simulate_mouse_move(point(px(2.), px(2.)), None, Default::default());
+    cx.run_until_parked();
+    assert!(!held(cx));
+}
+
+#[gpui::test]
 fn the_bar_stays_while_the_page_scrolls(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("hub-scroll", cx);
     resize(cx, 960., 640.);
@@ -212,7 +229,7 @@ fn any_filter_leaves_only_the_results(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_featured_section_needs_two_candidates_and_does_not_move_after_an_installation(
+fn the_featured_section_prefers_what_is_missing_and_does_not_move_after_an_installation(
     cx: &mut TestAppContext,
 ) {
     let (_profile, shell, cx) = store("hub-chosen", cx);
@@ -224,11 +241,12 @@ fn the_featured_section_needs_two_candidates_and_does_not_move_after_an_installa
     let nexus = cx.debug_bounds("hub-card-nexus").unwrap();
     assert_eq!(nexus.top(), cx.debug_bounds("hub-card-optiscaler").unwrap().top());
     change(&shell, cx, |shell| {
-        install_current(shell, "nexus");
+        for entry in shell.hub_catalog() {
+            install_current(shell, &entry.manifest.id);
+        }
         shell.hub.enter();
     });
-    assert!(cx.debug_bounds("hub-featured").is_none());
-    assert!(cx.debug_bounds("hub-card-optiscaler").is_some(), "it goes to the grid");
+    assert!(cx.debug_bounds("hub-featured").is_some(), "also with all of them installed");
 }
 
 #[gpui::test]

@@ -18,6 +18,5 @@ imply sponsorship or endorsement of PeliGames.
 
 Files are used unchanged. Other project cards use PeliGames interface glyphs.
 
-Community banner artwork in `banners/` and the glass emblem in `../branding/`
-are PeliGames promotional assets. Discord and Matrix are independent services;
+The community banners are drawn by PeliGames. Discord and Matrix are independent services;
 links identify their destinations without implying endorsement.
