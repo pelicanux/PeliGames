@@ -3,8 +3,12 @@ mod appearance;
 pub(crate) mod backend;
 mod console;
 mod effects;
+#[cfg(all(test, feature = "ui-tests"))]
+mod look_tests;
 mod neon_wave;
 mod openrgb;
+mod picker;
+mod scenery;
 mod slider;
 pub(crate) mod steam;
 #[cfg(all(test, feature = "ui-tests"))]

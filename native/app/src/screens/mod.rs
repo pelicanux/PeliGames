@@ -272,7 +272,7 @@ impl Render for Shell {
                     s.disks.editor_scrollbar.drag_to(f32::from(e.position.y));
                     cx.notify();
                 }
-                s.drag_interface_slider(e.position, cx);
+                s.drag_interface(e.position, cx);
                 s.maybe_cancel_hold_on_move(e.position, cx);
             }))
             .capture_any_mouse_down(cx.listener(|s, e: &MouseDownEvent, _, _| {
@@ -309,7 +309,7 @@ impl Render for Shell {
                         let _ = s.services.save_preferences(&s.preferences);
                         cx.notify();
                     }
-                    s.finish_interface_slider(cx)
+                    s.finish_interface_drag(cx)
                 }),
             )
             .on_scroll_wheel(cx.listener(|s, _, _, cx| {
@@ -439,8 +439,11 @@ impl Render for Shell {
     }
 }
 impl Shell {
-    /// What is behind every screen: the background of the theme.
+    /// What is behind every screen: the background of the theme or the picture of the person.
     fn backdrop(&self, radius: f32, cx: &App) -> AnyElement {
+        if let Some(picture) = self.window_picture(radius, cx) {
+            return picture;
+        }
         match self.theme_effects.read(cx).background(radius, cx) {
             Some(animated) => animated.into_any_element(),
             None => background::rounded_layer(self.workspace_background.clone(), radius)

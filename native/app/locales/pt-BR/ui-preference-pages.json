@@ -31,5 +31,14 @@
   "console": "Console",
   "cartridge": "Cartucho",
   "colored_bands_and_plastic_of_the_old_cartridges": "Faixas coloridas e o plástico dos cartuchos antigos.",
-  "light_gray_and_purple_of_the_consoles_of_the_nineties": "Cinza claro e roxo dos consoles dos anos 90."
+  "light_gray_and_purple_of_the_consoles_of_the_nineties": "Cinza claro e roxo dos consoles dos anos 90.",
+  "your_color": "Sua cor",
+  "drag_to_choose": "Arraste para escolher, ou escreva o código da cor.",
+  "background": "Plano de fundo",
+  "background_hint": "O que aparece atrás do launcher.",
+  "background_standard": "Padrão",
+  "background_color": "Uma cor",
+  "background_picture": "Sua imagem",
+  "another_picture": "Trocar imagem",
+  "picture_veil": "Suavizar a imagem"
 }

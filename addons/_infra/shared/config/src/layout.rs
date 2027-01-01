@@ -9,6 +9,7 @@ pub const DOCK_LAUNCHER_ICON: &str = "settings/dock/launcher-icon.png";
 /// The videos of the community that were opened last.
 pub const POSTED_VIDEOS: &str = "cache/community/videos";
 pub const FULL_SCREEN_PICTURE: &str = "settings/full-screen/background.jpg";
+pub const WINDOW_PICTURE: &str = "settings/interface/background.jpg";
 pub const MOVES: &[(&str, &str)] = &[
     ("config.json", "settings/config.json"),
     ("mod-backup.json", "settings/mod-backup.json"),

@@ -48,7 +48,7 @@ pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<Ful
 impl Shell {
     pub(crate) fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hints.close();
-        let picture = self.services.full_screen_picture();
+        let picture = self.services.kept_picture(peligames_desktop::kept_picture::Place::FullScreen);
         self.full_screen.update(cx, |screen, cx| {
             screen.picture = picture;
             if screen.is_active() {

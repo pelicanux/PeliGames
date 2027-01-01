@@ -4,6 +4,7 @@ use crate::screens::appimage::tests::click;
 use peligames_desktop::{
     full_screen::Background,
     interface::{Accent, InterfaceTheme},
+    kept_picture::Place,
 };
 
 const PANEL: &str = "full-screen-side-appearance";
@@ -32,7 +33,7 @@ fn colors_and_background_change_at_once_and_are_remembered(cx: &mut TestAppConte
     assert!(!mode.shows("full-screen-pick-picture"), "there is no picture to change");
     let picture = image::DynamicImage::new_rgb8(16, 9);
     mode.change(|shell, cx| {
-        let path = shell.services.save_full_screen_picture(&picture).unwrap();
+        let path = shell.services.keep_picture(Place::FullScreen, &picture).unwrap();
         shell.full_screen.update(cx, |screen, _| screen.picture = Some(path));
     });
     // It is under what is seen at once.

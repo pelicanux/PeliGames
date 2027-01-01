@@ -1,6 +1,6 @@
 //! Percentage sliders of the Interface page: dragging, keyboard and saving.
 use super::*;
-use peligames_desktop::interface::{NeonWave, Preferences};
+use peligames_desktop::interface::{Background, NeonWave, Preferences};
 use std::{cell::Cell, ops::RangeInclusive, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -8,6 +8,7 @@ pub enum Slider {
     Glass,
     NeonIntensity,
     NeonReaction,
+    Veil,
 }
 
 impl Slider {
@@ -16,6 +17,7 @@ impl Slider {
             Self::Glass => "interface-blur",
             Self::NeonIntensity => "neon-wave-intensity",
             Self::NeonReaction => "neon-wave-reaction",
+            Self::Veil => "interface-background-veil",
         }
     }
     fn range(self) -> RangeInclusive<u8> {
@@ -23,6 +25,7 @@ impl Slider {
             Self::Glass => 0..=100,
             Self::NeonIntensity => NeonWave::INTENSITY,
             Self::NeonReaction => NeonWave::REACTION,
+            Self::Veil => Background::VEIL,
         }
     }
     fn value(self, preferences: &mut Preferences) -> &mut u8 {
@@ -30,20 +33,21 @@ impl Slider {
             Self::Glass => &mut preferences.windows,
             Self::NeonIntensity => &mut preferences.neon_wave.intensity,
             Self::NeonReaction => &mut preferences.neon_wave.reaction,
+            Self::Veil => &mut preferences.background.veil,
         }
     }
     /// Track height and thumb size.
     fn size(self) -> (f32, f32) {
         match self {
-            Self::Glass => (14., 26.),
+            Self::Glass | Self::Veil => (14., 26.),
             Self::NeonIntensity | Self::NeonReaction => (6., 16.),
         }
     }
 }
 
 pub struct Sliders {
-    bounds: [Rc<Cell<Bounds<Pixels>>>; 3],
-    focus: [FocusHandle; 3],
+    bounds: [Rc<Cell<Bounds<Pixels>>>; 4],
+    focus: [FocusHandle; 4],
     dragging: Option<Slider>,
 }
 
@@ -107,7 +111,7 @@ impl Shell {
                             .size(px(thumb))
                             .rounded_full()
                             .map(|knob| match slider {
-                                Slider::Glass => {
+                                Slider::Glass | Slider::Veil => {
                                     knob.border_3().border_color(accent).bg(rgb(0xffffff))
                                 }
                                 _ => knob.bg(accent),
@@ -142,8 +146,18 @@ impl Shell {
             }))
     }
 
+    pub fn drag_interface(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.drag_interface_slider(position, cx);
+        self.drag_color(position, cx);
+    }
+
+    pub fn finish_interface_drag(&mut self, cx: &mut Context<Self>) {
+        self.finish_interface_slider(cx);
+        self.finish_color(cx);
+    }
+
     /// Shows the value under the pointer; it is saved when the button is released.
-    pub fn drag_interface_slider(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn drag_interface_slider(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(slider) = self.interface_runtime.sliders.dragging else {
             return;
         };
@@ -159,7 +173,7 @@ impl Shell {
         self.apply_interface_palette(cx);
     }
 
-    pub fn finish_interface_slider(&mut self, cx: &mut Context<Self>) {
+    fn finish_interface_slider(&mut self, cx: &mut Context<Self>) {
         if self.interface_runtime.sliders.dragging.take().is_some() {
             // The dragged value is already in the preferences.
             self.update_interface(|_| (), cx);

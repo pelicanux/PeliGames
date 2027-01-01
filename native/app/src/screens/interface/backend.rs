@@ -16,6 +16,8 @@ pub enum RGBMenu {
 }
 pub struct Runtime {
     pub sliders: super::slider::Sliders,
+    pub pickers: super::picker::Pickers,
+    pub picture: super::scenery::Picture,
     pub connection: Connection,
     pub devices: Vec<Device>,
     pub color: Option<[u8; 3]>,
@@ -30,6 +32,8 @@ impl Runtime {
     pub fn new(cx: &mut App) -> Self {
         Self {
             sliders: super::slider::Sliders::new(cx),
+            pickers: super::picker::Pickers::new(cx),
+            picture: Default::default(),
             connection: Connection::default(),
             devices: vec![],
             color: None,
@@ -60,7 +64,7 @@ impl Shell {
             cx.notify();
             return;
         }
-        let looks = |p: &InterfacePreferences| (p.theme, p.accent, p.appearance);
+        let looks = |p: &InterfacePreferences| (p.theme, p.accent, p.own_accent, p.appearance, p.background.kind);
         if looks(&next.interface) != looks(&self.preferences.interface) {
             self.achieve(Deed::ChangeLook, cx);
         }
@@ -88,6 +92,7 @@ impl Shell {
         );
         if previous.accent != colors.accent
             || previous.light != colors.light
+            || previous.background != colors.background
             || previous.theme != colors.theme
         {
             let old = std::mem::replace(
@@ -99,7 +104,7 @@ impl Shell {
         cx.notify();
     }
     /// Only the standard theme lets the user choose colors and the light mode.
-    fn palette_locked(&self, cx: &App) -> bool {
+    pub(super) fn palette_locked(&self, cx: &App) -> bool {
         self.active_theme() != InterfaceTheme::Standard || self.theme_transitioning(cx)
     }
     pub(super) fn choose_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
@@ -112,7 +117,22 @@ impl Shell {
         if self.palette_locked(cx) || self.preferences.interface.openrgb.enabled {
             return;
         }
-        self.update_interface(|p| p.accent = accent, cx);
+        let change = |p: &mut InterfacePreferences| {
+            p.accent = accent;
+            p.own_accent.on = false;
+        };
+        self.update_interface(change, cx);
+    }
+    /// Uses the color of the person, which is the last one that was chosen in the palette.
+    pub(crate) fn choose_own_accent(&mut self, cx: &mut Context<Self>) {
+        if self.palette_locked(cx) || self.preferences.interface.openrgb.enabled {
+            return;
+        }
+        self.update_interface(|p| p.own_accent.on = true, cx);
+    }
+    pub(super) fn background_color(&self) -> u32 {
+        let interface = &self.preferences.interface;
+        interface.background_color(interface.appearance)
     }
     pub(crate) fn choose_theme(
         &mut self,

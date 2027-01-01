@@ -387,6 +387,9 @@ impl Shell {
             .interface_runtime
             .port
             .update(cx, |i, cx| i.set_content(port, cx));
+        shell.interface_runtime.picture.path =
+            shell.services.kept_picture(peligames_desktop::kept_picture::Place::Window);
+        shell.watch_color_codes(cx);
         let port_focus = shell.interface_runtime.port.focus_handle(cx);
         shell
             ._subscriptions

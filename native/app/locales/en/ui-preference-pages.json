@@ -31,5 +31,14 @@
   "console": "Console",
   "cartridge": "Cartridge",
   "colored_bands_and_plastic_of_the_old_cartridges": "Colored bands and the plastic of the old cartridges.",
-  "light_gray_and_purple_of_the_consoles_of_the_nineties": "Light gray and purple of the consoles of the 90s."
+  "light_gray_and_purple_of_the_consoles_of_the_nineties": "Light gray and purple of the consoles of the 90s.",
+  "your_color": "Your color",
+  "drag_to_choose": "Drag to choose, or type the code of the color.",
+  "background": "Background",
+  "background_hint": "What is behind the launcher.",
+  "background_standard": "Standard",
+  "background_color": "A color",
+  "background_picture": "Your picture",
+  "another_picture": "Change picture",
+  "picture_veil": "Soften the picture"
 }

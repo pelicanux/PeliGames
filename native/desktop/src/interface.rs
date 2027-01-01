@@ -1,4 +1,5 @@
 //! Typed settings corresponding to ThemeProvider, accentTheme and glassPreferences.
+use crate::color::{Hsv, Limits};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -147,12 +148,54 @@ impl Default for NeonWave {
         }
     }
 }
+/// A color of the person, in the place of the ready ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OwnAccent {
+    pub on: bool,
+    pub color: u32,
+}
+impl Default for OwnAccent {
+    fn default() -> Self {
+        Self { on: false, color: 0xff5fa2 }
+    }
+}
+/// What is behind the launcher in the standard theme.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scenery {
+    #[default]
+    Theme,
+    Color,
+    Picture,
+}
+impl Scenery {
+    pub const ALL: [Self; 3] = [Self::Theme, Self::Color, Self::Picture];
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Background {
+    pub kind: Scenery,
+    pub color: u32,
+    /// How much of a picture is covered, in percent, for the texts over it.
+    pub veil: u8,
+}
+impl Background {
+    pub const VEIL: std::ops::RangeInclusive<u8> = 20..=95;
+}
+impl Default for Background {
+    fn default() -> Self {
+        Self { kind: Scenery::Theme, color: 0x1b1440, veil: 65 }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub theme: InterfaceTheme,
     pub appearance: Appearance,
     pub accent: Accent,
+    pub own_accent: OwnAccent,
+    pub background: Background,
     pub windows: u8,
     pub backdrop: u8,
     pub launch_effect: LaunchEffect,
@@ -167,6 +210,8 @@ impl Default for Preferences {
             theme: InterfaceTheme::Standard,
             appearance: Appearance::Dark,
             accent: Accent::Blue,
+            own_accent: OwnAccent::default(),
+            background: Background::default(),
             windows: 50,
             backdrop: 50,
             launch_effect: LaunchEffect::Smooth,
@@ -189,7 +234,17 @@ impl Preferences {
         {
             return Err("Configuração do Neon Wave inválida.".into());
         }
+        if self.own_accent.color > 0xffffff
+            || self.background.color > 0xffffff
+            || !Background::VEIL.contains(&self.background.veil)
+        {
+            return Err("Cor ou plano de fundo inválido.".into());
+        }
         Ok(())
+    }
+    /// The color of the person behind the launcher, as light or dark as the texts need.
+    pub fn background_color(&self, appearance: Appearance) -> u32 {
+        Hsv::of(self.background.color).within(&Limits::background(appearance)).rgb()
     }
     // Entitlements are verified by the account integration, never read from user settings.
     pub fn effective_theme(&self, entitled: bool) -> InterfaceTheme {
@@ -278,6 +333,18 @@ mod tests {
         assert!(p.validate().is_ok());
         p.neon_wave.intensity = 9;
         assert!(p.validate().is_err());
+    }
+    #[test]
+    fn own_colors_are_kept_and_old_settings_have_none() {
+        let mut p: Preferences = serde_json::from_str(r#"{"accent":"green"}"#).unwrap();
+        assert!(!p.own_accent.on && p.background.kind == Scenery::Theme);
+        p.own_accent = OwnAccent { on: true, color: 0x123456 };
+        p.background = Background { kind: Scenery::Picture, color: 0xffffff, veil: 40 };
+        assert!(p.validate().is_ok());
+        let saved = serde_json::to_string(&p).unwrap();
+        assert_eq!(serde_json::from_str::<Preferences>(&saved).unwrap(), p);
+        p.background.veil = 5;
+        assert!(p.validate().is_err(), "the texts would not be read");
     }
     #[test]
     fn dim_lights_are_lifted_without_changing_the_hue() {

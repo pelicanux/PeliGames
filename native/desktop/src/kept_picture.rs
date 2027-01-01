@@ -1,4 +1,4 @@
-//! The picture that the person puts behind the games.
+//! The pictures that the person puts behind the launcher.
 use crate::{DesktopServices, chosen_image, paths::layout};
 use image::{DynamicImage, codecs::jpeg::JpegEncoder, imageops::FilterType};
 use std::{
@@ -23,16 +23,32 @@ pub fn prepare(path: &Path) -> Result<DynamicImage, String> {
     Ok(picture.into_rgb8().into())
 }
 
+/// What a picture is behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    FullScreen,
+    Window,
+}
+
+impl Place {
+    fn file(self) -> &'static str {
+        match self {
+            Self::FullScreen => layout::FULL_SCREEN_PICTURE,
+            Self::Window => layout::WINDOW_PICTURE,
+        }
+    }
+}
+
 impl DesktopServices {
     /// The kept picture, if there is one.
-    pub fn full_screen_picture(&self) -> Option<PathBuf> {
-        let path = layout::join(self.root(), layout::FULL_SCREEN_PICTURE);
+    pub fn kept_picture(&self, place: Place) -> Option<PathBuf> {
+        let path = layout::join(self.root(), place.file());
         path.is_file().then_some(path)
     }
 
-    pub fn save_full_screen_picture(&self, picture: &DynamicImage) -> Result<PathBuf, String> {
+    pub fn keep_picture(&self, place: Place, picture: &DynamicImage) -> Result<PathBuf, String> {
         let text = |error: std::io::Error| error.to_string();
-        let path = layout::join(self.root(), layout::FULL_SCREEN_PICTURE);
+        let path = layout::join(self.root(), place.file());
         let parent = path.parent().ok_or("Pasta do plano de fundo indisponível.")?;
         fs::create_dir_all(parent).map_err(text)?;
         let mut staged =

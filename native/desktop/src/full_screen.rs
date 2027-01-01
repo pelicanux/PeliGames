@@ -1,6 +1,4 @@
 //! What the person chose for the full-screen mode.
-pub mod picture;
-
 use serde::{Deserialize, Serialize};
 
 /// Something at the top of the mode, with what it shows under it.

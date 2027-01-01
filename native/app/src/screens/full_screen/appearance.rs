@@ -13,12 +13,15 @@ use crate::{
 use gpui::{prelude::*, *};
 use peligames_desktop::{
     chosen_image,
-    full_screen::{Background, picture},
+    full_screen::Background,
     interface::{Accent, InterfaceTheme},
+    kept_picture::{self, Place},
 };
+use std::path::PathBuf;
 
 const THEME: &str = "full-screen-theme-";
 const ACCENT: &str = "full-screen-accent-";
+const OWN_ACCENT: &str = "full-screen-accent-own";
 const BACKGROUND: &str = "full-screen-background-";
 pub(super) const JOIN: &str = "full-screen-join";
 const PICK: &str = "full-screen-pick-picture";
@@ -38,6 +41,8 @@ const BACKGROUNDS: [(&str, Background); 3] =
 pub(crate) enum Change {
     Theme(InterfaceTheme),
     Accent(Accent),
+    /// The color that the person made in the settings of the window.
+    OwnAccent,
     Background(Background),
     /// Asks for a picture and puts it behind the games.
     Pick,
@@ -82,14 +87,13 @@ impl FullScreen {
         let chosen = &s.preferences.interface;
         if theme == InterfaceTheme::Standard && !chosen.openrgb.enabled {
             lines.push(Line::Heading(text("color")));
-            lines.push(Line::Colors(
-                Accent::ALL
-                    .map(|accent| {
-                        let id = format!("{ACCENT}{}", accent.id());
-                        (id.into(), accent.color(), accent == chosen.accent)
-                    })
-                    .to_vec(),
-            ));
+            let own = chosen.own_accent;
+            let ready = Accent::ALL.map(|accent| {
+                let id = format!("{ACCENT}{}", accent.id());
+                (id.into(), accent.color(), !own.on && accent == chosen.accent)
+            });
+            let own = (OWN_ACCENT.into(), own.color, own.on);
+            lines.push(Line::Colors(ready.into_iter().chain([own]).collect()));
         }
         lines.push(Line::Heading(text("background")));
         let background = s.preferences.full_screen.background;
@@ -156,6 +160,8 @@ impl FullScreen {
         };
         let change = if let Some(name) = named(THEME) {
             THEMES.iter().find(|(id, _)| *id == name).map(|(_, theme)| Change::Theme(*theme))
+        } else if id == OWN_ACCENT {
+            Some(Change::OwnAccent)
         } else if let Some(name) = named(ACCENT) {
             Accent::ALL.into_iter().find(|accent| accent.id() == name).map(Change::Accent)
         } else if let Some(name) = named(BACKGROUND) {
@@ -209,6 +215,7 @@ impl Shell {
                 }
             }
             Change::Accent(accent) => self.choose_accent(accent, cx),
+            Change::OwnAccent => self.choose_own_accent(cx),
             Change::Background(background) => {
                 self.preferences.full_screen.background = background;
                 self.save_preferences(cx);
@@ -218,6 +225,29 @@ impl Shell {
     }
 
     fn pick_full_screen_picture(&mut self, cx: &mut Context<Self>) {
+        self.pick_background(
+            Place::FullScreen,
+            |_, _| {},
+            |shell, kept, cx| {
+                if let Some(path) = kept {
+                    shell.full_screen.update(cx, |screen, _| screen.picture = Some(path));
+                    shell.preferences.full_screen.background = Background::Picture;
+                    shell.save_preferences(cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// Asks for a picture and keeps it for `place`. `reads` is called when there is one, and then
+    /// `ends` with the kept file, if it could be kept.
+    pub(crate) fn pick_background(
+        &mut self,
+        place: Place,
+        reads: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
+        ends: impl FnOnce(&mut Self, Option<PathBuf>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let text = |key: &str| self.i18n.section("full-screen", key);
         let patterns = chosen_image::PATTERNS.map(str::to_owned).to_vec();
         let picker = cx.prompt_for_paths(PathPromptOptions {
@@ -238,22 +268,28 @@ impl Shell {
             let Some(path) = path else {
                 return;
             };
+            let _ = this.update(cx, |shell, cx| {
+                reads(shell, cx);
+                cx.notify();
+            });
             let saved = cx
                 .background_executor()
-                .spawn(async move { services.save_full_screen_picture(&picture::prepare(&path?)?) })
+                .spawn(async move {
+                    services.keep_picture(place, &kept_picture::prepare(&path?)?)
+                })
                 .await;
-            let _ = this.update(cx, |shell, cx| match saved {
-                Ok(path) => {
+            let _ = this.update(cx, |shell, cx| {
+                if let Err(error) = &saved {
+                    let source = shell.i18n.section("full-screen", "background");
+                    shell.push_notice("error", Some(&source), error.clone(), None, cx);
+                }
+                let kept = saved.ok();
+                if let Some(path) = &kept {
                     // The file has the same name as the one before, which may still be in memory.
                     ImageSource::from(path.clone()).remove_asset(cx);
-                    shell.full_screen.update(cx, |screen, _| screen.picture = Some(path));
-                    shell.preferences.full_screen.background = Background::Picture;
-                    shell.save_preferences(cx);
                 }
-                Err(error) => {
-                    let source = shell.i18n.section("full-screen", "background");
-                    shell.push_notice("error", Some(&source), error, None, cx);
-                }
+                ends(shell, kept, cx);
+                cx.notify();
             });
         })
         .detach();

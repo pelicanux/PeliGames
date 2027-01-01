@@ -1,8 +1,9 @@
 //! GPUI-wide palette derived from the same appearance and accent settings as ThemeProvider.
 use super::accent_tones::AccentTones;
 use gpui::*;
-use peligames_desktop::interface::{
-    Accent, Appearance, InterfaceTheme, Preferences, readable_rgb,
+use peligames_desktop::{
+    color::Hsv,
+    interface::{Accent, Appearance, InterfaceTheme, Preferences, Scenery, readable_rgb},
 };
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -50,6 +51,12 @@ impl Palette {
             accent = channels(accent, |v| (v as f32 * 0.72).round() as u8);
         }
         let led = led.filter(|_| p.openrgb.enabled && !p.theme.has_fixed_colors());
+        // A color of the person is followed in the same way as the one of the lights.
+        let own = p.own_accent.on && p.theme == InterfaceTheme::Standard;
+        let led = led.or_else(|| {
+            let [_, r, g, b] = p.own_accent.color.to_be_bytes();
+            own.then_some([r, g, b])
+        });
         if let Some(led) = led {
             accent = readable_rgb(led, appearance);
         }
@@ -70,21 +77,8 @@ impl Palette {
             },
         };
         if let Some([r, g, b]) = led {
-            let [r, g, b] = [r, g, b].map(|v| v as f32 / 255.);
-            let max = r.max(g).max(b);
-            let delta = max - r.min(g).min(b);
-            brand_hue = if delta == 0. {
-                275.
-            } else {
-                let hue = if max == r {
-                    (g - b) / delta
-                } else if max == g {
-                    (b - r) / delta + 2.
-                } else {
-                    (r - g) / delta + 4.
-                };
-                (hue * 60.).rem_euclid(360.)
-            };
+            let color = Hsv::of(u32::from_be_bytes([0, r, g, b]));
+            brand_hue = if color.saturation == 0. { 275. } else { color.hue };
         }
         let opaque = p.windows == 100;
         let (text, muted, surface, border, background, card, card2, line, overlay) = match p.theme {
@@ -209,7 +203,7 @@ impl Palette {
                 },
             ),
         };
-        Self {
+        let colors = Self {
             theme: p.theme,
             accent,
             text_scale: 1.,
@@ -239,6 +233,31 @@ impl Palette {
             },
             tones: AccentTones::new(p.theme, p.accent, accent, appearance, led),
             caret: (p.theme == InterfaceTheme::Hackerman).then(|| rgb(0x77bd8d)),
+        };
+        if p.theme == InterfaceTheme::Standard && p.background.kind == Scenery::Color {
+            return colors.over(p.background_color(appearance));
+        }
+        colors
+    }
+
+    /// The same palette with every solid surface made from `background`.
+    fn over(self, background: u32) -> Self {
+        let raised = |part: f32| {
+            if self.light {
+                mix_rgb(background, 0xffffff, part * 8.)
+            } else {
+                mix_rgb(background, self.text, part)
+            }
+        };
+        let solid = |part: f32, kept: Rgba| if self.opaque { rgb(raised(part)) } else { kept };
+        Self {
+            background,
+            surface: raised(0.05),
+            border: mix_rgb(background, self.text, 0.16),
+            card: solid(0.06, self.card),
+            card2: solid(0.12, self.card2),
+            overlay: Rgba { a: self.overlay.a, ..rgb(raised(0.03)) },
+            ..self
         }
     }
 

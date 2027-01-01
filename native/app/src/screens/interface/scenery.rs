@@ -1,0 +1,192 @@
+//! What is behind the launcher in the standard theme: its own background, a color or a picture.
+use super::{picker::Target, slider::Slider, *};
+use crate::widgets::progress_outline::{Progress, progress_outline};
+use peligames_desktop::{
+    interface::{InterfaceTheme, Scenery},
+    kept_picture::Place,
+};
+use std::time::Instant;
+
+const PICK: &str = "interface-background-pick";
+
+/// The picture behind the window, and the one that is being read.
+#[derive(Default)]
+pub struct Picture {
+    pub path: Option<std::path::PathBuf>,
+    reading: Option<Instant>,
+}
+
+impl Shell {
+    /// The picture of the person, when it is what is behind the window.
+    pub(crate) fn window_picture(&self, radius: f32, cx: &App) -> Option<AnyElement> {
+        let chosen = &self.preferences.interface.background;
+        let standard = self.active_theme() == InterfaceTheme::Standard;
+        let path = self.interface_runtime.picture.path.clone();
+        let path = path.filter(|_| standard && chosen.kind == Scenery::Picture)?;
+        let veil = Hsla::from(rgb(palette(cx).background)).opacity(chosen.veil as f32 / 100.);
+        let layer = || div().absolute().inset_0().rounded(px(radius));
+        Some(
+            layer()
+                .debug_selector(|| "window-picture".into())
+                .child(
+                    img(path)
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .rounded(px(radius))
+                        .object_fit(ObjectFit::Cover),
+                )
+                .child(layer().bg(veil))
+                .into_any_element(),
+        )
+    }
+
+    fn choose_scenery(&mut self, kind: Scenery, cx: &mut Context<Self>) {
+        if self.palette_locked(cx) {
+            return;
+        }
+        if kind == Scenery::Picture && self.interface_runtime.picture.path.is_none() {
+            self.pick_window_picture(cx);
+        } else {
+            self.update_interface(|p| p.background.kind = kind, cx);
+        }
+    }
+
+    fn pick_window_picture(&mut self, cx: &mut Context<Self>) {
+        if self.interface_runtime.picture.reading.is_some() {
+            return;
+        }
+        self.pick_background(
+            Place::Window,
+            |shell, _| shell.interface_runtime.picture.reading = Some(Instant::now()),
+            |shell, kept, cx| {
+                shell.interface_runtime.picture.reading = None;
+                if let Some(path) = kept {
+                    shell.interface_runtime.picture.path = Some(path);
+                    shell.update_interface(|p| p.background.kind = Scenery::Picture, cx);
+                }
+            },
+            cx,
+        );
+    }
+
+    /// A choice, with a sample of it over its name.
+    fn scenery_option(&self, kind: Scenery, scale: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = palette(cx);
+        let chosen = self.preferences.interface.background.kind == kind;
+        let (id, name) = match kind {
+            Scenery::Theme => ("interface-background-theme", "background_standard"),
+            Scenery::Color => ("interface-background-color", "background_color"),
+            Scenery::Picture => ("interface-background-picture", "background_picture"),
+        };
+        let accent = Hsla::from(rgb(colors.accent));
+        let busy = self.interface_runtime.picture.reading.filter(|_| kind == Scenery::Picture);
+        let sample = div().absolute().inset_0().rounded_t(px(11.)).clip_corners();
+        let sample = match (kind, &self.interface_runtime.picture.path) {
+            (Scenery::Picture, Some(path)) => {
+                sample.child(img(path.clone()).size_full().object_fit(ObjectFit::Cover))
+            }
+            (Scenery::Picture, None) => sample
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(colors.card2)
+                .child(icon_colored("interface-image", rgb(colors.muted)).size(px(24.))),
+            (Scenery::Color, _) => sample.bg(rgb(self.background_color())),
+            (Scenery::Theme, _) => {
+                let base = rgb(if colors.light { 0xf4f5f9 } else { 0x101119 });
+                let glow = Hsla::from(base).blend(accent.opacity(0.3));
+                let from = linear_color_stop(glow, 0.);
+                sample.bg(linear_gradient(135., from, linear_color_stop(base, 0.8)))
+            }
+        };
+        div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .relative()
+            .flex_1()
+            .min_w(px(130.))
+            .max_w(px(220.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(if chosen { accent.opacity(0.7) } else { colors.line.into() })
+            .bg(if chosen { accent.opacity(0.12) } else { colors.card.into() })
+            .cursor_pointer()
+            .tab_index(0)
+            .hover(move |d| d.border_color(accent.opacity(0.7)))
+            .child(div().relative().w_full().h(px(74.)).child(sample))
+            .child(
+                div()
+                    .px(px(11.))
+                    .py(px(9.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .text_size(px(13. * scale))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(div().min_w_0().truncate().child(self.interface_text(name)))
+                    .child(radio(cx, chosen)),
+            )
+            .children(busy.map(|since| {
+                let still = self.preferences.reduce_motion;
+                progress_outline(Progress::Unknown { since }, px(12.), accent, still)
+            }))
+            .on_click(cx.listener(move |s, _, _, cx| s.choose_scenery(kind, cx)))
+    }
+
+    pub(super) fn interface_scenery(&self, scale: f32, cx: &mut Context<Self>) -> Div {
+        let background = &self.preferences.interface.background;
+        let locked = self.palette_locked(cx);
+        let picture = || {
+            let label = self.interface_text("another_picture");
+            div()
+                .mt(px(16.))
+                .max_w(px(440.))
+                .child(
+                    button(cx, PICK, label)
+                        .debug_selector(|| PICK.into())
+                        .on_click(cx.listener(|s, _, _, cx| s.pick_window_picture(cx))),
+                )
+                .child(
+                    div()
+                        .mt(px(14.))
+                        .flex()
+                        .justify_between()
+                        .text_size(px(13. * scale))
+                        .child(self.interface_text("picture_veil"))
+                        .child(format!("{}%", background.veil)),
+                )
+        };
+        let kind = background.kind;
+        let veil = background.veil;
+        let details = match kind {
+            _ if locked => None,
+            Scenery::Theme => None,
+            Scenery::Color => Some(self.color_picker(Target::Background, scale, cx)),
+            Scenery::Picture => {
+                let picture = picture();
+                Some(picture.child(self.slider(Slider::Veil, veil, cx)))
+            }
+        };
+        card(cx)
+            .debug_selector(|| "interface-scenery".into())
+            .mt(px(16.))
+            .child(self.section_heading(
+                cx,
+                "interface-image",
+                self.interface_text("background"),
+                self.interface_text("background_hint"),
+                scale,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(12.))
+                    .when(locked, |d| d.opacity(0.5))
+                    .children(Scenery::ALL.map(|kind| self.scenery_option(kind, scale, cx))),
+            )
+            .children(details)
+    }
+}

@@ -45,7 +45,7 @@ impl steam::Backend for Computer {
     }
 }
 
-fn console(
+pub(super) fn console(
     name: &str,
     computer: Computer,
     cx: &mut TestAppContext,
@@ -71,7 +71,7 @@ fn console(
     (shell, cx)
 }
 
-fn click(cx: &mut VisualTestContext, id: &'static str) {
+pub(super) fn click(cx: &mut VisualTestContext, id: &'static str) {
     let at = cx.debug_bounds(id).unwrap_or_else(|| panic!("{id}")).center();
     cx.simulate_click(at, Modifiers::default());
     cx.run_until_parked();
