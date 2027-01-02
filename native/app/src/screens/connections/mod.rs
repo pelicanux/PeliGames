@@ -88,7 +88,7 @@ impl Shell {
 
     pub fn connections_screen(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = Look::of(self.preferences.scale, cx);
-        let room = f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.;
+        let room = f32::from(window.bounds().size.width) - self.sides() - 66.;
         let columns = room >= TWO_COLUMNS * look.scale;
         let pair = |id: &'static str, first: Div, second: Div| {
             let side = |card: Div| card.when(columns, |d| d.flex_1().flex_basis(px(0.)));

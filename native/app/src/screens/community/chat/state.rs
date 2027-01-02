@@ -1,7 +1,7 @@
 //! Chat domain state, timeline/composer controls, reactions, uploads, and message moderation.
 use super::timeline::Timeline;
 use crate::{
-    i18n::Translations, screens::community::crt::MenuAnchor, state::Shell,
+    i18n::Translations, screens::community::{crt::MenuAnchor, moving::Moving}, state::Shell,
     widgets::{emoji::EmojiPicker, input::TextInput},
 };
 use gpui::*;
@@ -11,6 +11,7 @@ use peligames_desktop::{
 };
 use std::{
     collections::HashMap,
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -48,6 +49,9 @@ pub struct ChatState {
     pub timeline: Timeline,
     pub scroll_to_bottom: bool,
     pub busy: bool,
+    /// What goes with the next message, and how it goes.
+    pub files: Vec<PathBuf>,
+    pub moving: Option<Moving>,
     pub last_typing: Option<(String, Instant)>,
     pub typing_task: Option<Task<()>>,
     pub send_task: Option<Task<()>>,
@@ -60,11 +64,11 @@ impl ChatState {
     pub fn new(cx: &mut App, prefs: &Preferences, i18n: &Translations) -> Self {
         let placeholder = i18n.section("ui-matrix-chat-panel", "type_your_message");
         let reason_placeholder = i18n.section("ui-matrix-chat-panel", "reason_optional");
-        let scale = prefs.scale;
+        let scale = prefs.scale * super::super::crt::letters();
         let composer = cx.new(|cx| {
             let mut input = TextInput::new(placeholder, cx);
             input.compact_chrome = true;
-            input.compact_font_family = super::super::crt::CRT_FONT.into();
+            input.compact_font_family = super::super::crt::lettering().into();
             input.compact_font_size = 16.0 * scale;
             input.set_max_len(Some(8000));
             input
@@ -72,7 +76,7 @@ impl ChatState {
         let pending_reason = cx.new(|cx| {
             let mut input = TextInput::new(reason_placeholder, cx);
             input.compact_chrome = true;
-            input.compact_font_family = super::super::crt::CRT_FONT.into();
+            input.compact_font_family = super::super::crt::lettering().into();
             input.compact_font_size = 14.0 * scale;
             input.set_max_len(Some(500));
             input
@@ -96,6 +100,8 @@ impl ChatState {
             timeline: Timeline::new(),
             scroll_to_bottom: true,
             busy: false,
+            files: vec![],
+            moving: None,
             last_typing: None,
             typing_task: None,
             send_task: None,
@@ -111,6 +117,7 @@ impl ChatState {
         self.reacting_event = None;
         self.pending_action = None;
         self.message_menu = None;
+        self.files.clear();
         self.scroll_to_bottom = true;
     }
 
@@ -123,6 +130,7 @@ impl ChatState {
         self.clear_interaction();
         self.emoji_open = false;
         self.busy = false;
+        self.moving = None;
         self.last_typing = None;
     }
 }
@@ -189,7 +197,7 @@ impl Shell {
     pub fn submit_matrix_composer(&mut self, cx: &mut Context<Self>) {
         let raw = self.community.chat.composer.read(cx).content.to_string();
         let value = raw.trim().to_string();
-        if value.is_empty() || self.community.chat.busy {
+        if self.community.chat.busy {
             return;
         }
         let room_id = self.community.channels.selected_room.clone();
@@ -200,6 +208,12 @@ impl Shell {
             .get(&room_id)
             .is_some_and(|r| r.info.encrypted);
         if encrypted {
+            return;
+        }
+        if value.is_empty() {
+            if self.community.chat.editing.is_none() {
+                self.send_matrix_files(room_id, cx);
+            }
             return;
         }
         self.send_matrix_typing(false, cx);
@@ -284,12 +298,14 @@ impl Shell {
                     reactions: Default::default(),
                 });
             }
+            self.send_matrix_files(room_id, cx);
             cx.notify();
             return;
         }
         self.community.chat.busy = true;
         let host = self.services.clone();
         let reply_id = reply.as_ref().map(|r| r.id.clone());
+        let room = room_id.clone();
         self.community.chat.send_task = Some(cx.spawn(async move |this, cx| {
             let res =
                 cx.background_executor()
@@ -307,6 +323,8 @@ impl Shell {
                         .chat
                         .composer
                         .update(cx, |i, cx| i.set_content(raw, cx));
+                } else {
+                    s.send_matrix_files(room, cx);
                 }
                 cx.notify();
             });
@@ -412,99 +430,6 @@ impl Shell {
             });
         });
         self.community.chat.reaction_tasks.insert(op_key, task);
-    }
-
-    pub fn pick_and_upload_matrix_file(&mut self, cx: &mut Context<Self>) {
-        if self.community.chat.busy {
-            return;
-        }
-        let room_id = self.community.channels.selected_room.clone();
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            file_filter: None,
-            files: true,
-            directories: false,
-            multiple: false,
-            accept_label: None,
-            title: Some(
-                self.i18n
-                    .section("ui-matrix-chat-panel", "send_image_or_log")
-                    .into(),
-            ),
-        });
-        let host = self.services.clone();
-        self.community.chat.send_task = Some(cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = receiver.await else {
-                let _ = this.update(cx, |s, _| {
-                    s.community.chat.send_task = None;
-                });
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
-                let _ = this.update(cx, |s, _| {
-                    s.community.chat.send_task = None;
-                });
-                return;
-            };
-            let filename = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("arquivo")
-                .to_string();
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("")
-                .to_lowercase();
-            let mime = match ext.as_str() {
-                "png" => "image/png",
-                "jpg" | "jpeg" => "image/jpeg",
-                "gif" => "image/gif",
-                "webp" => "image/webp",
-                "txt" | "log" => "text/plain",
-                _ => "application/octet-stream",
-            }
-            .to_string();
-            let bytes = match std::fs::read(&path) {
-                Ok(b) => b,
-                Err(e) => {
-                    let _ = this.update(cx, |s, cx| {
-                        s.community.chat.send_task = None;
-                        s.message = Some(e.to_string());
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            if bytes.len() > 5 * 1024 * 1024 {
-                let _ = this.update(cx, |s, cx| {
-                    s.community.chat.send_task = None;
-                    s.message = Some(
-                        s.i18n
-                            .section("ui-matrix-chat-panel", "file_must_be_at_most_5_mb"),
-                    );
-                    cx.notify();
-                });
-                return;
-            }
-            let _ = this.update(cx, |s, cx| {
-                s.community.chat.busy = true;
-                cx.notify();
-            });
-            let res =
-                cx.background_executor()
-                    .spawn(async move {
-                        host.matrix_upload_file(&room_id, &filename, &mime, bytes, false)
-                    })
-                    .await;
-            let _ = this.update(cx, |s, cx| {
-                s.community.chat.busy = false;
-                s.community.chat.send_task = None;
-                if let Err(e) = res {
-                    s.message = Some(e);
-                }
-                cx.notify();
-            });
-        }));
     }
 
     pub fn confirm_pending_message_action(&mut self, cx: &mut Context<Self>) {

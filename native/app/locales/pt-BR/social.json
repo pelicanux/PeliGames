@@ -1,5 +1,6 @@
 {
   "previous_picture": "Imagem anterior",
+  "view_picture": "Ver em tela cheia",
   "next_picture": "Próxima imagem",
   "only_media": "Aqui entram imagens, GIFs e vídeos. O resto ficou de fora.",
   "most_pictures": "Um post pode ter até {n} imagens. As outras ficaram de fora.",
@@ -16,6 +17,10 @@
   "post": "Postar",
   "new_post": "Novo post",
   "online_count": "{n} online",
+  "pin_members": "Fixar os membros na lateral",
+  "unpin_members": "Ocultar os membros da lateral",
+  "playing_now": "Jogando agora",
+  "members_no_room": "A janela está estreita. Os membros aparecem na lateral quando ela for maior.",
   "members": "Membros",
   "online": "Online",
   "offline": "Offline",

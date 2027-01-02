@@ -14,6 +14,10 @@ use std::{
 
 /// How often the rooms in sight are read again.
 const AGAIN: Duration = Duration::from_secs(15);
+/// The same while someone is about to enter a new one.
+const SOON: Duration = Duration::from_secs(4);
+/// How long until the server is asked again about what it did not answer.
+const RETRY: Duration = Duration::from_secs(10);
 /// In how many rooms of the community a new one is told.
 const PLACES: usize = 4;
 
@@ -26,6 +30,8 @@ pub struct TemporaryState {
     ended: Vec<TemporaryRoom>,
     reading: Option<Task<()>>,
     read_at: Option<Instant>,
+    /// Reads again soon the rooms where nobody was yet.
+    expecting: Option<Task<()>>,
     /// Looks for what was told before this session.
     looking: Option<Task<()>>,
 }
@@ -222,8 +228,12 @@ impl Shell {
     pub fn read_temporary_rooms(&mut self, now: bool, cx: &mut Context<Self>) {
         let sees = now || self.social.read(cx).is_open() || self.route == Route::Community;
         let me = self.community.session.user_id.clone().unwrap_or_default();
+        if !cfg!(test) {
+            self.expect_someone(cx);
+        }
         let temporary = &self.community.temporary;
-        let recent = temporary.read_at.is_some_and(|at| at.elapsed() < AGAIN);
+        let pause = if temporary.expecting.is_some() { SOON / 2 } else { AGAIN };
+        let recent = temporary.read_at.is_some_and(|at| at.elapsed() < pause);
         if cfg!(test) || temporary.reading.is_some() || recent && !now {
             return;
         }
@@ -262,6 +272,21 @@ impl Shell {
         }));
     }
 
+    /// A room is told before who opened it enters, so it is read until someone is there.
+    fn expect_someone(&mut self, cx: &mut Context<Self>) {
+        let temporary = &mut self.community.temporary;
+        if temporary.expecting.is_some() || !temporary.book.expects_someone(now_ms()) {
+            return;
+        }
+        temporary.expecting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SOON).await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.community.temporary.expecting = None;
+                shell.read_temporary_rooms(false, cx);
+            });
+        }));
+    }
+
     /// Finds the rooms that were opened before this session.
     fn look_for_temporary_rooms(&mut self, cx: &mut Context<Self>) {
         let known = !self.community.channels.hierarchy_rooms.is_empty();
@@ -269,19 +294,27 @@ impl Shell {
             return;
         }
         let host = self.services.clone();
-        let places = self.places_to_tell();
+        let mut places = self.places_to_tell();
         self.community.temporary.looking = Some(cx.spawn(async move |this, cx| {
-            let news = cx
-                .background_executor()
-                .spawn(async move { host.matrix_find_temporary_rooms(&places) })
-                .await;
-            let _ = this.update(cx, |shell, cx| {
-                if let Ok(news) = news {
+            while !places.is_empty() {
+                let host = host.clone();
+                let (news, silent) = cx
+                    .background_executor()
+                    .spawn(async move { host.matrix_find_temporary_rooms(&places) })
+                    .await;
+                let applied = this.update(cx, |shell, cx| {
                     shell.community.temporary.apply(news);
                     shell.community.temporary.read_at = None;
                     shell.settle_temporary_rooms(cx);
+                });
+                if applied.is_err() {
+                    return;
                 }
-            });
+                places = silent;
+                if !places.is_empty() {
+                    cx.background_executor().timer(RETRY).await;
+                }
+            }
         }));
     }
 

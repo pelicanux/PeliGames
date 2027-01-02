@@ -76,7 +76,7 @@ impl Social {
         if !self.focus.is_focused(window) || event.keystroke.modifiers.modified() {
             return;
         }
-        let (Some(shell), Some(open)) = (self.shell.upgrade(), &self.opened) else {
+        let (Some(shell), Some(open)) = (self.shell.upgrade(), self.in_front()) else {
             return;
         };
         let post = shell.read(cx).posts().into_iter().find(|post| post.id == *open);

@@ -189,6 +189,12 @@ impl MediaState {
 }
 
 impl MediaState {
+    /// A picture that is already here.
+    #[cfg(test)]
+    pub fn arrived(&mut self, mxc: &str, picture: Arc<RenderImage>) {
+        self.media_images.insert(mxc.to_owned(), picture);
+    }
+
     /// Lets go of the pictures as they were sent, which are big, except the `wanted` ones.
     pub fn keep_whole(&mut self, wanted: &[String], retired: &mut Vec<Arc<RenderImage>>) {
         let kept: Vec<_> = wanted.iter().map(|mxc| whole_picture(mxc)).collect();

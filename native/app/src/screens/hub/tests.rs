@@ -2,6 +2,7 @@
 mod guide;
 mod installed;
 mod store;
+mod updates;
 
 use crate::{navigation::Route, state::Shell};
 use gpui::{TestAppContext, px, size};

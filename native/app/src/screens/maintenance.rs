@@ -4,6 +4,7 @@ use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};
 mod appimage;
 mod launcher_log;
+mod page;
 #[derive(Default)]
 pub struct State {
     pub channel: Option<bool>,
@@ -28,35 +29,14 @@ impl State {
         self.scroll.scroll_to_bottom();
     }
 }
-// preferences.css + modernPreferences.css: 14px section spacing, 20px padding,
-// 18px radius, flat modern-card background. Not the generic widgets::panel.
+/// The card of a group of preferences.
 fn preference_section(cx: &App) -> Div {
     div()
-        .mt(px(14.))
-        .p(px(20.))
         .rounded(px(18.))
         .border_1()
         .border_color(palette(cx).line)
         .bg(palette(cx).card)
         .backdrop_blur(px(palette(cx).page_blur))
-}
-fn section(cx: &App, title: String, description: String) -> Div {
-    preference_section(cx)
-        .child(
-            div()
-                .mb(px(9.))
-                .text_size(px(16.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .child(
-            div()
-                .mb(px(10.))
-                .text_size(px(13.))
-                .line_height(px(20.15))
-                .text_color(rgb(palette(cx).muted))
-                .child(description),
-        )
 }
 fn outline(cx: &App, id: &'static str, label: String, drawing: &str) -> Stateful<Div> {
     div()
@@ -80,175 +60,12 @@ fn outline(cx: &App, id: &'static str, label: String, drawing: &str) -> Stateful
             d.border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.6))
                 .bg(Hsla::from(rgb(palette(cx).accent)).opacity(0.12))
         })
-        .child(icons::icon(cx, drawing).size(px(16.)))
+        .when(!drawing.is_empty(), |d| d.child(icons::icon(cx, drawing).size(px(16.))))
         .child(label)
 }
 impl Shell {
     fn mt(&self, key: &str) -> String {
         self.i18n.section("native-maintenance", key)
-    }
-    pub fn maintenance_screen(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = |key: &str| self.i18n.section("preferences", key);
-        let tour = section(
-            cx,
-            self.i18n
-                .section("ui-preference-pages", "welcome_to_peligames"),
-            self.i18n.section(
-                "ui-preference-pages",
-                "revisit_the_launcher_s_features_and_shortcuts_whenever_you_like",
-            ),
-        )
-        .child(
-            div().flex().child(
-                outline(
-                    cx,
-                    "maintenance-tour",
-                    self.i18n.section("ui-preference-pages", "view_the_tour"),
-                    "installation-info",
-                )
-                .on_click(cx.listener(|s, _, _, cx| s.open_welcome(cx))),
-            ),
-        );
-        let diagnostics = section(cx, self.mt("diagnostics"), p("logsHint"))
-            .child(
-                div().flex().child(
-                    outline(cx, "maintenance-logs", p("openLogs"), "logs")
-                        .on_click(cx.listener(|s, _, _, cx| s.open_launcher_log(cx))),
-                ),
-            )
-            .child(
-                div()
-                    .id("maintenance-developer")
-                    .focusable()
-                    .mt(px(14.))
-                    .py(px(11.))
-                    .border_t_1()
-                    .border_color(palette(cx).line)
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(13.))
-                    .text_color(rgb(palette(cx).muted))
-                    .cursor_pointer()
-                    .child(if self.maintenance.developer {
-                        "▾"
-                    } else {
-                        "▸"
-                    })
-                    .child(p("developerMode"))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.maintenance.developer = !s.maintenance.developer;
-                        cx.notify();
-                    })),
-            )
-            .when(self.maintenance.developer, |d| {
-                d.child(
-                    div()
-                        .mb(px(10.))
-                        .text_size(px(13.))
-                        .line_height(px(20.15))
-                        .text_color(rgb(palette(cx).muted))
-                        .child(p("developerModeHint")),
-                )
-                .child(
-                    toggle::row(
-                        cx,
-                        "maintenance-meter",
-                        p("frameRateMeter"),
-                        p("frameRateMeterHint"),
-                        self.preferences.frame_rate_meter,
-                    )
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.preferences.frame_rate_meter = !s.preferences.frame_rate_meter;
-                        s.maintenance.frames.clear();
-                        s.save_preferences(cx);
-                    })),
-                )
-            });
-        let updates = preference_section(cx)
-            .child(
-                div()
-                    .mb(px(9.))
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(p("launcherUpdates")),
-            )
-            .child(
-                toggle::row(
-                    cx,
-                    "maintenance-channel",
-                    p("experimentalUpdates"),
-                    p("experimentalUpdatesHint"),
-                    self.maintenance.channel.unwrap_or(false),
-                )
-                .on_click(cx.listener(|s, _, _, cx| {
-                    let next = !s.maintenance.channel.unwrap_or(false);
-                    match s.services.set_experimental_updates(next) {
-                        Ok(()) => {
-                            s.maintenance.channel = Some(next);
-                            s.launcher_updates
-                                .update(cx, |updater, cx| updater.check(true, cx));
-                        }
-                        Err(e) => s.message = Some(e),
-                    }
-                    cx.notify();
-                })),
-            );
-        let reset = section(
-            cx,
-            self.mt("launcher_reset"),
-            self.mt("launcher_reset_hint"),
-        )
-        .child(div().flex().child(
-            outline(cx, "maintenance-reset", self.mt("launcher_reset"), "repair").on_click(
-                cx.listener(|s, _, _, cx| {
-                    s.maintenance.reset_open = true;
-                    cx.notify();
-                }),
-            ),
-        ));
-        div()
-            .id("maintenance-scroll")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.maintenance.scroll)
-            .px(px(24.))
-            .pt(px(18.))
-            .pb(px(32.))
-            .font_family(crate::widgets::typography::BODY)
-            .child(
-                div()
-                    .w_full()
-                    .max_w(px(1040.))
-                    .mx_auto()
-                    .px(px(8.))
-                    .pt(px(10.))
-                    .pb(px(24.))
-                    .child(
-                        div()
-                            .mb(px(20.))
-                            .child(
-                                div()
-                                    .text_size(px(28.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(self.i18n.modern("settings")),
-                            )
-                            .child(
-                                div()
-                                    .mt(px(6.))
-                                    .text_size(px(15.))
-                                    .text_color(rgb(palette(cx).muted))
-                                    .child(p("toolsHint")),
-                            ),
-                    )
-                    .child(updates)
-                    .child(diagnostics)
-                    .child(reset)
-                    .children(self.appimage_section(cx))
-                    .child(tour),
-            )
-            .into_any_element()
     }
     pub fn maintenance_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.maintenance.log.open {
@@ -302,11 +119,7 @@ impl Shell {
                                 .py(px(14.))
                                 .border_b_1()
                                 .border_color(p.line)
-                                .child(dialog::title(
-                                    self.mt("launcher_reset"),
-                                    self.preferences.scale,
-                                    p.accent,
-                                ))
+                                .child(dialog::form::heading(cx, "repair", self.mt("launcher_reset")))
                                 .child(
                                     dialog::form::close_button(cx, "reset-dismiss", false)
                                         .on_click(cx.listener(|s, _, _, cx| {

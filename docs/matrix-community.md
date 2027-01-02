@@ -2,7 +2,9 @@
 
 Abra o Matrix pela barra superior ou por **Configurações → Conexões**. Entre pelo navegador com sua conta Matrix e retorne ao PeliGames para concluir a conexão. Sua senha não é salva no launcher.
 
-Escolha uma sala da comunidade para ler e enviar mensagens. Os controles da conversa permitem responder, reagir, editar suas próprias mensagens e enviar arquivos quando permitido pela sala. O acesso e a moderação seguem as permissões do Matrix.
+Escolha uma sala da comunidade para ler e enviar mensagens. Os controles da conversa permitem responder, reagir, editar suas próprias mensagens e enviar arquivos quando permitido pela sala. O acesso e a moderação seguem as permissões do Matrix. Para enviar arquivos, arraste-os para a conversa ou cole com Ctrl+V: eles aparecem acima do campo de texto e só vão quando você enviar.
+
+Em **engrenagem → Aparência**, escolha se o Matrix usa o tema do launcher ou o terminal clássico.
 
 ## Voz e áudio
 

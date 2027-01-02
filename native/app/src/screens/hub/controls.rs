@@ -117,7 +117,9 @@ impl Shell {
             .entry(id.clone())
             .or_insert_with(|| cx.focus_handle())
             .clone();
-        let blocked = self.hub.busy || self.hub.inspecting;
+        let blocked = self.hub.blocks(&action);
+        // While the queue goes on the cards do not fade, only what cannot be done in them.
+        let dim = dim || self.hub.queue.running();
         button_frame(cx, SharedString::from(id.clone()))
             .debug_selector(move || id.clone())
             .when(!blocked, |d| d.track_focus(&focus).tab_index(0))

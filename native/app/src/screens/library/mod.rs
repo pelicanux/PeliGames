@@ -166,7 +166,7 @@ impl Shell {
         let scale = self.preferences.scale;
         // Use the same animated slot width as the shell in this frame, including its 1px border.
         let main_width =
-            (f32::from(window.viewport_size().width) - self.sidebar_frame.slot - 2.).max(1.);
+            (f32::from(window.viewport_size().width) - self.sides() - 2.).max(1.);
         let width = (main_width - 2. * WORKSPACE_GUTTER).max(1.);
         let draft = installing.then(|| self.installation_reveal(width, window, cx));
         let query = self.query.read(cx).content.to_lowercase();

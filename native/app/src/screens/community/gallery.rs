@@ -270,7 +270,9 @@ impl Shell {
         for picture in needs.whole {
             self.fetch_matrix_picture(picture, true, cx);
         }
-        self.show_thumbnails(needs.files, cx);
+        // The ones that are about to go to a room are seen there too.
+        let files = needs.files.into_iter().chain(self.community.chat.files.iter().cloned());
+        self.show_thumbnails(files.collect(), cx);
         self.wish_posts(needs.posts, cx);
     }
 
@@ -349,6 +351,12 @@ impl Shell {
             self.retired_images.extend(pictures);
         }
         gallery.waiting = files;
+        self.read_thumbnail(cx);
+    }
+
+    /// Reads small copies of these `files` too.
+    pub fn add_thumbnails(&mut self, files: Vec<PathBuf>, cx: &mut Context<Self>) {
+        self.community.gallery.waiting.extend(files);
         self.read_thumbnail(cx);
     }
 

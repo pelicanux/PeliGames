@@ -1,12 +1,21 @@
 //! AppUpdateModal.tsx: the offered version, its package and the steps of the update.
-use super::{Operation, Updater, speed};
+use super::{Operation, Updater, notes, speed};
 use crate::{
     screens::chrome::Modal,
     state::Shell,
-    widgets::{dialog::form, icons::icon_colored, palette, progress_ring::progress_ring},
+    widgets::{
+        brand,
+        dialog::form,
+        icons::icon_colored,
+        palette,
+        progress_button::progress_button,
+        progress_outline::Progress as Line,
+        scrollbar::vertical_scrollbar,
+    },
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::launcher_updates::{Package, Progress, UpdateInfo};
+use peligames_desktop::launcher_updates::{Progress, UpdateInfo};
+use std::time::Instant;
 
 /// Codes with a text of their own; any other failure is one of the connection.
 pub(super) const ERRORS: [&str; 15] = [
@@ -128,42 +137,38 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let updater = self.launcher_updates.read(cx);
-        let title = self.update_text(if updater.confirming {
-            "confirmTitle"
-        } else {
-            "title"
-        });
-        let body = if updater.confirming {
-            self.update_body().child(self.update_text(
-                if updater.info.as_ref().is_some_and(|info| info.appimage) {
-                    "confirmAppImage"
-                } else {
-                    "confirmPackage"
-                },
-            ))
-        } else {
-            self.update_steps(updater, cx)
-        };
         let buttons = self.update_buttons(updater);
+        let confirming = updater.confirming;
+        let appimage = updater.info.as_ref().is_some_and(|info| info.appimage);
+        let title = self.update_text(if confirming { "confirmTitle" } else { "title" });
+        let body = if confirming {
+            let text = if appimage { "confirmAppImage" } else { "confirmPackage" };
+            self.update_body().child(self.update_text(text))
+        } else {
+            self.update_steps(w, cx)
+        };
         let line = palette(cx).line;
-        let actions = buttons
+        let mut actions = buttons
             .into_iter()
             .map(|button| self.update_button(button, cx))
             .collect::<Vec<_>>();
+        let releases = actions.remove(0);
         let content = div().min_h_0().flex().flex_col().child(body).child(
             div()
                 .flex_shrink_0()
                 .flex()
                 .flex_wrap()
-                .justify_end()
+                .items_center()
                 .gap(px(8.))
                 .px(px(20.))
                 .py(px(12.))
                 .border_t_1()
                 .border_color(line)
+                .child(releases)
+                .child(div().flex_1())
                 .children(actions),
         );
-        self.chrome_modal(title, 560., content.into_any_element(), w, cx)
+        self.chrome_modal(title, 620., content.into_any_element(), w, cx)
     }
 
     fn update_body(&self) -> Stateful<Div> {
@@ -179,177 +184,192 @@ impl Shell {
             .text_size(px(14. * self.preferences.scale))
     }
 
-    fn update_steps(&self, updater: &Updater, cx: &App) -> Stateful<Div> {
+    fn update_steps(&self, w: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let scrollbar = self.update_notes_scrollbar(cx);
+        let cx = &*cx;
+        let updater = self.launcher_updates.read(cx);
         let colors = palette(cx);
         let muted = |text: String| {
             div()
-                .text_size(px(13.6 * self.preferences.scale))
+                .text_size(px(13. * self.preferences.scale))
                 .text_color(rgb(colors.muted))
                 .child(text)
         };
-        let mut body = self.update_body().child(muted(format!(
-            "{} v{}",
-            self.update_text("current"),
-            peligames_desktop::launcher_updates::version()
-        )));
-        if let Some(info) = &updater.info {
-            body = body.child(match (&info.latest, info.available) {
-                (None, _) => self.update_text("noRelease"),
-                (Some(latest), true) => format!("{} {latest}", self.update_text("available")),
-                (Some(_), false) => self.update_text("upToDate"),
-            });
-            if info.available {
-                body = body
-                    .children(
-                        info.experimental
-                            .then(|| muted(self.update_text("experimental"))),
-                    )
-                    .children((!info.notes.is_empty()).then(|| self.update_notes(info, cx)));
-                body = match info.package() {
-                    Some(package) => body.child(self.update_package(info, package, cx)),
-                    None => body.child(self.update_text("noPackage")),
-                };
-                if info.package().is_some() && !info.installs_itself() {
-                    body = body.child(muted(self.update_text("manualInstall")));
-                }
-            }
+        let mut body = self.update_body().child(self.update_versions(updater, cx));
+        if let Some(info) = updater.offer() {
+            let experimental = info.experimental.then(|| muted(self.update_text("experimental")));
+            let notes = (!info.notes.is_empty())
+                .then(|| self.update_notes(updater, scrollbar, w, cx));
+            let manual = (info.package().is_some() && !info.installs_itself())
+                .then(|| muted(self.update_text("manualInstall")));
+            body = body.children(experimental).children(notes).children(manual);
         }
-        match updater.operation {
-            Operation::Checking => body = body.child(self.update_text("checking")),
-            Operation::Installing => body = body.child(self.update_text("applying")),
-            Operation::Downloading(progress) => {
-                body = body.child(self.update_progress(progress, cx));
-            }
-            Operation::Idle => {}
+        if updater.operation == Operation::Installing {
+            body = body.child(self.update_text("applying"));
         }
         if updater.downloaded.is_some() && updater.operation == Operation::Idle {
-            body = body.child(self.update_text("ready"));
+            body = body.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(icon_colored("check", rgb(0x24deb0)).size(px(16.)).flex_shrink_0())
+                    .child(self.update_text("ready")),
+            );
         }
         body.children(updater.error.as_ref().map(|error| {
             div()
                 .debug_selector(|| "launcher-update-error".into())
-                .text_color(rgb(0xf87171))
+                .text_color(rgb(if colors.light { 0xb42318 } else { 0xf87171 }))
                 .child(self.update_error_text(error))
         }))
     }
 
-    fn update_notes(&self, info: &UpdateInfo, cx: &App) -> impl IntoElement {
-        div()
-            .id("launcher-update-notes")
-            .flex_shrink_0()
-            .max_h(px(240.))
-            .overflow_y_scroll()
-            .p(px(12.))
-            .rounded(px(9.))
-            .border_1()
-            .border_color(palette(cx).line)
-            .font_family("monospace")
-            .text_size(px(12.5 * self.preferences.scale))
-            .child(info.notes.clone())
+    /// The package that would be downloaded and its size.
+    fn update_package(&self, info: &UpdateInfo) -> String {
+        let Some(package) = info.package() else {
+            return self.update_text("noPackage");
+        };
+        let format = if info.appimage {
+            "AppImage".into()
+        } else {
+            info.format.trim_start_matches('.').to_uppercase()
+        };
+        let portuguese = self.preferences.language.starts_with("pt");
+        format!("{format} · {}", crate::widgets::transfer::size(package.size, portuguese))
     }
 
-    fn update_package(&self, info: &UpdateInfo, package: &Package, cx: &App) -> impl IntoElement {
-        let colors = palette(cx);
-        let accent = Hsla::from(rgb(colors.accent));
-        let scale = self.preferences.scale;
-        let format = info.format.trim_start_matches('.').to_uppercase();
-        div()
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(
-                div()
-                    .text_size(px(13.6 * scale))
-                    .text_color(rgb(colors.muted))
-                    .child(self.update_text("automaticPackage")),
-            )
-            .child(
-                div()
-                    .debug_selector(|| "launcher-update-package".into())
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .p(px(14.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(colors.line)
-                    .bg(colors.card)
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .px(px(8.))
-                            .py(px(6.))
-                            .rounded(px(6.))
-                            .border_1()
-                            .border_color(accent.opacity(0.25))
-                            .bg(accent.opacity(0.12))
-                            .text_color(accent)
-                            .text_size(px(11.2 * scale))
-                            .font_weight(FontWeight::BOLD)
-                            .child(format),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(13.6 * scale))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(package.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .mt(px(4.))
-                                    .text_size(px(11.3 * scale))
-                                    .text_color(rgb(colors.muted))
-                                    .child(format!("{:.1} MB", package.size as f64 / 1048576.)),
-                            ),
-                    )
-                    .child(
-                        icon_colored("check", rgb(0x24deb0))
-                            .size(px(16.))
-                            .flex_shrink_0(),
-                    ),
-            )
+    /// How the version in use compares with the published ones, in one sentence.
+    pub(in crate::screens) fn update_standing(&self, updater: &Updater) -> String {
+        if updater.checking() {
+            return self.update_text("checking");
+        }
+        if let Some(latest) = updater.offer().and_then(|info| info.latest.as_ref()) {
+            return self.update_text("canUpdate").replace("{{version}}", latest);
+        }
+        self.update_text(match &updater.info {
+            Some(UpdateInfo { latest: None, .. }) => "noRelease",
+            Some(_) => "upToDate",
+            None if updater.check_failed => "network",
+            None => "neverChecked",
+        })
     }
 
-    fn update_progress(&self, progress: Progress, cx: &App) -> impl IntoElement {
+    /// The version in use, the one that takes its place and what would be downloaded.
+    fn update_versions(&self, updater: &Updater, cx: &App) -> Div {
         let colors = palette(cx);
         let scale = self.preferences.scale;
-        div()
-            .debug_selector(|| "launcher-update-progress".into())
-            .flex_shrink_0()
+        let installed = format!("v{}", peligames_desktop::launcher_updates::version());
+        let offered = updater.offer().and_then(|info| info.latest.clone());
+        let detail = match updater.offer() {
+            Some(info) if !updater.checking() => self.update_package(info),
+            _ => self.update_standing(updater),
+        };
+        let versions = div()
             .flex()
             .items_center()
-            .gap(px(16.))
+            .gap(px(10.))
+            .text_size(px(21. * scale))
+            .font_weight(FontWeight::BOLD)
             .child(
                 div()
-                    .relative()
-                    .size(px(56.))
-                    .flex_shrink_0()
-                    .child(progress_ring(progress.percent, 56., rgb(colors.text)))
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(px(12.8 * scale))
-                            .child(format!("{}%", progress.percent)),
-                    ),
+                    .when(offered.is_some(), |d| d.text_color(rgb(colors.muted)))
+                    .child(installed),
             )
+            .when_some(offered, |d, offered| {
+                d.child(icon_colored("hub-right", rgb(colors.muted)).size(px(16.)))
+                    .child(div().text_color(rgb(colors.accent)).child(offered))
+            });
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(16.))
+            .child(brand::logo(52.).flex_shrink_0())
             .child(
-                div().child(self.update_text("downloading")).child(
+                div().flex_1().min_w_0().child(versions).child(
                     div()
-                        .mt(px(5.))
-                        .text_size(px(11.7 * scale))
+                        .debug_selector(|| "launcher-update-package".into())
+                        .mt(px(3.))
+                        .text_size(px(13. * scale))
                         .text_color(rgb(colors.muted))
-                        .child(speed(progress.bytes_per_second, &self.preferences.language)),
+                        .child(detail),
                 ),
             )
+    }
+
+    fn update_notes_scrollbar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let scroll = self.launcher_updates.read(cx).notes_scroll.clone();
+        let held = scroll.clone();
+        vertical_scrollbar(
+            "launcher-update-notes-scroll",
+            &scroll,
+            5.,
+            |_, _, _| {},
+            move |_, y, _| held.clone().start_thumb_drag(y),
+            self.preferences.reduce_motion,
+            cx,
+        )
+    }
+
+    fn update_notes(
+        &self,
+        updater: &Updater,
+        scrollbar: Option<AnyElement>,
+        w: &Window,
+        cx: &App,
+    ) -> impl IntoElement {
+        let colors = palette(cx);
+        let height = (f32::from(w.viewport_size().height) - 400.).clamp(140., 380.);
+        let notes = updater.offer().map_or("", |info| &info.notes);
+        div()
+            .relative()
+            .flex_shrink_0()
+            .rounded(px(14.))
+            .border_1()
+            .border_color(colors.line)
+            .bg(colors.card)
+            .child(
+                div()
+                    .id("launcher-update-notes")
+                    .debug_selector(|| "launcher-update-notes".into())
+                    .max_h(px(height))
+                    .overflow_y_scroll()
+                    .track_scroll(&updater.notes_scroll.scroll)
+                    .py(px(14.))
+                    .pl(px(16.))
+                    .pr(px(22.))
+                    .child(notes::view(notes, self.preferences.scale, cx)),
+            )
+            .children(scrollbar)
+    }
+
+    /// The download in the button that started it. Under the pointer, it offers to stop.
+    fn update_progress(&self, progress: Progress, cx: &mut Context<Self>) -> AnyElement {
+        let updater = self.launcher_updates.read(cx);
+        let label = if updater.cancelled() {
+            self.update_text("cancelling")
+        } else if updater.stopping {
+            self.i18n.section("native-chrome", "cancel_download")
+        } else {
+            let speed = speed(progress.bytes_per_second, &self.preferences.language);
+            format!("{}% · {speed}", progress.percent)
+        };
+        let to = progress.percent as f32 / 100.;
+        let line = Line::Known { from: to, to, since: Instant::now() };
+        let still = self.preferences.reduce_motion || palette(cx).performance;
+        let button = progress_button(cx, "update-cancel", label, line, still)
+            .cursor_pointer()
+            .on_hover(cx.listener(|s, over: &bool, _, cx| {
+                s.launcher_updates.update(cx, |updater, cx| {
+                    updater.stopping = *over;
+                    cx.notify();
+                });
+            }));
+        div()
+            .debug_selector(|| "launcher-update-progress".into())
+            .child(self.chrome_acts(button, "update-cancel", cx))
+            .into_any_element()
     }
 
     pub(super) fn update_buttons(&self, updater: &Updater) -> Vec<Button> {
@@ -380,7 +400,7 @@ impl Shell {
             ));
             return buttons;
         }
-        if updater.downloaded.is_none() {
+        if updater.offer().is_none() {
             buttons.push(button("update-check", chrome("check"), false, idle));
         }
         buttons.push(button("update-dismiss", text("close"), false, free));
@@ -406,6 +426,11 @@ impl Shell {
     }
 
     fn update_button(&self, button: Button, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(progress) = self.launcher_updates.read(cx).downloading()
+            && button.id == "update-cancel"
+        {
+            return self.update_progress(progress, cx);
+        }
         if !button.enabled {
             return form::action(cx, button.id, "", button.label, button.primary, true)
                 .h(px(34.))

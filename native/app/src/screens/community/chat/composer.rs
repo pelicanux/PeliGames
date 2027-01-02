@@ -10,9 +10,9 @@ impl Shell {
         encrypted: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
         let me = self.community.session.user_id.as_deref().unwrap_or("");
         let ignored = &self.community.session.ignored;
 
@@ -41,7 +41,7 @@ impl Shell {
         let compose_banner = if !typing_names.is_empty() {
             div()
                 .text_size(px(13.0 * scale))
-                .text_color(rgb(CRT_GREEN))
+                .text_color(ink(CRT_GREEN))
                 .child(if typing_names.len() > 3 {
                     t_chat("several_people_are_typing")
                 } else {
@@ -62,7 +62,7 @@ impl Shell {
                 .items_center()
                 .justify_between()
                 .text_size(px(13.5 * scale))
-                .text_color(rgb(CRT_YELLOW))
+                .text_color(ink(CRT_YELLOW))
                 .child(format!("✎ {}", t_chat("editing_your_message_esc_cancels")))
                 .child(
                     div()
@@ -85,7 +85,7 @@ impl Shell {
                 .items_center()
                 .justify_between()
                 .text_size(px(13.5 * scale))
-                .text_color(rgb(CRT_MINT))
+                .text_color(ink(CRT_MINT))
                 .child(format!("↳ {} {rname}: {rprev}", t_chat("replying_to")))
                 .child(
                     div()
@@ -102,7 +102,7 @@ impl Shell {
         } else {
             div()
                 .text_size(px(15.5 * scale))
-                .text_color(rgb(CRT_SUBTLE))
+                .text_color(ink(CRT_SUBTLE))
                 .child(t_chat(
                     "message_enter_sends_shift_enter_new_line_me_for_actions",
                 ))
@@ -117,8 +117,8 @@ impl Shell {
                 .p(px(8.0))
                 .rounded(px(4.0))
                 .border_1()
-                .border_color(rgb(CRT_STATUS_BORDER))
-                .bg(rgb(CRT_STATUS_BG))
+                .border_color(ink(CRT_STATUS_BORDER))
+                .bg(ink(CRT_STATUS_BG))
                 .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down_out(cx.listener(|s, e: &MouseDownEvent, _, cx| {
@@ -143,12 +143,13 @@ impl Shell {
             .px(px(14.0))
             .py(px(10.0))
             .border_t_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .flex()
             .flex_col()
             .gap(px(6.0))
             .child(compose_banner)
+            .children(self.matrix_files(cx))
             .child(
                 div()
                     .flex()
@@ -161,16 +162,16 @@ impl Shell {
                             .h(px(36.0))
                             .rounded(px(2.0))
                             .border_1()
-                            .border_color(rgb(CRT_STATUS_BORDER))
-                            .bg(rgb(0x0b1218))
+                            .border_color(ink(CRT_STATUS_BORDER))
+                            .bg(ink(0x0b1218))
                             .flex()
                             .items_center()
                             .justify_center()
                             .when(!composer_disabled, |d| {
                                 d.cursor_pointer()
-                                    .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                                    .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                                     .on_click(cx.listener(|s, _, _, cx| {
-                                        s.pick_and_upload_matrix_file(cx);
+                                        s.pick_matrix_files(cx);
                                     }))
                             })
                             .when(composer_disabled, |d| d.opacity(0.4))
@@ -184,8 +185,8 @@ impl Shell {
                             .py(px(6.0))
                             .rounded(px(2.0))
                             .border_1()
-                            .border_color(rgb(CRT_STATUS_BORDER))
-                            .bg(rgb(0x060a0e))
+                            .border_color(ink(CRT_STATUS_BORDER))
+                            .bg(ink(0x060a0e))
                             .flex()
                             .items_center()
                             .gap(px(8.0))
@@ -209,13 +210,13 @@ impl Shell {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .when(!composer_disabled, |d| {
                                         d.child(self.community.chat.composer.clone())
                                     })
                                     .when(composer_disabled, |d| {
                                         d.text_size(px(18.0 * scale))
-                                            .text_color(rgb(CRT_DIM))
+                                            .text_color(ink(CRT_DIM))
                                             .child(t_chat("type_your_message"))
                                     }),
                             )
@@ -230,7 +231,7 @@ impl Shell {
                                             .rounded(px(2.0))
                                             .when(!composer_disabled, |d| {
                                                 d.cursor_pointer()
-                                                    .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                                                    .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                                                     .on_click(cx.listener(|s, _, _, cx| {
                                                         s.community.chat.emoji_open =
                                                             !s.community.chat.emoji_open;
@@ -245,7 +246,7 @@ impl Shell {
                                                 ),
                                             ))
                                             .child(
-                                                icon_colored("matrix-emoji", rgb(CRT_MUTED))
+                                                icon_colored("matrix-emoji", ink(CRT_MUTED))
                                                     .size(px(19.0)),
                                             ),
                                     )
@@ -259,11 +260,12 @@ impl Shell {
                             ),
                     )
                     .child({
-                        let active = !composer_disabled && has_text;
+                        let written = has_text || !self.community.chat.files.is_empty();
+                        let active = !composer_disabled && written;
                         let key_color = if active {
-                            rgb(CRT_MINT)
+                            ink(CRT_MINT)
                         } else {
-                            rgb(CRT_SUBTLE)
+                            ink(CRT_SUBTLE)
                         };
                         div()
                             .id("matrix-send-btn")
@@ -293,7 +295,7 @@ impl Shell {
                                     .left(px(8.0))
                                     .right(px(6.0))
                                     .text_center()
-                                    .font_family(CRT_FONT)
+                                    .font_family(lettering())
                                     .text_size(px(13.0 * scale))
                                     .text_color(key_color)
                                     .child("Enter"),

@@ -12,9 +12,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let modal = self.community.channels.channel_settings_modal.as_ref()?;
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_cs = |k| self.i18n.section("ui-matrix-channel-settings", k);
+        let t_cs = |k| self.matrix_text("ui-matrix-channel-settings", k);
         let tab = modal.tab;
 
         let tab_btn = |id: &'static str, kind: ChannelEditTab, label: String| {
@@ -28,21 +28,21 @@ impl Shell {
                 .border_1()
                 .border_b_0()
                 .border_color(if active {
-                    Hsla::from(rgb(CRT_STATUS_BORDER))
+                    Hsla::from(ink(CRT_STATUS_BORDER))
                 } else {
                     Hsla::from(rgba(0x00000000))
                 })
                 .bg(if active {
-                    Hsla::from(rgb(0x0b1712))
+                    Hsla::from(ink(0x0b1712))
                 } else {
                     Hsla::from(rgba(0x00000000))
                 })
-                .hover(|h| h.text_color(rgb(CRT_MINT)))
+                .hover(|h| h.text_color(ink(CRT_MINT)))
                 .text_size(px(14.5 * scale))
                 .text_color(if active {
-                    rgb(CRT_MINT)
+                    ink(CRT_MINT)
                 } else {
-                    rgb(CRT_MUTED)
+                    ink(CRT_MUTED)
                 })
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if let Some(m) = &mut s.community.channels.channel_settings_modal {
@@ -70,7 +70,7 @@ impl Shell {
                     .border_color(rgb(accent))
                     .bg(Hsla::from(rgb(accent)).opacity(0.24))
                     .text_size(px(14.5 * scale))
-                    .text_color(rgb(CRT_MINT))
+                    .text_color(ink(CRT_MINT))
                     .map(|d| {
                         if can_save {
                             d.cursor_pointer()
@@ -88,7 +88,7 @@ impl Shell {
             body = body.child(
                 div()
                     .text_size(px(14.5 * scale))
-                    .text_color(rgb(CRT_MUTED))
+                    .text_color(ink(CRT_MUTED))
                     .child(t_cs("reading_the_channel_from_matrix")),
             );
         } else {
@@ -98,10 +98,10 @@ impl Shell {
                         .p(px(8.0))
                         .rounded(px(6.0))
                         .border_1()
-                        .border_color(rgb(CRT_DANGER_BORDER))
-                        .bg(rgb(CRT_DANGER_BG))
+                        .border_color(ink(CRT_DANGER_BORDER))
+                        .bg(ink(CRT_DANGER_BG))
                         .text_size(px(13.5 * scale))
-                        .text_color(rgb(CRT_DANGER_TEXT))
+                        .text_color(ink(CRT_DANGER_TEXT))
                         .child(err.clone()),
                 );
             }
@@ -111,9 +111,9 @@ impl Shell {
                         .p(px(8.0))
                         .rounded(px(6.0))
                         .border_1()
-                        .border_color(rgba(0xb4ffcd44))
+                        .border_color(ink_a(0xb4ffcd44))
                         .text_size(px(13.5 * scale))
-                        .text_color(rgb(CRT_GREEN))
+                        .text_color(ink(CRT_GREEN))
                         .child(note.clone()),
                 );
             }
@@ -124,7 +124,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(14.0 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .child(t_cs("channel_name")),
                         )
                         .child(
@@ -133,15 +133,15 @@ impl Shell {
                                 .py(px(6.0))
                                 .rounded(px(6.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd40))
-                                .bg(rgb(0x060a0e))
-                                .text_color(rgb(CRT_MINT))
+                                .border_color(ink_a(0xb4ffcd40))
+                                .bg(ink(0x060a0e))
+                                .text_color(ink(CRT_MINT))
                                 .child(modal.name_input.clone()),
                         )
                         .child(
                             div()
                                 .text_size(px(14.0 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .child(t_cs("topic")),
                         )
                         .child(
@@ -150,9 +150,9 @@ impl Shell {
                                 .py(px(6.0))
                                 .rounded(px(6.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd40))
-                                .bg(rgb(0x060a0e))
-                                .text_color(rgb(CRT_MINT))
+                                .border_color(ink_a(0xb4ffcd40))
+                                .bg(ink(0x060a0e))
+                                .text_color(ink(CRT_MINT))
                                 .child(modal.topic_input.clone()),
                         );
                     if modal.room_id != ROOM {
@@ -177,10 +177,10 @@ impl Shell {
                                         .border_color(if active {
                                             rgb(accent)
                                         } else {
-                                            rgba(0xb4ffcd33)
+                                            ink_a(0xb4ffcd33)
                                         })
                                         .text_size(px(13.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             if let Some(m) =
                                                 &mut s.community.channels.channel_settings_modal
@@ -212,14 +212,14 @@ impl Shell {
                                 .p(px(8.0))
                                 .rounded(px(6.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd22))
+                                .border_color(ink_a(0xb4ffcd22))
                                 .flex()
                                 .items_center()
                                 .justify_between()
                                 .child(
                                     div()
                                         .text_size(px(14.0 * scale))
-                                        .text_color(rgb(CRT_TEXT))
+                                        .text_color(ink(CRT_TEXT))
                                         .child(perm_key.clone()),
                                 )
                                 .child(
@@ -247,10 +247,10 @@ impl Shell {
                                                     .border_color(if active {
                                                         rgb(accent)
                                                     } else {
-                                                        rgba(0xb4ffcd33)
+                                                        ink_a(0xb4ffcd33)
                                                     })
                                                     .text_size(px(12.5 * scale))
-                                                    .text_color(rgb(CRT_MINT))
+                                                    .text_color(ink(CRT_MINT))
                                                     .when(!allowed && !active, |d| d.opacity(0.5))
                                                     .when(allowed, |d| {
                                                         d.cursor_pointer().on_click(cx.listener(
@@ -284,14 +284,14 @@ impl Shell {
                                 .p(px(8.0))
                                 .rounded(px(6.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd22))
+                                .border_color(ink_a(0xb4ffcd22))
                                 .flex()
                                 .items_center()
                                 .justify_between()
                                 .child(
                                     div()
                                         .text_size(px(14.0 * scale))
-                                        .text_color(rgb(CRT_TEXT))
+                                        .text_color(ink(CRT_TEXT))
                                         .child(format!(
                                             "{} · {} ({power})",
                                             self.community.display_name(&uid),
@@ -312,9 +312,9 @@ impl Shell {
                                         .py(px(3.0))
                                         .rounded(px(4.0))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd44))
+                                        .border_color(ink_a(0xb4ffcd44))
                                         .text_size(px(12.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .map(|d| match next {
                                             None => d.opacity(0.5),
                                             Some(next) => d.cursor_pointer().on_click(cx.listener(
@@ -348,9 +348,9 @@ impl Shell {
                                         .py(px(6.0))
                                         .rounded(px(6.0))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd40))
-                                        .bg(rgb(0x060a0e))
-                                        .text_color(rgb(CRT_MINT))
+                                        .border_color(ink_a(0xb4ffcd40))
+                                        .bg(ink(0x060a0e))
+                                        .text_color(ink(CRT_MINT))
                                         .child(modal.role_user_input.clone()),
                                 )
                                 .child(
@@ -362,7 +362,7 @@ impl Shell {
                                         .border_1()
                                         .border_color(rgb(accent))
                                         .text_size(px(14.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .when(!editable, |d| d.opacity(0.5))
                                         .when(editable, |d| {
                                             d.cursor_pointer().on_click(cx.listener(
@@ -410,9 +410,9 @@ impl Shell {
                                     .py(px(6.0))
                                     .rounded(px(6.0))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd40))
-                                    .bg(rgb(0x060a0e))
-                                    .text_color(rgb(CRT_MINT))
+                                    .border_color(ink_a(0xb4ffcd40))
+                                    .bg(ink(0x060a0e))
+                                    .text_color(ink(CRT_MINT))
                                     .child(modal.invite_input.clone()),
                             )
                             .child(
@@ -426,7 +426,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.24))
                                     .text_size(px(14.0 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.invite_to_matrix_channel(cx);
                                     }))
@@ -451,7 +451,7 @@ impl Shell {
                 .occlude()
                 .absolute()
                 .inset_0()
-                .bg(rgba(0x00000090)).backdrop_blur(crate::widgets::dialog::backdrop_blur(cx))
+                .bg(ink_a(0x00000090)).backdrop_blur(crate::widgets::dialog::backdrop_blur(cx))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -465,8 +465,8 @@ impl Shell {
                         .h(px(440.0))
                         .rounded(px(4.0))
                         .border_1()
-                        .border_color(rgb(CRT_STATUS_BORDER))
-                        .bg(rgb(0x090e12))
+                        .border_color(ink(CRT_STATUS_BORDER))
+                        .bg(ink(0x090e12))
                         .flex()
                         .flex_col()
                         .overflow_hidden()
@@ -475,14 +475,14 @@ impl Shell {
                                 .px(px(14.0))
                                 .py(px(10.0))
                                 .border_b_1()
-                                .border_color(rgb(CRT_STATUS_BORDER))
+                                .border_color(ink(CRT_STATUS_BORDER))
                                 .flex()
                                 .items_center()
                                 .justify_between()
                                 .child(
                                     div()
                                         .text_size(px(18.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .child(format!("{} · {ch_name}", t_cs("edit_channel"))),
                                 )
                                 .child(
@@ -492,8 +492,8 @@ impl Shell {
                                         .px(px(8.0))
                                         .py(px(2.0))
                                         .rounded(px(2.0))
-                                        .text_color(rgb(CRT_DANGER_TEXT))
-                                        .hover(|h| h.bg(rgba(0xff8f9c20)))
+                                        .text_color(ink(CRT_DANGER_TEXT))
+                                        .hover(|h| h.bg(ink_a(0xff8f9c20)))
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             s.community.channels.channel_settings_modal = None;
                                             cx.notify();
@@ -513,8 +513,8 @@ impl Shell {
                                         .px(px(14.0))
                                         .pt(px(8.0))
                                         .border_b_1()
-                                        .border_color(rgb(CRT_STATUS_BORDER))
-                                        .bg(rgb(0x060a0d))
+                                        .border_color(ink(CRT_STATUS_BORDER))
+                                        .bg(ink(0x060a0d))
                                         .flex()
                                         .flex_wrap()
                                         .items_end()

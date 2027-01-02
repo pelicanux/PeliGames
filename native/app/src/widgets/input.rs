@@ -70,6 +70,17 @@ impl Pasted {
     }
 }
 
+/// The end of the name of a picture that the community takes.
+pub(crate) fn picture_extension(format: gpui::ImageFormat) -> Option<&'static str> {
+    match format {
+        gpui::ImageFormat::Png => Some("png"),
+        gpui::ImageFormat::Jpeg => Some("jpg"),
+        gpui::ImageFormat::Webp => Some("webp"),
+        gpui::ImageFormat::Gif => Some("gif"),
+        _ => None,
+    }
+}
+
 /// The field that had the focus last.
 struct LastFocused(WeakEntity<TextInput>);
 impl Global for LastFocused {}

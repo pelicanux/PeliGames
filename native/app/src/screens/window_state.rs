@@ -4,10 +4,10 @@ use gpui::Window;
 /// The desktop answers later and may refuse, and what exists is a toggle. A new request waits
 /// for the previous answer; otherwise leaving right after entering would be lost.
 #[derive(Default)]
-pub(super) struct WindowState {
+pub(crate) struct WindowState {
     wanted: Option<bool>,
     requested: Option<bool>,
-    /// Whether the window already covered the screen before the mode.
+    /// Whether the window already covered the screen before it was asked for.
     before: bool,
 }
 

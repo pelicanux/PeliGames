@@ -189,11 +189,11 @@ impl Shell {
                                 .flex()
                                 .flex_col()
                                 .gap(px(12.))
-                                .child(crate::widgets::dialog::title(
+                                .child(div().flex().child(crate::widgets::dialog::form::heading(
+                                    cx,
+                                    "details-play",
                                     "Escolher executável principal".into(),
-                                    scale,
-                                    colors.accent,
-                                ))
+                                )))
                                 .child(
                                     div()
                                         .text_size(px(13. * scale))

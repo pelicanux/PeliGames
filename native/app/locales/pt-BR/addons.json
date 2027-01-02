@@ -121,5 +121,20 @@
   "about_addon": "Sobre este add-on",
   "requirements": "Requisitos e compatibilidade",
   "release_changes": "Mudanças na versão",
-  "links": "Links"
+  "links": "Links",
+  "updates": "Atualizações",
+  "updates_one": "{{count}} atualização disponível",
+  "updates_many": "{{count}} atualizações disponíveis",
+  "update_all": "Atualizar todos",
+  "check_updates": "Verificar atualizações",
+  "checking_updates": "Verificando atualizações…",
+  "all_up_to_date": "Tudo em dia: seus add-ons estão na versão mais recente.",
+  "updated_state": "Atualizado",
+  "update_failed": "Não foi possível atualizar. A versão que você tinha continua funcionando.",
+  "waiting": "Na fila",
+  "cancelling": "Cancelando…",
+  "cancel_all": "Cancelar tudo",
+  "queue_running": "Atualizando add-ons",
+  "queue_waiting": "{{count}} na fila",
+  "queue_stay": "fique no Add-on Hub até terminar"
 }

@@ -30,6 +30,7 @@ pub(crate) mod titlebar;
 pub(crate) mod trophies;
 pub(crate) mod welcome;
 pub(crate) mod window_frame;
+mod window_state;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 /// Corners of the window.
@@ -69,6 +70,7 @@ impl Render for Shell {
             self.cancel_dock_reorder(cx);
         }
         use peligames_desktop::dock::Position;
+        crate::screens::community::skin::wear(self.preferences.matrix.launcher_theme, cx);
         let dock_position = self.dock_position();
         let mode = peligames_desktop::sidebar::Mode::for_width(
             f32::from(window.bounds().size.width),
@@ -99,6 +101,10 @@ impl Render for Shell {
         } else {
             (sidebar, None)
         };
+        self.members_slot = if visiting { 0. } else { self.members_width(window) };
+        let members = (self.members_slot > 0.).then(|| self.members_column(cx));
+        let (members_left, members_right) =
+            if dock_position == Position::Right { (members, None) } else { (None, members) };
         let dock_layer = self.dock_layer(cx);
         if self
             .nav_motion
@@ -118,7 +124,8 @@ impl Render for Shell {
         let screen = effects.screen(self.route != Route::Community);
         let reveal = effects.reveal_layer(window, cx);
         let meter = self.frame_meter(window, cx);
-        let corners = if visiting { 0. } else { CORNERS };
+        let covers_screen = visiting || window.is_fullscreen();
+        let corners = if covers_screen { 0. } else { CORNERS };
         let backdrop = self.backdrop(corners, cx);
         let background = match self.route {
             Route::Game(_) => self
@@ -243,19 +250,9 @@ impl Render for Shell {
                     cx.stop_propagation();
                 }
             }))
-            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, window, cx| {
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
                 if s.preferences.frame_rate_meter {
                     s.maintenance.last_activity = Some(std::time::Instant::now());
-                }
-                if let Some(drag) = s.community.sharing.dock_drag.clone() {
-                    let vp = window.viewport_size();
-                    let dx = f32::from(e.position.x) - drag.start_mouse_x;
-                    let dy = f32::from(e.position.y) - drag.start_mouse_y;
-                    let max_r = (f32::from(vp.width) - 332.0).max(12.0);
-                    let max_b = (f32::from(vp.height) - 240.0).max(12.0);
-                    s.preferences.matrix.dock_right = (drag.start_right - dx).clamp(12.0, max_r);
-                    s.preferences.matrix.dock_bottom = (drag.start_bottom - dy).clamp(12.0, max_b);
-                    cx.notify();
                 }
                 if s.library_runtime.scrollbar.is_dragging() {
                     s.drag_library_scrollbar(f32::from(e.position.y), cx);
@@ -306,10 +303,6 @@ impl Render for Shell {
                         s.disks.editor_scrollbar.end_thumb_drag();
                         cx.notify();
                     }
-                    if s.community.sharing.dock_drag.take().is_some() {
-                        let _ = s.services.save_preferences(&s.preferences);
-                        cx.notify();
-                    }
                     s.finish_interface_drag(cx)
                 }),
             )
@@ -343,7 +336,7 @@ impl Render for Shell {
             .bg(rgb(palette(cx).background))
             .rounded(px(corners))
             .clip_corners()
-            .when(!visiting, |d| {
+            .when(!covers_screen, |d| {
                 d.border_1().border_color(Hsla::from(rgb(palette(cx).accent)).opacity(0.25))
             })
             .when(visiting, |d| self.frame_visit(d, cx))
@@ -362,6 +355,7 @@ impl Render for Shell {
                     .when(dock_position == Position::Left, |d| {
                         d.child(div().w(px(self.sidebar_frame.slot)).flex_shrink_0())
                     })
+                    .children(members_left)
                     .child(
                         div()
                             .flex_1()
@@ -381,6 +375,7 @@ impl Render for Shell {
                                 }
                             }),
                     )
+                    .children(members_right)
                     .when(dock_position == Position::Right, |d| {
                         d.child(div().w(px(self.sidebar_frame.slot)).flex_shrink_0())
                     })
@@ -442,9 +437,10 @@ impl Render for Shell {
 impl Shell {
     /// What is behind every screen: the background of the theme or the picture of the person.
     fn backdrop(&self, radius: f32, cx: &App) -> AnyElement {
-        if let Some(picture) = self.window_picture(radius, cx) {
-            return picture;
-        }
+        self.window_picture(radius, cx).unwrap_or_else(|| self.theme_backdrop(radius, cx))
+    }
+
+    fn theme_backdrop(&self, radius: f32, cx: &App) -> AnyElement {
         match self.theme_effects.read(cx).background(radius, cx) {
             Some(animated) => animated.into_any_element(),
             None => background::rounded_layer(self.workspace_background.clone(), radius)

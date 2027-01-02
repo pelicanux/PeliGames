@@ -200,7 +200,7 @@ impl Social {
             .track_scroll(&self.chat.scroll.scroll)
             .p(look.px(PADDING))
             .child(self.messages(s, &friend, needs, look, cx));
-        page.map(|d| Self::moves_thumb(d, |s| &mut s.chat.scroll, cx))
+        page.map(|d| drags_thumb(d, |s| &mut s.chat.scroll, cx))
             .children(waiting)
             .child(div().relative().flex_1().min_h_0().child(messages).children(bar))
             .child(if encrypted {

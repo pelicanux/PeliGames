@@ -26,7 +26,7 @@ pub(crate) fn avatar_tile(
         .flex_shrink_0()
         .border_1()
         .border_color(border)
-        .bg(rgb(0x0d151b))
+        .bg(ink(0x0d151b))
         .flex()
         .items_center()
         .justify_center()

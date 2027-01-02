@@ -1,4 +1,6 @@
-//! Per-service credential storage. Temporary sessions never call the disk-backed provider.
+//! Per-service credential storage. Temporary sessions never call the disk-backed provider, which is
+//! the keyring of the system or, where there is none that works, the encrypted `vault`.
+use super::vault::Vault;
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -151,15 +153,58 @@ pub fn credential_for(
     label: &str,
 ) -> Result<Option<String>, String> {
     credential(action, key, service, || {
-        system_credential_for(action, key, service, label)
+        persistent(&Vault::here()?, action, key, service, || {
+            keyring(action, key, service, label)
+        })
     })
 }
-fn system_credential_for(
+/// Why the keyring did not do what was asked.
+enum Refusal {
+    /// There is none in this computer.
+    Missing,
+    Failed(String),
+}
+impl From<&str> for Refusal {
+    fn from(message: &str) -> Self {
+        Self::Failed(message.into())
+    }
+}
+fn persistent(
+    vault: &Vault,
+    action: &str,
+    key: Option<&str>,
+    service: &str,
+    keyring: impl FnOnce() -> Result<Option<String>, Refusal>,
+) -> Result<Option<String>, String> {
+    match action {
+        // It is only there when the keyring could not keep it.
+        "lookup" => match vault.read(service)? {
+            Some(kept) => Ok(Some(kept)),
+            None => match keyring() {
+                Ok(found) => Ok(found),
+                Err(Refusal::Missing) => Ok(None),
+                Err(Refusal::Failed(error)) => Err(error),
+            },
+        },
+        "store" => match keyring() {
+            Ok(_) => vault.forget(service).map(|_| None),
+            Err(_) => vault.keep(service, key.unwrap_or_default()).map(|()| None),
+        },
+        _ => {
+            let kept = vault.forget(service)?;
+            match keyring() {
+                Err(Refusal::Failed(error)) if !kept => Err(error),
+                _ => Ok(None),
+            }
+        }
+    }
+}
+fn keyring(
     action: &str,
     key: Option<&str>,
     service: &str,
     label: &str,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Refusal> {
     let mut command = Command::new("secret-tool");
     command.arg(action);
     command
@@ -182,7 +227,7 @@ fn system_credential_for(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|_| "Não foi possível acessar o chaveiro. Instale secret-tool (libsecret-tools no Debian/Ubuntu ou libsecret no Fedora) e habilite um serviço de chaveiro compatível.")?;
+    let mut child = command.spawn().map_err(|_| Refusal::Missing)?;
     if let Some(key) = key {
         let written = child
             .stdin
@@ -232,12 +277,15 @@ fn system_credential_for(
     }
     credential_result(action, status.code(), output, &diagnostic)
 }
+/// What `secret-tool` says where no program offers a keyring.
+const MISSING: [&str; 3] =
+    ["DBus.Error.ServiceUnknown", "Cannot autolaunch D-Bus", "org.freedesktop.secrets was not provided"];
 fn credential_result(
     action: &str,
     code: Option<i32>,
     output: String,
     diagnostic: &[u8],
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, Refusal> {
     if code != Some(0) {
         if matches!(action, "lookup" | "clear")
             && code == Some(1)
@@ -245,6 +293,10 @@ fn credential_result(
             && diagnostic.is_empty()
         {
             return Ok(None);
+        }
+        let said = String::from_utf8_lossy(diagnostic);
+        if MISSING.iter().any(|one| said.contains(one)) {
+            return Err(Refusal::Missing);
         }
         return Err("Não foi possível concluir a operação no chaveiro. Verifique se ele está disponível e desbloqueado.".into());
     }
@@ -333,6 +385,32 @@ mod tests {
             .unwrap()
             .is_none()
         );
+    }
+    #[test]
+    fn without_a_keyring_the_login_goes_to_the_vault_and_back_once_there_is_one() {
+        let vault = crate::connections::vault::tests::vault("fallback");
+        let service = "discord-oauth-session";
+        let ask = |action, key, keyring: Result<Option<String>, Refusal>| {
+            persistent(&vault, action, key, service, || keyring)
+        };
+        let missing = || Err(Refusal::Missing);
+        let locked = || Err(Refusal::from("locked"));
+        assert_eq!(ask("lookup", None, missing()), Ok(None));
+        assert!(ask("lookup", None, locked()).is_err(), "the login may be there");
+        assert_eq!(ask("store", Some("first"), missing()), Ok(None));
+        assert_eq!(ask("lookup", None, missing()).unwrap().as_deref(), Some("first"));
+        assert_eq!(ask("store", Some("second"), locked()), Ok(None));
+        assert_eq!(ask("lookup", None, locked()).unwrap().as_deref(), Some("second"));
+        assert_eq!(ask("clear", None, locked()), Ok(None));
+        assert!(ask("clear", None, locked()).is_err());
+        assert_eq!(ask("store", Some("third"), missing()), Ok(None));
+        assert_eq!(ask("store", Some("fourth"), Ok(None)), Ok(None));
+        assert_eq!(ask("lookup", None, Ok(None)), Ok(None), "only the keyring has it now");
+
+        let unknown = b"secret-tool: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: none";
+        let refusal = |said: &[u8]| credential_result("store", Some(1), String::new(), said);
+        assert!(matches!(refusal(unknown), Err(Refusal::Missing)));
+        assert!(matches!(refusal(b"secret-tool: locked"), Err(Refusal::Failed(_))));
     }
     #[test]
     fn persistent_errors_remain_errors_and_services_do_not_mix() {

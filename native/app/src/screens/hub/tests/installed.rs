@@ -1,6 +1,6 @@
 //! Managing the installed add-ons from their cards.
 use super::store::{change, enter, install, install_current, resize, store};
-use crate::screens::appimage::tests::click;
+use crate::screens::{appimage::tests::click, hub::View};
 use gpui::{TestAppContext, VisualTestContext, px};
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ fn the_switch_moves_at_once_and_returns_when_it_fails(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("installed-optimistic", cx);
     change(&shell, cx, |shell| {
         install_current(shell, "nexus");
-        shell.hub.installed = true;
+        shell.hub.view = View::Installed;
         // Registered as disabled, but without its package.
         let state = &mut shell.hub.overview.as_mut().unwrap().state;
         state.addons.get_mut("nexus").unwrap().enabled = false;
@@ -69,7 +69,7 @@ fn the_version_is_a_choice_only_among_several(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("installed-versions", cx);
     change(&shell, cx, |shell| {
         install_current(shell, "nexus");
-        shell.hub.installed = true;
+        shell.hub.view = View::Installed;
     });
     assert!(cx.debug_bounds("hub-version-nexus").is_none());
     change(&shell, cx, |shell| {
@@ -111,7 +111,7 @@ fn a_long_list_of_versions_stays_in_the_window(cx: &mut TestAppContext) {
     change(&shell, cx, |shell| {
         let versions: Vec<_> = versions.iter().map(String::as_str).collect();
         install(shell.hub.overview.as_mut().unwrap(), "nexus", &versions);
-        shell.hub.installed = true;
+        shell.hub.view = View::Installed;
     });
     click(cx, "hub-version-nexus");
     let menu = cx.debug_bounds("hub-version-menu-nexus").unwrap();
@@ -142,7 +142,7 @@ fn a_version_of_the_previous_interface_is_not_a_choice(cx: &mut TestAppContext) 
     change(&shell, cx, |shell| {
         install(shell.hub.overview.as_mut().unwrap(), "nexus", &["0.0.9", "0.0.8", "0.0.2"]);
         previous(shell, "0.0.2");
-        shell.hub.installed = true;
+        shell.hub.view = View::Installed;
     });
     click(cx, "hub-version-nexus");
     assert!(cx.debug_bounds("hub-version-nexus-0.0.8").is_some());

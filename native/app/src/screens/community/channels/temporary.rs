@@ -3,7 +3,7 @@ use super::{voice::VoiceRow, *};
 
 impl Shell {
     pub(super) fn temporary_rooms_section(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let text = |key| self.i18n.section("social", key);
         let rooms = self.temporary_rooms();
         let can_open = self.can_open_temporary_room();
@@ -16,9 +16,9 @@ impl Shell {
             .cursor_pointer()
             .p(px(3.0))
             .rounded(px(6.0))
-            .hover(|h| h.bg(rgba(0xb4ffcd14)))
+            .hover(|h| h.bg(ink_a(0xb4ffcd14)))
             .tooltip(hint::label(text("new_room")))
-            .child(icon_colored("matrix-plus", rgb(CRT_DIM)).size(px(21.0 * scale)))
+            .child(icon_colored("matrix-plus", ink(CRT_DIM)).size(px(21.0 * scale)))
             .on_click(cx.listener(|s, _, window, cx| {
                 let channels = &mut s.community.channels;
                 channels.create_channel_kind = None;
@@ -39,8 +39,8 @@ impl Shell {
             .child(
                 div()
                     .text_size(px(15.5 * scale))
-                    .text_color(rgb(CRT_DIM))
-                    .child(text("temporary_rooms")),
+                    .text_color(ink(CRT_DIM))
+                    .child(words(text("temporary_rooms"))),
             )
             .children(can_open.then_some(add));
         // They come after the channels, whose rows count from zero.
@@ -58,9 +58,9 @@ impl Shell {
                     .flex_shrink_0()
                     .p(px(3.0))
                     .rounded(px(4.0))
-                    .hover(|h| h.bg(rgba(0xb4ffcd14)))
+                    .hover(|h| h.bg(ink_a(0xb4ffcd14)))
                     .tooltip(hint::label(text("close_room")))
-                    .child(icon_colored("close", rgb(CRT_MUTED)).size(px(13.0 * scale)))
+                    .child(icon_colored("close", ink(CRT_MUTED)).size(px(13.0 * scale)))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         // The room, which is under it, is not entered.
                         cx.stop_propagation();

@@ -65,24 +65,31 @@ async fn tell(place: &str, room: &str, data: &Session) -> Option<String> {
     sent["event_id"].as_str().map(str::to_owned)
 }
 
-/// The recent notices in `places`, from before this session.
-pub async fn find_temporary_rooms(places: &[String]) -> Result<TemporaryNews, String> {
-    let data = session().await?;
+/// The recent notices in `places`, from before this session, and the places that did not answer.
+pub async fn find_temporary_rooms(places: &[String]) -> (TemporaryNews, Vec<String>) {
+    let mut news = TemporaryNews::default();
+    let Ok(data) = session().await else {
+        return (news, places.to_vec());
+    };
     let filter = json!({ "types": [NOTICE] }).to_string();
     let filter = urlencoding::encode(&filter);
-    let mut news = TemporaryNews::default();
+    let mut silent = vec![];
     for place in places {
-        let path = room_path(place)?;
+        let Ok(path) = room_path(place) else { continue };
         let path =
             format!("/_matrix/client/v3/rooms/{path}/messages?dir=b&limit=30&filter={filter}");
-        let page = get(&path, &data.access_token).await?.unwrap_or_default();
+        let Ok(page) = get(&path, &data.access_token).await else {
+            silent.push(place.clone());
+            continue;
+        };
+        let page = page.unwrap_or_default();
         let mut events = list(&page["chunk"]).to_vec();
         events.retain(|event| {
             event["origin_server_ts"].as_i64().is_some_and(|sent| now_ms() - sent < RECENT_MS)
         });
         news.read_events(place, &events);
     }
-    Ok(news)
+    (news, silent)
 }
 
 /// What a room says about itself, or `None` when it is not a temporary one anymore.

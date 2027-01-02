@@ -68,7 +68,6 @@ impl Shell {
         if let Some((_, enabled)) = switching {
             status.enabled = *enabled;
         }
-        let work = self.hub.work(&m.id);
         let icon = self.hub_addon_icon(
             &m.id,
             entry.presentation.as_ref().and_then(|page| page.icon.as_deref()),
@@ -105,7 +104,7 @@ impl Shell {
             .text_color(rgb(p.muted))
             .child(tag(self.ht(category), tint).flex_shrink_0())
             .child(match &status.installed {
-                Some(selected) if self.hub.installed && status.versions.len() > 1 => {
+                Some(selected) if self.hub.view == View::Installed && status.versions.len() > 1 => {
                     self.hub_version_choice(&m.id, selected, &status.versions, cx)
                 }
                 _ => div().child(format!("v{version}")),
@@ -145,7 +144,7 @@ impl Shell {
                 .map(|line| div().child(line)),
             );
         let foot = self
-            .hub_card_foot(&m.id, Step::of(&status, work), &status, featured, inner, cx)
+            .hub_card_foot(&m.id, Step::of(&status, self.hub.work(&m.id)), &status, featured, inner, cx)
             .relative()
             .mt_auto()
             .pt(px(6.));

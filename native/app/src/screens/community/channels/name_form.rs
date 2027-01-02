@@ -3,9 +3,9 @@ use super::*;
 
 impl Shell {
     pub(super) fn channel_name_form(&self, cx: &mut Context<Self>) -> Div {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_list = |k| self.i18n.section("ui-matrix-channel-list", k);
+        let t_list = |k| self.matrix_text("ui-matrix-channel-list", k);
         let busy =
             self.community.channels.busy || self.community.temporary.opening_since().is_some();
         div()
@@ -13,8 +13,8 @@ impl Shell {
             .p(px(6.0))
             .rounded(px(6.0))
             .border_1()
-            .border_color(rgba(0xb4ffcd44))
-            .bg(rgba(0x0d151be6))
+            .border_color(ink_a(0xb4ffcd44))
+            .bg(ink_a(0x0d151be6))
             .flex()
             .flex_col()
             .gap(px(6.0))
@@ -30,9 +30,9 @@ impl Shell {
                     .py(px(3.0))
                     .rounded(px(4.0))
                     .border_1()
-                    .border_color(rgba(0xb4ffcd33))
-                    .bg(rgb(0x070b0f))
-                    .text_color(rgb(CRT_MINT))
+                    .border_color(ink_a(0xb4ffcd33))
+                    .bg(ink(0x070b0f))
+                    .text_color(ink(CRT_MINT))
                     .child(self.community.channels.create_channel_input.clone()),
             )
             .child(
@@ -51,7 +51,7 @@ impl Shell {
                             .border_1()
                             .border_color(rgb(accent))
                             .text_size(px(13.0 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .on_click(cx.listener(|s, _, _, cx| s.use_channel_name(cx)))
                             .child(if busy { t_list("creating") } else { t_list("create") }),
                     )
@@ -63,9 +63,9 @@ impl Shell {
                             .py(px(2.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd33))
+                            .border_color(ink_a(0xb4ffcd33))
                             .text_size(px(13.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.community.channels.create_channel_kind = None;
                                 s.community.channels.naming_temporary = false;

@@ -76,13 +76,33 @@ impl Social {
                         d.flex_shrink_0().w_full().h((room.width * shape).min(room.height * 0.45))
                     }
                 })
-                .child(s.post_picture(media, ObjectFit::Contain, look.px(48.), cx))
+                .child({
+                    let (view, video) = (post.id.clone(), media.kind == MediaKind::Video);
+                    div()
+                        .id("social-opened-picture")
+                        .debug_selector(|| "social-opened-picture".into())
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(s.post_picture(media, ObjectFit::Contain, look.px(48.), cx))
+                        .when(!video, |d| {
+                            d.cursor_pointer().on_click(
+                                cx.listener(move |s, _, window, cx| s.view(&view, window, cx)),
+                            )
+                        })
+                })
                 .children(self.player(s, post, "social-opened", look, cx))
                 .children(self.turns(s, post, "social-opened", 46., look, cx))
+                .children(self.view_button(s, post, "social-opened", look, cx))
                 .child(
                     div().absolute().top(look.px(14.)).left(look.px(14.)).child(
                         look.over_picture("social-close-post", "close", look.text(s, "back"), 40.)
-                            .on_click(cx.listener(|s, _, window, cx| s.close_post(window, cx))),
+                            .on_click(cx.listener(|s, _, window, cx| {
+                                // What is under it shows the picture in the whole screen.
+                                cx.stop_propagation();
+                                s.close_post(window, cx);
+                            })),
                     ),
                 )
                 .child(self.menu_over(s, post, "social-opened", look, cx))
@@ -110,7 +130,7 @@ impl Social {
             .id("social-opened")
             .debug_selector(|| "social-opened".into())
             .occlude()
-            .map(|d| Self::moves_thumb(d, |s| &mut s.talk_scroll, cx))
+            .map(|d| drags_thumb(d, |s| &mut s.talk_scroll, cx))
             .size_full()
             .flex()
             .flex_col()

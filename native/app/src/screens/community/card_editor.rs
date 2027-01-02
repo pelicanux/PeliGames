@@ -121,7 +121,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(look.px(10.))
-            .when(palette(cx).light, |d| d.text_color(rgb(crt::CRT_TEXT)))
+            .when(palette(cx).light, |d| d.text_color(crt::ink(crt::CRT_TEXT)))
             // As the others see it, and not with the letters of the chat.
             .font_family(typography::BODY)
             .text_size(look.px(14.5))

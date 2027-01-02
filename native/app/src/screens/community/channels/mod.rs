@@ -11,7 +11,11 @@ use super::call::VoicePhase;
 use super::crt::*;
 use crate::{
     state::Shell,
-    widgets::{hint, icons::icon_colored},
+    widgets::{
+        hint,
+        icons::icon_colored,
+        scrollbar::{drags_thumb, vertical_scrollbar},
+    },
 };
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::{ChannelKind, PREMIUM_ROOM, ROOM};
@@ -19,10 +23,10 @@ use voice::VoiceRow;
 
 impl Shell {
     pub(super) fn matrix_channels_sidebar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_list = |k| self.i18n.section("ui-matrix-channel-list", k);
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let t_list = |k| self.matrix_text("ui-matrix-channel-list", k);
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
 
         let community_joined = self
             .community
@@ -63,7 +67,7 @@ impl Shell {
                     .border_1()
                     .border_color(rgb(accent))
                     .bg(Hsla::from(rgb(accent)).opacity(0.2))
-                    .text_color(rgb(CRT_MINT))
+                    .text_color(ink(CRT_MINT))
                     .text_size(px(14.0 * scale))
                     .text_center()
                     .when(self.community.channels.busy, |d| d.opacity(0.6))
@@ -92,21 +96,21 @@ impl Shell {
                     .p(px(8.0))
                     .rounded(px(6.0))
                     .border_1()
-                    .border_color(rgb(CRT_DANGER_BORDER))
-                    .bg(rgb(CRT_DANGER_BG))
+                    .border_color(ink(CRT_DANGER_BORDER))
+                    .bg(ink(CRT_DANGER_BG))
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
                     .child(
                         div()
                             .text_size(px(14.0 * scale))
-                            .text_color(rgb(CRT_DANGER_TEXT))
-                            .child(format!("> {} {room_label}?", t_list("delete_channel"))),
+                            .text_color(ink(CRT_DANGER_TEXT))
+                            .child(words(format!("> {} {room_label}?", t_list("delete_channel")))),
                     )
                     .child(
                         div()
                             .text_size(px(12.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .child(t_list("everyone_leaves_the_channel_and_it_disappears_from_the_community_its_history_is_no_longe")),
                     )
                     .child(
@@ -121,8 +125,8 @@ impl Shell {
                                     .px(px(8.0))
                                     .py(px(3.0))
                                     .rounded(px(4.0))
-                                    .bg(rgb(CRT_RED_LEAVE))
-                                    .text_color(rgb(0xffffff))
+                                    .bg(ink(CRT_RED_LEAVE))
+                                    .text_color(ink(0xffffff))
                                     .text_size(px(13.0 * scale))
                                     .on_click(cx.listener(move |s, _, _, cx| {
                                         s.delete_matrix_channel(target_room.clone(), cx);
@@ -137,8 +141,8 @@ impl Shell {
                                     .py(px(3.0))
                                     .rounded(px(4.0))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd33))
-                                    .text_color(rgb(CRT_MUTED))
+                                    .border_color(ink_a(0xb4ffcd33))
+                                    .text_color(ink(CRT_MUTED))
                                     .text_size(px(13.0 * scale))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.community.channels.delete_channel_confirm = None;
@@ -170,7 +174,7 @@ impl Shell {
                 .child(
                     div()
                         .text_size(px(15.5 * scale))
-                        .text_color(rgb(CRT_DIM))
+                        .text_color(ink(CRT_DIM))
                         .child(title),
                 )
                 .child(
@@ -188,18 +192,19 @@ impl Shell {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .hover(|h| h.bg(rgba(0xb4ffcd14)))
+                                    .hover(|h| h.bg(ink_a(0xb4ffcd14)))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.refresh_matrix_rooms(cx);
+                                        s.read_temporary_rooms(true, cx);
                                     }))
                                     .child(if self.community.channels.refreshing_rooms {
                                         div()
                                             .text_size(px(15.5 * scale))
-                                            .text_color(rgb(CRT_MUTED))
+                                            .text_color(ink(CRT_MUTED))
                                             .child("…")
                                             .into_any_element()
                                     } else {
-                                        icon_colored("repair", rgb(CRT_DIM))
+                                        icon_colored("repair", ink(CRT_DIM))
                                             .size(px(16.0 * scale))
                                             .into_any_element()
                                     }),
@@ -215,7 +220,7 @@ impl Shell {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .hover(|h| h.bg(rgba(0xb4ffcd14)))
+                                    .hover(|h| h.bg(ink_a(0xb4ffcd14)))
                                     .on_click(cx.listener(move |s, _, _, cx| {
                                         if s.community.channels.create_channel_kind == Some(kind) {
                                             s.community.channels.create_channel_kind = None;
@@ -230,7 +235,7 @@ impl Shell {
                                         cx.notify();
                                     }))
                                     .child(
-                                        icon_colored("matrix-plus", rgb(CRT_DIM))
+                                        icon_colored("matrix-plus", ink(CRT_DIM))
                                             .size(px(21.0 * scale)),
                                     ),
                             )
@@ -274,16 +279,16 @@ impl Shell {
                     .rounded(px(8.0))
                     .border_1()
                     .border_color(if active {
-                        rgb(0x38644f)
+                        ink(0x38644f)
                     } else {
                         rgba(0x00000000)
                     })
                     .bg(if active {
-                        rgb(0x14251e)
+                        ink(0x14251e)
                     } else {
                         rgba(0x00000000)
                     })
-                    .hover(|h| h.bg(rgb(0x14251e)).border_color(rgb(0x38644f)))
+                    .hover(|h| h.bg(ink(0x14251e)).border_color(ink(0x38644f)))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -308,9 +313,9 @@ impl Shell {
                         div().flex().items_center().gap(px(5.0)).min_w_0().child(
                             div()
                                 .text_size(px(17.5 * scale))
-                                .text_color(if active { rgb(CRT_MINT) } else { rgb(0x82978c) })
+                                .text_color(if active { ink(CRT_MINT) } else { ink(0x82978c) })
                                 .truncate()
-                                .child(format!("# {}{}", label, if locked { " 🔒" } else { "" })),
+                                .child(words(format!("# {}{}", label, if locked { " 🔒" } else { "" }))),
                         ),
                     )
                     .when(unread > 0, |d| {
@@ -324,8 +329,8 @@ impl Shell {
                                 .px(px(5.0))
                                 .py(px(1.0))
                                 .rounded(px(2.0))
-                                .bg(rgb(CRT_GREEN))
-                                .text_color(rgb(CRT_STATUS_BG))
+                                .bg(ink(CRT_GREEN))
+                                .text_color(ink(CRT_STATUS_BG))
                                 .text_size(px(12.5 * scale))
                                 .font_weight(FontWeight::BOLD)
                                 .child(unread_text),
@@ -352,23 +357,38 @@ impl Shell {
         }
         scroll_content = scroll_content.children(self.temporary_rooms_section(cx));
 
+        let bar = vertical_scrollbar(
+            "matrix-rooms-scrollbar",
+            &self.community.channels.sidebar_scroll,
+            2.,
+            |s: &mut Self, hover, _| s.community.channels.sidebar_scroll.hover = hover,
+            |s, y, _| s.community.channels.sidebar_scroll.start_thumb_drag(y),
+            self.preferences.reduce_motion,
+            cx,
+        );
         div()
             .w(px(230.0))
             .flex_shrink_0()
             .h_full()
             .border_r_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .flex()
             .flex_col()
             .child(
-                div()
-                    .id("matrix-rooms-scroll")
+                drags_thumb(div(), |s: &mut Self| &mut s.community.channels.sidebar_scroll, cx)
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.community.channels.sidebar_scroll)
-                    .child(scroll_content),
+                    .child(
+                        div()
+                            .id("matrix-rooms-scroll")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.community.channels.sidebar_scroll.scroll)
+                            .child(scroll_content),
+                    )
+                    .children(bar),
             )
             .child(self.matrix_voice_dock(cx))
             .into_any_element()
@@ -382,8 +402,8 @@ impl Shell {
         let Some(menu) = self.community.channels.channel_menu.clone() else {
             return;
         };
-        let scale = self.preferences.scale;
-        let t_list = |k| self.i18n.section("ui-matrix-channel-list", k);
+        let scale = self.preferences.scale * letters();
+        let t_list = |k| self.matrix_text("ui-matrix-channel-list", k);
         let rid = menu.room_id.clone();
         let room_info = self
             .community
@@ -404,12 +424,12 @@ impl Shell {
                 .px(px(10.0))
                 .py(px(5.0))
                 .rounded(px(4.0))
-                .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                 .text_size(px(15.5 * scale))
                 .text_color(if danger {
-                    rgb(CRT_DANGER_TEXT)
+                    ink(CRT_DANGER_TEXT)
                 } else {
-                    rgb(CRT_MINT)
+                    ink(CRT_MINT)
                 })
                 .child(label)
         };
@@ -429,8 +449,8 @@ impl Shell {
             .p(px(6.0))
             .rounded(px(4.0))
             .border_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .flex()

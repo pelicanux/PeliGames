@@ -10,7 +10,7 @@ mod status;
 use crate::paths::layout;
 pub use download::{Progress, download};
 pub use host_version::ADDON_HOST_VERSION;
-pub use install::install;
+pub use install::{CANCELLED, Cancel, install};
 pub use status::{Status, has_native_ui};
 use peligames_addon_kit::{
     catalog::{Catalog, Entry},
@@ -66,7 +66,8 @@ impl Overview {
     }
 }
 pub enum Operation {
-    Install(String),
+    /// Setting `Cancel` stops it while it downloads, and nothing changes.
+    Install(String, Cancel),
     Enable(String, bool),
     Select(String, String),
     Remove(String),
@@ -164,7 +165,7 @@ impl Manager {
             .await
             .map_err(|e| e.to_string())?;
         match operation {
-            Operation::Install(id) => {
+            Operation::Install(id, cancel) => {
                 install(
                     store.clone(),
                     self.read()?.catalog,
@@ -172,6 +173,7 @@ impl Manager {
                     self.host.clone(),
                     self.platform.clone(),
                     progress,
+                    cancel,
                 )
                 .await?;
             }

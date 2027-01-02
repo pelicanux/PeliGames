@@ -3,7 +3,7 @@ use super::super::call::VoicePhase;
 use super::super::crt::*;
 use super::super::media::avatar_tile;
 use super::state::UserMenuState;
-use crate::state::Shell;
+use crate::{state::Shell, widgets::horizontal_scrollbar::horizontal_scrollbar};
 use gpui::{prelude::*, *};
 use peligames_desktop::{
     connections::Service,
@@ -15,10 +15,10 @@ impl Shell {
         &mut self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
-        let t_panel = |k| self.i18n.section("ui-matrix-user-panel", k);
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
-        let t_act = |k| self.i18n.section("ui-matrix-game-activity", k);
+        let scale = self.preferences.scale * letters();
+        let t_panel = |k| self.matrix_text("ui-matrix-user-panel", k);
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
+        let t_act = |k| self.matrix_text("ui-matrix-game-activity", k);
 
         // Left column: own profile or disconnected indicator
         let left_col = if let Some(me) = self.community.session.user_id.clone() {
@@ -72,7 +72,7 @@ impl Shell {
                 .rounded(px(6.0))
                 .border_1()
                 .border_color(if speaking {
-                    rgb(CRT_GREEN)
+                    ink(CRT_GREEN)
                 } else {
                     rgba(0x00000000)
                 })
@@ -85,11 +85,11 @@ impl Shell {
                             32.0,
                             0.0,
                             if speaking {
-                                Hsla::from(rgb(CRT_GREEN))
+                                Hsla::from(ink(CRT_GREEN))
                             } else {
-                                Hsla::from(rgb(CRT_STATUS_BORDER))
+                                Hsla::from(ink(CRT_STATUS_BORDER))
                             },
-                            Hsla::from(rgb(CRT_MINT)),
+                            Hsla::from(ink(CRT_MINT)),
                             14.0 * scale,
                         ))
                         .when(connected, |d| {
@@ -101,7 +101,7 @@ impl Shell {
                                     .size(px(9.0))
                                     .rounded_full()
                                     .border_2()
-                                    .border_color(rgb(CRT_STATUS_BG))
+                                    .border_color(ink(CRT_STATUS_BG))
                                     .bg(rgb(presence_color(presence))),
                             )
                         }),
@@ -114,7 +114,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(19.0 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .truncate()
                                 .child(name),
                         )
@@ -137,8 +137,8 @@ impl Shell {
                                                 .flex()
                                                 .items_center()
                                                 .text_size(px(15.5 * scale))
-                                                .text_color(rgb(CRT_MUTED))
-                                                .hover(|h| h.text_color(rgb(CRT_MINT)))
+                                                .text_color(ink(CRT_MUTED))
+                                                .hover(|h| h.text_color(ink(CRT_MINT)))
                                                 .on_click(cx.listener(|s, _, _, cx| {
                                                     s.community.session.presence_menu_open =
                                                         !s.community.session.presence_menu_open;
@@ -171,7 +171,7 @@ impl Shell {
                                     d.child(
                                         div()
                                             .text_size(px(14.0 * scale))
-                                            .text_color(rgb(CRT_GREEN))
+                                            .text_color(ink(CRT_GREEN))
                                             .truncate()
                                             .child(format!("{} · {g}", t_act("playing"))),
                                     )
@@ -186,14 +186,14 @@ impl Shell {
                 .items_center()
                 .gap(px(8.0))
                 .child(div().size(px(8.0)).rounded_full().bg(if pending {
-                    rgb(CRT_PRESENCE_IDLE)
+                    ink(CRT_PRESENCE_IDLE)
                 } else {
-                    rgb(CRT_RED_LIVE)
+                    ink(CRT_RED_LIVE)
                 }))
                 .child(
                     div()
                         .text_size(px(17.5 * scale))
-                        .text_color(rgb(CRT_MUTED))
+                        .text_color(ink(CRT_MUTED))
                         .child(t_chat("disconnected_session")),
                 )
                 .into_any_element()
@@ -276,6 +276,8 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(18.0))
+                    // The bar has its own line under the people.
+                    .pb(px(5.0))
                     .overflow_x_scroll()
                     .track_scroll(&self.community.session.lcd_scroll);
 
@@ -299,7 +301,7 @@ impl Shell {
                             .gap(px(9.0))
                             .px(px(6.0))
                             .py(px(3.0))
-                            .hover(|h| h.bg(rgba(0x17271a1a)))
+                            .hover(|h| h.bg(ink_a(0x17271a1a)))
                             .on_click(cx.listener(move |s, ev: &ClickEvent, _, cx| {
                                 let pos = ev.position();
                                 s.community.session.user_menu = Some(UserMenuState {
@@ -319,11 +321,11 @@ impl Shell {
                                     &name,
                                     42.0,
                                     0.0,
-                                    Hsla::from(rgb(LCD_BORDER)),
-                                    Hsla::from(rgb(LCD_TEXT)),
+                                    Hsla::from(ink(LCD_BORDER)),
+                                    Hsla::from(ink(LCD_TEXT)),
                                     15.0 * scale,
                                 )
-                                .bg(rgba(0x364c271f)),
+                                .bg(ink_a(0x364c271f)),
                             )
                             .child(
                                 div()
@@ -339,13 +341,13 @@ impl Shell {
                                                 div()
                                                     .text_size(px(19.0 * scale))
                                                     .font_weight(FontWeight::BOLD)
-                                                    .text_color(rgb(LCD_TEXT))
+                                                    .text_color(ink(LCD_TEXT))
                                                     .child(name),
                                             )
                                             .when(is_supporter, |d| {
                                                 d.child(
                                                     crate::widgets::supporter_badge::supporter_icon(
-                                                        0x1b3821,
+                                                        if is_terminal() { 0x1b3821 } else { tone(LCD_TEXT) },
                                                         scale * 1.1,
                                                     ),
                                                 )
@@ -355,7 +357,7 @@ impl Shell {
                                         d.child(
                                             div()
                                                 .text_size(px(15.0 * scale))
-                                                .text_color(rgb(LCD_SUBTEXT))
+                                                .text_color(ink(LCD_SUBTEXT))
                                                 .child(format!("{} · {g}", t_act("playing"))),
                                         )
                                     }),
@@ -363,6 +365,13 @@ impl Shell {
                     );
                 }
 
+                let scrollbar = horizontal_scrollbar(
+                    "matrix-lcd-scrollbar",
+                    &self.community.session.lcd_scroll,
+                    self.community.session.lcd_drag.clone(),
+                    true,
+                    cx,
+                );
                 div()
                     .flex_grow()
                     .flex_1()
@@ -373,13 +382,16 @@ impl Shell {
                     .px(px(12.0))
                     .rounded(px(4.0))
                     .border_2()
-                    .border_color(rgb(0x283623))
+                    .border_color(ink(LCD_FRAME))
                     .bg(lcd_strip_bg())
                     .flex()
                     .items_center()
                     .overflow_hidden()
                     .child(list)
-                    .child(div().absolute().inset_0().child(lcd_recess_overlay()))
+                    .when(is_terminal(), |strip| {
+                        strip.child(div().absolute().inset_0().child(lcd_recess_overlay()))
+                    })
+                    .child(scrollbar)
                     .into_any_element()
             }
         };
@@ -393,9 +405,9 @@ impl Shell {
             .justify_end()
             .child(
                 div()
-                    .font_family(MONO_FONT)
+                    .font_family(code_lettering())
                     .text_size(px(14.5 * scale))
-                    .text_color(rgb(CRT_DIM))
+                    .text_color(ink(CRT_DIM))
                     .child(t_chat("community_chat")),
             );
 
@@ -404,9 +416,9 @@ impl Shell {
             .px(px(14.0))
             .pt(px(4.0))
             .pb(px(2.0))
-            .bg(rgb(CRT_STATUS_BG))
+            .bg(ink(CRT_STATUS_BG))
             .border_b_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
+            .border_color(ink(CRT_STATUS_BORDER))
             .flex()
             .items_end()
             .justify_between()
@@ -421,5 +433,45 @@ impl Shell {
             .child(lcd_strip)
             .child(right_col)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        navigation::Route,
+        screens::{
+            appimage::tests::{Computer, launcher},
+            community::made_up,
+        },
+    };
+    use gpui::{Modifiers, TestAppContext, point, px, size};
+    use peligames_desktop::matrix::ROOM;
+
+    #[gpui::test]
+    fn the_members_over_the_chat_are_reached_by_a_bar(cx: &mut TestAppContext) {
+        cx.update(crate::widgets::input::init);
+        let (_profile, shell, _, cx) = launcher("lcd-strip", Computer::default(), cx);
+        cx.simulate_resize(size(px(1100.), px(700.)));
+        shell.update(cx, |shell, cx| {
+            made_up::connect(shell);
+            made_up::gather(shell);
+            shell.community.power_on_played = true;
+            shell.community.select_room(ROOM);
+            shell.route = Route::Community;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let bar = cx.debug_bounds("matrix-lcd-scrollbar").unwrap();
+        let strip = cx.debug_bounds("matrix-lcd-strip").unwrap();
+        assert!(bar.top() > strip.center().y && bar.size.width > px(200.), "{bar:?} {strip:?}");
+        let scrolled = |cx: &mut gpui::VisualTestContext| {
+            shell.read_with(cx, |shell, _| -shell.community.session.lcd_scroll.offset().x)
+        };
+        assert_eq!(scrolled(cx), px(0.));
+        let end = point(bar.right() - px(3.), bar.top() + px(3.));
+        cx.simulate_click(end, Modifiers::default());
+        cx.run_until_parked();
+        assert!(scrolled(cx) > px(50.), "a click at its end goes there");
     }
 }

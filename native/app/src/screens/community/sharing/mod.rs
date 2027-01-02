@@ -1,6 +1,8 @@
 //! Matrix screen sharing domain: state, stage video slot, share options popover,
 //! fullscreen CRT overlay, and floating draggable StreamDock layer.
+mod dock_drag;
 pub mod state;
+pub use dock_drag::DockDrag;
 pub use state::*;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
@@ -19,7 +21,7 @@ impl Shell {
         scale: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let t_stage = |k| self.i18n.section("ui-matrix-call-stage", k);
+        let t_stage = |k| self.matrix_text("ui-matrix-call-stage", k);
         let is_local = focused == "local";
 
         let video_bounds_cell = self.community.sharing.video_viewport_bounds.clone();
@@ -31,7 +33,7 @@ impl Shell {
             .min_h(px(200.0))
             .rounded(px(8.0))
             .border_1()
-            .border_color(rgba(0xb4ffcd44))
+            .border_color(ink_a(0xb4ffcd44))
             .bg(rgb(0x040709))
             .overflow_hidden()
             .flex()
@@ -67,7 +69,7 @@ impl Shell {
                         .into_any_element()
                 } else {
                     div()
-                        .font_family(MONO_FONT)
+                        .font_family(code_lettering())
                         .text_size(px(14.0 * scale))
                         .text_color(rgb(CRT_MUTED))
                         .child(t_stage("loading_stream"))
@@ -79,9 +81,9 @@ impl Shell {
             .px(px(10.0))
             .py(px(6.0))
             .rounded(px(6.0))
-            .bg(rgb(CRT_STATUS_BG))
+            .bg(ink(CRT_STATUS_BG))
             .border_1()
-            .border_color(rgba(0xb4ffcd33))
+            .border_color(ink_a(0xb4ffcd33))
             .flex()
             .items_center()
             .justify_between()
@@ -96,8 +98,8 @@ impl Shell {
                             .px(px(6.0))
                             .py(px(1.0))
                             .rounded(px(4.0))
-                            .bg(rgb(CRT_RED_LIVE))
-                            .text_color(rgb(0xffffff))
+                            .bg(ink(CRT_RED_LIVE))
+                            .text_color(ink(0xffffff))
                             .text_size(px(13.0 * scale))
                             .font_weight(FontWeight::BOLD)
                             .child(t_stage("live")),
@@ -105,7 +107,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(16.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(focused_name.to_string()),
                     ),
             )
@@ -119,8 +121,8 @@ impl Shell {
                             .id("matrix-stage-fullscreen-btn")
                             .cursor_pointer()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_MINT))
-                            .hover(|h| h.text_color(rgb(0xffffff)))
+                            .text_color(ink(CRT_MINT))
+                            .hover(|h| h.text_color(ink(0xffffff)))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.community.sharing.call_fullscreen = true;
                                 s.community.sharing.call_controls_last_wake =
@@ -134,8 +136,8 @@ impl Shell {
                             .id("matrix-stage-minimize-btn")
                             .cursor_pointer()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_MUTED))
-                            .hover(|h| h.text_color(rgb(CRT_MINT)))
+                            .text_color(ink(CRT_MUTED))
+                            .hover(|h| h.text_color(ink(CRT_MINT)))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.community.call.call_chat = true;
                                 cx.notify();
@@ -147,7 +149,7 @@ impl Shell {
                             .id("matrix-stage-stop-watch-btn")
                             .cursor_pointer()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_DANGER_TEXT))
+                            .text_color(ink(CRT_DANGER_TEXT))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.watch_matrix_screen(None, cx);
                             }))
@@ -165,8 +167,8 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(video_box)
             .child(bar)
+            .child(video_box)
             .into_any_element()
     }
 
@@ -175,8 +177,8 @@ impl Shell {
         anchor_key: &'static str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
-        let t_share = |k| self.i18n.section("ui-matrix-share-button", k);
+        let scale = self.preferences.scale * letters();
+        let t_share = |k| self.matrix_text("ui-matrix-share-button", k);
         let audio = self.community.sharing.share_audio.clone();
         let q = self.community.sharing.share_quality;
 
@@ -189,16 +191,16 @@ impl Shell {
                 .py(px(3.5))
                 .border_1()
                 .border_color(if chosen {
-                    rgb(0x62d694)
+                    ink(0x62d694)
                 } else {
                     rgba(0x00000000)
                 })
                 .bg(if chosen {
-                    rgb(0x102a1f)
+                    ink(0x102a1f)
                 } else {
                     rgba(0x00000000)
                 })
-                .hover(|h| h.bg(rgb(0x123024)))
+                .hover(|h| h.bg(ink(0x123024)))
                 .flex()
                 .items_start()
                 .gap(px(9.0))
@@ -209,12 +211,12 @@ impl Shell {
                         .rounded_full()
                         .border_1()
                         .border_color(if chosen {
-                            rgb(0x62d694)
+                            ink(0x62d694)
                         } else {
-                            rgba(0xb4ffcd44)
+                            ink_a(0xb4ffcd44)
                         })
                         .bg(if chosen {
-                            rgb(0x62d694)
+                            ink(0x62d694)
                         } else {
                             rgba(0x00000000)
                         })
@@ -230,7 +232,7 @@ impl Shell {
                                     .top(px(3.5))
                                     .size(px(5.0))
                                     .rounded_full()
-                                    .bg(rgb(0x0b1410)),
+                                    .bg(ink(0x0b1410)),
                             )
                         }),
                 )
@@ -242,7 +244,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(17.0 * scale))
-                                .text_color(rgb(0xd6e8de))
+                                .text_color(ink(0xd6e8de))
                                 .truncate()
                                 .child(title),
                         )
@@ -250,7 +252,7 @@ impl Shell {
                             d.child(
                                 div()
                                     .text_size(px(14.5 * scale))
-                                    .text_color(rgb(0xa4b9ae))
+                                    .text_color(ink(0xa4b9ae))
                                     .child(sub),
                             )
                         }),
@@ -265,17 +267,17 @@ impl Shell {
                 .py(px(4.0))
                 .px(px(6.0))
                 .border_1()
-                .border_color(if active { rgb(0x62d694) } else { rgb(0x2d4a3c) })
+                .border_color(if active { ink(0x62d694) } else { ink(0x2d4a3c) })
                 .bg(if active {
-                    rgb(0x62d694)
+                    ink(0x62d694)
                 } else {
                     rgba(0x00000000)
                 })
                 .hover(|h| {
                     if active {
-                        h.bg(rgb(0x86e8ae))
+                        h.bg(ink(0x86e8ae))
                     } else {
-                        h.bg(rgb(0x123024))
+                        h.bg(ink(0x123024))
                     }
                 })
                 .text_center()
@@ -285,7 +287,7 @@ impl Shell {
                 } else {
                     FontWeight::NORMAL
                 })
-                .text_color(if active { rgb(0x071009) } else { rgb(0xd6e8de) })
+                .text_color(if active { ink(0x071009) } else { ink(0xd6e8de) })
                 .child(label)
         };
 
@@ -297,7 +299,7 @@ impl Shell {
             .pl(px(10.0))
             .pr(px(4.0))
             .border_l_1()
-            .border_color(rgb(0x2d4a3c))
+            .border_color(ink(0x2d4a3c))
             .flex()
             .flex_col()
             .gap(px(2.0));
@@ -306,7 +308,7 @@ impl Shell {
                 div()
                     .py(px(3.0))
                     .text_size(px(14.5 * scale))
-                    .text_color(rgb(0xa4b9ae))
+                    .text_color(ink(0xa4b9ae))
                     .child(t_share(
                         "no_application_playing_sound_now_open_the_game_and_press_refresh",
                     )),
@@ -355,9 +357,9 @@ impl Shell {
             .occlude()
             .w(px(360.0))
             .p(px(10.0))
-            .bg(rgb(0x0b1410))
+            .bg(ink(0x0b1410))
             .border_1()
-            .border_color(rgb(0x38644f))
+            .border_color(ink(0x38644f))
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(move |s, e: &MouseDownEvent, _, cx| {
@@ -372,7 +374,7 @@ impl Shell {
             .child(
                 div()
                     .text_size(px(18.5 * scale))
-                    .text_color(rgb(0xd6e562))
+                    .text_color(ink(0xd6e562))
                     .child(t_share("stream_sound")),
             )
             .child(
@@ -414,7 +416,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(16.0 * scale))
-                            .text_color(rgb(0x62d694))
+                            .text_color(ink(0x62d694))
                             .child(t_share("one_application_only")),
                     )
                     .child(
@@ -424,10 +426,10 @@ impl Shell {
                             .px(px(7.0))
                             .py(px(2.0))
                             .border_1()
-                            .border_color(rgb(0x38644f))
-                            .hover(|h| h.bg(rgb(0x123024)))
+                            .border_color(ink(0x38644f))
+                            .hover(|h| h.bg(ink(0x123024)))
                             .text_size(px(14.5 * scale))
-                            .text_color(rgb(0xd6e8de))
+                            .text_color(ink(0xd6e8de))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.refresh_matrix_audio_apps(cx);
                             }))
@@ -443,7 +445,7 @@ impl Shell {
                 div()
                     .mt(px(3.0))
                     .text_size(px(18.5 * scale))
-                    .text_color(rgb(0xd6e562))
+                    .text_color(ink(0xd6e562))
                     .child(t_share("quality")),
             )
             .child(
@@ -513,7 +515,7 @@ impl Shell {
             .child(
                 div()
                     .text_size(px(14.5 * scale))
-                    .text_color(rgb(0xa4b9ae))
+                    .text_color(ink(0xa4b9ae))
                     .child(quality_hint),
             )
             .child(
@@ -524,13 +526,13 @@ impl Shell {
                     .w_full()
                     .py(px(3.0))
                     .border_1()
-                    .border_color(rgb(0x62d694))
-                    .bg(rgb(0x62d694))
-                    .hover(|h| h.bg(rgb(0x86e8ae)))
+                    .border_color(ink(0x62d694))
+                    .bg(ink(0x62d694))
+                    .hover(|h| h.bg(ink(0x86e8ae)))
                     .text_center()
                     .text_size(px(17.5 * scale))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0x071009))
+                    .text_color(ink(0x071009))
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.start_or_stop_matrix_screen_share(cx);
                     }))
@@ -540,7 +542,7 @@ impl Shell {
                 div()
                     .text_center()
                     .text_size(px(14.0 * scale))
-                    .text_color(rgb(0xa4b9ae))
+                    .text_color(ink(0xa4b9ae))
                     .child(t_share(
                         "the_system_then_asks_which_screen_or_window_to_show",
                     )),
@@ -550,8 +552,8 @@ impl Shell {
 
     /// Fullscreen CRT overlay rendered over the Matrix terminal frame while `call_fullscreen` is true.
     pub(super) fn matrix_call_fullscreen_overlay(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let scale = self.preferences.scale;
-        let t_stage = |k| self.i18n.section("ui-matrix-call-stage", k);
+        let scale = self.preferences.scale * letters();
+        let t_stage = |k| self.matrix_text("ui-matrix-call-stage", k);
         let focused = self.community.sharing.watching.clone().unwrap_or_default();
         let fit = self.preferences.matrix.screen_fit.clone();
         let controls_visible = self.community.sharing.call_controls_hover
@@ -567,11 +569,11 @@ impl Shell {
             .id("matrix-call-fullscreen-overlay")
             .track_focus(&self.community.overlay_focus)
             .debug_selector(|| "matrix-call-fullscreen-overlay".into())
-            .font_family(CRT_FONT)
+            .font_family(lettering())
             .occlude()
             .absolute()
             .inset_0()
-            .bg(rgb(0x030507))
+            .bg(ink(0x030507))
             .flex()
             .flex_col()
             .on_mouse_move(cx.listener(|s, _, _, cx| {
@@ -604,9 +606,9 @@ impl Shell {
                                 .into_any_element()
                         } else {
                             div()
-                                .font_family(MONO_FONT)
+                                .font_family(code_lettering())
                                 .text_size(px(15.0 * scale))
-                                .text_color(rgb(CRT_MUTED))
+                                .text_color(ink(CRT_MUTED))
                                 .child(t_stage("loading_stream"))
                                 .into_any_element()
                         },
@@ -623,9 +625,9 @@ impl Shell {
                         .px(px(14.0))
                         .py(px(8.0))
                         .rounded(px(8.0))
-                        .bg(rgba(0x080d11eb))
+                        .bg(ink_a(0x080d11eb))
                         .border_1()
-                        .border_color(rgba(0xb4ffcd55))
+                        .border_color(ink_a(0xb4ffcd55))
                         .flex()
                         .items_center()
                         .justify_between()
@@ -645,8 +647,8 @@ impl Shell {
                                         .px(px(6.0))
                                         .py(px(2.0))
                                         .rounded(px(4.0))
-                                        .bg(rgb(CRT_RED_LIVE))
-                                        .text_color(rgb(0xffffff))
+                                        .bg(ink(CRT_RED_LIVE))
+                                        .text_color(ink(0xffffff))
                                         .text_size(px(13.5 * scale))
                                         .font_weight(FontWeight::BOLD)
                                         .child(t_stage("live")),
@@ -654,7 +656,7 @@ impl Shell {
                                 .child(
                                     div()
                                         .text_size(px(17.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .child(if focused == "local" {
                                             t_stage("your_screen")
                                         } else {
@@ -674,12 +676,12 @@ impl Shell {
                                         .px(px(10.0))
                                         .py(px(4.0))
                                         .rounded(px(5.0))
-                                        .bg(rgb(0x0e1d17))
+                                        .bg(ink(0x0e1d17))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd55))
-                                        .hover(|h| h.bg(rgb(0x162d24)).border_color(rgb(CRT_MINT)))
+                                        .border_color(ink_a(0xb4ffcd55))
+                                        .hover(|h| h.bg(ink(0x162d24)).border_color(ink(CRT_MINT)))
                                         .text_size(px(16.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             let mut next = s.preferences.clone();
                                             next.matrix.screen_fit =
@@ -705,9 +707,9 @@ impl Shell {
                                         .px(px(8.0))
                                         .py(px(4.0))
                                         .rounded(px(5.0))
-                                        .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                                        .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                                         .text_size(px(16.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             s.community.sharing.call_fullscreen = false;
                                             cx.notify();
@@ -721,9 +723,9 @@ impl Shell {
                                         .px(px(8.0))
                                         .py(px(4.0))
                                         .rounded(px(5.0))
-                                        .hover(|h| h.bg(rgba(0xe05d6722)))
+                                        .hover(|h| h.bg(ink_a(0xe05d6722)))
                                         .text_size(px(16.0 * scale))
-                                        .text_color(rgb(CRT_DANGER_TEXT))
+                                        .text_color(ink(CRT_DANGER_TEXT))
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             s.watch_matrix_screen(None, cx);
                                         }))
@@ -745,8 +747,8 @@ impl Shell {
         }
         self.poll_matrix_stage_frame(true, cx);
 
-        let scale = self.preferences.scale;
-        let t_dock = |k| self.i18n.section("ui-matrix-stream-dock", k);
+        let scale = self.preferences.scale * letters();
+        let t_dock = |k| self.matrix_text("ui-matrix-stream-dock", k);
         let watched = self.community.sharing.watching.clone()?;
         let sharer_label = if watched == "local" {
             t_dock("your_screen")
@@ -755,10 +757,8 @@ impl Shell {
             t_dock("s_stream").replace("{{name}}", &who)
         };
         let voice_room = self.community.call.voice_room.clone();
-        let dock_right = self.preferences.matrix.dock_right.max(12.0);
-        let dock_bottom = self.preferences.matrix.dock_bottom.max(12.0);
-        let start_right = dock_right;
-        let start_bottom = dock_bottom;
+        let dock_right = self.preferences.matrix.dock_right.max(dock_drag::MARGIN);
+        let dock_bottom = self.preferences.matrix.dock_bottom.max(dock_drag::MARGIN);
         let bounds_cell = self.community.sharing.dock_bounds.clone();
         let stage_img = self.community.sharing.stage_image.clone();
 
@@ -766,17 +766,22 @@ impl Shell {
             .id("matrix-stream-dock")
             .debug_selector(|| "matrix-stream-dock".into())
             .occlude()
+            .cursor_grab()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, e: &MouseDownEvent, _, cx| s.hold_stream_dock(e.position, cx)),
+            )
             .absolute()
             .right(px(dock_right))
             .bottom(px(dock_bottom))
             .w(px(320.0))
             .rounded(px(10.0))
             .overflow_hidden()
-            .bg(rgb(CRT_STAGE_BG))
+            .bg(ink(CRT_STAGE_BG))
             .border_1()
-            .border_color(rgba(0x62d69466))
+            .border_color(ink_a(0x62d69466))
             .shadow_lg()
-            .font_family(CRT_FONT)
+            .font_family(lettering())
             .flex()
             .flex_col()
             .child(
@@ -788,31 +793,21 @@ impl Shell {
                     |_, _, _, _| {},
                 )),
             )
+            .children(self.stream_dock_drag_listener(cx))
             .child(
                 // Draggable header bar
                 div()
                     .id("matrix-dock-drag-header")
-                    .cursor_grab()
+                    .debug_selector(|| "matrix-dock-drag-header".into())
                     .h(px(30.0))
                     .px(px(8.0))
-                    .bg(rgb(0x0b1217))
+                    .bg(ink(0x0b1217))
                     .border_b_1()
-                    .border_color(rgba(0x24473b88))
+                    .border_color(ink_a(0x24473b88))
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(6.0))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |s, e: &MouseDownEvent, _, _| {
-                            s.community.sharing.dock_drag = Some(DockDrag {
-                                start_mouse_x: f32::from(e.position.x),
-                                start_mouse_y: f32::from(e.position.y),
-                                start_right,
-                                start_bottom,
-                            });
-                        }),
-                    )
                     .child(
                         div()
                             .flex_1()
@@ -825,14 +820,14 @@ impl Shell {
                                     .w(px(7.0))
                                     .h(px(7.0))
                                     .rounded_full()
-                                    .bg(rgb(CRT_RED_LIVE)),
+                                    .bg(ink(CRT_RED_LIVE)),
                             )
                             .child(
                                 div()
                                     .flex_1()
                                     .truncate()
                                     .text_size(px(13.0 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .child(sharer_label),
                             ),
                     )
@@ -844,12 +839,13 @@ impl Shell {
                             .child(
                                 div()
                                     .id("matrix-dock-stage")
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                     .cursor_pointer()
                                     .px(px(6.0))
                                     .py(px(2.0))
                                     .rounded(px(4.0))
-                                    .bg(rgba(0xb4ffcd14))
-                                    .hover(|s| s.bg(rgba(0xb4ffcd24)))
+                                    .bg(ink_a(0xb4ffcd14))
+                                    .hover(|s| s.bg(ink_a(0xb4ffcd24)))
                                     .on_click(cx.listener({
                                         let vr = voice_room.clone();
                                         move |s, _, _, cx| {
@@ -861,19 +857,20 @@ impl Shell {
                                         }
                                     }))
                                     .child(
-                                        icon_colored("matrix-dock-pop", rgb(CRT_MINT))
+                                        icon_colored("matrix-dock-pop", ink(CRT_MINT))
                                             .size(px(12.0)),
                                     ),
                             )
                             .child(
                                 div()
                                     .id("matrix-dock-fullscreen")
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                     .cursor_pointer()
                                     .px(px(6.0))
                                     .py(px(2.0))
                                     .rounded(px(4.0))
-                                    .bg(rgba(0xb4ffcd14))
-                                    .hover(|s| s.bg(rgba(0xb4ffcd24)))
+                                    .bg(ink_a(0xb4ffcd14))
+                                    .hover(|s| s.bg(ink_a(0xb4ffcd24)))
                                     .on_click(cx.listener({
                                         let vr = voice_room.clone();
                                         move |s, _, _, cx| {
@@ -888,26 +885,27 @@ impl Shell {
                                     .child(
                                         div()
                                             .text_size(px(11.0 * scale))
-                                            .text_color(rgb(CRT_MINT))
+                                            .text_color(ink(CRT_MINT))
                                             .child("⛶"),
                                     ),
                             )
                             .child(
                                 div()
                                     .id("matrix-dock-close")
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                     .cursor_pointer()
                                     .px(px(6.0))
                                     .py(px(2.0))
                                     .rounded(px(4.0))
-                                    .bg(rgba(0xb3343a44))
-                                    .hover(|s| s.bg(rgba(0xb3343a77)))
+                                    .bg(ink_a(0xb3343a44))
+                                    .hover(|s| s.bg(ink_a(0xb3343a77)))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.watch_matrix_screen(None, cx);
                                     }))
                                     .child(
                                         div()
                                             .text_size(px(11.0 * scale))
-                                            .text_color(rgb(CRT_DANGER_TEXT))
+                                            .text_color(ink(CRT_DANGER_TEXT))
                                             .child("✕"),
                                     ),
                             ),
@@ -916,7 +914,7 @@ impl Shell {
             .child(
                 div()
                     .id("matrix-dock-video")
-                    .cursor_pointer()
+                    .debug_selector(|| "matrix-dock-video".into())
                     .w_full()
                     .h(px(180.0))
                     .bg(rgb(0x040709))
@@ -925,6 +923,9 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .on_click(cx.listener(move |s, _, _, cx| {
+                        if s.community.sharing.dock_moved {
+                            return;
+                        }
                         if let Some(r) = voice_room.as_deref() {
                             s.community.select_room(r);
                         }
@@ -945,7 +946,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_size(px(12.5 * scale))
-                                    .text_color(rgb(CRT_SUBTLE))
+                                    .text_color(ink(CRT_SUBTLE))
                                     .child(t_dock("live")),
                             )
                             .into_any_element(),
@@ -958,11 +959,11 @@ impl Shell {
                             .px(px(6.0))
                             .py(px(2.0))
                             .rounded(px(4.0))
-                            .bg(rgba(0xd83c3ecc))
-                            .font_family(MONO_FONT)
+                            .bg(ink_a(0xd83c3ecc))
+                            .font_family(code_lettering())
                             .text_size(px(9.5 * scale))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(0xffffff))
+                            .text_color(ink(0xffffff))
                             .child(t_dock("live")),
                     ),
             )

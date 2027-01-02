@@ -3,7 +3,11 @@
 use super::super::channels::CommunityRoom;
 use super::super::crt::*;
 use super::state::message_mentions_me;
-use crate::state::Shell;
+use crate::{
+    screens::community::gallery::Post,
+    state::Shell,
+    widgets::scrollbar::{ScrollbarState, drags_thumb, vertical_scrollbar},
+};
 use gpui::{prelude::*, *};
 use peligames_desktop::matrix::{ChatMessage, PREMIUM_ROOM};
 use std::rc::Rc;
@@ -43,7 +47,7 @@ impl Line {
 pub struct Timeline {
     room: String,
     lines: Rc<[Line]>,
-    list: ListState,
+    scroll: ScrollbarState,
 }
 
 impl Timeline {
@@ -51,15 +55,22 @@ impl Timeline {
         Self {
             room: String::new(),
             lines: Rc::new([]),
-            list: ListState::new(0, ListAlignment::Top, OVERDRAW),
+            // The bar needs to know how high everything is.
+            scroll: ScrollbarState::for_list(
+                ListState::new(0, ListAlignment::Top, OVERDRAW).measure_all(),
+            ),
         }
+    }
+
+    fn list(&self) -> &ListState {
+        self.scroll.list().expect("the conversation is a list")
     }
 
     /// Changes only the lines that are not the ones of before, for the others to stay in place.
     fn show(&mut self, room: &str, lines: Vec<Line>) {
         if self.room != room {
             self.room = room.to_owned();
-            self.list.reset(lines.len());
+            self.list().reset(lines.len());
         } else {
             let alike = |pairs: &mut dyn Iterator<Item = (&Line, &Line)>| {
                 pairs.take_while(|(old, new)| old.is(new)).count()
@@ -69,14 +80,22 @@ impl Timeline {
             let end = alike(&mut self.lines.iter().rev().zip(lines.iter().rev()));
             let end = end.min(old.min(new) - start);
             if start + end < old.max(new) {
-                self.list.splice(start..old - end, new - end - start);
+                self.list().splice(start..old - end, new - end - start);
             }
         }
         self.lines = lines.into();
     }
 
+    /// The mouse takes the bar at `from` and lets it go `distance` from there.
+    #[cfg(test)]
+    pub(super) fn drag(&mut self, from: f32, distance: f32) {
+        self.scroll.start_thumb_drag(from);
+        self.scroll.drag_to(from + distance);
+        self.scroll.end_thumb_drag();
+    }
+
     fn to_the_end(&self) {
-        self.list.scroll_to(ListOffset { item_ix: self.lines.len(), offset_in_item: px(0.) });
+        self.list().scroll_to(ListOffset { item_ix: self.lines.len(), offset_in_item: px(0.) });
     }
 }
 
@@ -87,8 +106,8 @@ impl Shell {
         encrypted: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let scale = self.preferences.scale * letters();
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
         let timeline = div()
             .id("matrix-terminal-messages")
             .debug_selector(|| "matrix-terminal-messages".into())
@@ -99,10 +118,10 @@ impl Shell {
                 .p(px(14.0))
                 .rounded(px(6.0))
                 .border_1()
-                .border_color(rgba(0xd6e56244))
-                .bg(rgba(0xd6e56212))
+                .border_color(ink_a(0xd6e56244))
+                .bg(ink_a(0xd6e56212))
                 .text_size(px(15.0 * scale))
-                .text_color(rgb(CRT_YELLOW))
+                .text_color(ink(CRT_YELLOW))
                 .child(t_chat("this_room_uses_encryption_open_element_to_chat_securely"));
             return timeline.p(PADDING).child(note).into_any_element();
         }
@@ -119,7 +138,7 @@ impl Shell {
                 .py(px(28.0))
                 .text_center()
                 .text_size(px(15.0 * scale))
-                .text_color(rgb(CRT_SUBTLE))
+                .text_color(ink(CRT_SUBTLE))
                 .child(empty_msg);
             return timeline.p(PADDING).child(note).into_any_element();
         }
@@ -129,11 +148,39 @@ impl Shell {
         if std::mem::take(&mut state.scroll_to_bottom) {
             state.timeline.to_the_end();
         }
+        let bar = vertical_scrollbar(
+            "matrix-messages-scrollbar",
+            &state.timeline.scroll,
+            3.,
+            |s: &mut Self, hover, _| s.community.chat.timeline.scroll.hover = hover,
+            |s, y, _| s.community.chat.timeline.scroll.start_thumb_drag(y),
+            self.preferences.reduce_motion,
+            cx,
+        );
         let list = list(
-            state.timeline.list.clone(),
+            self.community.chat.timeline.list().clone(),
             cx.processor(|shell, index, _, cx| shell.timeline_line(index, cx)),
         );
-        timeline.child(list.size_full()).into_any_element()
+        drags_thumb(timeline, |s: &mut Self| &mut s.community.chat.timeline.scroll, cx)
+            .relative()
+            .child(list.size_full())
+            .children(bar)
+            .into_any_element()
+    }
+
+    /// Shows the picture of a message of the open room in the whole screen.
+    pub(super) fn view_matrix_picture(
+        &mut self,
+        message: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let messages = self.timeline_room().map(|room| room.messages.as_slice());
+        let sent = messages.unwrap_or_default().iter().find(|sent| sent.id == message);
+        // The full screen mode does not have where it is shown.
+        if let Some(sent) = sent.filter(|_| !self.visiting(cx)).map(Post::of) {
+            self.social.update(cx, |social, cx| social.view_sent(sent, window, cx));
+        }
     }
 
     fn timeline_room(&self) -> Option<&CommunityRoom> {
@@ -228,18 +275,18 @@ impl Shell {
             .py(px(4.0))
             .rounded(px(5.0))
             .border_1()
-            .border_color(rgba(0xb4ffcd33))
-            .bg(rgba(0x0d151b99))
-            .text_size(px(13.5 * self.preferences.scale))
-            .text_color(rgb(CRT_MUTED))
-            .hover(|h| h.text_color(rgb(CRT_MINT)))
+            .border_color(ink_a(0xb4ffcd33))
+            .bg(ink_a(0x0d151b99))
+            .text_size(px(13.5 * self.preferences.scale * letters()))
+            .text_color(ink(CRT_MUTED))
+            .hover(|h| h.text_color(ink(CRT_MINT)))
             .when(!loading_older, |d| {
                 d.on_click(cx.listener(|s, _, _, cx| {
                     let room = s.community.channels.selected_room.clone();
                     s.load_older_matrix_messages(room, cx);
                 }))
             })
-            .child(self.i18n.section("ui-matrix-chat-panel", label));
+            .child(self.matrix_text("ui-matrix-chat-panel", label));
         div().flex().justify_center().child(button).into_any_element()
     }
 }
@@ -257,11 +304,11 @@ mod line_tests {
     fn top_after(before: Vec<Line>, top: usize, after: Vec<Line>) -> usize {
         let mut timeline = Timeline::new();
         timeline.show("room", before);
-        timeline.list.scroll_to(ListOffset { item_ix: top, offset_in_item: px(3.) });
+        timeline.list().scroll_to(ListOffset { item_ix: top, offset_in_item: px(3.) });
         let count = after.len();
         timeline.show("room", after);
-        assert_eq!((timeline.lines.len(), timeline.list.item_count()), (count, count));
-        timeline.list.logical_scroll_top().item_ix
+        assert_eq!((timeline.lines.len(), timeline.list().item_count()), (count, count));
+        timeline.list().logical_scroll_top().item_ix
     }
 
     #[test]
@@ -283,8 +330,8 @@ mod line_tests {
         timeline.show("one", said(&["a", "b", "c"]));
         timeline.to_the_end();
         timeline.show("two", said(&["a", "b"]));
-        assert_eq!(timeline.list.item_count(), 2);
-        assert_eq!(timeline.list.logical_scroll_top().item_ix, 0);
+        assert_eq!(timeline.list().item_count(), 2);
+        assert_eq!(timeline.list().logical_scroll_top().item_ix, 0);
     }
 }
 

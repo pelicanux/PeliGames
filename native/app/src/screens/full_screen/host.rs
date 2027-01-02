@@ -13,7 +13,7 @@ use crate::{
     widgets::{palette, typography},
 };
 use gpui::{prelude::*, *};
-use peligames_desktop::{achievements::Deed, navigation_sound};
+use peligames_desktop::{achievements::Deed, full_screen::Background, navigation_sound};
 
 pub(crate) fn attach(window: &mut Window, cx: &mut Context<Shell>) -> Entity<FullScreen> {
     let shell = cx.weak_entity();
@@ -266,7 +266,11 @@ impl Shell {
                 .text_color(rgb(palette(cx).text))
                 .font_family(typography::BODY)
                 .font_weight(FontWeight::NORMAL)
-                .child(self.backdrop(0., cx))
+                .child(match self.preferences.full_screen.background {
+                    // The cover in focus is seen through, and would mix with another picture.
+                    Background::Game => self.theme_backdrop(0., cx),
+                    _ => self.backdrop(0., cx),
+                })
                 .child(self.full_screen.clone())
                 .children(self.launch_teleport_layer(stage, window, cx))
                 .children(self.trophy_notice(trophy_stage, window, cx))

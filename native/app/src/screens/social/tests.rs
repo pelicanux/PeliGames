@@ -21,6 +21,7 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 mod bring;
 mod chat;
 mod rooms;
+mod side;
 
 const PANEL: &str = "social-panel";
 
@@ -470,6 +471,61 @@ fn the_edge_stretches_the_panel_and_two_clicks_give_it_back(cx: &mut TestAppCont
     window.cx.simulate_event(event);
     window.cx.run_until_parked();
     assert_eq!((width(&mut window), kept(&mut window)), (before, None));
+}
+
+#[gpui::test]
+fn the_edge_lets_go_of_the_mouse_wherever_it_is_released(cx: &mut TestAppContext) {
+    let mut window = window("social-edge-release", cx);
+    window.click("social");
+    let left = gpui::MouseButton::Left;
+    let held = |window: &mut Window| window.social(|social, _| social.stretching.is_some());
+    // Released outside the window, which nobody tells, and then back.
+    let edge = window.cx.debug_bounds("social-edge").unwrap().center();
+    window.cx.simulate_mouse_down(edge, left, Default::default());
+    assert!(held(&mut window));
+    let to = gpui::point(edge.x - px(200.), edge.y);
+    window.cx.simulate_mouse_move(to, None, Default::default());
+    assert!(!held(&mut window));
+    // Released over the title bar.
+    let edge = window.cx.debug_bounds("social-edge").unwrap().center();
+    window.cx.simulate_mouse_down(edge, left, Default::default());
+    window.cx.simulate_mouse_up(gpui::point(edge.x, px(5.)), left, Default::default());
+    assert!(!held(&mut window));
+}
+
+#[gpui::test]
+fn a_picture_is_seen_in_the_whole_screen_and_closer(cx: &mut TestAppContext) {
+    let mut window = window("social-viewer", cx);
+    window.shell.update(window.cx, |shell, _| made_up::more_pictures(shell, 2));
+    window.click("social");
+    let covers = |window: &mut Window| window.cx.update(|window, _| window.is_fullscreen());
+    window.click("social-view-$post0");
+    assert!(covers(&mut window));
+    // The desktop answers with a window of another size, which is drawn again.
+    window.shell.update(window.cx, |_, cx| cx.notify());
+    window.cx.run_until_parked();
+    let all = window.cx.debug_bounds("social-viewer").unwrap();
+    assert!(all.top() < px(4.) && all.left() < px(4.), "also over the title bar");
+    let all = all.size;
+    let viewed = |window: &mut Window| window.cx.debug_bounds("social-viewed").unwrap().size;
+    assert_eq!(viewed(&mut window), all);
+    assert!(!window.shows("social-opened"), "the post under the button was not opened");
+    window.press("right");
+    assert!(window.shows("social-view-previous-$post0"));
+    // A click brings it closer, and another one takes it back.
+    window.click("social-viewer");
+    assert!(viewed(&mut window).width > all.width * 2.);
+    window.click("social-viewer");
+    assert_eq!(viewed(&mut window), all);
+    window.press("escape");
+    assert!(!window.shows("social-viewer") && window.shows(PANEL));
+    assert!(!covers(&mut window), "the window is back as it was");
+
+    window.click("social-open-$post0");
+    window.click("social-opened-picture");
+    assert!(window.shows("social-viewer"));
+    window.click("social-view-close");
+    assert!(!window.shows("social-viewer") && window.shows("social-opened"));
 }
 
 #[gpui::test]

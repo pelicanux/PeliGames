@@ -10,7 +10,9 @@ mod media;
 mod menus;
 mod navigation;
 mod pill;
+mod queue;
 mod report;
+mod updates;
 use cards::addon_project_url;
 pub(crate) use cards::addon_description;
 pub(crate) use controls::Tip;
@@ -28,6 +30,14 @@ use std::{
     rc::Rc,
     time::Instant,
 };
+/// The tabs of the store.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Explore,
+    Installed,
+    Updates,
+}
 #[derive(Clone)]
 pub enum Action {
     Noop,
@@ -37,14 +47,17 @@ pub enum Action {
     Report(String),
     Open(String),
     Refresh,
-    View(bool),
+    View(View),
     Category(String),
     Categories,
     Import,
     Pick,
     CancelImport,
     ConfirmImport,
-    Install(String),
+    /// Puts add-ons in the queue, to install or to update.
+    Install(Vec<String>),
+    /// Takes an add-on out of the queue, or all of them.
+    GiveUp(Option<String>),
     Enable(String, bool),
     Version(String, String),
     Versions(String),
@@ -61,6 +74,24 @@ pub enum Action {
     Boost,
     Complete(bool),
 }
+impl Action {
+    /// Whether it only shows something else, and can be done while the queue goes on.
+    fn browses(&self) -> bool {
+        matches!(
+            self,
+            Self::Details(_)
+                | Self::List
+                | Self::Picture(_)
+                | Self::Open(_)
+                | Self::View(_)
+                | Self::Category(_)
+                | Self::Categories
+                | Self::Banner(_)
+                | Self::Move(_)
+                | Self::Pause
+        )
+    }
+}
 pub struct State {
     pub search: Entity<TextInput>,
     pub overview: Option<Overview>,
@@ -75,8 +106,8 @@ pub struct State {
     /// The add-on being turned on or off, already shown as it will be.
     switching: Option<(String, bool)>,
     pub error: Option<String>,
-    pub progress: Option<Progress>,
-    pub installed: bool,
+    queue: queue::Queue,
+    pub view: View,
     pub category: String,
     pub menu: Option<String>,
     /// The control that opened the menu.
@@ -131,6 +162,7 @@ impl State {
         self.import = false;
         self.close_popups();
         self.featured.clear();
+        self.queue.forget_results();
         self.to_top();
     }
 
@@ -139,6 +171,15 @@ impl State {
         self.menu = None;
         self.results = false;
         self.hovered_title = None;
+    }
+
+    /// Whether what is going on keeps `action` from being done. Anything can wait in the queue,
+    /// and while it goes on the store can still be seen.
+    fn blocks(&self, action: &Action) -> bool {
+        if matches!(action, Action::Install(_) | Action::GiveUp(_)) {
+            return self.inspecting;
+        }
+        self.inspecting || (self.busy && !(self.queue.running() && action.browses()))
     }
 
     /// Whether the page of an add-on or its settings take the place of the store.
@@ -186,8 +227,8 @@ impl State {
             busy_id: None,
             switching: None,
             error: None,
-            progress: None,
-            installed: false,
+            queue: Default::default(),
+            view: View::Explore,
             category: "all".into(),
             menu: None,
             menu_anchor: Default::default(),
@@ -240,7 +281,7 @@ impl Shell {
             self.hub.banner_since = Instant::now();
         }
         let p = palette(cx);
-        let width = f32::from(w.viewport_size().width) - self.sidebar_frame.slot - 48.;
+        let width = f32::from(w.viewport_size().width) - self.sides() - 48.;
         let in_subpage = self.hub.in_subpage();
         let mut left_header = div()
             .flex()

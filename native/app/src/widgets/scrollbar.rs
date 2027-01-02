@@ -206,6 +206,29 @@ fn reveal(visibility: &Rc<RefCell<Visibility>>, entity: EntityId, cx: &App) {
     visibility.borrow_mut().timer = Some(timer);
 }
 
+/// Lets the thumb of the bar be dragged over all of `element`, which has the bar inside.
+pub fn drags_thumb<V: 'static, E: InteractiveElement>(
+    element: E,
+    of: fn(&mut V) -> &mut ScrollbarState,
+    cx: &Context<V>,
+) -> E {
+    element
+        .on_mouse_move(cx.listener(move |view, event: &MouseMoveEvent, _, cx| {
+            if of(view).is_dragging() {
+                of(view).drag_to(f32::from(event.position.y));
+                cx.notify();
+            }
+        }))
+        .on_mouse_up(
+            MouseButton::Left,
+            cx.listener(move |view, _, _, cx| {
+                if of(view).end_thumb_drag() {
+                    cx.notify();
+                }
+            }),
+        )
+}
+
 pub fn vertical_scrollbar<V: 'static>(
     id: impl Into<SharedString>,
     state: &ScrollbarState,

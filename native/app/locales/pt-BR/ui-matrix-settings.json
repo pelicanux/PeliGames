@@ -57,5 +57,10 @@
   "picture": "> foto de perfil",
   "test_microphone": "[testar microfone]",
   "stop_test": "[parar teste]",
-  "my_card": "> meu cartão na comunidade"
+  "my_card": "> meu cartão na comunidade",
+  "look": "# aparência",
+  "terminal": "Terminal verde",
+  "terminal_description": "O visual próprio do Matrix, com a moldura de monitor antigo.",
+  "launcher_theme": "Tema do launcher",
+  "launcher_theme_description": "Segue as cores e a letra do PeliGames, numa janela normal, sem a moldura."
 }

@@ -15,11 +15,11 @@ use peligames_desktop::{
 impl Shell {
     pub(super) fn matrix_settings_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let modal = self.community.settings.settings_modal.as_ref()?;
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_set = |k| self.i18n.section("ui-matrix-settings", k);
-        let t_panel = |k| self.i18n.section("ui-matrix-user-panel", k);
-        let t_sc = |k| self.i18n.section("ui-matrix-shortcut-settings", k);
+        let t_set = |k| self.matrix_text("ui-matrix-settings", k);
+        let t_panel = |k| self.matrix_text("ui-matrix-user-panel", k);
+        let t_sc = |k| self.matrix_text("ui-matrix-shortcut-settings", k);
         let me = self.community.session.user_id.clone().unwrap_or_default();
         let tab = modal.tab;
 
@@ -33,21 +33,21 @@ impl Shell {
                 .rounded(px(4.0))
                 .border_1()
                 .border_color(if active {
-                    Hsla::from(rgb(CRT_STATUS_BORDER))
+                    Hsla::from(ink(CRT_STATUS_BORDER))
                 } else {
-                    Hsla::from(rgb(0x2d4a3c))
+                    Hsla::from(ink(0x2d4a3c))
                 })
                 .bg(if active {
-                    Hsla::from(rgb(0x0b1712))
+                    Hsla::from(ink(0x0b1712))
                 } else {
                     Hsla::from(rgba(0x00000000))
                 })
-                .hover(|h| h.text_color(rgb(CRT_MINT)))
+                .hover(|h| h.text_color(ink(CRT_MINT)))
                 .text_size(px(17. * scale))
                 .text_color(if active {
-                    rgb(CRT_MINT)
+                    ink(CRT_MINT)
                 } else {
-                    rgb(CRT_MUTED)
+                    ink(CRT_MUTED)
                 })
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if let Some(m) = &mut s.community.settings.settings_modal {
@@ -64,7 +64,7 @@ impl Shell {
             .px(px(14.0))
             .pt(px(8.0))
             .border_b_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
+            .border_color(ink(CRT_STATUS_BORDER))
             .flex()
             .flex_wrap()
             .items_end()
@@ -74,6 +74,7 @@ impl Shell {
                 SettingsTab::Profile,
                 t_set("profile"),
             ))
+            .child(tab_btn("ms-tab-look", SettingsTab::Look, t_set("look")))
             .child(tab_btn("ms-tab-voice", SettingsTab::Voice, t_set("voice_audio")))
             .child(tab_btn(
                 "ms-tab-screen",
@@ -103,15 +104,50 @@ impl Shell {
                     .p(px(8.0))
                     .rounded(px(6.0))
                     .border_1()
-                    .border_color(rgba(0xb4ffcd44))
-                    .bg(rgba(0x0d151be6))
+                    .border_color(ink_a(0xb4ffcd44))
+                    .bg(ink_a(0x0d151be6))
                     .text_size(px(15.0 * scale))
-                    .text_color(rgb(CRT_MINT))
+                    .text_color(ink(CRT_MINT))
                     .child(note.clone()),
             );
         }
 
+        let choice = |id: &'static str, active: bool, label: String, desc: String| {
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .cursor_pointer()
+                .p(px(10.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(if active { rgb(accent) } else { ink_a(0xb4ffcd33) })
+                .bg(if active {
+                    Hsla::from(rgb(accent)).opacity(0.16)
+                } else {
+                    Hsla::from(ink(0x0d151b))
+                })
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(div().text_size(px(16.5 * scale)).text_color(ink(CRT_MINT)).child(label))
+                .child(div().text_size(px(14.0 * scale)).text_color(ink(CRT_MUTED)).child(desc))
+        };
+
         match tab {
+            SettingsTab::Look => {
+                let follows = self.preferences.matrix.launcher_theme;
+                content = content.children(
+                    [
+                        ("ms-look-terminal", false, "terminal", "terminal_description"),
+                        ("ms-look-launcher", true, "launcher_theme", "launcher_theme_description"),
+                    ]
+                    .map(|(id, value, label, description)| {
+                        choice(id, follows == value, t_set(label), t_set(description)).on_click(
+                            cx.listener(move |s, _, _, cx| s.follow_launcher_theme(value, cx)),
+                        )
+                    }),
+                );
+            }
             SettingsTab::Profile => {
                 let avatar = self
                     .community
@@ -124,7 +160,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(17.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("picture")),
                     )
                     .child(
@@ -137,8 +173,8 @@ impl Shell {
                                 &name,
                                 72.0,
                                 0.0,
-                                Hsla::from(rgba(0xb4ffcd55)),
-                                Hsla::from(rgb(CRT_MINT)),
+                                Hsla::from(ink_a(0xb4ffcd55)),
+                                Hsla::from(ink(CRT_MINT)),
                                 20.0 * scale,
                             ))
                             .child(
@@ -152,7 +188,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.2))
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.pick_and_save_matrix_avatar(cx);
                                     }))
@@ -166,7 +202,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(16.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("display_name")),
                     )
                     .child(
@@ -181,9 +217,9 @@ impl Shell {
                                     .py(px(6.0))
                                     .rounded(px(6.0))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd40))
-                                    .bg(rgb(0x060a0e))
-                                    .text_color(rgb(CRT_MINT))
+                                    .border_color(ink_a(0xb4ffcd40))
+                                    .bg(ink(0x060a0e))
+                                    .text_color(ink(CRT_MINT))
                                     .child(modal.name_input.clone()),
                             )
                             .child(
@@ -197,7 +233,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.22))
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.save_matrix_profile_name(cx);
                                     }))
@@ -214,7 +250,7 @@ impl Shell {
                             .debug_selector(|| "ms-my-card".into())
                             .pt(px(8.0))
                             .text_size(px(16.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("my_card")),
                     )
                     .child(self.card_editor(cx));
@@ -229,10 +265,10 @@ impl Shell {
                         .px(px(8.0))
                         .py(px(2.0))
                         .border_1()
-                        .border_color(rgba(0xb4ffcd33))
-                        .bg(rgb(0x0d151b))
+                        .border_color(ink_a(0xb4ffcd33))
+                        .bg(ink(0x0d151b))
                         .text_size(px(14.5 * scale))
-                        .text_color(rgb(CRT_MINT))
+                        .text_color(ink(CRT_MINT))
                         .child(label)
                 };
 
@@ -248,10 +284,10 @@ impl Shell {
                         .border_color(if mp.input.is_none() {
                             rgb(accent)
                         } else {
-                            rgba(0xb4ffcd33)
+                            ink_a(0xb4ffcd33)
                         })
                         .text_size(px(14.5 * scale))
-                        .text_color(rgb(CRT_MINT))
+                        .text_color(ink(CRT_MINT))
                         .on_click(cx.listener(|s, _, _, cx| {
                             let out = s.preferences.matrix.output.clone();
                             s.set_matrix_audio_device(None, out, cx);
@@ -272,10 +308,10 @@ impl Shell {
                             .border_color(if selected {
                                 rgb(accent)
                             } else {
-                                rgba(0xb4ffcd33)
+                                ink_a(0xb4ffcd33)
                             })
                             .text_size(px(14.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 let out = s.preferences.matrix.output.clone();
                                 s.set_matrix_audio_device(Some(id.clone()), out, cx);
@@ -295,10 +331,10 @@ impl Shell {
                         .border_color(if mp.output.is_none() {
                             rgb(accent)
                         } else {
-                            rgba(0xb4ffcd33)
+                            ink_a(0xb4ffcd33)
                         })
                         .text_size(px(14.5 * scale))
-                        .text_color(rgb(CRT_MINT))
+                        .text_color(ink(CRT_MINT))
                         .on_click(cx.listener(|s, _, _, cx| {
                             let inp = s.preferences.matrix.input.clone();
                             s.set_matrix_audio_device(inp, None, cx);
@@ -319,10 +355,10 @@ impl Shell {
                             .border_color(if selected {
                                 rgb(accent)
                             } else {
-                                rgba(0xb4ffcd33)
+                                ink_a(0xb4ffcd33)
                             })
                             .text_size(px(14.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 let inp = s.preferences.matrix.input.clone();
                                 s.set_matrix_audio_device(inp, Some(id.clone()), cx);
@@ -335,7 +371,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(16.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("microphone")),
                     )
                     .child(inputs_row)
@@ -347,7 +383,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_TEXT))
+                                    .text_color(ink(CRT_TEXT))
                                     .child(format!(
                                         "{}: {}%",
                                         t_set("microphone_volume"),
@@ -391,7 +427,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(16.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("audio_output")),
                     )
                     .child(outputs_row)
@@ -403,7 +439,7 @@ impl Shell {
                             .child(
                                 div()
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_TEXT))
+                                    .text_color(ink(CRT_TEXT))
                                     .child(format!("{}: {}%", t_set("reception_volume"), mp.volume)),
                             )
                             .child(
@@ -455,7 +491,7 @@ impl Shell {
                                     .border_1()
                                     .border_color(rgb(accent))
                                     .text_size(px(15.0 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.toggle_matrix_mic_test(cx);
                                     }))
@@ -470,16 +506,16 @@ impl Shell {
                                     .flex_1()
                                     .h(px(10.0))
                                     .rounded(px(999.0))
-                                    .bg(rgb(0x060a0e))
+                                    .bg(ink(0x060a0e))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd33))
+                                    .border_color(ink_a(0xb4ffcd33))
                                     .overflow_hidden()
                                     .child(
                                         div()
                                             .h_full()
                                             .w(relative((mic_level / 100.0).clamp(0.0, 1.0)))
                                             .bg(if modal.mic_meter.output > 0.015 {
-                                                rgb(CRT_GREEN)
+                                                ink(CRT_GREEN)
                                             } else {
                                                 rgb(accent)
                                             }),
@@ -507,10 +543,10 @@ impl Shell {
                                     .border_color(if active {
                                         rgb(accent)
                                     } else {
-                                        rgba(0xb4ffcd33)
+                                        ink_a(0xb4ffcd33)
                                     })
                                     .text_size(px(14.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(move |s, _, _, cx| {
                                         let m = &s.preferences.matrix;
                                         s.apply_voice_prefs(
@@ -537,7 +573,7 @@ impl Shell {
                             .p(px(8.0))
                             .rounded(px(6.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd33))
+                            .border_color(ink_a(0xb4ffcd33))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 let m = &s.preferences.matrix;
                                 s.apply_voice_prefs(
@@ -553,79 +589,51 @@ impl Shell {
                             .child(
                                 div()
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .child(t_set("automatic_microphone_gain")),
                             )
                             .child(
                                 div()
                                     .text_size(px(15.0 * scale))
-                                    .text_color(if mp.agc { rgb(CRT_GREEN) } else { rgb(CRT_DIM) })
+                                    .text_color(if mp.agc { ink(CRT_GREEN) } else { ink(CRT_DIM) })
                                     .child(if mp.agc { "ON" } else { "OFF" }),
                             ),
                     );
             }
             SettingsTab::Screen => {
-                let fit = &self.preferences.matrix.screen_fit;
-                let choice = |id: &'static str, val: &'static str, label: String, desc: String| {
-                    let active = fit == val;
-                    div()
-                        .id(id)
-                        .cursor_pointer()
-                        .p(px(10.0))
-                        .rounded(px(6.0))
-                        .border_1()
-                        .border_color(if active {
-                            rgb(accent)
-                        } else {
-                            rgba(0xb4ffcd33)
-                        })
-                        .bg(if active {
-                            Hsla::from(rgb(accent)).opacity(0.16)
-                        } else {
-                            Hsla::from(rgb(0x0d151b))
-                        })
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.0))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            let mut next = s.preferences.clone();
-                            next.matrix.screen_fit = val.into();
-                            let _ = s.services.save_preferences(&next);
-                            s.preferences = next;
-                            cx.notify();
-                        }))
-                        .child(
-                            div()
-                                .text_size(px(16.5 * scale))
-                                .text_color(rgb(CRT_MINT))
-                                .child(label),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(14.0 * scale))
-                                .text_color(rgb(CRT_MUTED))
-                                .child(desc),
-                        )
-                };
+                let fits = [
+                    (
+                        "ms-fit-fill",
+                        "fill",
+                        "fill_the_frame",
+                        "fills_the_curved_screen_without_stretching_edges_may_be_cropped",
+                    ),
+                    (
+                        "ms-fit-contain",
+                        "contain",
+                        "fit_the_entire_picture",
+                        "shows_the_entire_picture_inside_the_frame_with_margins_when_needed",
+                    ),
+                ];
                 content = content
                     .child(
                         div()
                             .text_size(px(17.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("full_screen_picture")),
                     )
-                    .child(choice(
-                        "ms-fit-fill",
-                        "fill",
-                        t_set("fill_the_frame"),
-                        t_set("fills_the_curved_screen_without_stretching_edges_may_be_cropped"),
-                    ))
-                    .child(choice(
-                        "ms-fit-contain",
-                        "contain",
-                        t_set("fit_the_entire_picture"),
-                        t_set("shows_the_entire_picture_inside_the_frame_with_margins_when_needed"),
-                    ));
+                    .children(fits.map(|(id, value, label, description)| {
+                        let active = self.preferences.matrix.screen_fit == value;
+                        choice(id, active, t_set(label), t_set(description)).on_click(
+                            cx.listener(move |s, _, _, cx| {
+                                let mut next = s.preferences.clone();
+                                next.matrix.screen_fit = value.into();
+                                let _ = s.services.save_preferences(&next);
+                                s.preferences = next;
+                                cx.notify();
+                            }),
+                        )
+                    }));
             }
             SettingsTab::Shortcuts => {
                 let sc = &self.preferences.matrix.shortcuts;
@@ -643,11 +651,11 @@ impl Shell {
                         .p(px(8.0))
                         .rounded(px(6.0))
                         .border_1()
-                        .border_color(rgba(0xb4ffcd33))
+                        .border_color(ink_a(0xb4ffcd33))
                         .child(
                             div()
                                 .text_size(px(16.0 * scale))
-                                .text_color(rgb(CRT_TEXT))
+                                .text_color(ink(CRT_TEXT))
                                 .child(label),
                         )
                         .child(
@@ -664,13 +672,13 @@ impl Shell {
                                         .rounded(px(5.0))
                                         .border_1()
                                         .border_color(if recording {
-                                            rgb(CRT_YELLOW)
+                                            ink(CRT_YELLOW)
                                         } else {
-                                            rgba(0xb4ffcd44)
+                                            ink_a(0xb4ffcd44)
                                         })
-                                        .bg(rgb(0x060a0e))
+                                        .bg(ink(0x060a0e))
                                         .text_size(px(15.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             if let Some(m) =
                                                 &mut s.community.settings.settings_modal
@@ -695,7 +703,7 @@ impl Shell {
                                         .px(px(6.0))
                                         .py(px(4.0))
                                         .rounded(px(4.0))
-                                        .text_color(rgb(CRT_MUTED))
+                                        .text_color(ink(CRT_MUTED))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             let mut next = s.preferences.clone();
                                             if target == "microphone" {
@@ -707,7 +715,7 @@ impl Shell {
                                             s.preferences = next;
                                             cx.notify();
                                         }))
-                                        .child("[x]"),
+                                        .child(words("[x]".into())),
                                 ),
                         )
                 };
@@ -716,7 +724,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(15.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .child(t_sc("record_shortcuts_to_control_the_call_with_matrix_closed_for_use_while_gaming_apply_globa")),
                     )
                     .child(row(
@@ -737,7 +745,7 @@ impl Shell {
                         d.child(
                             div()
                                 .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_DANGER_TEXT))
+                                .text_color(ink(CRT_DANGER_TEXT))
                                 .child(e),
                         )
                     })
@@ -745,7 +753,7 @@ impl Shell {
                         d.child(
                             div()
                                 .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_GREEN))
+                                .text_color(ink(CRT_GREEN))
                                 .child(s),
                         )
                     })
@@ -764,7 +772,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.22))
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         if let Some(m) = &mut s.community.settings.settings_modal {
                                             m.applying_shortcuts = true;
@@ -787,9 +795,9 @@ impl Shell {
                                     .py(px(6.0))
                                     .rounded(px(6.0))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd33))
+                                    .border_color(ink_a(0xb4ffcd33))
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MUTED))
+                                    .text_color(ink(CRT_MUTED))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         let mut next = s.preferences.clone();
                                         next.matrix.shortcuts = ShortcutPreferences::default();
@@ -815,7 +823,7 @@ impl Shell {
                     content = content.child(
                         div()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .child(t_set("nobody_blocked")),
                     );
                 } else {
@@ -834,14 +842,14 @@ impl Shell {
                                 .p(px(8.0))
                                 .rounded(px(6.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd22))
+                                .border_color(ink_a(0xb4ffcd22))
                                 .flex()
                                 .items_center()
                                 .justify_between()
                                 .child(
                                     div()
                                         .text_size(px(16.0 * scale))
-                                        .text_color(rgb(CRT_TEXT))
+                                        .text_color(ink(CRT_TEXT))
                                         .child(format!("{name} ({uid})")),
                                 )
                                 .child(
@@ -852,9 +860,9 @@ impl Shell {
                                         .py(px(4.0))
                                         .rounded(px(5.0))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd44))
+                                        .border_color(ink_a(0xb4ffcd44))
                                         .text_size(px(14.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.set_matrix_user_blocked(u_btn.clone(), false, cx);
                                         }))
@@ -869,13 +877,13 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(17.5 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(t_set("matrix_account")),
                     )
                     .child(
                         div()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .child(t_set("disconnecting_ends_this_launcher_session_on_matrix_your_rooms_and_messages_stay_in_the_a")),
                     )
                     .child(
@@ -886,9 +894,9 @@ impl Shell {
                                 .px(px(14.0))
                                 .py(px(7.0))
                                 .rounded(px(6.0))
-                                .bg(rgb(CRT_RED_LEAVE))
+                                .bg(ink(CRT_RED_LEAVE))
                                 .text_size(px(16.0 * scale))
-                                .text_color(rgb(0xffffff))
+                                .text_color(ink(0xffffff))
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     s.close_matrix_settings(cx);
                                     s.connection_operation(
@@ -929,7 +937,7 @@ impl Shell {
                 .occlude()
                 .absolute()
                 .inset_0()
-                .bg(rgba(0x00000090)).backdrop_blur(crate::widgets::dialog::backdrop_blur(cx))
+                .bg(ink_a(0x00000090)).backdrop_blur(crate::widgets::dialog::backdrop_blur(cx))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -999,8 +1007,8 @@ impl Shell {
                         .max_h_full()
                         .rounded(px(4.0))
                         .border_1()
-                        .border_color(rgb(CRT_STATUS_BORDER))
-                        .bg(rgb(0x090e12))
+                        .border_color(ink(CRT_STATUS_BORDER))
+                        .bg(ink(0x090e12))
                         .flex()
                         .flex_col()
                         .overflow_hidden()
@@ -1009,14 +1017,14 @@ impl Shell {
                                 .px(px(14.0))
                                 .py(px(10.0))
                                 .border_b_1()
-                                .border_color(rgb(CRT_STATUS_BORDER))
+                                .border_color(ink(CRT_STATUS_BORDER))
                                 .flex()
                                 .items_center()
                                 .justify_between()
                                 .child(
                                     div()
                                         .text_size(px(21.0 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .child(t_set("settings_2")),
                                 )
                                 .child(
@@ -1026,12 +1034,12 @@ impl Shell {
                                         .px(px(8.0))
                                         .py(px(2.0))
                                         .rounded(px(2.0))
-                                        .text_color(rgb(CRT_DANGER_TEXT))
-                                        .hover(|h| h.bg(rgba(0xff8f9c20)))
+                                        .text_color(ink(CRT_DANGER_TEXT))
+                                        .hover(|h| h.bg(ink_a(0xff8f9c20)))
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             s.close_matrix_settings(cx);
                                         }))
-                                        .child("[x]"),
+                                        .child(words("[x]".into())),
                                 ),
                         )
                         .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {

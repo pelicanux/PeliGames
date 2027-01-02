@@ -12,10 +12,10 @@ impl Shell {
         &self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let card = &self.connections.cards[Service::Matrix.index()];
         let accent = crate::widgets::palette(cx).accent;
-        let t = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let t = |k| self.matrix_text("ui-matrix-chat-panel", k);
         let locked = card.busy || card.pending || card.connected || card.in_use;
 
         let storage_box = {
@@ -32,17 +32,17 @@ impl Shell {
                     .border_color(if selected {
                         rgb(accent)
                     } else {
-                        rgba(0xb4ffcd33)
+                        ink_a(0xb4ffcd33)
                     })
                     .bg(if selected {
                         Hsla::from(rgb(accent)).opacity(0.22)
                     } else {
-                        Hsla::from(rgba(0x090e12b8))
+                        Hsla::from(ink_a(0x090e12b8))
                     })
                     .text_color(if selected {
-                        rgb(CRT_MINT)
+                        ink(CRT_MINT)
                     } else {
-                        rgb(CRT_MUTED)
+                        ink(CRT_MUTED)
                     })
                     .text_size(px(14.0 * scale))
                     .when(!locked, |d| d.cursor_pointer())
@@ -58,7 +58,7 @@ impl Shell {
                 .child(
                     div()
                         .text_size(px(14.0 * scale))
-                        .text_color(rgb(CRT_MUTED))
+                        .text_color(ink(CRT_MUTED))
                         .child(st_t("connection_storage")),
                 )
                 .child(
@@ -122,7 +122,7 @@ impl Shell {
                 div()
                     .text_size(px(28.0 * scale))
                     .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(CRT_MINT))
+                    .text_color(ink(CRT_MINT))
                     .child(t("connect_to_the_community")),
             )
             .child(
@@ -130,7 +130,7 @@ impl Shell {
                     .max_w(px(460.0))
                     .text_center()
                     .text_size(px(16.0 * scale))
-                    .text_color(rgb(CRT_TEXT))
+                    .text_color(ink(CRT_TEXT))
                     .child(t("talk_about_games_mods_and_linux_in_a_terminal_style_chat_sign_in_with_your_matrix_accoun")),
             )
             .child(
@@ -144,7 +144,7 @@ impl Shell {
                     .border_1()
                     .border_color(rgb(accent))
                     .bg(Hsla::from(rgb(accent)).opacity(0.24))
-                    .text_color(rgb(CRT_MINT))
+                    .text_color(ink(CRT_MINT))
                     .text_size(px(17.0 * scale))
                     .flex()
                     .items_center()
@@ -168,10 +168,10 @@ impl Shell {
                         .py(px(6.0))
                         .rounded(px(6.0))
                         .border_1()
-                        .border_color(rgb(CRT_DANGER_BORDER))
-                        .bg(rgb(CRT_DANGER_BG))
+                        .border_color(ink(CRT_DANGER_BORDER))
+                        .bg(ink(CRT_DANGER_BG))
                         .text_size(px(14.0 * scale))
-                        .text_color(rgb(CRT_DANGER_TEXT))
+                        .text_color(ink(CRT_DANGER_TEXT))
                         .child(err),
                 )
             })
@@ -180,7 +180,7 @@ impl Shell {
                     .max_w(px(420.0))
                     .text_center()
                     .text_size(px(14.0 * scale))
-                    .text_color(rgb(CRT_SUBTLE))
+                    .text_color(ink(CRT_SUBTLE))
                     .child(if card.pending {
                         t("authorize_in_your_browser_and_return_here_sign_in_expires_in_three_minutes")
                     } else {

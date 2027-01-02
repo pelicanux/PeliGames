@@ -23,9 +23,9 @@ impl Shell {
         grouped: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
 
         let sender_name = self.community.display_name(&msg.sender);
         let color = user_color(&msg.sender);
@@ -79,20 +79,20 @@ impl Shell {
                             .child(sender_name.clone()),
                     )
                     .when(is_supporter, |d| {
-                        d.child(supporter_icon(0xa0dba5, scale * 1.0))
+                        d.child(supporter_icon(tone(0xa0dba5), scale * 1.0))
                     })
                     .child(
                         div()
-                            .font_family(MONO_FONT)
+                            .font_family(code_lettering())
                             .text_size(px(12.5 * scale))
-                            .text_color(rgb(CRT_DIM))
+                            .text_color(ink(CRT_DIM))
                             .child(time_str),
                     )
                     .when(msg.edited, |d| {
                         d.child(
                             div()
                                 .text_size(px(13.5 * scale))
-                                .text_color(rgb(CRT_DIM))
+                                .text_color(ink(CRT_DIM))
                                 .child(t_chat("edited")),
                         )
                     }),
@@ -110,10 +110,10 @@ impl Shell {
                             .py(px(1.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd22))
+                            .border_color(ink_a(0xb4ffcd22))
                             .text_size(px(14.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
-                            .hover(|h| h.text_color(rgb(CRT_MINT)))
+                            .text_color(ink(CRT_MUTED))
+                            .hover(|h| h.text_color(ink(CRT_MINT)))
                             .on_click(cx.listener(move |s, _, window, cx| {
                                 s.community.chat.editing = None;
                                 s.community.chat.reply_to = Some(msg_for_reply.clone());
@@ -130,10 +130,10 @@ impl Shell {
                             .py(px(1.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd22))
+                            .border_color(ink_a(0xb4ffcd22))
                             .text_size(px(14.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
-                            .hover(|h| h.text_color(rgb(CRT_MINT)))
+                            .text_color(ink(CRT_MUTED))
+                            .hover(|h| h.text_color(ink(CRT_MINT)))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 if s.community.chat.reacting_event.as_deref() == Some(&msg_id_react)
                                 {
@@ -153,10 +153,10 @@ impl Shell {
                             .py(px(1.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd22))
+                            .border_color(ink_a(0xb4ffcd22))
                             .text_size(px(14.0 * scale))
-                            .text_color(rgb(CRT_MUTED))
-                            .hover(|h| h.text_color(rgb(CRT_MINT)))
+                            .text_color(ink(CRT_MUTED))
+                            .hover(|h| h.text_color(ink(CRT_MINT)))
                             .on_click(cx.listener(move |s, ev: &ClickEvent, _, cx| {
                                 let pos = ev.position();
                                 s.community.chat.message_menu = Some(MessageMenuState {
@@ -189,10 +189,10 @@ impl Shell {
                     .px(px(8.0))
                     .py(px(3.0))
                     .border_l_2()
-                    .border_color(rgba(0xb4ffcd55))
-                    .bg(rgba(0x0d151b80))
+                    .border_color(ink_a(0xb4ffcd55))
+                    .bg(ink_a(0x0d151b80))
                     .text_size(px(16.0 * scale))
-                    .text_color(rgb(CRT_MUTED))
+                    .text_color(ink(CRT_MUTED))
                     .child(reply_line),
             );
         }
@@ -224,9 +224,9 @@ impl Shell {
                     div()
                         .text_size(px(18.5 * scale))
                         .text_color(if is_notice {
-                            rgb(CRT_MUTED)
+                            ink(CRT_MUTED)
                         } else {
-                            rgb(CRT_TEXT)
+                            ink(CRT_TEXT)
                         })
                         .child(full_text),
                 );
@@ -235,7 +235,7 @@ impl Shell {
                 text_flow = text_flow.child(
                     div()
                         .text_size(px(18.5 * scale))
-                        .text_color(rgb(CRT_TEXT))
+                        .text_color(ink(CRT_TEXT))
                         .child(full_text.clone()),
                 );
                 for (u_idx, u) in urls.into_iter().take(4).enumerate() {
@@ -245,7 +245,7 @@ impl Shell {
                             .id(("matrix-link", m_idx * 16 + u_idx))
                             .cursor_pointer()
                             .text_size(px(17.0 * scale))
-                            .text_color(rgb(CRT_LINK))
+                            .text_color(ink(CRT_LINK))
                             .hover(|h| h.underline())
                             .on_click(move |_, _, cx| {
                                 cx.open_url(&url_str);
@@ -261,7 +261,15 @@ impl Shell {
             && let Some(mxc) = &msg.url
             && let Some(img_arc) = self.community.media.picture(mxc)
         {
-            body_col = body_col.child(contained_image_box(img_arc.clone(), 360.0, 260.0));
+            let (id, selector) = (msg.id.clone(), format!("matrix-picture-{}", msg.id));
+            let picture = div()
+                .id(("matrix-picture", m_idx))
+                .debug_selector(move || selector)
+                .cursor_pointer()
+                .hover(|d| d.opacity(0.9))
+                .child(contained_image_box(img_arc.clone(), 360.0, 260.0))
+                .on_click(cx.listener(move |s, _, window, cx| s.view_matrix_picture(&id, window, cx)));
+            body_col = body_col.child(div().flex().child(picture));
         }
 
         for glink in gif_links {
@@ -278,8 +286,8 @@ impl Shell {
                 .p(px(4.0))
                 .rounded(px(6.0))
                 .border_1()
-                .border_color(rgba(0xb4ffcd44))
-                .bg(rgb(CRT_STATUS_BG))
+                .border_color(ink_a(0xb4ffcd44))
+                .bg(ink(CRT_STATUS_BG))
                 .flex()
                 .items_center()
                 .gap(px(4.0));
@@ -293,7 +301,7 @@ impl Shell {
                         .px(px(6.0))
                         .py(px(2.0))
                         .rounded(px(4.0))
-                        .hover(|h| h.bg(rgba(0xb4ffcd22)))
+                        .hover(|h| h.bg(ink_a(0xb4ffcd22)))
                         .text_size(px(15.0 * scale))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.toggle_matrix_reaction(target.clone(), key.clone(), cx);
@@ -318,14 +326,14 @@ impl Shell {
                         .py(px(2.0))
                         .rounded(px(5.0))
                         .border_1()
-                        .border_color(if mine { rgb(accent) } else { rgba(0xb4ffcd33) })
+                        .border_color(if mine { rgb(accent) } else { ink_a(0xb4ffcd33) })
                         .bg(if mine {
                             Hsla::from(rgb(accent)).opacity(0.22)
                         } else {
-                            Hsla::from(rgba(0x0d151bb0))
+                            Hsla::from(ink_a(0x0d151bb0))
                         })
                         .text_size(px(13.0 * scale))
-                        .text_color(rgb(CRT_MINT))
+                        .text_color(ink(CRT_MINT))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.toggle_matrix_reaction(target.clone(), k.clone(), cx);
                         }))
@@ -361,15 +369,15 @@ impl Shell {
                     .p(px(8.0))
                     .rounded(px(6.0))
                     .border_1()
-                    .border_color(rgb(CRT_DANGER_BORDER))
-                    .bg(rgb(CRT_DANGER_BG))
+                    .border_color(ink(CRT_DANGER_BORDER))
+                    .bg(ink(CRT_DANGER_BG))
                     .flex()
                     .flex_col()
                     .gap(px(6.0))
                     .child(
                         div()
                             .text_size(px(14.0 * scale))
-                            .text_color(rgb(CRT_DANGER_TEXT))
+                            .text_color(ink(CRT_DANGER_TEXT))
                             .child(title),
                     )
                     .child(
@@ -378,9 +386,9 @@ impl Shell {
                             .py(px(4.0))
                             .rounded(px(4.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd33))
-                            .bg(rgb(CRT_FRAME_BG))
-                            .text_color(rgb(CRT_MINT))
+                            .border_color(ink_a(0xb4ffcd33))
+                            .bg(ink(CRT_FRAME_BG))
+                            .text_color(ink(CRT_MINT))
                             .child(self.community.chat.pending_reason.clone()),
                     )
                     .child(
@@ -394,8 +402,8 @@ impl Shell {
                                     .px(px(10.0))
                                     .py(px(3.0))
                                     .rounded(px(4.0))
-                                    .bg(rgb(CRT_RED_LEAVE))
-                                    .text_color(rgb(0xffffff))
+                                    .bg(ink(CRT_RED_LEAVE))
+                                    .text_color(ink(0xffffff))
                                     .text_size(px(13.5 * scale))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.confirm_pending_message_action(cx);
@@ -410,8 +418,8 @@ impl Shell {
                                     .py(px(3.0))
                                     .rounded(px(4.0))
                                     .border_1()
-                                    .border_color(rgba(0xb4ffcd33))
-                                    .text_color(rgb(CRT_MUTED))
+                                    .border_color(ink_a(0xb4ffcd33))
+                                    .text_color(ink(CRT_MUTED))
                                     .text_size(px(13.5 * scale))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.community.chat.pending_action = None;
@@ -431,16 +439,16 @@ impl Shell {
             .rounded(px(6.0))
             .border_1()
             .border_color(if is_mention {
-                rgba(0xd6e56280)
+                ink_a(0xd6e56280)
             } else {
                 rgba(0x00000000)
             })
             .bg(if is_mention {
-                rgba(0xd6e56214)
+                ink_a(0xd6e56214)
             } else {
                 rgba(0x00000000)
             })
-            .hover(|h| h.bg(rgba(0xb4ffcd0a)))
+            .hover(|h| h.bg(ink_a(0xb4ffcd0a)))
             .flex()
             .items_start()
             .gap(px(10.0))
@@ -479,8 +487,8 @@ impl Shell {
         let Some(mmenu) = self.community.chat.message_menu.clone() else {
             return;
         };
-        let scale = self.preferences.scale;
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let scale = self.preferences.scale * letters();
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
         let me = self.community.session.user_id.as_deref().unwrap_or("");
         let own = mmenu.message.sender == me;
         let editable = own && matches!(mmenu.message.msgtype.as_str(), "m.text" | "m.emote");
@@ -509,12 +517,12 @@ impl Shell {
                 .px(px(10.0))
                 .py(px(5.0))
                 .rounded(px(4.0))
-                .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                 .text_size(px(15.5 * scale))
                 .text_color(if danger {
-                    rgb(CRT_DANGER_TEXT)
+                    ink(CRT_DANGER_TEXT)
                 } else {
-                    rgb(CRT_MINT)
+                    ink(CRT_MINT)
                 })
                 .child(label)
         };
@@ -527,8 +535,8 @@ impl Shell {
                 .p(px(6.0))
                 .rounded(px(4.0))
                 .border_1()
-                .border_color(rgb(CRT_STATUS_BORDER))
-                .bg(rgb(CRT_STATUS_BG))
+                .border_color(ink(CRT_STATUS_BORDER))
+                .bg(ink(CRT_STATUS_BG))
                 .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .flex()
@@ -548,6 +556,16 @@ impl Shell {
                         },
                     )),
                 )
+                .when_some(mmenu.message.caption().map(str::to_owned), |d, text| {
+                    let label = self.i18n.section("social", "copy_text");
+                    d.child(row("mmm-copy", false, label).on_click(cx.listener(
+                        move |s, _, _, cx| {
+                            s.community.chat.message_menu = None;
+                            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                            cx.notify();
+                        },
+                    )))
+                })
                 .when(editable, |d| {
                     d.child(row("mmm-edit", false, t_chat("edit")).on_click(cx.listener(
                         move |s, _, window, cx| {

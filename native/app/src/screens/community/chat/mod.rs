@@ -1,10 +1,12 @@
 //! Matrix room chat domain: state, header, premium gate, timeline, messages, and composer.
 mod composer;
+mod files;
 mod message;
 pub mod state;
 mod timeline;
 #[cfg(all(test, feature = "ui-tests", target_os = "linux"))]
 mod timeline_tests;
+pub(crate) use files::receive_pasted;
 pub use state::*;
 
 use super::crt::*;
@@ -18,9 +20,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_chat = |k| self.i18n.section("ui-matrix-chat-panel", k);
+        let t_chat = |k| self.matrix_text("ui-matrix-chat-panel", k);
 
         let room_id = self.community.channels.selected_room.clone();
         let current = self.community.channels.rooms.get(&room_id);
@@ -49,8 +51,8 @@ impl Shell {
             .px(px(14.0))
             .py(px(10.0))
             .border_b_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .flex()
             .items_center()
             .justify_between()
@@ -65,7 +67,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(20.0 * scale))
-                            .text_color(rgb(0x9cb0a5))
+                            .text_color(ink(0x9cb0a5))
                             .truncate()
                             .child(format!("# {room_name}")),
                     )
@@ -73,7 +75,7 @@ impl Shell {
                         d.child(
                             div()
                                 .text_size(px(16.0 * scale))
-                                .text_color(rgb(CRT_DIM))
+                                .text_color(ink(CRT_DIM))
                                 .truncate()
                                 .child(topic),
                         )
@@ -96,7 +98,7 @@ impl Shell {
                                 .border_color(rgb(accent))
                                 .bg(Hsla::from(rgb(accent)).opacity(0.2))
                                 .text_size(px(15.5 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     s.community.call.call_chat = false;
                                     cx.notify();
@@ -119,7 +121,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.2))
                                     .text_size(px(15.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .when(self.community.channels.busy, |b| b.opacity(0.6))
                                     .on_click(cx.listener(move |s, _, _, cx| {
                                         s.join_matrix_room(rid.clone(), cx);
@@ -138,10 +140,10 @@ impl Shell {
                                 .py(px(4.0))
                                 .rounded(px(5.0))
                                 .border_1()
-                                .border_color(rgba(0xb4ffcd33))
+                                .border_color(ink_a(0xb4ffcd33))
                                 .text_size(px(15.0 * scale))
-                                .text_color(rgb(CRT_MUTED))
-                                .hover(|h| h.text_color(rgb(CRT_MINT)))
+                                .text_color(ink(CRT_MUTED))
+                                .hover(|h| h.text_color(ink(CRT_MINT)))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.open_channel_settings(
                                         rid.clone(),
@@ -189,7 +191,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(24.0 * scale))
-                                .text_color(rgb(CRT_YELLOW))
+                                .text_color(ink(CRT_YELLOW))
                                 .child(format!("🔒 {room_name}")),
                         )
                         .child(
@@ -197,7 +199,7 @@ impl Shell {
                                 .max_w(px(460.0))
                                 .text_center()
                                 .text_size(px(15.0 * scale))
-                                .text_color(rgb(CRT_TEXT))
+                                .text_color(ink(CRT_TEXT))
                                 .child(body_text),
                         )
                         .when(!entitled && !checking, |d| {
@@ -216,7 +218,7 @@ impl Shell {
                                     .border_color(rgb(accent))
                                     .bg(Hsla::from(rgb(accent)).opacity(0.2))
                                     .text_size(px(14.5 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.check_matrix_premium_access(cx);
                                     }))
@@ -237,6 +239,17 @@ impl Shell {
             .h_full()
             .flex()
             .flex_col()
+            .drag_over::<ExternalPaths>(move |d, _, _, _| {
+                d.bg(Hsla::from(rgb(accent)).opacity(0.1))
+            })
+            .on_drop(cx.listener(move |s, files: &ExternalPaths, window, cx| {
+                // What is dropped here is never a game to add.
+                cx.stop_propagation();
+                if joined && !encrypted {
+                    s.add_matrix_files(files.paths().to_vec(), cx);
+                    s.community.chat.composer.focus_handle(cx).focus(window);
+                }
+            }))
             .child(header)
             .child(timeline)
             .child(composer_bar)

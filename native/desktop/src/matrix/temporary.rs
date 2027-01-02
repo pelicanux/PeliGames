@@ -14,8 +14,11 @@ impl DesktopServices {
     pub fn matrix_find_temporary_rooms(
         &self,
         places: &[String],
-    ) -> Result<rooms::TemporaryNews, String> {
-        runtime()?.block_on(rooms::find_temporary_rooms(places))
+    ) -> (rooms::TemporaryNews, Vec<String>) {
+        match runtime() {
+            Ok(runtime) => runtime.block_on(rooms::find_temporary_rooms(places)),
+            Err(_) => (Default::default(), places.to_vec()),
+        }
     }
 
     pub fn matrix_inspect_temporary_room(

@@ -54,7 +54,7 @@ impl Shell {
         let scale = self.preferences.scale;
         let colors = palette(cx);
         let available_width =
-            (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
+            (f32::from(window.bounds().size.width) - self.sides() - 66.).min(1424.);
         let cols = if available_width >= 780. {
             3
         } else if available_width >= 520. {

@@ -3,7 +3,7 @@ use crate::{
     navigation::Route,
     screens::{
         appimage::tests::{Computer, Profile, click, launcher},
-        hub::Action,
+        hub::{Action, View},
     },
     state::Shell,
 };
@@ -15,7 +15,7 @@ use peligames_addon_kit::{
     registry::{Installed, InstalledVersion},
     ui::UiContribution,
 };
-use peligames_desktop::addons::{Overview, Progress};
+use peligames_desktop::addons::Overview;
 
 /// Window sizes with the usable width that the rail of the sidebar leaves in each.
 pub(super) const WIDTHS: [f32; 3] = [1600., 1000., 760.];
@@ -280,12 +280,6 @@ fn an_operation_takes_the_place_of_the_pill(cx: &mut TestAppContext) {
     change(&shell, cx, |shell| {
         shell.hub.busy = true;
         shell.hub.busy_id = Some("nexus".into());
-        shell.hub.progress = Some(Progress {
-            id: "nexus".into(),
-            phase: "downloading",
-            downloaded: 42,
-            total: 100,
-        });
     });
     assert!(cx.debug_bounds("hub-card-progress-nexus").is_some());
     assert!(cx.debug_bounds("hub-card-action-nexus").is_none());
@@ -296,6 +290,9 @@ fn an_operation_takes_the_place_of_the_pill(cx: &mut TestAppContext) {
         assert_eq!(shell.hub.busy_id.as_deref(), Some("nexus"));
         assert!(shell.hub.details.selected.is_none());
     });
+    // What is asked for meanwhile waits for its turn.
+    assert!(cx.debug_bounds("hub-card-job-anr").is_some());
+    assert!(cx.debug_bounds("hub-card-action-anr").is_none());
 }
 
 #[gpui::test]
@@ -335,12 +332,12 @@ fn an_error_is_shown_out_of_the_scrolled_page(cx: &mut TestAppContext) {
 fn changing_what_is_listed_returns_to_the_top(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("hub-top", cx);
     resize(cx, 960., 640.);
-    for action in [Action::Import, Action::View(true), Action::Category("mods".into())] {
+    for action in [Action::Import, Action::View(View::Installed), Action::Category("mods".into())] {
         change(&shell, cx, |shell| shell.hub.scroll.set_offset(point(px(0.), px(-80.))));
         act(&shell, cx, action);
         assert_eq!(shell.read_with(cx, |shell, _| shell.hub.scroll.offset().y), px(0.));
         change(&shell, cx, |shell| {
-            shell.hub.installed = false;
+            shell.hub.view = View::Explore;
             shell.hub.category = "all".into();
         });
     }

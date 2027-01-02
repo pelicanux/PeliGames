@@ -149,7 +149,8 @@ impl Shell {
         let p = palette(cx);
         let entries = self.hub_catalog();
         let installed = entries.iter().filter(|entry| self.hub_installed(entry)).count();
-        let narrow = width < 760.;
+        let updates = self.hub_update_count();
+        let narrow = width < 860.;
         let tabs = div()
             .h(px(34.))
             .flex_shrink_0()
@@ -161,11 +162,12 @@ impl Shell {
             .border_color(p.line)
             .children(
                 [
-                    (false, "explore", entries.len(), "hub-grid"),
-                    (true, "installed_filter", installed, "hub-checkcircle"),
+                    (View::Explore, "explore", entries.len(), "hub-grid"),
+                    (View::Installed, "installed_filter", installed, "hub-checkcircle"),
+                    (View::Updates, "updates", updates, "hub-download"),
                 ]
                 .map(|(value, key, count, mark)| {
-                    let selected = self.hub.installed == value;
+                    let selected = self.hub.view == value;
                     self.hub_control(
                         format!("hub-view-{key}"),
                         String::new(),
@@ -188,16 +190,28 @@ impl Shell {
                     })
                     .child(icon(cx, mark).size(px(15.)))
                     .child(self.ht(key))
-                    .child(
+                    .child(if value == View::Updates && count > 0 {
+                        // What asks for attention.
+                        div()
+                            .min_w(px(17.))
+                            .px(px(5.))
+                            .rounded_full()
+                            .bg(rgb(p.tones.button))
+                            .text_size(px(10.88))
+                            .text_center()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(p.tones.foreground))
+                            .child(count.to_string())
+                    } else {
                         div()
                             .text_size(px(10.88))
                             .text_color(rgb(p.muted))
-                            .child(count.to_string()),
-                    )
+                            .child(count.to_string())
+                    })
                 }),
             );
         let search = self
-            .hub_search_box((width - 458.).clamp(190., 420.), cx)
+            .hub_search_box((width - 600.).clamp(190., 420.), cx)
             .rounded_full()
             .when(narrow, |d| d.flex_1());
         let filters = div()

@@ -4,7 +4,7 @@ use crate::{
     screens::installation::Action,
     state::Shell,
 };
-use gpui::{Focusable, Modifiers, TestAppContext, point, px, size};
+use gpui::{Focusable, Modifiers, MouseButton, TestAppContext, point, px, size};
 #[gpui::test]
 fn sidebar_mouse_hover_and_tooltip_paint_do_not_panic(cx: &mut TestAppContext) {
     let root =
@@ -941,7 +941,6 @@ fn empty_library_keeps_original_actions_and_search_feedback(cx: &mut TestAppCont
 
 #[gpui::test]
 fn cover_context_menu_uses_original_order_closes_and_confirms_removal(cx: &mut TestAppContext) {
-    use gpui::MouseButton;
     use peligames_desktop::{GameInfo, library::LibraryGame};
     let root = std::env::temp_dir().join(format!("peligames-cover-menu-ui-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
@@ -3564,7 +3563,35 @@ fn matrix_voice_call_stage_video_fullscreen_indicator_and_dock_ui(cx: &mut TestA
         s.navigate(Route::Library, cx);
     });
     cx.run_until_parked();
-    assert!(cx.debug_bounds("matrix-stream-dock").is_some());
+    // The floating stream follows the mouse, and stays where the button was released.
+    let dock = cx.debug_bounds("matrix-stream-dock").unwrap();
+    let grip = cx.debug_bounds("matrix-dock-drag-header").unwrap().origin + point(px(40.), px(15.));
+    cx.simulate_mouse_down(grip, MouseButton::Left, Modifiers::default());
+    for step in [point(px(-4.), px(-3.)), point(px(-60.), px(-40.))] {
+        cx.simulate_mouse_move(grip + step, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        let moved = cx.debug_bounds("matrix-stream-dock").unwrap();
+        assert_eq!(moved.origin, dock.origin + step);
+    }
+    let held = grip + point(px(-60.), px(-40.));
+    cx.simulate_mouse_up(held, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(held + point(px(-30.), px(-30.)), None, Modifiers::default());
+    cx.run_until_parked();
+    let left = cx.debug_bounds("matrix-stream-dock").unwrap();
+    assert_eq!(left.origin, dock.origin + point(px(-60.), px(-40.)));
+
+    // The picture also moves it, without opening the call.
+    let picture = cx.debug_bounds("matrix-dock-video").unwrap().center();
+    cx.simulate_mouse_down(picture, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let held = picture + point(px(30.), px(20.));
+    cx.simulate_mouse_move(held, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(held, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let back = cx.debug_bounds("matrix-stream-dock").unwrap();
+    assert_eq!(back.origin, left.origin + point(px(30.), px(20.)));
+    cx.update(|_, cx| assert_eq!(view.read(cx).route, Route::Library));
 
     let mic_btn = cx.debug_bounds("matrix-indicator-mic").unwrap();
     cx.simulate_click(mic_btn.center(), Modifiers::default());

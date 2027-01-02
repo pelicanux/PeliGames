@@ -42,7 +42,6 @@ mod tile;
 mod titles;
 mod tools;
 mod visit;
-mod window_state;
 
 pub(crate) use host::attach;
 
@@ -125,7 +124,7 @@ pub(crate) struct FullScreen {
     /// What had the focus there before the last direction, until the next frame answers it.
     stepped_from: Option<Option<FocusHandle>>,
     return_focus: Option<FocusHandle>,
-    window: window_state::WindowState,
+    window: crate::screens::window_state::WindowState,
     keys: Keys,
     pad: Pad,
     library: Library,

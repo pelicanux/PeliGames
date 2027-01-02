@@ -102,27 +102,26 @@ impl Shell {
             }
         }));
     }
-    fn hub_occupied(&self, cx: &App) -> bool {
-        self.hub.busy
-            || self.hub.inspecting
-            || self.hub.native_panel.as_ref().is_some_and(|(_, panel)| panel.read(cx).busy())
-    }
-
     /// Whether an operation could start now.
     pub(super) fn hub_idle(&self, cx: &App) -> bool {
-        !self.hub_occupied(cx) && !self.hub.overview_loading
+        !self.hub.busy
+            && !self.hub.inspecting
+            && !self.hub.overview_loading
+            && self.hub.native_panel.as_ref().is_none_or(|(_, panel)| !panel.read(cx).busy())
     }
 
     /// The first page of the store, whatever was open.
     fn hub_explore(&mut self, cx: &mut Context<Self>) {
         self.hub.enter();
-        self.hub.installed = false;
+        self.hub.view = View::Explore;
         self.hub.category = "all".into();
         self.hub.search.update(cx, |input, cx| input.clear(cx));
     }
 
     pub(super) fn hub_action(&mut self, a: Action, cx: &mut Context<Self>) {
-        if self.hub_occupied(cx) {
+        let panel_busy =
+            self.hub.native_panel.as_ref().is_some_and(|(_, panel)| panel.read(cx).busy());
+        if panel_busy || self.hub.blocks(&a) {
             return;
         }
         if !matches!(a, Action::Categories | Action::Versions(_)) {
@@ -146,7 +145,7 @@ impl Shell {
                 }
             },
             Action::View(value) => {
-                self.hub.installed = value;
+                self.hub.view = value;
                 self.hub.to_top();
             }
             Action::Category(value) => {
@@ -170,7 +169,8 @@ impl Shell {
             Action::Version(id, version) => {
                 self.hub_run(Operation::Select(id.clone(), version), Some(id), cx);
             }
-            Action::Install(id) => self.hub_run(Operation::Install(id.clone()), Some(id), cx),
+            Action::Install(ids) => self.hub_enqueue(ids, cx),
+            Action::GiveUp(id) => self.hub_give_up(id.as_deref()),
             Action::Enable(id, enabled) => {
                 self.hub_run(Operation::Enable(id.clone(), enabled), Some(id.clone()), cx);
                 self.hub.switching = self.hub.busy.then_some((id, enabled));
@@ -242,15 +242,16 @@ impl Shell {
         };
         cx.notify();
     }
-    fn hub_run(&mut self, op: Operation, id: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn hub_run(&mut self, op: Operation, id: Option<String>, cx: &mut Context<Self>) {
         if self.hub.busy || self.hub.overview_loading {
             return;
         }
         self.hub.navigation_blocked = true;
         self.hub.busy = true;
         self.hub.busy_id = id;
-        self.hub.error = None;
-        self.hub.progress = None;
+        if !self.hub.queue.running() {
+            self.hub.error = None;
+        }
         let catalog_revision = self.hub.catalog_revision;
         let clear_import = matches!(&op, Operation::Import(..));
         let service = self.services.clone();
@@ -284,12 +285,16 @@ impl Shell {
                     .update(cx, |s, cx| {
                         for event in events {
                             match event {
-                                Event::Progress(p) => s.hub.progress = Some(p),
+                                Event::Progress(p) => s.hub.queue.report(p),
                                 Event::Done(result, recovered) => {
+                                    let queued = s.hub.queue.running();
+                                    s.hub_job_done(result.as_ref().err());
                                     let snapshot = match result {
                                         Ok(overview) => Some(overview),
                                         Err(error) => {
-                                            s.hub.error = Some(error);
+                                            if !queued {
+                                                s.hub.error = Some(error);
+                                            }
                                             recovered
                                         }
                                     };
@@ -309,7 +314,6 @@ impl Shell {
                                     s.hub.navigation_blocked = false;
                                     s.hub.busy_id = None;
                                     s.hub.switching = None;
-                                    s.hub.progress = None;
                                     if s.hub.error.is_none() {
                                         if clear_import {
                                             s.hub.local = None;
@@ -325,6 +329,7 @@ impl Shell {
                                     } else {
                                         s.hub.after_complete = None;
                                     }
+                                    s.hub_next_job(cx);
                                 }
                             }
                         }

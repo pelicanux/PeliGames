@@ -1,7 +1,7 @@
 //! Matrix media upload and MXC download helpers (attachments & avatars).
 use super::{models::*, posts::Transfer};
 use crate::connections::matrix_account::{checked, client, session, API};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::time::Duration;
 
 /// Keeps a file on the server, for a message to point to.
@@ -67,35 +67,6 @@ pub(super) async fn publish(room: &str, content: &Value) -> Result<String, Strin
     }
     let value: Value = response.json().await.unwrap_or(Value::Null);
     Ok(value["event_id"].as_str().unwrap_or("").to_string())
-}
-
-pub async fn upload_file_message(
-    room: &str,
-    filename: &str,
-    mime: &str,
-    bytes: Vec<u8>,
-    room_encrypted: bool,
-) -> Result<String, String> {
-    ensure_unencrypted_check(room_encrypted)?;
-    let name = Some(filename.trim()).filter(|name| !name.is_empty()).unwrap_or("arquivo");
-    let mime =
-        Some(mime.trim()).filter(|mime| !mime.is_empty()).unwrap_or("application/octet-stream");
-    let size = bytes.len();
-    let mxc = upload(name, mime, bytes).await?;
-    let msgtype = if mime.starts_with("image/") {
-        "m.image"
-    } else if mime.starts_with("video/") {
-        "m.video"
-    } else {
-        "m.file"
-    };
-    let content = json!({
-        "msgtype": msgtype,
-        "body": name,
-        "url": mxc,
-        "info": { "mimetype": mime, "size": size }
-    });
-    publish(room, &content).await
 }
 
 pub async fn fetch_media(

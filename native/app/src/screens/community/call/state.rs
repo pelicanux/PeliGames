@@ -24,7 +24,7 @@ pub enum VoicePhase {
 }
 
 pub struct CallState {
-    pub members_horizontal_drag: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
+    pub members_horizontal_drag: crate::widgets::horizontal_scrollbar::Drag,
     pub members_scroll: crate::widgets::scrollbar::ScrollbarState,
     pub voice_phase: VoicePhase,
     pub voice_room: Option<String>,

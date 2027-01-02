@@ -86,6 +86,7 @@ impl Social {
             .children((media.kind == MediaKind::Gif).then(|| self.watch(&media.url, cx)))
             .children(self.player(s, post, "social", look, cx))
             .children(self.turns(s, post, "social", 36., look, cx))
+            .children(self.view_button(s, post, "social", look, cx))
             .child(self.menu_over(s, post, "social", look, cx))
     }
 
@@ -175,13 +176,11 @@ impl Social {
                 div().flex_1().min_w_0().flex().child(member_card::label(
                     backdrop,
                     look.badge(s, card, &format!("{prefix}-author-{}", post.id)),
-                    div()
-                        .child(look.name(s, s.community.short_name(&post.author), card))
-                        .child(
-                            look.note(about.join(" · "))
-                                .truncate()
-                                .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
-                        ),
+                    div().child(look.name(s, s.community.short_name(&post.author), card)).child(
+                        look.note(about.join(" · "))
+                            .truncate()
+                            .when_some(ink, |d, [_, quiet]| d.text_color(quiet)),
+                    ),
                     look.scale,
                 )),
             )

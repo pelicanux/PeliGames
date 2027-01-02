@@ -3,7 +3,7 @@ use super::*;
 use crate::screens::appimage::tests::click;
 use peligames_desktop::{
     full_screen::Background,
-    interface::{Accent, InterfaceTheme},
+    interface::{Accent, InterfaceTheme, Scenery},
     kept_picture::Place,
 };
 
@@ -57,4 +57,19 @@ fn a_theme_of_the_members_says_so_and_stays_closed_to_the_others(cx: &mut TestAp
     assert!(mode.shows("full-screen-join"));
     let theme = mode.shell.read_with(mode.cx, |shell, _| shell.active_theme());
     assert_eq!(theme, InterfaceTheme::Standard);
+}
+
+/// The cover in focus is seen through: another picture under it would show too.
+#[gpui::test]
+fn the_picture_of_the_window_is_not_under_the_cover_in_focus(cx: &mut TestAppContext) {
+    let mut mode = Mode::open("full-screen-one-picture", games(6, 2), cx);
+    mode.change(|shell, _| {
+        let picture = image::DynamicImage::new_rgb8(16, 9);
+        let path = shell.services.keep_picture(Place::Window, &picture).unwrap();
+        shell.interface_runtime.picture.path = Some(path);
+        shell.preferences.interface.background.kind = Scenery::Picture;
+    });
+    assert!(!mode.shows("window-picture"));
+    mode.change(|shell, _| shell.preferences.full_screen.background = Background::Theme);
+    assert!(mode.shows("window-picture"));
 }

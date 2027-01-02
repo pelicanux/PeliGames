@@ -20,13 +20,17 @@ mod people;
 mod post;
 mod rooms;
 mod share;
+mod side;
 mod stretch;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 mod tray;
+mod viewer;
 
+pub(crate) use entry::ICON;
 pub(crate) use host::attach;
 
+use crate::screens::window_state::WindowState;
 use crate::{
     screens::{
         community::{
@@ -47,7 +51,7 @@ use crate::{
         input::TextInput,
         palette,
         pelican_loading::pelican_loading,
-        scrollbar::{ScrollbarState, vertical_scrollbar},
+        scrollbar::{ScrollbarState, drags_thumb, vertical_scrollbar},
     },
 };
 use call::{CallAsk, CallOptions};
@@ -57,6 +61,7 @@ use gpui::{prelude::*, *};
 pub(crate) use members::{Member, row as member_row};
 pub(crate) use parts::Look;
 use peligames_desktop::{dock::Position, matrix::chat::POST_LETTERS};
+pub(crate) use side::MembersBar;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeSet, HashMap},
@@ -67,6 +72,7 @@ use std::{
 };
 use stretch::{WIDTH, Widths};
 use tray::Tray;
+use viewer::Viewing;
 
 const SLIDE: Duration = Duration::from_millis(260);
 const PADDING: f32 = 14.;
@@ -145,6 +151,11 @@ pub(crate) struct Social {
     /// The last one that was open, which is still seen while the panel goes back.
     closing: Option<String>,
     spread: Glide,
+    /// The post whose picture is over everything.
+    viewing: Option<Viewing>,
+    /// The window covers the screen while that picture is seen.
+    covering: bool,
+    window: WindowState,
     /// The width while the edge is held.
     stretching: Option<f32>,
     talk_scroll: ScrollbarState,
@@ -221,6 +232,9 @@ impl Social {
             opened: None,
             closing: None,
             spread: Glide::default(),
+            viewing: None,
+            covering: false,
+            window: WindowState::default(),
             stretching: None,
             talk_scroll: ScrollbarState::new(),
             comment,
@@ -258,6 +272,7 @@ impl Social {
         self.slide.turn(f32::from(u8::from(open)), (!self.still).then_some(SLIDE), now);
         self.leave_post(cx);
         self.stretching = None;
+        self.viewing = None;
         self.arriving = open;
         if open {
             cx.emit(Event::Opened);
@@ -272,6 +287,10 @@ impl Social {
     /// Leaves what is open in the panel, one thing at a time, and then the panel. Returns whether
     /// there was something to leave.
     pub fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.viewing.take().is_some() {
+            cx.notify();
+            return true;
+        }
         if !self.is_open() {
             return false;
         }
@@ -359,38 +378,17 @@ impl Social {
         }
         cx.notify();
     }
-
-    /// What moves the thumb of a scrollbar that `of` keeps.
-    fn moves_thumb<E: InteractiveElement>(
-        element: E,
-        of: fn(&mut Self) -> &mut ScrollbarState,
-        cx: &Context<Self>,
-    ) -> E {
-        element
-            .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, _, cx| {
-                if of(s).is_dragging() {
-                    of(s).drag_to(f32::from(event.position.y));
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(move |s, _, _, cx| {
-                    if of(s).end_thumb_drag() {
-                        cx.notify();
-                    }
-                }),
-            )
-    }
 }
 
 impl Render for Social {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.cover_screen(window);
         let now = cx.background_executor().now();
         let open = self.slide.value(now);
-        let Some(shell) = self.shell.upgrade().filter(|_| open > 0. || self.is_open()) else {
-            return div();
-        };
+        let Some(shell) = self.shell.upgrade() else { return div() };
+        if open == 0. && !self.is_open() {
+            return self.viewer_alone(&shell, window, cx);
+        }
         if std::mem::take(&mut self.arriving) {
             window.focus(&self.focus);
         }
@@ -463,7 +461,9 @@ impl Render for Social {
         }
         let spread = self.spread.value(now);
         let seen = self.opened.as_ref().or(self.closing.as_ref().filter(|_| spread > 0.));
-        let seen = seen.and_then(|open| posts.into_iter().find(|post| post.id == *open));
+        let find = |id: &String| posts.iter().find(|post| post.id == *id).cloned();
+        let seen = seen.and_then(find);
+        let viewed = self.viewed(&posts);
         let chosen = self.stretching.or(s.preferences.matrix.panel_width);
         let words = seen.as_ref().is_some_and(|post| post.media.is_empty());
         let view = f32::from(window.viewport_size().width);
@@ -497,6 +497,8 @@ impl Render for Social {
             let size = size(px(widths.post), px(high));
             self.opened_post(s, &post, &mut needs, talk_bar, size, look, cx)
         });
+        let viewer = viewed
+            .and_then(|post| self.viewer(s, &post, &mut needs, window.viewport_size(), look, cx));
         let hidden = px(-widths.now * (1. - open));
         // What is inside keeps its width, and the panel uncovers it.
         let inside = |width: f32| {
@@ -510,7 +512,7 @@ impl Render for Social {
             // The shell looks at them before the next frame.
             cx.emit(Event::Load);
         }
-        div()
+        let panel = div()
             .absolute()
             .top(px(titlebar::HEIGHT))
             .bottom_0()
@@ -571,7 +573,7 @@ impl Render for Social {
                             .child(
                                 inside(widths.list)
                                     .id("social-list")
-                                    .map(|d| Self::moves_thumb(d, |s| &mut s.scroll, cx))
+                                    .map(|d| drags_thumb(d, |s| &mut s.scroll, cx))
                                     .flex()
                                     .flex_col()
                                     .child(header)
@@ -583,6 +585,7 @@ impl Render for Social {
                     )
                     .when(spread == 0. && open == 1., |d| d.child(self.edge(on_left, look, cx))),
             )
-            .children(self.stretcher(on_left, look, cx))
+            .children(self.stretcher(on_left, look, cx));
+        div().absolute().inset_0().child(panel).children(viewer)
     }
 }

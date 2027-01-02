@@ -2,6 +2,8 @@
 use gpui::{prelude::*, *};
 use std::{cell::Cell, f32, rc::Rc};
 
+pub use super::skin::*;
+
 pub const CRT_FONT: &str = "Jersey 10";
 pub const MONO_FONT: &str = "monospace";
 
@@ -34,20 +36,12 @@ pub const LCD_BOTTOM: u32 = 0x7e916d;
 pub const LCD_TEXT: u32 = 0x17271a;
 pub const LCD_SUBTEXT: u32 = 0x263b29;
 pub const LCD_BORDER: u32 = 0x19251c;
+pub const LCD_FRAME: u32 = 0x283623;
 
 #[derive(Clone, Debug)]
 pub struct MenuAnchor {
     pub x: f32,
     pub y: f32,
-}
-
-pub fn user_color(user_id: &str) -> Hsla {
-    let mut hash: u32 = 0;
-    for ch in user_id.chars() {
-        hash = hash.wrapping_mul(31).wrapping_add(ch as u32);
-    }
-    let hue = (hash % 360) as f32 / 360.0;
-    hsla(hue, 0.48, 0.64, 1.0)
 }
 
 pub fn user_initials(name: &str) -> String {
@@ -68,29 +62,28 @@ pub fn presence_color(presence: peligames_desktop::matrix::MatrixPresence) -> u3
     }
 }
 
-/// Maps normalized [0, 1] `MatrixChatPanel.tsx` `screenShape` coordinates into a slightly
-/// narrower retro monitor bezel margin while preserving the full curved CRT tube silhouette.
+/// The space that the casing takes on each side of the screen.
+pub const CASING: (f32, f32) = (28., 22.);
+
+/// Maps the normalized `screenShape` of `MatrixChatPanel.tsx` to the window. The edges have the
+/// same width in every window, always outside what is inside `CASING`.
 fn crt_curve_pt<F>(pt: &F, nx: f32, ny: f32) -> Point<Pixels>
 where
     F: Fn(f32, f32) -> Point<Pixels>,
 {
-    const MARGIN_SCALE_X: f32 = 0.42;
-    const MARGIN_SCALE_Y: f32 = 0.48;
-    let sx = if nx < 0.20 {
-        nx * MARGIN_SCALE_X
-    } else if nx > 0.80 {
-        1.0 - (1.0 - nx) * MARGIN_SCALE_X
-    } else {
-        nx
+    const WIDE: f32 = 520.;
+    const TALL: f32 = 300.;
+    let near = |n: f32, edge: f32, length: f32| {
+        if n < edge {
+            (0., n * length)
+        } else if n > 1. - edge {
+            (1., (n - 1.) * length)
+        } else {
+            (n, 0.)
+        }
     };
-    let sy = if ny < 0.25 {
-        ny * MARGIN_SCALE_Y
-    } else if ny > 0.75 {
-        1.0 - (1.0 - ny) * MARGIN_SCALE_Y
-    } else {
-        ny
-    };
-    pt(sx, sy)
+    let ((x, right), (y, down)) = (near(nx, 0.20, WIDE), near(ny, 0.25, TALL));
+    pt(x, y) + point(px(right), px(down))
 }
 
 /// Appends the 8-segment curved CRT perimeter (`screenShape` from `MatrixChatPanel.tsx`) to `builder`.
@@ -675,6 +668,9 @@ pub fn crt_power_on_overlay(power_elapsed_secs: Option<f32>) -> Option<AnyElemen
 }
 
 pub fn lcd_strip_bg() -> gpui::Background {
+    if !is_terminal() {
+        return ink(0x0d151b).into();
+    }
     linear_gradient(
         180.0,
         linear_color_stop(rgb(LCD_TOP), 0.0),
@@ -731,4 +727,28 @@ pub fn lcd_recess_overlay() -> AnyElement {
     )
     .size_full()
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Nothing of the screen is under the casing, at any size of the window.
+    #[core::prelude::v1::test]
+    fn the_casing_covers_no_corner_of_the_screen() {
+        for (w, h) in [(780., 520.), (1280., 720.), (2560., 1400.)] {
+            let at = |nx: f32, ny: f32| point(px(nx * w), px(ny * h));
+            let curve = [(0.10, 0.04), (0.046667, 0.047111), (0.034667, 0.08), (0.028, 0.14)]
+                .map(|(nx, ny)| crt_curve_pt(&at, nx, ny));
+            for step in 0..=40 {
+                let t = step as f32 / 40.;
+                let weight = [(1. - t).powi(3), 3. * t * (1. - t).powi(2), 3. * t * t * (1. - t), t.powi(3)];
+                let on = |of: fn(&Point<Pixels>) -> f32| -> f32 {
+                    curve.iter().zip(weight).map(|(p, weight)| of(p) * weight).sum()
+                };
+                let (x, y) = (on(|p| f32::from(p.x)), on(|p| f32::from(p.y)));
+                assert!(x <= CASING.0 || y <= CASING.1, "{w}x{h}: {x} {y}");
+            }
+        }
+    }
 }

@@ -160,39 +160,15 @@ impl Social {
         look: Look,
         cx: &Context<Self>,
     ) -> Div {
-        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let side = look.px(34.);
-        let small = match s.community.gallery.thumbnail(file) {
-            Some(picture) => img(picture)
-                .size(side)
-                .rounded(look.px(7.))
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-            None => icon_colored(compose::icon_of(file), look.accent)
-                .size(look.px(20.))
-                .into_any_element(),
-        };
         let remove = look
             .icon_button(format!("social-chat-remove-{index}"), "close", look.text(s, "remove"))
-            .on_click(cx.listener(move |s, _, _, cx| {
+            .on_click(cx.listener(move |s, _, window, cx| {
                 s.chat.files.remove(index);
+                // Enter sends the others, and does not remove the next one.
+                s.chat.field.focus_handle(cx).focus(window);
                 cx.notify();
             }));
-        look.row(10.)
-            .px(look.px(6.))
-            .py(look.px(4.))
-            .rounded(look.px(10.))
-            .bg(look.accent.opacity(0.1))
-            .child(
-                div()
-                    .size(side)
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(small),
-            )
-            .child(div().flex_1().min_w_0().truncate().child(name))
+        look.file_row(s, file)
             // It stays while it goes, to be sent again when it does not arrive.
             .when(s.community.direct.sending_since(&self.chat.user).is_none(), |d| d.child(remove))
     }

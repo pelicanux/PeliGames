@@ -1,7 +1,6 @@
 {
   "back": "Back",
   "installTitle": "Install PeliGames on this computer",
-  "installHint": "The AppImage's contents are extracted to the folder below, with no root or FUSE needed. PeliGames shows up in the applications menu (Games), Pelinstall in \"Open with\" for .exe files, the peligames command is available in the terminal and updates are applied there. The AppImage file is removed afterwards.",
   "installButton": "Install and open",
   "installing": "Installing…"
 }

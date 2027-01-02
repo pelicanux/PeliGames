@@ -122,7 +122,7 @@ impl Social {
             .child(
                 div()
                     .relative()
-                    .map(|d| Self::moves_thumb(d, |s| &mut s.games, cx))
+                    .map(|d| drags_thumb(d, |s| &mut s.games, cx))
                     .child(
                         div()
                             .id("social-games")

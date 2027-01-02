@@ -21,6 +21,7 @@ pub mod moving;
 pub mod session;
 pub mod settings;
 pub mod sharing;
+pub mod skin;
 pub mod temporary;
 
 use self::{
@@ -59,6 +60,7 @@ pub struct CommunityState {
 
 impl CommunityState {
     pub fn new(cx: &mut App, prefs: &Preferences, i18n: &Translations) -> Self {
+        skin::wear(prefs.matrix.launcher_theme, cx);
         Self {
             session: SessionState::new(),
             channels: ChannelsState::new(cx, prefs),
@@ -211,13 +213,13 @@ impl Drop for CommunityState {
 impl Shell {
     pub fn community_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.community.trigger_power_on();
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = palette(cx).accent;
         let connected = self.community.session.user_id.is_some()
             || self.connections.cards[Service::Matrix.index()].connected;
         self.community.sharing.video_viewport_bounds.set(None);
 
-        let power_elapsed = if self.preferences.reduce_motion {
+        let power_elapsed = if self.preferences.reduce_motion || !is_terminal() {
             None
         } else {
             let elapsed = self.community.power_on_started.elapsed().as_secs_f32();
@@ -273,11 +275,11 @@ impl Shell {
             .flex_1()
             .min_h(px(0.0))
             .relative()
-            .mx(px(22.0))
-            .my(px(18.0))
-            .rounded(px(24.0))
+            .when(is_terminal(), |screen| {
+                screen.mx(px(CASING.0)).my(px(CASING.1)).rounded(px(24.0))
+            })
             .overflow_hidden()
-            .font_family(CRT_FONT)
+            .font_family(lettering())
             .flex()
             .flex_col()
             .child(self.matrix_status_bar(cx))
@@ -297,10 +299,10 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .gap(px(6.0))
-                    .font_family(MONO_FONT)
+                    .font_family(code_lettering())
                     .text_size(px(13.5 * scale))
                     .child(
-                        icon_colored("matrix", rgb(CRT_MINT))
+                        icon_colored("matrix", ink(CRT_MINT))
                             .w(px(15.0 * scale))
                             .h(px(15.0 * scale))
                             .flex_shrink_0(),
@@ -308,10 +310,10 @@ impl Shell {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child("Matrix"),
                     )
-                    .child(div().text_color(rgb(CRT_FOOTER_TEXT)).child("// Pelicanux")),
+                    .child(div().text_color(ink(CRT_FOOTER_TEXT)).child(words("// Pelicanux".into()))),
             )
             .children(self.matrix_settings_modal(cx))
             .children(self.matrix_channel_settings_modal(cx))
@@ -321,7 +323,6 @@ impl Shell {
             self.community.sharing.call_fullscreen && self.community.sharing.watching.is_some();
         let fullscreen_layer = fullscreen_video.then(|| self.matrix_call_fullscreen_overlay(cx));
         let exclude_scanlines = self.community.sharing.video_viewport_bounds.clone();
-        let _ = connected;
 
         div()
             .size_full()
@@ -335,28 +336,29 @@ impl Shell {
                     .relative()
                     .rounded(px(12.0))
                     .overflow_hidden()
-                    .bg(rgb(0x0c1118))
+                    .bg(ink(if is_terminal() { 0x0c1118 } else { CRT_FRAME_BG }))
                     .border_1()
-                    .border_color(rgba(0x28354699))
+                    .border_color(ink_a(if is_terminal() { 0x28354699 } else { 0x24473bff }))
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .child(crt_moldura_backdrop(accent)),
-                    )
+                    .when(is_terminal(), |frame| {
+                        frame.child(
+                            div().absolute().inset_0().child(crt_moldura_backdrop(accent)),
+                        )
+                    })
                     .child(crt_screen)
                     .when_some(crt_power_on_overlay(power_elapsed), |d, overlay| {
                         d.child(div().absolute().inset_0().child(overlay))
                     })
                     .children(fullscreen_layer)
                     // Solid moldura corner mask + bezel outline + scanline pass without pointer hitboxes.
-                    .child(div().absolute().inset_0().child(crt_bezel_overlay(
-                        accent,
-                        !fullscreen_video,
-                        exclude_scanlines,
-                    ))),
+                    .when(is_terminal(), |frame| {
+                        frame.child(div().absolute().inset_0().child(crt_bezel_overlay(
+                            accent,
+                            !fullscreen_video,
+                            exclude_scanlines,
+                        )))
+                    }),
             )
             .into_any_element()
     }

@@ -159,11 +159,7 @@ impl Shell {
                             .py(px(13.))
                             .border_b_1()
                             .border_color(p.line)
-                            .child(dialog::title(
-                                label("launcherLogs"),
-                                self.preferences.scale,
-                                p.accent,
-                            ))
+                            .child(dialog::form::heading(cx, "logs", label("launcherLogs")))
                             .child(
                                 dialog::form::close_button(cx, "log-close", false)
                                     .on_click(cx.listener(|s, _, _, cx| s.close_launcher_log(cx))),

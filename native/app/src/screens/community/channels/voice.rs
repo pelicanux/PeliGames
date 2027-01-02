@@ -16,7 +16,7 @@ impl Shell {
     pub(super) fn voice_channel_row(&self, row: VoiceRow, cx: &mut Context<Self>) -> Div {
         let VoiceRow { index: idx, id: rid, label, temporary, end } = row;
         let is_temporary = temporary.is_some();
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let me = self.community.session.user_id.clone().unwrap_or_default();
         let active = self.community.channels.selected_room == rid;
         let in_this_voice = self.in_voice_of(&rid);
@@ -33,20 +33,20 @@ impl Shell {
                 .rounded(px(8.0))
                 .border_1()
                 .border_color(if in_this_voice {
-                    rgb(CRT_GREEN)
+                    ink(CRT_GREEN)
                 } else if active {
-                    rgb(0x38644f)
+                    ink(0x38644f)
                 } else {
                     rgba(0x00000000)
                 })
                 .bg(if in_this_voice {
-                    rgba(0x62d6941f)
+                    ink_a(0x62d6941f)
                 } else if active {
-                    rgb(0x14251e)
+                    ink(0x14251e)
                 } else {
                     rgba(0x00000000)
                 })
-                .hover(|h| h.bg(rgb(0x14251e)).border_color(rgb(0x38644f)))
+                .hover(|h| h.bg(ink(0x14251e)).border_color(ink(0x38644f)))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -87,11 +87,11 @@ impl Shell {
                             icon_colored(
                                 "matrix-speaker",
                                 if in_this_voice {
-                                    rgb(CRT_GREEN)
+                                    ink(CRT_GREEN)
                                 } else if active {
-                                    rgb(CRT_MINT)
+                                    ink(CRT_MINT)
                                 } else {
-                                    rgb(0x748a7f)
+                                    ink(0x748a7f)
                                 },
                             )
                             .size(px(16.0 * scale))
@@ -101,11 +101,11 @@ impl Shell {
                             div()
                                 .text_size(px(17.5 * scale))
                                 .text_color(if in_this_voice {
-                                    rgb(CRT_GREEN)
+                                    ink(CRT_GREEN)
                                 } else if active {
-                                    rgb(CRT_MINT)
+                                    ink(CRT_MINT)
                                 } else {
-                                    rgb(0x82978c)
+                                    ink(0x82978c)
                                 })
                                 .truncate()
                                 .child(label),
@@ -159,24 +159,24 @@ impl Shell {
                                     .rounded(px(4.0))
                                     .border_1()
                                     .border_color(if speaking {
-                                        rgb(CRT_GREEN)
+                                        ink(CRT_GREEN)
                                     } else {
-                                        rgba(0xb4ffcd44)
+                                        ink_a(0xb4ffcd44)
                                     })
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .text_size(px(9.0 * scale))
-                                    .text_color(rgb(CRT_MINT))
+                                    .text_color(ink(CRT_MINT))
                                     .child(user_initials(&u_name)),
                             )
                             .child(
                                 div()
                                     .text_size(px(15.0 * scale))
                                     .text_color(if speaking {
-                                        rgb(CRT_GREEN)
+                                        ink(CRT_GREEN)
                                     } else {
-                                        rgb(CRT_MUTED)
+                                        ink(CRT_MUTED)
                                     })
                                     .truncate()
                                     .child(u_name),
@@ -189,13 +189,13 @@ impl Shell {
                             .gap(px(4.0))
                             .when(speaking, |d| {
                                 d.child(
-                                    icon_colored("matrix-speaker", rgb(CRT_GREEN))
+                                    icon_colored("matrix-speaker", ink(CRT_GREEN))
                                         .size(px(13.0 * scale)),
                                 )
                             })
                             .when(deafened, |d| {
                                 d.child(
-                                    icon_colored("matrix-headphones-off", rgb(CRT_DANGER_TEXT))
+                                    icon_colored("matrix-headphones-off", ink(CRT_DANGER_TEXT))
                                         .size(px(13.5)),
                                 )
                             })
@@ -204,7 +204,7 @@ impl Shell {
                                     div()
                                         .debug_selector(|| format!("matrix-muted-{user_id}"))
                                         .child(
-                                            icon_colored("matrix-mic-off", rgb(CRT_DANGER_TEXT))
+                                            icon_colored("matrix-mic-off", ink(CRT_DANGER_TEXT))
                                                 .size(px(13.5)),
                                         ),
                                 )
@@ -216,8 +216,8 @@ impl Shell {
                                         .cursor_pointer()
                                         .px(px(4.0))
                                         .rounded(px(3.0))
-                                        .bg(rgb(CRT_RED_LIVE))
-                                        .text_color(rgb(0xffffff))
+                                        .bg(ink(CRT_RED_LIVE))
+                                        .text_color(ink(0xffffff))
                                         .text_size(px(10.0 * scale))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.watch_matrix_screen(Some(sid.clone()), cx);

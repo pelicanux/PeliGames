@@ -7,7 +7,7 @@ exclude = ["launch-runtime", "third_party/gpui"]
 [workspace.package]
 edition = "2024"
 license = "GPL-3.0-only"
-version = "0.6.3"
+version = "0.6.4"
 
 [profile.dev]
 opt-level = 2

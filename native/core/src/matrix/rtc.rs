@@ -3,7 +3,10 @@
 use super::chat::{now_ms, room_path};
 use crate::connections::matrix_account::{checked, client, session, Session, API};
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
+};
 
 pub const SERVICE: &str = "https://livekit-jwt.call.matrix.org";
 pub const MEMBERSHIP_TTL_MS: i64 = 90_000;
@@ -68,7 +71,21 @@ pub fn call_membership_body(
     body
 }
 
+/// Who a token is of never changes, so the server is asked only once.
+static IDENTITY: tokio::sync::Mutex<Option<(String, RtcIdentity)>> =
+    tokio::sync::Mutex::const_new(None);
+
 pub async fn identity_for(token: &str) -> Result<RtcIdentity, String> {
+    let mut known = IDENTITY.lock().await;
+    if let Some((_, identity)) = known.as_ref().filter(|(of, _)| of == token) {
+        return Ok(identity.clone());
+    }
+    let identity = ask_identity(token).await?;
+    *known = Some((token.to_owned(), identity.clone()));
+    Ok(identity)
+}
+
+async fn ask_identity(token: &str) -> Result<RtcIdentity, String> {
     let response = checked(
         client()?
             .get(format!("{API}/_matrix/client/v3/account/whoami"))
@@ -196,16 +213,9 @@ pub async fn credentials(room: &str) -> Result<(String, String), String> {
     fetch_credentials(room).await
 }
 
-async fn fetch_credentials(room: &str) -> Result<(String, String), String> {
-    let account = session().await?;
-    let path = room_path(room)?;
-    let http = client()?;
-    let (_, who, _) = tokio::try_join!(
-        check_membership(&http, &path, &account),
-        identity_for(&account.access_token),
-        check_discovery(&http),
-    )?;
-    let openid: Value = http
+/// What proves to the service of the calls who the person is.
+async fn voice_authorization(http: &reqwest::Client, account: &Session) -> Result<Value, String> {
+    let answer = http
         .post(format!(
             "{API}/_matrix/client/v3/user/{}/openid/request_token",
             urlencoding::encode(&account.user_id)
@@ -216,10 +226,20 @@ async fn fetch_credentials(room: &str) -> Result<(String, String), String> {
         .await
         .map_err(|_| "Autorização de voz indisponível.")?
         .error_for_status()
-        .map_err(|_| "O Matrix recusou a autorização de voz.")?
-        .json()
-        .await
-        .map_err(|_| "Autorização inválida.")?;
+        .map_err(|_| "O Matrix recusou a autorização de voz.")?;
+    answer.json().await.map_err(|_| "Autorização inválida.".into())
+}
+
+async fn fetch_credentials(room: &str) -> Result<(String, String), String> {
+    let account = session().await?;
+    let path = room_path(room)?;
+    let http = client()?;
+    let (_, who, _, openid) = tokio::try_join!(
+        check_membership(&http, &path, &account),
+        identity_for(&account.access_token),
+        check_discovery(&http),
+        voice_authorization(&http, &account),
+    )?;
     let response = http
         .post(format!("{SERVICE}/sfu/get"))
         .json(&json!({
@@ -262,19 +282,31 @@ pub struct CallMembershipSession {
     room: String,
     identity: RtcIdentity,
     state_key: String,
+    /// The entry and when it was sent here, until the server says when it received it.
+    event_id: String,
+    sent_ms: i64,
     created_ts: Option<i64>,
     iteration: i64,
     delay_id: Option<String>,
 }
 
+/// The version that each room was created with, which never changes.
+static VERSIONS: std::sync::Mutex<BTreeMap<String, String>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
 async fn fetch_room_version(http: &reqwest::Client, path: &str, token: &str) -> Option<String> {
+    if let Some(known) = VERSIONS.lock().ok()?.get(path) {
+        return Some(known.clone());
+    }
     let url = format!("{API}/_matrix/client/v3/rooms/{path}/state/m.room.create");
     let res = http.get(url).bearer_auth(token).send().await.ok()?;
     if !res.status().is_success() {
         return None;
     }
     let val: Value = res.json().await.ok()?;
-    val["room_version"].as_str().map(str::to_string)
+    let version = val["room_version"].as_str()?.to_owned();
+    VERSIONS.lock().ok()?.insert(path.to_owned(), version.clone());
+    Some(version)
 }
 
 async fn fetch_event_origin_ts(
@@ -387,12 +419,14 @@ impl CallMembershipSession {
         let http = client()?;
         let version = fetch_room_version(&http, &path, &account.access_token).await;
         let state_key = identity.call_state_key_for_version(version.as_deref());
-        let delay_id = schedule_delayed_leave(&http, &path, &state_key, &account.access_token).await;
+        let token = &account.access_token;
         let body = call_membership_body(identity, MEMBERSHIP_TTL_MS, None);
-        let fallback_ts = now_ms();
-        let response =
-            put_call_member_state(&http, &path, &state_key, &account.access_token, &body, None)
-                .await?;
+        let sent_ms = now_ms();
+        let (delay_id, response) = tokio::join!(
+            schedule_delayed_leave(&http, &path, &state_key, token),
+            put_call_member_state(&http, &path, &state_key, token, &body, None),
+        );
+        let response = response?;
         if !response.status().is_success() {
             return Err(format!(
                 "O Matrix recusou registrar sua entrada na voz (HTTP {}).",
@@ -400,16 +434,13 @@ impl CallMembershipSession {
             ));
         }
         let val: Value = response.json().await.unwrap_or(Value::Null);
-        let event_id = val["event_id"].as_str().unwrap_or("");
-        let created_ts =
-            fetch_event_origin_ts(&http, &path, event_id, &account.access_token)
-                .await
-                .unwrap_or(fallback_ts);
         Ok(Self {
             room: room.to_string(),
             identity: identity.clone(),
             state_key,
-            created_ts: Some(created_ts),
+            event_id: val["event_id"].as_str().unwrap_or_default().to_owned(),
+            sent_ms,
+            created_ts: None,
             iteration: 1,
             delay_id,
         })
@@ -450,6 +481,11 @@ impl CallMembershipSession {
                     schedule_delayed_leave(&http, &path, &self.state_key, &account.access_token)
                         .await;
             }
+        }
+        if self.created_ts.is_none() {
+            let token = &account.access_token;
+            let received = fetch_event_origin_ts(&http, &path, &self.event_id, token).await;
+            self.created_ts = Some(received.unwrap_or(self.sent_ms));
         }
         let next_iter = self.iteration + 1;
         let expires = MEMBERSHIP_TTL_MS.saturating_mul(next_iter);

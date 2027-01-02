@@ -94,17 +94,25 @@ impl Shell {
             .hover(move |d| d.bg(color))
     }
     fn chrome_control(&self, key: &str, label: String, cx: &mut Context<Self>) -> Stateful<Div> {
+        let id = SharedString::from(key.to_owned());
+        let frame = button_frame(cx, id.clone())
+            .children((!label.is_empty()).then_some(label))
+            .debug_selector(move || id.to_string());
+        self.chrome_acts(frame, key, cx)
+    }
+    /// What makes `frame` the control of `key`: its focus, its place in the order and its action.
+    fn chrome_acts(
+        &self,
+        frame: Stateful<Div>,
+        key: &str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let id = key.to_owned();
         let control = self.chrome_focus(key, cx);
         if !self.chrome_ui.order.borrow().contains(&id) {
             self.chrome_ui.order.borrow_mut().push(id.clone());
         }
-        button_frame(cx, SharedString::from(id.clone()))
-            .children((!label.is_empty()).then_some(label))
-            .debug_selector({
-                let id = id.clone();
-                move || id.clone()
-            })
+        frame
             .track_focus(&control)
             .tab_index(0)
             .on_click(cx.listener({
@@ -477,67 +485,27 @@ impl Shell {
     ) -> AnyElement {
         let colors = palette(cx);
         let is_credits = self.chrome_ui.modal == Some(Modal::Credits);
-        let accent = Hsla::from(rgb(colors.accent));
-        let close = if is_credits {
-            self.chrome_control("chrome-close", String::new(), cx)
-                .p_0()
-                .hover(|d| d.bg(rgba(0xf8717126)).border_color(rgba(0xf8717166)))
-                .child(icon(cx, "close").size(px(14.)))
-        } else {
-            self.chrome_button("chrome-close", "×".into(), cx)
-        }
-        .size(px(27.))
-        .rounded_full()
-        .flex_shrink_0()
-        .when(
-            !is_credits && self.launcher_updates.read(cx).holds_dialog(),
-            |d| d.opacity(0.45),
-        );
+        let close = self
+            .chrome_control("chrome-close", String::new(), cx)
+            .p_0()
+            .hover(|d| d.bg(rgba(0xf8717126)).border_color(rgba(0xf8717166)))
+            .child(icon(cx, "close").size(px(14.)))
+            .size(px(27.))
+            .rounded_full()
+            .flex_shrink_0()
+            .when(!is_credits && self.launcher_updates.read(cx).holds_dialog(), |d| d.opacity(0.45));
+        let drawing = if is_credits { "hub-info" } else { "update" };
         let header = div()
+            .relative()
             .flex_shrink_0()
             .px(px(20.))
+            .py(px(10.))
             .flex()
             .items_center()
             .gap(px(12.))
-            .when(!is_credits, |d| {
-                d.h(px(48.))
-                    .mt(px(12.))
-                    .mx(px(18.))
-                    .rounded(px(22.))
-                    .border_1()
-                    .border_color(accent.opacity(0.3))
-                    .bg(if colors.light {
-                        rgba(0xdce4ee90)
-                    } else {
-                        rgba(0x0c101890)
-                    })
-                    .child(div().flex_1().child(crate::widgets::dialog::title(title.clone(), 1., colors.accent)))
-            })
-            .when(is_credits, |d| {
-                d.min_h(px(52.))
-                    .border_b_1()
-                    .border_color(colors.line)
-                    .child(
-                        div()
-                            .size(px(30.))
-                            .flex_shrink_0()
-                            .rounded(px(9.))
-                            .bg(accent.opacity(0.12))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icon(cx, "hub-info").size(px(17.)).text_color(accent)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(16. * self.preferences.scale))
-                            .child(title),
-                    )
-            })
+            .border_b_1()
+            .border_color(colors.line)
+            .child(crate::widgets::dialog::form::heading(cx, drawing, title))
             .child(close);
         div()
             .id("chrome-modal-overlay")
@@ -550,6 +518,13 @@ impl Shell {
             .items_center()
             .justify_center()
             .bg(rgba(0x000000b3)).backdrop_blur(crate::widgets::dialog::backdrop_blur(cx))
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| {
+                let y = f32::from(e.position.y);
+                s.launcher_updates.update(cx, |updater, cx| updater.drag_notes(y, cx));
+            }))
+            .capture_any_mouse_up(cx.listener(|s, _, _, cx| {
+                s.launcher_updates.read(cx).release_notes();
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, _, w, cx| {

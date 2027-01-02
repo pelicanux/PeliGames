@@ -48,6 +48,38 @@ pub(crate) fn close_button(cx: &App, id: &'static str, disabled: bool) -> Statef
         .child(icon(cx, "close").size(px(12.)))
 }
 
+/// What every dialog has at its top: its drawing and its name, in the room that is left.
+pub(crate) fn heading(cx: &App, drawing: &str, title: String) -> Div {
+    let p = palette(cx);
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(
+            div()
+                .size(px(34.))
+                .flex_shrink_0()
+                .rounded(px(10.))
+                .bg(Hsla::from(rgb(p.accent)).opacity(0.14))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon(cx, drawing).size(px(17.)).text_color(rgb(p.accent))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(rgb(p.text))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(16. * p.text_scale))
+                .child(title),
+        )
+}
+
 pub(crate) struct Frame<'a> {
     pub id: &'static str,
     pub close_id: &'static str,
@@ -136,28 +168,7 @@ pub(crate) fn modal_with_width<S: 'static>(
                         .py(px(12.))
                         .border_b_1()
                         .border_color(p.line)
-                        .child(
-                            div()
-                                .size(px(34.))
-                                .flex_shrink_0()
-                                .rounded(px(10.))
-                                .bg(Hsla::from(rgb(p.accent)).opacity(0.14))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(
-                                    icon(cx, frame.icon).size(px(17.)).text_color(rgb(p.accent)),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_size(px(16. * p.text_scale))
-                                .child(frame.title),
-                        )
+                        .child(heading(cx, frame.icon, frame.title))
                         .child(close_button(cx, frame.close_id, frame.busy).on_click(
                             cx.listener(move |shell, _, window, cx| close(shell, window, cx)),
                         )),

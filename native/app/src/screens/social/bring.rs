@@ -1,6 +1,6 @@
 //! Files that arrive in the panel without the file manager: pasted or dropped over it.
 use super::*;
-use crate::widgets::input::Pasted;
+use crate::widgets::input::{Pasted, picture_extension};
 use peligames_desktop::matrix::attachment::kind_of;
 
 impl Social {
@@ -44,12 +44,8 @@ impl Social {
     }
 
     fn bring_picture(&mut self, picture: Arc<Image>, cx: &mut Context<Self>) {
-        let extension = match picture.format {
-            ImageFormat::Png => "png",
-            ImageFormat::Jpeg => "jpg",
-            ImageFormat::Webp => "webp",
-            ImageFormat::Gif => "gif",
-            _ => return self.tell("only_media", cx),
+        let Some(extension) = picture_extension(picture.format) else {
+            return self.tell("only_media", cx);
         };
         let Some(shell) = self.shell.upgrade() else {
             return;

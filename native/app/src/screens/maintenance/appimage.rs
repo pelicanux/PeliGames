@@ -1,75 +1,49 @@
 //! AppImageInstallPreferences: installs the AppImage in use and removes the installed one.
-use super::{outline, section};
+use super::{outline, page::row};
 use crate::{state::Shell, widgets::*};
 use gpui::{prelude::*, *};
 
 impl Shell {
-    pub(super) fn appimage_section(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn appimage_removal_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let appimage = self.appimage.read(cx);
         if !appimage.from_appimage() {
             return None;
         }
-        let target = appimage.offer().map(str::to_owned);
+        let busy = appimage.busy();
+        let button = outline(cx, "maintenance-appimage-remove", self.mt("remove_open"), "")
+            .border_color(rgba(0xf8717155))
+            .bg(rgba(0xf871711a))
+            .text_color(rgb(if palette(cx).light { 0xb42318 } else { 0xffa3a3 }))
+            .when(busy, |button| button.opacity(0.5))
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.appimage.update(cx, |appimage, cx| appimage.review_removal(cx));
+            }));
+        let (title, hint) = (self.mt("remove"), self.mt("remove_hint"));
+        Some(row(cx, "library-trash", title, hint, button).into_any_element())
+    }
+
+    /// Only while the AppImage in use is not installed.
+    pub(super) fn appimage_install_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let appimage = self.appimage.read(cx);
+        let target = appimage.offer().filter(|_| appimage.from_appimage())?.to_owned();
         let (busy, installing) = (appimage.busy(), appimage.installing());
         let error = appimage.error().map(str::to_owned);
         let welcome = |key| self.i18n.section("welcome", key);
-        let maintenance = |key| self.i18n.section("ui-maintenance-preferences", key);
-        let muted = rgb(palette(cx).muted);
-        let remove = section(
-            cx,
-            maintenance("uninstall_appimage"),
-            maintenance(
-                "peligames_will_close_to_remove_this_installation_your_games_accounts_and_settings_remain",
-            ),
-        )
-        .child(
-            div().flex().child(
-                outline(
-                    cx,
-                    "maintenance-appimage-remove",
-                    maintenance("uninstall_appimage"),
-                    "library-trash",
-                )
-                .border_color(rgba(0xf8717133))
-                .bg(rgba(0xf871710d))
-                .when(busy, |button| button.opacity(0.5))
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.appimage.update(cx, |appimage, cx| appimage.review_removal(cx));
-                })),
-            ),
-        );
-        let install = target.map(|target| {
-            section(cx, welcome("installTitle"), welcome("installHint"))
-                .child(
-                    div()
-                        .mb(px(10.))
-                        .font_family(typography::CODE)
-                        .text_size(px(12.))
-                        .text_color(muted)
-                        .child(target),
-                )
-                .child(
-                    div().flex().child(
-                        outline(
-                            cx,
-                            "maintenance-appimage-install",
-                            welcome(if installing { "installing" } else { "installButton" }),
-                            "download",
-                        )
-                        .when(busy, |button| button.opacity(0.5))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.appimage.update(cx, |appimage, cx| appimage.install(cx));
-                        })),
-                    ),
-                )
-                .children(error.map(|error| {
-                    div()
-                        .mt(px(10.))
-                        .text_size(px(12.))
-                        .text_color(rgb(0xf87171))
-                        .child(error)
-                }))
+        let label = welcome(if installing { "installing" } else { "installButton" });
+        let button = outline(cx, "maintenance-appimage-install", label, "")
+            .when(busy, |button| button.opacity(0.5))
+            .on_click(cx.listener(|s, _, _, cx| {
+                s.appimage.update(cx, |appimage, cx| appimage.install(cx));
+            }));
+        let hint = format!("{}\n{target}", self.mt("install_hint"));
+        let error = error.map(|error| {
+            div()
+                .pb(px(12.))
+                .text_size(px(12.))
+                .text_color(rgb(if palette(cx).light { 0xb42318 } else { 0xf87171 }))
+                .child(error)
         });
-        Some(div().children(install).child(remove))
+        let line = row(cx, "download", welcome("installTitle"), hint, button);
+        Some(div().child(line).children(error).into_any_element())
     }
 }

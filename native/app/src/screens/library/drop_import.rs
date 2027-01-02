@@ -478,11 +478,7 @@ impl Shell {
                                         .items_center()
                                         .justify_between()
                                         .gap(px(10.))
-                                        .child(div().flex_1().min_w_0().child(dialog::title(
-                                            title_text,
-                                            scale,
-                                            colors.accent,
-                                        )))
+                                        .child(dialog::form::heading(cx, "add-game", title_text))
                                         .child(
                                             button(
                                                 cx,

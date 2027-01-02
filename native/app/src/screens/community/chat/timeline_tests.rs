@@ -2,6 +2,7 @@ use crate::{
     navigation::Route,
     screens::{
         appimage::tests::{Computer, launcher},
+        community::media::state::decode_render_image,
         welcome::captures::{conversation, converse},
     },
     state::Shell,
@@ -131,4 +132,88 @@ fn what_came_before_does_not_move_what_is_read(cx: &mut TestAppContext) {
     }
     assert_eq!(places(0..1, cx).len(), 1);
     assert!(cx.debug_bounds("matrix-load-older").is_some());
+}
+
+#[gpui::test]
+fn the_bar_of_the_conversation_is_dragged(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = open("timeline-bar", cx);
+    let bar = cx.debug_bounds("matrix-messages-scrollbar").unwrap();
+    let room = cx.debug_bounds("matrix-terminal-messages").unwrap();
+    assert!(room.contains(&bar.center()), "{bar:?} in {room:?}");
+    shell.update(cx, |shell, cx| {
+        let height = f32::from(room.size.height);
+        shell.community.chat.timeline.drag(height, -height);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(places(100..101, cx).len(), 1, "the first message is at the top");
+}
+
+#[gpui::test]
+fn a_picture_of_the_chat_is_seen_in_the_whole_screen(cx: &mut TestAppContext) {
+    let (_profile, shell, cx) = open("timeline-picture", cx);
+    shell.update(cx, |shell, cx| {
+        let mut sync = said(400..401);
+        let Some(TimelineItem::Message(sent)) = sync.joined[0].timeline_events.first_mut() else {
+            unreachable!()
+        };
+        (sent.msgtype, sent.url) = ("m.image".into(), Some("mxc://example.org/foto".into()));
+        shell.community.apply_sync_result(sync);
+        let mut file = std::io::Cursor::new(vec![]);
+        image::RgbImage::new(64, 36).write_to(&mut file, image::ImageFormat::Png).unwrap();
+        let picture = decode_render_image(file.get_ref()).unwrap();
+        shell.community.media.arrived("mxc://example.org/foto", picture);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let picture = cx.debug_bounds("matrix-picture-$said400").unwrap();
+    cx.simulate_click(picture.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("social-viewer").is_some());
+    assert!(cx.debug_bounds("matrix-terminal-messages").is_some());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("social-viewer").is_none());
+}
+
+#[gpui::test]
+fn files_are_dropped_and_pasted_in_the_chat(cx: &mut TestAppContext) {
+    cx.update(crate::widgets::input::init);
+    let (_profile, shell, cx) = open("timeline-files", cx);
+    let root = shell.read_with(cx, |shell, _| shell.services.root().to_owned());
+    let files = ["foto da tela.png", "notas.txt"].map(|name| root.join(name));
+    files.iter().for_each(|file| std::fs::write(file, "x").unwrap());
+    let chosen = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, _| shell.community.chat.files.clone())
+    };
+
+    let position = cx.debug_bounds("matrix-terminal-messages").unwrap().center();
+    let paths = gpui::ExternalPaths(files.iter().cloned().collect());
+    cx.simulate_event(gpui::FileDropEvent::Entered { position, paths });
+    cx.simulate_event(gpui::FileDropEvent::Submit { position });
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), files);
+    assert!(cx.debug_bounds("matrix-files").is_some());
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.drop_import.is_none(), "it is not a game to install");
+    });
+
+    // The field has the focus for what comes next.
+    let picture = gpui::Image::from_bytes(gpui::ImageFormat::Png, vec![1, 2, 3]);
+    cx.write_to_clipboard(gpui::ClipboardItem::new_image(&picture));
+    cx.simulate_keystrokes("ctrl-v");
+    cx.run_until_parked();
+    assert_eq!(std::fs::read(&chosen(cx)[2]).unwrap(), [1, 2, 3]);
+    let first = cx.debug_bounds("matrix-file-remove-0").unwrap().center();
+    cx.simulate_click(first, Modifiers::default());
+    assert_eq!(chosen(cx).len(), 2);
+
+    // They go without a text, and what was chosen for a room does not go to another one.
+    cx.simulate_keystrokes("enter");
+    assert!(chosen(cx).is_empty());
+    shell.update(cx, |shell, cx| {
+        shell.add_matrix_files(files.to_vec(), cx);
+        shell.community.select_room("!outra:example.org");
+    });
+    assert!(chosen(cx).is_empty());
 }

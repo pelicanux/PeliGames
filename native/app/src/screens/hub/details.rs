@@ -30,7 +30,7 @@ impl Shell {
             .as_ref()
             .map(|overview| overview.status(&entry))
             .unwrap_or_default();
-        let working = self.hub.busy_id.as_ref() == Some(&m.id);
+        let job = self.hub.queue.job(&m.id);
         let available = status.download_bytes.is_some();
         let mark = self.hub_addon_icon(&m.id, page.icon.as_deref(), 96., cx);
         let primary_url = page
@@ -57,9 +57,9 @@ impl Shell {
         } else {
             self.hub_raw_control(
                 "hub-page-install".into(),
-                self.ht(if working { "installing" } else { "install" }),
+                self.ht("install"),
                 if available {
-                    Action::Install(m.id.clone())
+                    Action::Install(vec![m.id.clone()])
                 } else {
                     Action::Noop
                 },
@@ -83,14 +83,17 @@ impl Shell {
             .items_center()
             .flex_wrap()
             .gap(px(10.))
-            .child(primary_btn);
+            .when(job.is_none() || status.installed.is_some(), |d| d.child(primary_btn));
 
-        if status.update.is_some() {
+        if let Some(job) = job {
+            let button = self.hub_job_button("hub-page-job".into(), &m.id, job, cx);
+            actions = actions.child(button.h(px(40.)).px(px(16.)));
+        } else if status.update.is_some() {
             actions = actions.child(
                 self.hub_control(
                     "hub-page-update".into(),
                     self.ht("update"),
-                    Action::Install(m.id.clone()),
+                    Action::Install(vec![m.id.clone()]),
                     cx,
                 )
                 .h(px(40.))
@@ -312,46 +315,6 @@ impl Shell {
                 hero.child(div().text_size(px(13.)).text_color(rgb(p.muted)).child(message))
             });
 
-        // Progress & error notices
-        if let Some(progress) = self.hub.progress.as_ref().filter(|v| v.id == m.id) {
-            let ratio = if progress.total > 0 {
-                progress.downloaded as f32 / progress.total as f32
-            } else {
-                0.
-            };
-            body = body.child(
-                div()
-                    .w_full()
-                    .max_w(px(760.))
-                    .p(px(16.))
-                    .rounded(px(14.))
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.card)
-                    .text_size(px(12.))
-                    .text_color(rgb(p.muted))
-                    .child(format!(
-                        "{} · {} / {}",
-                        self.ht(pill::Work::new(Some(progress)).label()),
-                        format_transfer_bytes(progress.downloaded as f64),
-                        format_transfer_bytes(progress.total as f64)
-                    ))
-                    .child(
-                        div()
-                            .mt(px(8.))
-                            .h(px(5.))
-                            .rounded_full()
-                            .bg(p.line)
-                            .child(
-                                div()
-                                    .w(relative(ratio.clamp(0., 1.)))
-                                    .h_full()
-                                    .rounded_full()
-                                    .bg(rgb(p.accent)),
-                            ),
-                    ),
-            );
-        }
         if let Some(error) = &self.hub.error {
             body = body.child(
                 div()

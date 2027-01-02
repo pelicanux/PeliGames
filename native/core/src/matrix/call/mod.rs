@@ -128,6 +128,39 @@ async fn cancelled(stop: &AtomicBool) {
     }
 }
 
+/// Connects to the server of the voice and publishes what `source` hears.
+async fn link(
+    url: &str,
+    token: &str,
+    options: RoomOptions,
+    source: NativeAudioSource,
+) -> Result<(Room, tokio::sync::mpsc::UnboundedReceiver<RoomEvent>), String> {
+    let connecting = Room::connect(url, token, options);
+    let (room, events) = tokio::time::timeout(Duration::from_secs(20), connecting)
+        .await
+        .map_err(|_| "O servidor de voz não respondeu.")?
+        .map_err(|_| "Não foi possível conectar ao servidor de voz.")?;
+    let track =
+        LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source));
+    let local = room.local_participant();
+    let options =
+        TrackPublishOptions { source: TrackSource::Microphone, ..Default::default() };
+    let publishing = local.publish_track(LocalTrack::Audio(track), options);
+    if !matches!(tokio::time::timeout(Duration::from_secs(15), publishing).await, Ok(Ok(_))) {
+        let _ = room.close().await;
+        return Err("Falha ao publicar o microfone.".into());
+    }
+    Ok((room, events))
+}
+
+/// Takes back an entry in the room that may still be on its way.
+async fn withdraw(entry: tokio::task::JoinHandle<Result<CallMembershipSession, String>>) {
+    let wait = Duration::from_secs(4);
+    if let Ok(Ok(Ok(mut session))) = tokio::time::timeout(wait, entry).await {
+        let _ = tokio::time::timeout(wait, session.leave()).await;
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run(
     on_event: CallEventSink,
@@ -161,72 +194,61 @@ fn run(
                 key_provider: secure.provider.clone(),
             });
         }
-        let connection = tokio::select! {
-            _ = cancelled(&stop) => return Ok(()),
-            result = tokio::time::timeout(Duration::from_secs(20), Room::connect(&url, &token, options)) =>
-                result.map_err(|_| "O servidor de voz não respondeu.")?
+        // The microphone, the entry in the room and the server of the voice do not wait for each
+        // other, which is what takes most of the time to enter.
+        let source = NativeAudioSource::new(AudioSourceOptions::default(), 48000, 1, 0);
+        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
+        let input = CallInput {
+            source: source.clone(),
+            muted: muted.clone(),
+            mic: mic_settings.clone(),
         };
-        let (room, mut events) =
-            connection.map_err(|_| "Não foi possível conectar ao servidor de voz.")?;
-        if stop.load(Ordering::Acquire) {
-            let _ = room.close().await;
-            return Ok(());
-        }
-        let rtc_session = match CallMembershipSession::join(&room_id, &rtc_identity).await {
-            Ok(sess) => Arc::new(tokio::sync::Mutex::new(sess)),
-            Err(err) => {
-                let _ = room.close().await;
-                return Err(err);
+        let capture_stop = stop.clone();
+        let mic = std::thread::spawn(move || {
+            let mode = NoiseMode::from_code(input.mic.noise.load(Ordering::Acquire));
+            capture(on_meter, mode, &capture_stop, ready_tx, input)
+        });
+        let mut entry = tokio::spawn(async move {
+            CallMembershipSession::join(&room_id, &rtc_identity).await
+        });
+        let linked = tokio::select! {
+            _ = cancelled(&stop) => None,
+            result = link(&url, &token, options, source) => Some(result),
+        };
+        let entered = match &linked {
+            Some(Ok(_)) => tokio::select! {
+                _ = cancelled(&stop) => None,
+                result = &mut entry => Some(result),
+            },
+            _ => None,
+        };
+        let (room, mut events, rtc_session) = match (linked, entered) {
+            (Some(Ok((room, events))), Some(Ok(Ok(session)))) => {
+                (room, events, Arc::new(tokio::sync::Mutex::new(session)))
+            }
+            (linked, entered) => {
+                stop.store(true, Ordering::Release);
+                let waiting = entered.is_none();
+                let result = match (linked, entered) {
+                    (Some(Err(error)), _) => Err(error),
+                    (Some(Ok((room, _))), entered) => {
+                        let _ = tokio::time::timeout(Duration::from_secs(3), room.close()).await;
+                        match entered {
+                            Some(Ok(Err(error))) => Err(error),
+                            Some(Err(_)) => Err("Falha ao preparar chamada.".into()),
+                            _ => Ok(()),
+                        }
+                    }
+                    (None, _) => Ok(()),
+                };
+                if waiting {
+                    withdraw(entry).await;
+                }
+                let _ = tokio::task::spawn_blocking(move || mic.join()).await;
+                return result;
             }
         };
-        let source = NativeAudioSource::new(AudioSourceOptions::default(), 48000, 1, 0);
-        let track = LocalAudioTrack::create_audio_track(
-            "microphone",
-            RtcAudioSource::Native(source.clone()),
-        );
-        let local_participant = room.local_participant();
-        let publication = tokio::select! {
-            _ = cancelled(&stop) => {
-                let mut sess = rtc_session.lock().await;
-                let _ = sess.leave().await;
-                let _ = tokio::time::timeout(Duration::from_secs(3), room.close()).await;
-                return Ok(());
-            },
-            result = tokio::time::timeout(
-                Duration::from_secs(15),
-                local_participant.publish_track(
-                    LocalTrack::Audio(track),
-                    TrackPublishOptions { source: TrackSource::Microphone, ..Default::default() },
-                ),
-            ) => result
-        };
-        if !matches!(publication, Ok(Ok(_))) {
-            let mut sess = rtc_session.lock().await;
-            let _ = sess.leave().await;
-            let _ = room.close().await;
-            return Err("Falha ao publicar o microfone.".into());
-        }
-        let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
-        let capture_stop = stop.clone();
-        let capture_flag = capture_stop.clone();
-        let (input_mic, local_identity) = (
-            mic_settings.clone(),
-            local_participant.identity().to_string(),
-        );
-        let input_muted = muted.clone();
-        let mic = std::thread::spawn(move || {
-            capture(
-                on_meter,
-                NoiseMode::from_code(input_mic.noise.load(Ordering::Acquire)),
-                &capture_flag,
-                ready_tx,
-                CallInput {
-                    source,
-                    muted: input_muted,
-                    mic: input_mic,
-                },
-            )
-        });
+        let local_identity = room.local_participant().identity().to_string();
         route_new_streams();
         let mut silence = Silence::default();
         let loud: Arc<Mutex<HashMap<String, Instant>>> = Arc::default();
@@ -534,7 +556,7 @@ fn run(
         }
         PREVIEW.store(false, Ordering::Release);
         reset_stage();
-        capture_stop.store(true, Ordering::Release);
+        stop.store(true, Ordering::Release);
         let _ = tokio::task::spawn_blocking(move || mic.join()).await;
         for (_, task) in remote_tasks {
             task.abort();

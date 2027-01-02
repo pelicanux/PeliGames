@@ -196,7 +196,7 @@ pub struct ChannelsState {
     pub delete_channel_confirm: Option<String>,
     pub channel_menu: Option<ChannelMenuState>,
     pub channel_settings_modal: Option<ChannelSettingsModalState>,
-    pub sidebar_scroll: ScrollHandle,
+    pub sidebar_scroll: crate::widgets::scrollbar::ScrollbarState,
     pub premium_checking: bool,
     pub premium_granted: bool,
     pub premium_error: Option<String>,
@@ -209,11 +209,11 @@ pub struct ChannelsState {
 
 impl ChannelsState {
     pub fn new(cx: &mut App, prefs: &Preferences) -> Self {
-        let scale = prefs.scale;
+        let scale = prefs.scale * super::super::crt::letters();
         let create_channel_input = cx.new(|cx| {
             let mut input = TextInput::new("channel-name", cx);
             input.compact_chrome = true;
-            input.compact_font_family = super::super::crt::CRT_FONT.into();
+            input.compact_font_family = super::super::crt::lettering().into();
             input.compact_font_size = 15.0 * scale;
             input.set_max_len(Some(80));
             input
@@ -236,7 +236,7 @@ impl ChannelsState {
             delete_channel_confirm: None,
             channel_menu: None,
             channel_settings_modal: None,
-            sidebar_scroll: ScrollHandle::new(),
+            sidebar_scroll: Default::default(),
             premium_checking: false,
             premium_granted: false,
             premium_error: None,
@@ -568,6 +568,9 @@ impl ChannelsState {
     }
 }
 
+/// How long until the community is asked for again, when the server did not answer.
+const REFRESH_RETRY: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl Shell {
     pub fn refresh_matrix_rooms(&mut self, cx: &mut Context<Self>) {
         if self.community.channels.refreshing_rooms || cfg!(test) {
@@ -682,6 +685,13 @@ impl Shell {
                     s.community.channels.rebuild_room_list();
                     s.check_matrix_premium_access(cx);
                     s.renew_card(cx);
+                    s.settle_temporary_rooms(cx);
+                } else if s.community.channels.hierarchy_rooms.is_empty() {
+                    // Nothing else asks for the community again.
+                    s.community.channels.refresh_task = Some(cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(REFRESH_RETRY).await;
+                        let _ = this.update(cx, |s, cx| s.refresh_matrix_rooms(cx));
+                    }));
                 }
                 cx.notify();
             });
@@ -952,32 +962,32 @@ impl Shell {
         tab: ChannelEditTab,
         cx: &mut Context<Self>,
     ) {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * super::super::crt::letters();
         let name_input = cx.new(|cx| {
             let mut i = TextInput::new("", cx);
             i.compact_chrome = true;
-            i.compact_font_family = super::super::crt::CRT_FONT.into();
+            i.compact_font_family = super::super::crt::lettering().into();
             i.compact_font_size = 15.0 * scale;
             i
         });
         let topic_input = cx.new(|cx| {
             let mut i = TextInput::new("", cx);
             i.compact_chrome = true;
-            i.compact_font_family = super::super::crt::CRT_FONT.into();
+            i.compact_font_family = super::super::crt::lettering().into();
             i.compact_font_size = 14.0 * scale;
             i
         });
         let role_user_input = cx.new(|cx| {
             let mut i = TextInput::new("@usuario:matrix.org", cx);
             i.compact_chrome = true;
-            i.compact_font_family = super::super::crt::CRT_FONT.into();
+            i.compact_font_family = super::super::crt::lettering().into();
             i.compact_font_size = 14.0 * scale;
             i
         });
         let invite_input = cx.new(|cx| {
             let mut i = TextInput::new("@usuario:matrix.org", cx);
             i.compact_chrome = true;
-            i.compact_font_family = super::super::crt::CRT_FONT.into();
+            i.compact_font_family = super::super::crt::lettering().into();
             i.compact_font_size = 14.0 * scale;
             i
         });
@@ -1089,7 +1099,7 @@ impl Shell {
             (Some(m), Ok(settings)) => {
                 m.saving = false;
                 m.load(settings, cx);
-                m.notice = Some(self.i18n.section("ui-matrix-channel-settings", done));
+                m.notice = Some(super::super::crt::words(self.i18n.section("ui-matrix-channel-settings", done)));
             }
             (Some(m), Err(error)) => {
                 m.saving = false;

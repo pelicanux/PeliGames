@@ -2,7 +2,7 @@
 use super::store::{WIDTHS, act, change, enter, resize, search, store};
 use crate::{
     navigation::Route,
-    screens::{appimage::tests::click, hub::Action},
+    screens::{appimage::tests::click, hub::{Action, View}},
     state::Shell,
 };
 use gpui::{Entity, TestAppContext, VisualTestContext, px};
@@ -125,7 +125,7 @@ fn exploring_leads_to_the_first_page_of_the_store(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = store("guide-explore", cx);
     chosen(&shell, cx, false);
     change(&shell, cx, |shell| {
-        shell.hub.installed = true;
+        shell.hub.view = View::Installed;
         shell.hub.category = "mods".into();
     });
     act(&shell, cx, Action::Details("nexus".into()));
@@ -135,7 +135,7 @@ fn exploring_leads_to_the_first_page_of_the_store(cx: &mut TestAppContext) {
     finish(cx);
     assert!(!shown(cx) && cx.debug_bounds("addon-hub-banner").is_some());
     shell.read_with(cx, |shell, cx| {
-        assert!(!shell.hub.installed && shell.hub.details.selected.is_none());
+        assert!(shell.hub.view == View::Explore && shell.hub.details.selected.is_none());
         assert_eq!(shell.hub.category, "all");
         assert!(shell.hub.search.read(cx).content.is_empty());
     });

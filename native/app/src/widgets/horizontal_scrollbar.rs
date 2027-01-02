@@ -2,10 +2,16 @@
 use super::palette;
 use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc};
+
+/// Where the mouse took the bar and what was scrolled then.
+pub type Drag = Rc<Cell<Option<(f32, f32)>>>;
+
+/// It is seen with the mouse near it or, when `kept`, always that there is more to see.
 pub fn horizontal_scrollbar<V: 'static>(
     id: &'static str,
     scroll: &ScrollHandle,
-    drag: Rc<Cell<Option<(f32, f32)>>>,
+    drag: Drag,
+    kept: bool,
     cx: &mut Context<V>,
 ) -> AnyElement {
     let scroll = scroll.clone();
@@ -13,6 +19,7 @@ pub fn horizontal_scrollbar<V: 'static>(
     let accent = palette(cx).accent;
     div()
         .id(id)
+        .debug_selector(move || id.into())
         .absolute()
         .left_0()
         .right_0()
@@ -37,17 +44,18 @@ pub fn horizontal_scrollbar<V: 'static>(
                         point(bounds.left() + px(travel * offset / maximum), bounds.top()),
                         size(px(thumb), px(5.)),
                     );
+                    // One that is always there does not take the clicks of what is over it.
+                    let above = px(if kept { 0. } else { 13. });
                     let near = Bounds::new(
-                        point(bounds.left(), bounds.top() - px(13.)),
-                        size(bounds.size.width, px(20.)),
+                        point(bounds.left(), bounds.top() - above),
+                        size(bounds.size.width, px(7.) + above),
                     );
-                    if near.contains(&window.mouse_position()) || drag.get().is_some() {
+                    if kept || near.contains(&window.mouse_position()) || drag.get().is_some() {
                         window.paint_quad(
                             fill(thumb_bounds, Hsla::from(rgb(accent)).opacity(0.65))
                                 .corner_radii(px(3.)),
                         );
                     }
-                    let _hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
                     let was_near = Cell::new(near.contains(&window.mouse_position()));
                     let (move_scroll, move_drag) = (scroll.clone(), drag.clone());
                     window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {

@@ -127,7 +127,7 @@ impl Shell {
     pub fn covers_screen(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let scale = self.preferences.scale;
         let width =
-            (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
+            (f32::from(window.bounds().size.width) - self.sides() - 66.).min(1424.);
         let colors = palette(cx);
         let placeholder = self.i18n.section("steamgrid", "placeholder");
         self.covers

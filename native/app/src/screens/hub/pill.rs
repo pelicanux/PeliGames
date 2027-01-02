@@ -1,33 +1,15 @@
 //! The foot of a card: what the add-on needs next, said on the left and done by the pill.
 use super::*;
-use crate::widgets::{icons::loading_ring, progress_ring::progress_ring, typography};
-
-/// The operation running on an add-on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Work {
-    downloading: bool,
-    percent: Option<u64>,
-}
-
-impl Work {
-    pub fn new(progress: Option<&Progress>) -> Self {
-        Self {
-            downloading: progress.is_some_and(|p| p.phase == "downloading"),
-            percent: progress
-                .filter(|p| p.total > 0)
-                .map(|p| (p.downloaded.min(p.total) as f64 / p.total as f64 * 100.) as u64),
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        if self.downloading { "downloading" } else { "installing" }
-    }
-}
+use super::queue::Job;
+use crate::widgets::{icons::loading_ring, typography};
 
 /// One at a time, in the order in which they matter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Step {
-    Working(Work),
+    /// Downloading or waiting for it, which can be given up.
+    Queued(Job),
+    /// Any other operation.
+    Working,
     Update { from: String, to: String },
     Enable,
     Configure,
@@ -38,9 +20,9 @@ pub(super) enum Step {
 }
 
 impl Step {
-    pub fn of(status: &Status, work: Option<Work>) -> Self {
+    pub fn of(status: &Status, work: Option<Self>) -> Self {
         if let Some(work) = work {
-            return Self::Working(work);
+            return work;
         }
         match (&status.installed, &status.update, status.download_bytes) {
             (Some(from), Some(to), _) => Self::Update {
@@ -79,10 +61,10 @@ impl State {
         self.busy_id.as_deref() != Some(id)
     }
 
-    /// Turning an add-on on or off is shown by its switch, not as work.
-    pub(super) fn work(&self, id: &str) -> Option<Work> {
-        (self.busy_id.as_deref() == Some(id) && self.switching.is_none())
-            .then(|| Work::new(self.progress.as_ref().filter(|progress| progress.id == id)))
+    /// What is being done to the add-on. Turning it on or off is shown by its switch, not as work.
+    pub(super) fn work(&self, id: &str) -> Option<Step> {
+        let other = self.busy_id.as_deref() == Some(id) && self.switching.is_none();
+        self.queue.job(id).map(Step::Queued).or_else(|| other.then_some(Step::Working))
     }
 }
 
@@ -97,7 +79,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Div {
         // Where the installed add-ons are managed, the state of each one is its switch.
-        let switch = self.hub.installed && !matches!(step, Step::Working(_));
+        let switch = self.hub.view == View::Installed && !matches!(step, Step::Queued(_) | Step::Working);
         let state = if switch {
             self.hub_card_switch(id, &step, status.enabled, cx).into_any_element()
         } else {
@@ -112,16 +94,20 @@ impl Shell {
             && status.configurable)
             .then(|| self.hub_card_settings(id, cx));
         let pill = match step {
-            Step::Update { .. } => Some(("update", Fill::Solid, Action::Install(id.into()))),
+            Step::Update { .. } => Some(("update", Fill::Solid, Action::Install(vec![id.into()]))),
             Step::Enable if switch => None,
             Step::Enable => Some(("enable", Fill::Outline, Action::Enable(id.into(), true))),
             Step::Configure => Some(("configure", Fill::Neutral, Action::Configure(id.into()))),
-            Step::Install { .. } => Some(("install", install, Action::Install(id.into()))),
-            Step::Working(_) | Step::Ready | Step::Unavailable => None,
+            Step::Install { .. } => Some(("install", install, Action::Install(vec![id.into()]))),
+            Step::Queued(_) | Step::Working | Step::Ready | Step::Unavailable => None,
         };
         let pill = pill.map(|(label, fill, action)| self.hub_pill(id, label, fill, featured, action, cx));
         let progress = match step {
-            Step::Working(work) => Some(self.hub_card_progress(id, work, cx)),
+            Step::Queued(job) => {
+                let button = self.hub_job_button(format!("hub-card-job-{id}"), id, job, cx);
+                Some(button.into_any_element())
+            }
+            Step::Working => Some(self.hub_card_working(id, cx).into_any_element()),
             _ => None,
         };
         div()
@@ -181,7 +167,9 @@ impl Shell {
     fn hub_card_state(&self, step: &Step, enabled: bool, width: f32, cx: &App) -> Div {
         let p = palette(cx);
         let text = match step {
-            Step::Working(work) => self.ht(work.label()),
+            Step::Queued(Job::Waiting) => String::new(),
+            Step::Queued(Job::Running) if self.hub.queue.downloading() => self.ht("downloading"),
+            Step::Queued(Job::Running) | Step::Working => self.ht("installing"),
             Step::Update { from, to } if enabled => format!("v{from} → v{to}"),
             Step::Update { from, to } => {
                 let text = format!("{} · v{from} → v{to}", self.ht("disabled"));
@@ -280,23 +268,12 @@ impl Shell {
         .child(icon(cx, "hub-settings").size(px(15.)))
     }
 
-    fn hub_card_progress(&self, id: &str, work: Work, cx: &App) -> Div {
-        let accent = rgb(palette(cx).accent);
+    fn hub_card_working(&self, id: &str, cx: &App) -> Div {
         let selector = format!("hub-card-progress-{id}");
         div()
             .debug_selector(move || selector)
-            .flex()
             .flex_shrink_0()
-            .items_center()
-            .gap(px(7.))
-            .text_size(px(12.5))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(accent)
-            .child(match work.percent {
-                Some(percent) => progress_ring(percent, 18., accent),
-                None => loading_ring(cx, px(18.), self.preferences.reduce_motion),
-            })
-            .children(work.percent.map(|percent| format!("{percent}%")))
+            .child(loading_ring(cx, px(18.), self.preferences.reduce_motion))
     }
 }
 
@@ -326,20 +303,7 @@ mod tests {
         let outdated = Status { update: Some("0.1.9".into()), ..disabled };
         let update = Step::Update { from: "0.1.8".into(), to: "0.1.9".into() };
         assert_eq!(Step::of(&outdated, None), update);
-        let work = Work::new(None);
-        assert_eq!(Step::of(&outdated, Some(work)), Step::Working(work));
-    }
-
-    #[core::prelude::v1::test]
-    fn the_progress_is_a_percentage_only_with_a_known_size() {
-        let at = |phase, downloaded, total| {
-            let work = Work::new(Some(&Progress { id: "x".into(), phase, downloaded, total }));
-            (work.label(), work.percent)
-        };
-        assert_eq!(at("connecting", 0, 50), ("installing", Some(0)));
-        assert_eq!(at("downloading", 21, 50), ("downloading", Some(42)));
-        assert_eq!(at("downloading", 21, 0), ("downloading", None));
-        assert_eq!(at("verifying", 60, 50), ("installing", Some(100)));
-        assert_eq!((Work::new(None).label(), Work::new(None).percent), ("installing", None));
+        let waiting = Step::Queued(Job::Waiting);
+        assert_eq!(Step::of(&outdated, Some(waiting.clone())), waiting);
     }
 }

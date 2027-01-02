@@ -14,6 +14,7 @@ use std::{
 pub enum SettingsTab {
     #[default]
     Profile,
+    Look,
     Voice,
     Screen,
     Shortcuts,
@@ -90,11 +91,11 @@ impl Shell {
             .as_deref()
             .map(|me| self.community.session.display_name(me))
             .unwrap_or_default();
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * super::super::crt::letters();
         let name_input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.compact_chrome = true;
-            input.compact_font_family = super::super::crt::CRT_FONT.into();
+            input.compact_font_family = super::super::crt::lettering().into();
             input.compact_font_size = 15.0 * scale;
             input.set_max_len(Some(64));
             input.set_content(name, cx);
@@ -253,7 +254,7 @@ impl Shell {
                             if !me.is_empty() {
                                 s.community.session.names.insert(me.clone(), n);
                             }
-                            m.notice = Some(s.i18n.section("ui-matrix-settings", "name_updated_in_every_room"));
+                            m.notice = Some(super::super::crt::words(s.i18n.section("ui-matrix-settings", "name_updated_in_every_room")));
                         }
                         Err(e) => m.notice = Some(e),
                     }

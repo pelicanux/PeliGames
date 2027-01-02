@@ -82,7 +82,7 @@ impl Shell {
 
     /// The first page of the store, without any filter.
     pub(super) fn hub_browsing(&self, cx: &App) -> bool {
-        !self.hub.installed && self.hub.category == "all" && self.hub_query(cx).is_empty()
+        self.hub.view == View::Explore && self.hub.category == "all" && self.hub_query(cx).is_empty()
     }
 
     /// The add-ons that pass the tab, the category and the search.
@@ -93,7 +93,7 @@ impl Shell {
             let manifest = &entry.manifest;
             let category = peligames_desktop::addons::category(manifest);
             (self.hub.category == "all" || self.hub.category == category)
-                && (!self.hub.installed || self.hub_installed(entry))
+                && (self.hub.view == View::Explore || self.hub_installed(entry))
                 && [
                     manifest.name.as_str(),
                     &manifest.summary,
@@ -149,6 +149,8 @@ impl Shell {
             if self.hub.overview_loading {
                 page = page.child(self.addons_loading(cx));
             }
+        } else if self.hub.view == View::Updates {
+            page = page.child(self.hub_updates(width, cx));
         } else if entries.is_empty() {
             page = page.child(self.hub_empty(cx));
         } else {
@@ -226,7 +228,7 @@ impl Shell {
         } else {
             let title = match self.hub.category.as_str() {
                 "all" if featured => "more_addons",
-                "all" if self.hub.installed => "installed_filter",
+                "all" if self.hub.view == View::Installed => "installed_filter",
                 "all" => "all_addons",
                 category => category,
             };
@@ -258,21 +260,21 @@ impl Shell {
             }))
     }
 
-    fn hub_empty(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn hub_empty(&mut self, cx: &mut Context<Self>) -> Div {
         let p = palette(cx);
         let searching = !self.hub_query(cx).is_empty();
         let (mark, text) = if searching {
             ("hub-search", "no_results")
-        } else if self.hub.installed {
+        } else if self.hub.view != View::Explore {
             ("hub-puzzle", "no_installed")
         } else {
             ("hub-puzzle", "no_packages")
         };
-        let browse = (self.hub.installed && !searching).then(|| {
+        let browse = (self.hub.view != View::Explore && !searching).then(|| {
             self.hub_control(
                 "hub-browse".into(),
                 self.ht("browse"),
-                Action::View(false),
+                Action::View(View::Explore),
                 cx,
             )
             .rounded_full()

@@ -1,10 +1,11 @@
 //! Update of the launcher itself: useLauncherUpdate.ts, LauncherUpdateIndicator.tsx and
 //! AppUpdateModal.tsx. `Updater` owns the state and the tasks; the window only shows them.
 mod dialog;
+mod notes;
 #[cfg(all(test, feature = "ui-tests"))]
 mod tests;
 
-use crate::{i18n::Translations, state::Shell};
+use crate::{i18n::Translations, state::Shell, widgets::scrollbar::ScrollbarState};
 use gpui::{AppContext, Context, Entity, EventEmitter, Window};
 use peligames_desktop::{
     DesktopServices,
@@ -90,6 +91,9 @@ pub(crate) struct Updater {
     downloaded: Option<Downloaded>,
     confirming: bool,
     cancel: Arc<AtomicBool>,
+    /// Whether the pointer is over the button that shows the download.
+    stopping: bool,
+    notes_scroll: ScrollbarState,
 }
 impl EventEmitter<Event> for Updater {}
 impl Drop for Updater {
@@ -109,6 +113,8 @@ impl Updater {
             downloaded: None,
             confirming: false,
             cancel: Default::default(),
+            stopping: false,
+            notes_scroll: ScrollbarState::always_visible(),
         }
     }
 
@@ -177,6 +183,7 @@ impl Updater {
         self.error = None;
         self.downloaded = None;
         self.cancel = Default::default();
+        self.stopping = false;
         let (backend, cancel) = (self.backend.clone(), self.cancel.clone());
         let latest = Arc::new(Mutex::new(None));
         let sent = latest.clone();
@@ -218,6 +225,22 @@ impl Updater {
 
     fn cancel_download(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    /// The thumb of the notes follows the mouse, which may be anywhere over the dialog.
+    pub(super) fn drag_notes(&self, mouse_y: f32, cx: &mut Context<Self>) {
+        if self.notes_scroll.is_dragging() {
+            self.notes_scroll.drag_to(mouse_y);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn release_notes(&self) {
+        self.notes_scroll.end_thumb_drag();
     }
 
     fn install(&mut self, cx: &mut Context<Self>) {

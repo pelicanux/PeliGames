@@ -1,7 +1,7 @@
 //! Typed host facade for the shared add-on manager.
 pub use peligames_core::addon_launch::frame_generators;
 pub use peligames_core::addon_store::{
-    Operation, Overview, Progress, Status, category, has_native_ui, local::Plan as LocalPlan,
+    CANCELLED, Cancel, Operation, Overview, Progress, Status, category, has_native_ui, local::Plan as LocalPlan,
 };
 use peligames_addon_kit::runtime::ErrorKind;
 
@@ -58,7 +58,7 @@ impl crate::DesktopServices {
         progress: std::sync::Arc<dyn Fn(Progress) + Send + Sync>,
     ) -> Result<Overview, String> {
         let label = match &operation {
-            Operation::Install(id) => format!("Instalação do add-on {id}"),
+            Operation::Install(id, _) => format!("Instalação do add-on {id}"),
             Operation::Enable(id, true) => format!("Ativação do add-on {id}"),
             Operation::Enable(id, false) => format!("Desativação do add-on {id}"),
             Operation::Select(id, version) => {
@@ -73,7 +73,11 @@ impl crate::DesktopServices {
         self.log_launcher("INFO", &format!("{label}: iniciada"));
         let before = self.launch_integrations();
         let result = crate::proton::runtime()?.block_on(self.addon_manager.run(operation, progress));
-        self.log_result(&label, &result);
+        if result.as_ref().err().is_some_and(|error| error == CANCELLED) {
+            self.log_launcher("INFO", &format!("{label}: cancelada"));
+        } else {
+            self.log_result(&label, &result);
+        }
         // A failed removal may already have disabled the package.
         if self.launch_integrations() != before {
             let refreshed = self.refresh_pelirun_profiles();

@@ -104,12 +104,19 @@ impl TemporaryBook {
         self.rooms.values().filter(|room| !room.name.is_empty() && !room.people.is_empty())
     }
 
-    /// The rooms to be read: all when the person `sees` them, or else only the ones never read and
-    /// those of `me`, who takes their notices back.
+    /// Whether a room was just opened and who opened it is still to enter it.
+    pub fn expects_someone(&self, now: i64) -> bool {
+        self.rooms
+            .values()
+            .any(|room| room.people.is_empty() && now - room.alive_ms <= EMPTY_MS)
+    }
+
+    /// The rooms to be read: all when the person `sees` them, or else only the ones where nobody
+    /// was yet and those of `me`, who takes their notices back.
     pub fn to_inspect(&self, sees: bool, me: &str) -> Vec<String> {
         let rooms = self.rooms.values();
         rooms
-            .filter(|room| sees || room.name.is_empty() || room.owner == me)
+            .filter(|room| sees || room.people.is_empty() || room.owner == me)
             .map(|room| room.id.clone())
             .collect()
     }
@@ -144,9 +151,14 @@ mod tests {
         assert_eq!(book.open().count(), 0, "nobody knows yet what it is");
         assert_eq!(book.to_inspect(false, BIA), [ROOM]);
 
+        // Read before who opened it enters: it is read again soon.
+        assert_eq!(book.inspected(ROOM, with(&[]), 500), None);
+        assert_eq!(book.to_inspect(false, BIA), [ROOM]);
+        assert!(book.expects_someone(500) && !book.expects_someone(90_000));
+
         assert_eq!(book.inspected(ROOM, with(&[ANA, BIA]), 1_000), None);
         assert_eq!(book.open().next().unwrap().people, [ANA, BIA]);
-        assert!(book.to_inspect(false, BIA).is_empty());
+        assert!(book.to_inspect(false, BIA).is_empty() && !book.expects_someone(1_000));
         assert_eq!(book.to_inspect(false, ANA), [ROOM]);
 
         assert_eq!(book.inspected(ROOM, with(&[]), 30_000), None);

@@ -49,7 +49,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scale = self.preferences.scale;
-        let width = f32::from(window.viewport_size().width) - self.sidebar_frame.slot;
+        let width = f32::from(window.viewport_size().width) - self.sides();
         let room = (width - 48.).min(1500.);
         let shown: Vec<_> = ALL
             .iter()

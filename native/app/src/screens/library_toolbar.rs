@@ -226,8 +226,8 @@ impl Shell {
     }
     pub fn library_toolbar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         // Container breakpoints are measured against the main workspace, not the window.
-        let workspace = f32::from(window.viewport_size().width) - self.sidebar_frame.slot;
-        let labeled = workspace > 832.;
+        let workspace = f32::from(window.viewport_size().width) - self.sides();
+        let labeled = self.toolbar_has_names(workspace);
         let small = workspace <= 500.;
         let search_width = self.library_search_width.get();
         let measured = self.library_search_width.clone();
@@ -344,6 +344,7 @@ impl Shell {
             )
             .child(
                 div()
+                    .debug_selector(|| "library-toolbar-end".into())
                     .flex()
                     .flex_shrink_0()
                     .items_center()
@@ -466,7 +467,9 @@ impl Shell {
                             s.toggle_library_popup(Popup::Appearance, cx);
                         })),
                     )
-                    .child(self.social_button(workspace, labeled, small, cx)),
+                    .children(
+                        (self.members_slot == 0.).then(|| self.social_button(Some(workspace), cx)),
+                    ),
             )
     }
     fn cover_size_slider(&self, cx: &mut Context<Self>) -> Div {

@@ -48,6 +48,7 @@ fn chrome(
         "credits" => s.i18n.section("credits", "button"),
         "quick-settings" => s.i18n.section("settings", "title"),
         "notifications" => s.i18n.section("ui-notification-center", "notifications"),
+        SOCIAL => "PeliSocial".into(),
         FULL_SCREEN => format!("{} (F11)", s.i18n.section("full-screen", "title")),
         _ => id.into(),
     };
@@ -60,6 +61,7 @@ fn chrome(
     };
     let selected = match id {
         "quick-settings" => shell.titlebar_settings_selected(),
+        SOCIAL => shell.social.read(cx).is_open(),
         "notifications" => shell.chrome_ui.popup == Some(crate::screens::chrome::Popup::Bell),
         _ => false,
     };
@@ -193,6 +195,7 @@ fn chrome(
                     "close" if s.may_close(cx) => w.remove_window(),
                     "close" => {}
                     FULL_SCREEN => s.toggle_full_screen(w, cx),
+                    SOCIAL => s.toggle_social(cx),
                     _ => s.activate_chrome(id, w, cx),
                 }
                 cx.stop_propagation();
@@ -208,6 +211,7 @@ fn chrome(
                 "maximize" => window.zoom_window(),
                 "close" if s.may_close(cx) => window.remove_window(),
                 FULL_SCREEN => s.toggle_full_screen(window, cx),
+                SOCIAL => s.toggle_social(cx),
                 "update" | "credits" | "quick-settings" | "notifications" => {
                     s.activate_chrome(id, window, cx)
                 }
@@ -261,6 +265,8 @@ fn download_progress(drawing: &str, percent: u64, speed: String, cx: &App) -> [D
 }
 
 const BRAND: &str = "titlebar-brand";
+/// What opens the community from the other pages.
+const SOCIAL: &str = "titlebar-social";
 
 fn brand_glow(colors: theme::Palette, text_size: f32, amount: f32) -> impl IntoElement {
     canvas(
@@ -323,6 +329,9 @@ impl Shell {
             || (self.route == Route::Settings && self.settings_page == SettingsPage::Tools)
     }
     fn titlebar_tag(&self, cx: &mut Context<Self>) -> Div {
+        // The library and the members have the button of the community.
+        let away = self.route != Route::Library && self.members_slot == 0. && !self.visiting(cx);
+        let social = away.then_some((SOCIAL, crate::screens::social::ICON));
         let actions = [
             ("update", "update"),
             ("credits", "info-title"),
@@ -338,7 +347,7 @@ impl Shell {
             .items_center()
             .gap(px(2.))
             .child(hanging_tag::hanging_tag(cx))
-            .children(actions.map(|(id, drawing)| {
+            .children(social.into_iter().chain(actions).map(|(id, drawing)| {
                 chrome(self, id, drawing, false, self.chrome_hover == Some(id), cx)
             }))
     }

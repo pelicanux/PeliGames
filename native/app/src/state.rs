@@ -40,6 +40,9 @@ pub struct Shell {
     pub(crate) full_screen: Entity<crate::screens::full_screen::FullScreen>,
     pub(crate) trophies: crate::screens::trophies::State,
     pub(crate) social: Entity<crate::screens::social::Social>,
+    pub(crate) members_bar: Entity<crate::screens::social::MembersBar>,
+    /// What the bar of the members takes from the page.
+    pub(crate) members_slot: f32,
     pub(crate) game_suggestions: Entity<crate::screens::game_suggestions::GameSuggestions>,
     pub(crate) battle_net: Entity<crate::screens::battle_net::BattleNet>,
     pub(crate) launcher_updates: Entity<crate::screens::chrome::updates::Updater>,
@@ -230,12 +233,15 @@ impl Shell {
         let i18n = Translations::new(&preferences.language);
         crate::widgets::input::name_menu(&i18n, cx);
         let community = crate::screens::community::CommunityState::new(cx, &preferences, &i18n);
+        crate::screens::community::chat::receive_pasted(&community, cx);
         let protons = crate::screens::protons::attach(&services, cx);
         let steam_library = crate::screens::interface::steam::attach(&services, &isolated_home, cx);
         let appimage = crate::screens::appimage::attach(&services, &isolated_home, window, cx);
         let welcome = crate::screens::welcome::attach(&appimage, window, cx);
         let full_screen = crate::screens::full_screen::attach(window, cx);
         let social = crate::screens::social::attach(cx);
+        let shell = cx.weak_entity();
+        let members_bar = cx.new(|_| crate::screens::social::MembersBar::new(shell));
         let trophies = crate::screens::trophies::State::read(services.root()).unwrap_or_else(|error| {
             errors.push(error);
             Default::default()
@@ -277,6 +283,8 @@ impl Shell {
             welcome,
             full_screen,
             social,
+            members_bar,
+            members_slot: 0.,
             trophies,
             game_suggestions,
             battle_net,

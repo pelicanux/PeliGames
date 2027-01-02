@@ -1,6 +1,7 @@
 //! How wide the panel is: as the person stretches it by its edge and, with a post open, as much
 //! as it may be.
 use super::*;
+use crate::widgets::held::held;
 
 /// The least that the edge can be brought to, and what the panel is until it is stretched.
 const LEAST: f32 = 380.;
@@ -99,7 +100,12 @@ impl Social {
         cx: &Context<Self>,
     ) -> Option<impl IntoElement> {
         self.stretching?;
-        let release = |s: &mut Self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>| {
+        let moved =
+            move |s: &mut Self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>| {
+                s.stretching = Some(s.reach(at.x, on_left, look, window));
+                cx.notify();
+            };
+        let released = |s: &mut Self, cx: &mut Context<Self>| {
             if let Some(width) = s.stretching.take() {
                 cx.emit(Event::Width(Some(width)));
                 cx.notify();
@@ -112,12 +118,7 @@ impl Social {
                 .absolute()
                 .inset_0()
                 .cursor(CursorStyle::ResizeLeftRight)
-                .on_mouse_move(cx.listener(move |s, event: &MouseMoveEvent, window, cx| {
-                    s.stretching = Some(s.reach(event.position.x, on_left, look, window));
-                    cx.notify();
-                }))
-                .on_mouse_up(MouseButton::Left, cx.listener(release))
-                .on_mouse_up_out(MouseButton::Left, cx.listener(release)),
+                .child(held(moved, released, cx)),
         )
     }
 }

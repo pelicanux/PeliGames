@@ -29,7 +29,7 @@ pub use peligames_core::matrix::{
         moderate_user, parse_game_activity_name, premium_access, react_to_message, redact_event,
         report_event, room_history, room_state_summary, send_message, send_read_receipt,
         send_typing, set_game_activity, set_profile_avatar, set_profile_name, set_user_blocked,
-        sync_once, upload_file_message, TimelineItem,
+        sync_once, TimelineItem,
     },
     choose_tls_backend,
     friends::{ROOM_TYPE as FRIENDSHIP_ROOM_TYPE, Book, CallInvite, Friend, FriendNews, Membership, RoomNews, Signal, Stage, is_person},
@@ -100,6 +100,10 @@ pub struct Preferences {
     pub panel_width: Option<f32>,
     /// Whether that panel shows only the friends who are online, instead of everyone.
     pub panel_friends: bool,
+    /// The members stay in sight on the side of the window.
+    pub members_pinned: bool,
+    /// The community follows the theme of the launcher, instead of its green terminal.
+    pub launcher_theme: bool,
 }
 
 impl Default for Preferences {
@@ -126,6 +130,8 @@ impl Default for Preferences {
             card: None,
             panel_width: None,
             panel_friends: false,
+            members_pinned: false,
+            launcher_theme: false,
         }
     }
 }
@@ -271,23 +277,6 @@ impl DesktopServices {
         key: &str,
     ) -> Result<String, String> {
         runtime()?.block_on(react_to_message(room_id, target_event_id, key))
-    }
-
-    pub fn matrix_upload_file(
-        &self,
-        room_id: &str,
-        filename: &str,
-        mime: &str,
-        bytes: Vec<u8>,
-        room_encrypted: bool,
-    ) -> Result<String, String> {
-        runtime()?.block_on(upload_file_message(
-            room_id,
-            filename,
-            mime,
-            bytes,
-            room_encrypted,
-        ))
     }
 
     pub fn matrix_fetch_media(

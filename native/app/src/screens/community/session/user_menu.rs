@@ -7,8 +7,8 @@ use peligames_desktop::matrix::{MatrixPresence, chat};
 
 impl Shell {
     pub(super) fn presence_popover_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let scale = self.preferences.scale;
-        let t_panel = |k| self.i18n.section("ui-matrix-user-panel", k);
+        let scale = self.preferences.scale * letters();
+        let t_panel = |k| self.matrix_text("ui-matrix-user-panel", k);
         div()
             .id("matrix-presence-popover")
             .occlude()
@@ -16,8 +16,8 @@ impl Shell {
             .p(px(6.0))
             .rounded(px(4.0))
             .border_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|s, e: &MouseDownEvent, _, cx| {
@@ -45,7 +45,7 @@ impl Shell {
                         .px(px(8.0))
                         .py(px(5.0))
                         .rounded(px(2.0))
-                        .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                        .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                         .flex()
                         .items_center()
                         .gap(px(8.0))
@@ -56,7 +56,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(14.0 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .child(label),
                         )
                 }),
@@ -71,8 +71,8 @@ impl Shell {
         let Some(umenu) = self.community.session.user_menu.clone() else {
             return;
         };
-        let scale = self.preferences.scale;
-        let t_um = |k| self.i18n.section("ui-matrix-user-menu", k);
+        let scale = self.preferences.scale * letters();
+        let t_um = |k| self.matrix_text("ui-matrix-user-menu", k);
         let uid = umenu.user_id.clone();
         let name = self.community.display_name(&uid);
         let me = self.community.session.user_id.as_deref().unwrap_or("");
@@ -118,8 +118,8 @@ impl Shell {
             .p(px(16.0))
             .rounded(px(4.0))
             .border_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .flex()
@@ -142,7 +142,7 @@ impl Shell {
                                     pic_sz,
                                     4.0,
                                     user_color(&uid),
-                                    Hsla::from(rgb(CRT_MINT)),
+                                    Hsla::from(ink(CRT_MINT)),
                                     18.0 * scale,
                                 )
                                 .id("mum-avatar-zoom")
@@ -163,7 +163,7 @@ impl Shell {
                                     .child(
                                         div()
                                             .text_size(px(17.0 * scale))
-                                            .text_color(rgb(CRT_MINT))
+                                            .text_color(ink(CRT_MINT))
                                             .child(format!(
                                                 "{name}{}",
                                                 if is_me { t_um("you") } else { String::new() }
@@ -171,9 +171,9 @@ impl Shell {
                                     )
                                     .child(
                                         div()
-                                            .font_family(MONO_FONT)
+                                            .font_family(code_lettering())
                                             .text_size(px(11.5 * scale))
-                                            .text_color(rgb(CRT_DIM))
+                                            .text_color(ink(CRT_DIM))
                                             .child(uid.clone()),
                                     )
                                     .child(
@@ -191,7 +191,7 @@ impl Shell {
                                             .child(
                                                 div()
                                                     .text_size(px(12.5 * scale))
-                                                    .text_color(rgb(CRT_MUTED))
+                                                    .text_color(ink(CRT_MUTED))
                                                     .child(match pres {
                                                         MatrixPresence::Online => "Online".into(),
                                                         MatrixPresence::Idle => t_um("idle"),
@@ -209,7 +209,7 @@ impl Shell {
                             .id("mum-close")
                             .cursor_pointer()
                             .px(px(6.0))
-                            .text_color(rgb(CRT_MUTED))
+                            .text_color(ink(CRT_MUTED))
                             .on_click(cx.listener(|s, _, _, cx| {
                                 s.community.session.user_menu = None;
                                 cx.notify();
@@ -221,14 +221,14 @@ impl Shell {
                 div()
                     .p(px(8.0))
                     .rounded(px(6.0))
-                    .bg(rgb(CRT_FRAME_BG))
+                    .bg(ink(CRT_FRAME_BG))
                     .border_1()
-                    .border_color(rgba(0xb4ffcd22))
+                    .border_color(ink_a(0xb4ffcd22))
                     .text_size(px(13.5 * scale))
                     .text_color(if game.is_some() {
-                        rgb(CRT_GREEN)
+                        ink(CRT_GREEN)
                     } else {
-                        rgb(CRT_DIM)
+                        ink(CRT_DIM)
                     })
                     .child(match game {
                         Some(g) => format!("🎮 {}: {g}", t_um("playing")),
@@ -244,7 +244,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(13.5 * scale))
-                                .text_color(rgb(CRT_TEXT))
+                                .text_color(ink(CRT_TEXT))
                                 .child(format!("{}: {}%", t_um("user_volume"), vol_pref.volume)),
                         )
                         .child(
@@ -259,9 +259,9 @@ impl Shell {
                                         .py(px(2.0))
                                         .rounded(px(4.0))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd33))
+                                        .border_color(ink_a(0xb4ffcd33))
                                         .text_size(px(12.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.set_matrix_user_volume(
                                                 uid_vol_dec.clone(),
@@ -280,9 +280,9 @@ impl Shell {
                                         .py(px(2.0))
                                         .rounded(px(4.0))
                                         .border_1()
-                                        .border_color(rgba(0xb4ffcd33))
+                                        .border_color(ink_a(0xb4ffcd33))
                                         .text_size(px(12.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.set_matrix_user_volume(
                                                 uid_vol_inc.clone(),
@@ -302,12 +302,12 @@ impl Shell {
                                         .rounded(px(4.0))
                                         .border_1()
                                         .border_color(if vol_pref.muted {
-                                            rgb(CRT_DANGER_BORDER)
+                                            ink(CRT_DANGER_BORDER)
                                         } else {
-                                            rgba(0xb4ffcd33)
+                                            ink_a(0xb4ffcd33)
                                         })
                                         .text_size(px(12.5 * scale))
-                                        .text_color(rgb(CRT_MINT))
+                                        .text_color(ink(CRT_MINT))
                                         .on_click(cx.listener(move |s, _, _, cx| {
                                             s.set_matrix_user_volume(
                                                 uid_mute.clone(),
@@ -333,9 +333,9 @@ impl Shell {
                             .py(px(5.0))
                             .rounded(px(5.0))
                             .border_1()
-                            .border_color(rgba(0xb4ffcd33))
+                            .border_color(ink_a(0xb4ffcd33))
                             .text_size(px(13.0 * scale))
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(uid_copy.clone()));
                                 s.community.session.user_menu = None;
@@ -352,10 +352,10 @@ impl Shell {
                                 .py(px(5.0))
                                 .rounded(px(5.0))
                                 .border_1()
-                                .border_color(rgb(CRT_DANGER_BORDER))
-                                .bg(rgb(CRT_DANGER_BG))
+                                .border_color(ink(CRT_DANGER_BORDER))
+                                .bg(ink(CRT_DANGER_BG))
                                 .text_size(px(13.0 * scale))
-                                .text_color(rgb(CRT_DANGER_TEXT))
+                                .text_color(ink(CRT_DANGER_TEXT))
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.community.session.user_menu = None;
                                     s.set_matrix_user_blocked(uid_block.clone(), true, cx);
@@ -398,7 +398,7 @@ impl Shell {
                     .occlude()
                     .absolute()
                     .inset_0()
-                    .bg(rgba(0x00000070))
+                    .bg(ink_a(0x00000070))
                     .flex()
                     .items_center()
                     .justify_center()

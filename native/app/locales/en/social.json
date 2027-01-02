@@ -1,5 +1,6 @@
 {
   "previous_picture": "Previous picture",
+  "view_picture": "View full screen",
   "next_picture": "Next picture",
   "only_media": "Pictures, GIFs and videos go here. The rest was left out.",
   "most_pictures": "A post can have up to {n} pictures. The others were left out.",
@@ -16,6 +17,10 @@
   "post": "Post",
   "new_post": "New post",
   "online_count": "{n} online",
+  "pin_members": "Keep the members on the side",
+  "unpin_members": "Hide the members from the side",
+  "playing_now": "Playing now",
+  "members_no_room": "The window is narrow. The members show on the side when it is wider.",
   "members": "Members",
   "online": "Online",
   "offline": "Offline",

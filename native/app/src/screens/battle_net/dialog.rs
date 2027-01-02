@@ -36,7 +36,6 @@ impl Shell {
         if !self.choosing_battle_net(cx) {
             return None;
         }
-        let scale = self.preferences.scale;
         let choice = self.battle_net_choice(cx);
         let state = self.battle_net.read(cx);
         let material = state.material.layer(palette(cx));
@@ -90,10 +89,10 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap(px(10.))
-                                .child(crate::widgets::dialog::title(
+                                .child(crate::widgets::dialog::form::heading(
+                                    cx,
+                                    "battle-net",
                                     "Battle.net".into(),
-                                    scale,
-                                    palette(cx).accent,
                                 ))
                                 .child(
                                     div()

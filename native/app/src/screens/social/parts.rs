@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use peligames_desktop::matrix::chat::{Frame, MemberCard};
-use std::time::Instant;
+use std::{path::Path, time::Instant};
 
 /// The height of the plastic of a cartridge beside two lines of text, to the ends of what is dark
 /// behind them.
@@ -40,10 +40,10 @@ impl Look {
         }
     }
 
-    /// For what is over the screen of the chat, which is dark even in a light theme.
+    /// For what is over the screen of the chat, which may be dark even in a light theme.
     pub fn over_chat(scale: f32, cx: &App) -> Self {
         let look = Self::of(scale, cx);
-        if !palette(cx).light {
+        if !palette(cx).light || !crt::is_terminal() {
             return look;
         }
         let of = |color| Hsla::from(rgb(color));
@@ -283,6 +283,40 @@ impl Look {
     ) -> Option<impl IntoElement> {
         let radius = self.px(radius);
         since.map(|since| progress_outline(Progress::Unknown { since }, radius, self.accent, still))
+    }
+
+    /// A file of the computer that is about to be sent.
+    pub fn file_row(self, s: &Shell, file: &Path) -> Div {
+        let name = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let side = self.px(34.);
+        let small = match s.community.gallery.thumbnail(file) {
+            Some(picture) => img(picture)
+                .size(side)
+                .rounded(self.px(7.))
+                .object_fit(ObjectFit::Cover)
+                .into_any_element(),
+            None => icon_colored(compose::icon_of(file), self.accent)
+                .size(self.px(20.))
+                .into_any_element(),
+        };
+        self.row(10.)
+            .px(self.px(6.))
+            .py(self.px(4.))
+            .rounded(self.px(10.))
+            .bg(self.accent.opacity(0.1))
+            .child(
+                div()
+                    .size(side)
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .rounded(self.px(7.))
+                    .clip_corners()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(small),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(name))
     }
 
     /// The button of a file that is on its way: how much already went and, under the mouse, the

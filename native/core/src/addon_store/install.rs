@@ -5,7 +5,26 @@ use peligames_addon_kit::{
     package,
     registry::{State, Store},
 };
-use std::sync::Arc;
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+/// Set by whoever gives up on an installation.
+pub type Cancel = Arc<AtomicBool>;
+/// The error of an installation that was given up.
+pub const CANCELLED: &str = "cancelled";
+
+/// Ends when `cancel` is set.
+async fn requested(cancel: &AtomicBool) {
+    while !cancel.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 pub async fn install(
     store: Store,
     catalog: Catalog,
@@ -13,6 +32,7 @@ pub async fn install(
     host: String,
     platform: String,
     progress: Arc<dyn Fn(Progress) + Send + Sync>,
+    cancel: Cancel,
 ) -> Result<State, String> {
     let plan = catalog.plan(&ids, &host, &platform)?;
     let recovery = store.clone();
@@ -39,7 +59,11 @@ pub async fn install(
             downloaded: 0,
             total: artifact.bytes,
         });
-        let bytes = download(artifact, &entry.manifest.id, progress.as_ref()).await?;
+        let bytes = tokio::select! {
+            biased;
+            () = requested(&cancel) => return Err(CANCELLED.into()),
+            bytes = download(artifact, &entry.manifest.id, progress.as_ref()) => bytes?,
+        };
         progress(Progress {
             id: entry.manifest.id.clone(),
             phase: "verifying",
@@ -54,6 +78,9 @@ pub async fn install(
                 .await
                 .map_err(|e| e.to_string())??,
         );
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(CANCELLED.into());
     }
     // No selection is enabled until every dependency is prepared and verified.
     tokio::task::spawn_blocking(move || store.register(&receipts, &host, &platform))

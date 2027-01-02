@@ -21,7 +21,7 @@ pub use channels::{
 };
 pub(in crate::matrix) use channels::{create_room, leave_room, room_blueprint};
 pub use documents::{send_document, Document};
-pub use media::{fetch_media, upload_file_message};
+pub use media::fetch_media;
 pub use member_card::{
     fetch_member_card, publish_member_card, Backdrop, CardStyle, Cartridge, Frame, MemberCard, MemberKind,
     NameStyle,

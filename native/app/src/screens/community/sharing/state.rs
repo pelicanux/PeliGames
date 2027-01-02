@@ -1,4 +1,5 @@
 //! Screen sharing domain state, floating stream dock drag/bounds, fullscreen stage, and video frame polling.
+use super::DockDrag;
 use crate::{navigation::Route, screens::community::{call::state::VoicePhase, media::user_of_identity}, state::Shell};
 use gpui::*;
 use peligames_desktop::{
@@ -23,14 +24,6 @@ pub enum ScreenSharePhase {
     Live,
 }
 
-#[derive(Clone, Debug)]
-pub struct DockDrag {
-    pub start_mouse_x: f32,
-    pub start_mouse_y: f32,
-    pub start_right: f32,
-    pub start_bottom: f32,
-}
-
 pub struct SharingState {
     pub shares: Vec<String>,
     pub watching: Option<String>,
@@ -49,6 +42,8 @@ pub struct SharingState {
     pub share_popover_open: bool,
     pub dock_share_popover_open: bool,
     pub dock_drag: Option<DockDrag>,
+    /// The last press moved the dock, so it was not a click on it.
+    pub dock_moved: bool,
     pub dock_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub video_viewport_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub apps_task: Option<Task<()>>,
@@ -73,6 +68,7 @@ impl SharingState {
             share_popover_open: false,
             dock_share_popover_open: false,
             dock_drag: None,
+            dock_moved: false,
             dock_bounds: Default::default(),
             video_viewport_bounds: Default::default(),
             apps_task: None,

@@ -413,7 +413,7 @@ impl Shell {
     pub fn protons_screen(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let scale = self.preferences.scale;
         let width =
-            (f32::from(window.bounds().size.width) - self.sidebar_frame.slot - 66.).min(1424.);
+            (f32::from(window.bounds().size.width) - self.sides() - 66.).min(1424.);
         let columns = if width <= 780. { 1 } else { 2 };
         let back = self.installation_layout.is_away().then(|| {
             button(cx, "protons-back", self.i18n.section("installation-steps", "back_to_form"))

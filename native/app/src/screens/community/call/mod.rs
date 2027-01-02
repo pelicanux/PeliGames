@@ -17,10 +17,10 @@ impl Shell {
     pub(super) fn matrix_call_stage_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.poll_matrix_stage_frame(false, cx);
 
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_stage = |k| self.i18n.section("ui-matrix-call-stage", k);
-        let t_share = |k| self.i18n.section("ui-matrix-share-button", k);
+        let t_stage = |k| self.matrix_text("ui-matrix-call-stage", k);
+        let t_share = |k| self.matrix_text("ui-matrix-share-button", k);
 
         let room_id = self.community.channels.selected_room.clone();
         let current = self.community.channels.rooms.get(&room_id).cloned();
@@ -103,8 +103,8 @@ impl Shell {
             .px(px(14.0))
             .py(px(10.0))
             .border_b_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .flex()
             .items_center()
             .justify_between()
@@ -121,9 +121,9 @@ impl Shell {
                             .gap(px(8.0))
                             .text_size(px(21.0 * scale))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(CRT_MINT))
+                            .text_color(ink(CRT_MINT))
                             .child(
-                                icon_colored("matrix-speaker", rgb(CRT_MINT))
+                                icon_colored("matrix-speaker", ink(CRT_MINT))
                                     .size(px(19.0 * scale)),
                             )
                             .child(room_name),
@@ -131,7 +131,7 @@ impl Shell {
                     .child(
                         div()
                             .text_size(px(15.5 * scale))
-                            .text_color(rgb(CRT_SUBTLE))
+                            .text_color(ink(CRT_SUBTLE))
                             .child(subtitle),
                     ),
             )
@@ -145,11 +145,11 @@ impl Shell {
                     .py(px(5.0))
                     .rounded(px(6.0))
                     .border_1()
-                    .border_color(rgba(0xb4ffcd33))
-                    .bg(rgb(0x0d151b))
+                    .border_color(ink_a(0xb4ffcd33))
+                    .bg(ink(0x0d151b))
                     .text_size(px(16.0 * scale))
-                    .text_color(rgb(CRT_MINT))
-                    .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                    .text_color(ink(CRT_MINT))
+                    .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.community.call.call_chat = true;
                         cx.notify();
@@ -187,7 +187,7 @@ impl Shell {
         if let Some(foc) = focused.clone() {
             body = body.child(self.matrix_stage_video_slot(&foc, &focused_name, scale, cx));
             body = body.child(
-                div().flex().justify_end().child(
+                div().flex().justify_center().child(
                     div()
                         .id("matrix-stage-toggle-members")
                         .cursor_pointer()
@@ -195,13 +195,13 @@ impl Shell {
                         .py(px(3.0))
                         .rounded(px(5.0))
                         .border_1()
-                        .border_color(rgba(0xb4ffcd33))
-                        .bg(rgb(CRT_STATUS_BG))
+                        .border_color(ink_a(0xb4ffcd33))
+                        .bg(ink(CRT_STATUS_BG))
                         .flex()
                         .items_center()
                         .gap(px(4.0))
                         .text_size(px(12.5 * scale))
-                        .text_color(rgb(CRT_MUTED))
+                        .text_color(ink(CRT_MUTED))
                         .on_click(cx.listener(|s, _, _, cx| {
                             let mut next = s.preferences.clone();
                             next.matrix.call_members_hidden = !next.matrix.call_members_hidden;
@@ -210,7 +210,7 @@ impl Shell {
                             cx.notify();
                         }))
                         .child(if members_hidden { "▴" } else { "▾" })
-                        .child(icon_colored("matrix-people", rgb(CRT_MINT)).size(px(14.0))),
+                        .child(icon_colored("matrix-people", ink(CRT_MINT)).size(px(14.0))),
                 ),
             );
         }
@@ -275,18 +275,18 @@ impl Shell {
                         .rounded(px(2.0))
                         .border_1()
                         .border_color(if speaking {
-                            Hsla::from(rgb(CRT_GREEN))
+                            Hsla::from(ink(CRT_GREEN))
                         } else if watching {
-                            Hsla::from(rgb(CRT_YELLOW))
+                            Hsla::from(ink(CRT_YELLOW))
                         } else if tile.share.is_some() {
                             Hsla::from(rgb(accent)).opacity(0.6)
                         } else {
-                            Hsla::from(rgb(0x24473b))
+                            Hsla::from(ink(0x24473b))
                         })
                         .bg(if speaking {
-                            rgba(0x62d6941a)
+                            ink_a(0x62d6941a)
                         } else {
-                            rgb(0x0d1713)
+                            ink(0x0d1713)
                         })
                         .flex()
                         .flex_col()
@@ -296,7 +296,7 @@ impl Shell {
                         .when(speaking, |d| {
                             d.child(
                                 div().absolute().top(px(6.0)).left(px(6.0)).child(
-                                    icon_colored("matrix-speaker", rgb(CRT_GREEN))
+                                    icon_colored("matrix-speaker", ink(CRT_GREEN))
                                         .size(px(16.0 * scale)),
                                 ),
                             )
@@ -329,7 +329,7 @@ impl Shell {
                             div()
                                 .text_center()
                                 .text_size(px(18.0 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .child(format!(
                                     "{}{}{}",
                                     tile.name,
@@ -356,8 +356,8 @@ impl Shell {
                                             .px(px(5.0))
                                             .py(px(1.0))
                                             .rounded(px(4.0))
-                                            .bg(rgb(CRT_RED_LIVE))
-                                            .text_color(rgb(0xffffff))
+                                            .bg(ink(CRT_RED_LIVE))
+                                            .text_color(ink(0xffffff))
                                             .text_size(px(13.0 * scale))
                                             .child(t_stage("live")),
                                     )
@@ -373,7 +373,7 @@ impl Shell {
                                                 .border_1()
                                                 .border_color(rgb(accent))
                                                 .text_size(px(15.0 * scale))
-                                                .text_color(rgb(CRT_MINT))
+                                                .text_color(ink(CRT_MINT))
                                                 .on_click(cx.listener(move |s, _, _, cx| {
                                                     s.watch_matrix_screen(Some(sid.clone()), cx);
                                                 }))
@@ -402,6 +402,7 @@ impl Shell {
                     "matrix-members-horizontal",
                     &self.community.call.members_scroll.scroll,
                     self.community.call.members_horizontal_drag.clone(),
+                    false,
                     cx,
                 )
             });
@@ -445,8 +446,8 @@ impl Shell {
             .px(px(14.0))
             .py(px(10.0))
             .border_t_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .flex()
             .items_center()
             .justify_center()
@@ -459,14 +460,14 @@ impl Shell {
                     .rounded(px(20.0))
                     .border_1()
                     .border_color(if mic_off {
-                        rgb(CRT_DANGER_BORDER)
+                        ink(CRT_DANGER_BORDER)
                     } else {
-                        rgba(0xb4ffcd44)
+                        ink_a(0xb4ffcd44)
                     })
                     .bg(if mic_off {
-                        rgb(CRT_DANGER_BG)
+                        ink(CRT_DANGER_BG)
                     } else {
-                        rgb(0x0d151b)
+                        ink(0x0d151b)
                     })
                     .flex()
                     .items_center()
@@ -484,9 +485,9 @@ impl Shell {
                                 "matrix-mic"
                             },
                             if mic_off {
-                                rgb(CRT_DANGER_TEXT)
+                                ink(CRT_DANGER_TEXT)
                             } else {
-                                rgb(CRT_MINT)
+                                ink(CRT_MINT)
                             },
                         )
                         .size(px(20.0)),
@@ -500,14 +501,14 @@ impl Shell {
                     .rounded(px(20.0))
                     .border_1()
                     .border_color(if deafened {
-                        rgb(CRT_DANGER_BORDER)
+                        ink(CRT_DANGER_BORDER)
                     } else {
-                        rgba(0xb4ffcd44)
+                        ink_a(0xb4ffcd44)
                     })
                     .bg(if deafened {
-                        rgb(CRT_DANGER_BG)
+                        ink(CRT_DANGER_BG)
                     } else {
-                        rgb(0x0d151b)
+                        ink(0x0d151b)
                     })
                     .flex()
                     .items_center()
@@ -525,9 +526,9 @@ impl Shell {
                                 "matrix-headphones"
                             },
                             if deafened {
-                                rgb(CRT_DANGER_TEXT)
+                                ink(CRT_DANGER_TEXT)
                             } else {
-                                rgb(CRT_MINT)
+                                ink(CRT_MINT)
                             },
                         )
                         .size(px(20.0)),
@@ -544,14 +545,14 @@ impl Shell {
                             .rounded(px(20.0))
                             .border_1()
                             .border_color(if sharing_live {
-                                rgb(CRT_DANGER_BORDER)
+                                ink(CRT_DANGER_BORDER)
                             } else {
-                                rgba(0xb4ffcd44)
+                                ink_a(0xb4ffcd44)
                             })
                             .bg(if sharing_live {
-                                rgb(CRT_DANGER_BG)
+                                ink(CRT_DANGER_BG)
                             } else {
-                                rgb(0x0d151b)
+                                ink(0x0d151b)
                             })
                             .flex()
                             .items_center()
@@ -583,9 +584,9 @@ impl Shell {
                                         "matrix-screen"
                                     },
                                     if sharing_live {
-                                        rgb(CRT_DANGER_TEXT)
+                                        ink(CRT_DANGER_TEXT)
                                     } else {
-                                        rgb(CRT_MINT)
+                                        ink(CRT_MINT)
                                     },
                                 )
                                 .size(px(20.0)),
@@ -594,9 +595,9 @@ impl Shell {
                                 div()
                                     .text_size(px(16.5 * scale))
                                     .text_color(if sharing_live {
-                                        rgb(CRT_DANGER_TEXT)
+                                        ink(CRT_DANGER_TEXT)
                                     } else {
-                                        rgb(CRT_MINT)
+                                        ink(CRT_MINT)
                                     })
                                     .child(if share_choosing {
                                         t_share("choosing_screen")
@@ -630,7 +631,7 @@ impl Shell {
                     .w(px(50.0))
                     .h(px(40.0))
                     .rounded(px(20.0))
-                    .bg(rgb(CRT_RED_LEAVE))
+                    .bg(ink(CRT_RED_LEAVE))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -642,14 +643,14 @@ impl Shell {
                             }))
                         },
                     )
-                    .child(icon_colored("matrix-leave", rgb(0xffffff)).size(px(20.0))),
+                    .child(icon_colored("matrix-leave", ink(0xffffff)).size(px(20.0))),
             );
 
         div()
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(rgb(CRT_STAGE_BG))
+            .bg(ink(CRT_STAGE_BG))
             .flex()
             .flex_col()
             .child(header)
@@ -659,8 +660,8 @@ impl Shell {
     }
 
     pub(super) fn matrix_voice_dock(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let scale = self.preferences.scale;
-        let t_panel = |k| self.i18n.section("ui-matrix-user-panel", k);
+        let scale = self.preferences.scale * letters();
+        let t_panel = |k| self.matrix_text("ui-matrix-user-panel", k);
         let mic_off = self.preferences.matrix.muted || self.preferences.matrix.deafened;
         let deafened = self.preferences.matrix.deafened;
         let in_voice = self.community.call.voice_phase != VoicePhase::Idle;
@@ -697,16 +698,16 @@ impl Shell {
                 .rounded(px(2.0))
                 .border_1()
                 .border_color(if danger {
-                    rgba(0xe05d6777)
+                    ink_a(0xe05d6777)
                 } else {
-                    rgba(0x24473bff)
+                    ink_a(0x24473bff)
                 })
-                .bg(if danger { rgb(0x221014) } else { rgb(0x0c1713) })
+                .bg(if danger { ink(0x221014) } else { ink(0x0c1713) })
                 .hover(move |h| {
                     if danger {
-                        h.bg(rgb(0x2e151a)).border_color(rgb(CRT_DANGER_TEXT))
+                        h.bg(ink(0x2e151a)).border_color(ink(CRT_DANGER_TEXT))
                     } else {
-                        h.bg(rgb(0x13241d)).border_color(rgb(CRT_MINT))
+                        h.bg(ink(0x13241d)).border_color(ink(CRT_MINT))
                     }
                 })
                 .flex()
@@ -726,17 +727,17 @@ impl Shell {
             .px(px(8.0))
             .py(px(6.0))
             .border_t_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(0x07100c))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(0x07100c))
             .flex()
             .flex_col()
             .gap(px(5.0));
 
         if in_voice {
             let status_dot = match self.community.call.voice_phase {
-                VoicePhase::Connected => CRT_GREEN,
-                VoicePhase::Reconnecting | VoicePhase::Joining => CRT_YELLOW,
-                _ => CRT_MUTED,
+                VoicePhase::Connected => tone(CRT_GREEN),
+                VoicePhase::Reconnecting | VoicePhase::Joining => tone(CRT_YELLOW),
+                _ => tone(CRT_MUTED),
             };
             let room_jump_id = voice_room_id.clone();
             let mut banner = div()
@@ -744,8 +745,8 @@ impl Shell {
                 .py(px(4.0))
                 .rounded(px(2.0))
                 .border_1()
-                .border_color(rgba(0x62d69466))
-                .bg(rgb(0x0a1c14))
+                .border_color(ink_a(0x62d69466))
+                .bg(ink(0x0a1c14))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -776,7 +777,7 @@ impl Shell {
                         .child(
                             div()
                                 .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_GREEN))
+                                .text_color(ink(CRT_GREEN))
                                 .truncate()
                                 .child(voice_room_label.clone().unwrap_or_else(|| "Voice".into())),
                         ),
@@ -794,22 +795,22 @@ impl Shell {
                     .rounded(px(2.0))
                     .border_1()
                     .border_color(if sharing_live {
-                        rgba(0xe05d6777)
+                        ink_a(0xe05d6777)
                     } else {
-                        rgba(0x38644fcc)
+                        ink_a(0x38644fcc)
                     })
                     .bg(if sharing_live {
-                        rgb(0x1e0e11)
+                        ink(0x1e0e11)
                     } else {
-                        rgb(0x0d1b15)
+                        ink(0x0d1b15)
                     })
                     .when(can_share_now || sharing_live, |b| {
                         b.cursor_pointer()
                             .hover(move |h| {
                                 if sharing_live {
-                                    h.bg(rgb(0x2f1519)).border_color(rgb(CRT_DANGER_TEXT))
+                                    h.bg(ink(0x2f1519)).border_color(ink(CRT_DANGER_TEXT))
                                 } else {
-                                    h.bg(rgb(0x13241d)).border_color(rgb(CRT_MINT))
+                                    h.bg(ink(0x13241d)).border_color(ink(CRT_MINT))
                                 }
                             })
                             .on_click(cx.listener(|s, _, _, cx| {
@@ -836,9 +837,9 @@ impl Shell {
                                 "matrix-screen"
                             },
                             if sharing_live {
-                                rgb(CRT_DANGER_TEXT)
+                                ink(CRT_DANGER_TEXT)
                             } else {
-                                rgb(CRT_MINT)
+                                ink(CRT_MINT)
                             },
                         )
                         .size(px(17.0)),
@@ -878,16 +879,16 @@ impl Shell {
                             .justify_center()
                             .rounded(px(2.0))
                             .border_1()
-                            .border_color(rgba(0xe05d6755))
-                            .bg(rgb(0x1e0e11))
-                            .hover(|h| h.bg(rgb(0x2f1519)).border_color(rgb(CRT_DANGER_TEXT)))
+                            .border_color(ink_a(0xe05d6755))
+                            .bg(ink(0x1e0e11))
+                            .hover(|h| h.bg(ink(0x2f1519)).border_color(ink(CRT_DANGER_TEXT)))
                             .when(!busy_voice, |b| {
                                 b.on_click(cx.listener(|s, _, _, cx| {
                                     s.leave_matrix_voice(None, cx);
                                 }))
                             })
                             .child(
-                                icon_colored("matrix-leave", rgb(CRT_DANGER_TEXT)).size(px(17.0)),
+                                icon_colored("matrix-leave", ink(CRT_DANGER_TEXT)).size(px(17.0)),
                             ),
                     ),
             );
@@ -900,8 +901,8 @@ impl Shell {
                 .py(px(3.0))
                 .rounded(px(2.0))
                 .border_1()
-                .border_color(rgb(0x1b372c))
-                .bg(rgb(0x09130f))
+                .border_color(ink(0x1b372c))
+                .bg(ink(0x09130f))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -909,7 +910,7 @@ impl Shell {
                 .child(
                     div()
                         .text_size(px(14.5 * scale))
-                        .text_color(rgb(CRT_SUBTLE))
+                        .text_color(ink(CRT_SUBTLE))
                         .child(noise_label),
                 )
                 .child(
@@ -924,11 +925,11 @@ impl Shell {
                                 .py(px(1.5))
                                 .rounded(px(2.0))
                                 .border_1()
-                                .border_color(rgb(0x285440))
-                                .bg(rgb(0x0d1b15))
-                                .hover(|h| h.border_color(rgb(CRT_MINT)).bg(rgb(0x13241d)))
+                                .border_color(ink(0x285440))
+                                .bg(ink(0x0d1b15))
+                                .hover(|h| h.border_color(ink(CRT_MINT)).bg(ink(0x13241d)))
                                 .text_size(px(14.5 * scale))
-                                .text_color(rgb(CRT_MINT))
+                                .text_color(ink(CRT_MINT))
                                 .on_click(cx.listener(|s, _, _, cx| {
                                     s.community.call.noise_menu_open =
                                         !s.community.call.noise_menu_open;
@@ -973,9 +974,9 @@ impl Shell {
                                     "matrix-mic"
                                 },
                                 if mic_off {
-                                    rgb(CRT_DANGER_TEXT)
+                                    ink(CRT_DANGER_TEXT)
                                 } else {
-                                    rgb(CRT_MINT)
+                                    ink(CRT_MINT)
                                 },
                             )
                             .size(px(17.0)),
@@ -996,9 +997,9 @@ impl Shell {
                                     "matrix-headphones"
                                 },
                                 if deafened {
-                                    rgb(CRT_DANGER_TEXT)
+                                    ink(CRT_DANGER_TEXT)
                                 } else {
-                                    rgb(CRT_MINT)
+                                    ink(CRT_MINT)
                                 },
                             )
                             .size(px(17.0)),
@@ -1013,7 +1014,7 @@ impl Shell {
                         .child(
                             icon(cx, "settings")
                                 .size(px(17.0))
-                                .text_color(rgb(CRT_MINT)),
+                                .text_color(ink(CRT_MINT)),
                         ),
                 ),
         )
@@ -1021,9 +1022,9 @@ impl Shell {
     }
 
     fn noise_popover_card(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let scale = self.preferences.scale;
+        let scale = self.preferences.scale * letters();
         let accent = crate::widgets::palette(cx).accent;
-        let t_panel = |k| self.i18n.section("ui-matrix-user-panel", k);
+        let t_panel = |k| self.matrix_text("ui-matrix-user-panel", k);
         div()
             .id("matrix-noise-popover")
             .occlude()
@@ -1031,8 +1032,8 @@ impl Shell {
             .p(px(6.0))
             .rounded(px(4.0))
             .border_1()
-            .border_color(rgb(CRT_STATUS_BORDER))
-            .bg(rgb(CRT_STATUS_BG))
+            .border_color(ink(CRT_STATUS_BORDER))
+            .bg(ink(CRT_STATUS_BG))
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|s, e: &MouseDownEvent, _, cx| {
@@ -1065,9 +1066,9 @@ impl Shell {
                         } else {
                             Hsla::from(rgba(0x00000000))
                         })
-                        .hover(|h| h.bg(rgba(0xb4ffcd18)))
+                        .hover(|h| h.bg(ink_a(0xb4ffcd18)))
                         .text_size(px(13.5 * scale))
-                        .text_color(rgb(CRT_MINT))
+                        .text_color(ink(CRT_MINT))
                         .on_click(cx.listener(move |s, _, _, cx| {
                             s.community.call.noise_menu_open = false;
                             s.choose_noise_mode(val, cx);
