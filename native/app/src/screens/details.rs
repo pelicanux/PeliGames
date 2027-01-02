@@ -10,6 +10,7 @@ pub(crate) mod cover;
 pub(crate) mod cover_flight;
 mod executable_modal;
 mod external_options;
+mod frame_generators;
 mod header;
 mod linux_support;
 pub(crate) mod material;

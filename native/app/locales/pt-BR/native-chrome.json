@@ -4,6 +4,8 @@
   "addon_controls_pending": "Os controles deste add-on ainda não foram migrados para a interface nativa. O pacote permanece instalado; nenhuma configuração foi alterada.",
   "details_home": "Início",
   "addon_reserved_copy": "Gerencie os add-ons desta instalação reservada pela cópia.",
+  "generator_turned_off": "Só uma geração de quadros funciona por vez neste jogo. Desliguei: {name}.",
+  "generator_left": "{name} continua ligado neste jogo. Desligue-o na página dele: só uma geração de quadros funciona por vez.",
   "addon_nr_missing": "O add-on DLSSNR não está disponível. Abra o Add-on Hub para gerenciá-lo.",
   "game_arrived": "{games} entrou na biblioteca, pronto para mods.",
   "games_arrived": "Entraram na biblioteca: {games}."

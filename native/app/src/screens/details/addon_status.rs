@@ -2,11 +2,18 @@
 //! the overview; the launcher only knows the choices that it keeps.
 use super::*;
 use peligames_addon_kit::{
-    manifest::{Capability, Manifest, Target},
-    native_ui::{self, Control},
+    manifest::{Capability, Contribution, Manifest, Target},
+    native_ui::{self, Action, Control},
 };
 use peligames_desktop::{DesktopServices, library::Sources};
 use std::path::PathBuf;
+
+/// The switch of an add-on, and what it receives to be turned off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct TurnOff {
+    id: String,
+    value: String,
+}
 
 /// What an add-on tells about the game.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,21 +25,32 @@ pub(super) struct AddonStatus {
     pub text: String,
     /// It is in the game and turned on.
     pub active: bool,
+    /// What turns it off in the game, for who can be turned off from outside.
+    pub turn_off: Option<TurnOff>,
 }
 
 impl AddonStatus {
     fn read(id: &str, title: &str, view: native_ui::View) -> Option<Self> {
         view.categories.into_iter().find_map(|category| {
             let active = category.enabled;
-            let mut controls = category.sections.into_iter().flat_map(|section| section.controls);
-            controls.find_map(|control| match control {
-                Control::Text { label, text } => {
-                    Some(Self { id: id.into(), title: title.into(), label, text, active })
+            let (mut said, mut turn_off) = (None, None);
+            for control in category.sections.into_iter().flat_map(|section| section.controls) {
+                match control {
+                    Control::Text { label, text } if said.is_none() => said = Some((label, text)),
+                    Control::Switch { id, off, checked: true, .. } => {
+                        turn_off = Some(TurnOff { id, value: off });
+                    }
+                    _ => {}
                 }
-                _ => None,
-            })
+            }
+            let (label, text) = said?;
+            Some(Self { id: id.into(), title: title.into(), label, text, active, turn_off })
         })
     }
+}
+
+fn overview(addon: &Manifest) -> Option<&Contribution> {
+    addon.contributions.iter().find(|it| it.target == Target::GameOverview)
 }
 
 /// What the add-ons are asked with.
@@ -50,18 +68,30 @@ impl Question {
         addons.iter().filter_map(|addon| self.ask_one(addon)).collect()
     }
 
-    fn ask_one(&self, addon: &Manifest) -> Option<AddonStatus> {
-        let overview = addon.contributions.iter().find(|it| it.target == Target::GameOverview)?;
-        let context = self.context(addon)?;
-        let session = self
-            .host
-            .native_addon_session(&addon.id, Target::GameOverview, &overview.route)
-            .ok()?;
-        let request = serde_json::json!({ "context": context, "action": null });
-        let answer = self.host.native_addon_call(&session, "native.view", request).ok()?;
+    pub(super) fn ask_one(&self, addon: &Manifest) -> Option<AddonStatus> {
+        let overview = overview(addon)?;
+        let answer = self.call(addon, "native.view", None).ok()?;
         let view: native_ui::View = serde_json::from_value(answer).ok()?;
         native_ui::validate(&view).ok()?;
         AddonStatus::read(&addon.id, &overview.title, view)
+    }
+
+    pub(super) fn turn_off(&self, addon: &Manifest, switch: TurnOff) -> Result<(), String> {
+        let action = Action { id: switch.id, value: Some(switch.value) };
+        self.call(addon, "native.action", Some(action)).map(drop)
+    }
+
+    fn call(
+        &self,
+        addon: &Manifest,
+        method: &str,
+        action: Option<Action>,
+    ) -> Result<serde_json::Value, String> {
+        let route = &overview(addon).ok_or("Missing overview")?.route;
+        let context = self.context(addon).ok_or("Game context unavailable")?;
+        let session = self.host.native_addon_session(&addon.id, Target::GameOverview, route)?;
+        let request = serde_json::json!({ "context": context, "action": action });
+        self.host.native_addon_call(&session, method, request)
     }
 
     fn context(&self, addon: &Manifest) -> Option<native_ui::Context> {
@@ -109,6 +139,16 @@ impl Question {
 }
 
 impl Shell {
+    pub(super) fn addon_question(&self, game: LibraryGame, metadata: Metadata) -> Question {
+        Question {
+            host: self.services.clone(),
+            sources: self.library_sources.clone(),
+            game,
+            metadata,
+            language: self.preferences.language.clone(),
+        }
+    }
+
     pub(super) fn ask_addon_status(
         &mut self,
         question: Question,

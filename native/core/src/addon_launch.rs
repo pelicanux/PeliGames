@@ -47,7 +47,7 @@ pub fn integrations(state: &State) -> BTreeMap<String, String> {
 }
 
 /// Only one frame generator can run in a game; other categories may be combined.
-fn exclusive(category: Option<&Category>) -> bool {
+pub fn exclusive(category: Option<&Category>) -> bool {
     category == Some(&Category::FrameGeneration)
 }
 
@@ -100,6 +100,42 @@ fn turn_off_frame_wrappers(settings: &mut AdvancedSettings) {
     }
 }
 
+fn turn_off_group(settings: &mut AdvancedSettings, state: &State, group: Option<&Category>) {
+    turn_off_frame_wrappers(settings);
+    for other in settings.addon_launch.values_mut() {
+        if other.group.as_ref() == group {
+            other.enabled = false;
+            turn_off(&mut other.data);
+        }
+    }
+    // Disabled packages too: enabling one again must not bring a second generator back.
+    let installed = state.addons.values().filter_map(manifest);
+    for other in installed.filter(|other| other.category.as_ref() == group) {
+        if let Some(legacy) = settings.legacy_extensions.get_mut(&other.id) {
+            turn_off(legacy);
+        }
+    }
+}
+
+/// Turns off what competes with `id`, which was turned on in the files of the game and has no
+/// choice here. Answers their names.
+pub fn turn_off_competing(
+    settings: &mut AdvancedSettings,
+    root: &Path,
+    id: &str,
+) -> Result<Vec<String>, String> {
+    let state = store(root).read()?;
+    let mut next = settings.clone();
+    migrate(&mut next, root);
+    let names = competing(&next, &state, id);
+    if !names.is_empty() {
+        let category = active(&state).find(|own| own.id == id).and_then(|own| own.category.as_ref());
+        turn_off_group(&mut next, &state, category);
+        *settings = next;
+    }
+    Ok(names)
+}
+
 /// Records what the integration chose for this game. Turning on a frame generator turns off the
 /// others and keeps their settings. `root` is the launcher folder.
 pub fn select(
@@ -130,20 +166,7 @@ pub fn select(
             .map(|script| LaunchWrapper { enabled: false, ..script }),
     );
     if choice.enabled && exclusive(group.as_ref()) {
-        turn_off_frame_wrappers(&mut next);
-        for other in next.addon_launch.values_mut() {
-            if other.group == group {
-                other.enabled = false;
-                turn_off(&mut other.data);
-            }
-        }
-        // Disabled packages too: enabling one again must not bring a second generator back.
-        let installed = state.addons.values().filter_map(manifest);
-        for other in installed.filter(|other| other.category == group) {
-            if let Some(legacy) = next.legacy_extensions.get_mut(&other.id) {
-                turn_off(legacy);
-            }
-        }
+        turn_off_group(&mut next, &state, group.as_ref());
     }
     next.legacy_extensions.remove(id);
     next.addon_launch.insert(

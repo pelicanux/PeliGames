@@ -155,10 +155,8 @@ impl Shell {
                     }
                     Event::Changed => {
                         if !s.details_runtime.addon_fullscreen {
-                            s.details_runtime.settings.loaded_key = None;
-                            if let Some(game) = s.details_runtime.selected.clone() {
-                                s.load_game_details(&game, cx);
-                            }
+                            let changed = panel.read(cx).addon_id().to_owned();
+                            s.settle_frame_generators(&changed, cx);
                         }
                     }
                     Event::SubpageChanged => {

@@ -45,13 +45,7 @@ impl Shell {
                     }
                     s.load_details_settings(&game, cx);
                     s.ask_linux_support(game.clone(), key.clone(), token.clone(), cx);
-                    let question = super::addon_status::Question {
-                        host: s.services.clone(),
-                        sources,
-                        game: game.clone(),
-                        metadata: metadata.clone(),
-                        language: s.preferences.language.clone(),
-                    };
+                    let question = s.addon_question(game.clone(), metadata.clone());
                     s.ask_addon_status(question, key.clone(), token.clone(), cx);
                     cx.notify();
                     true

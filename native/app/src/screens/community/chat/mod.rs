@@ -234,6 +234,8 @@ impl Shell {
         let composer_bar = self.matrix_chat_composer(joined, encrypted, cx);
 
         div()
+            .debug_selector(|| "matrix-chat".into())
+            .relative()
             .flex_1()
             .min_w_0()
             .h_full()
@@ -253,6 +255,7 @@ impl Shell {
             .child(header)
             .child(timeline)
             .child(composer_bar)
+            .children(self.matrix_open_picture(cx))
             .into_any_element()
     }
 

@@ -287,7 +287,7 @@ impl Social {
     /// Leaves what is open in the panel, one thing at a time, and then the panel. Returns whether
     /// there was something to leave.
     pub fn step_back(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.viewing.take().is_some() {
+        if self.leave_picture() {
             cx.notify();
             return true;
         }

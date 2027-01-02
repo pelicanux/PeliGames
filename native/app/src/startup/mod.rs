@@ -2,6 +2,7 @@
 mod notice_window;
 
 use crate::{
+    screens::window_size,
     state::Shell,
     widgets::{self, theme},
     window_identity,
@@ -81,14 +82,16 @@ fn present(opening: Opening, cx: &mut App) {
 }
 
 fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
-    let bounds = Bounds::centered(None, size(px(1200.), px(820.)), cx);
+    // An unreadable file is reported by the launcher itself.
+    let preferences = launcher.services.preferences().unwrap_or_default();
+    let bounds = window_size::opening(&preferences.window_size, cx);
     cx.open_window(
         WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_bounds: Some(bounds),
             titlebar: None,
             window_decorations: Some(WindowDecorations::Client),
             app_id: Some(window_identity::LAUNCHER.into()),
-            window_min_size: Some(size(px(960.), px(640.))),
+            window_min_size: Some(window_size::LEAST),
             ..Default::default()
         },
         move |window, cx| {
@@ -106,6 +109,7 @@ fn open_launcher(launcher: Launcher, cx: &mut App) -> anyhow::Result<AnyWindowHa
                 window.on_window_should_close(cx, move |_, cx| {
                     closing.update(cx, |shell, cx| shell.may_close(cx)).unwrap_or(true)
                 });
+                shell.follow_window_size(window, cx);
                 shell.ensure_execution_poller(cx);
                 shell.preload_addon_overview(cx);
                 shell._subscriptions.push(cx.observe_window_activation(

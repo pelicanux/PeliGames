@@ -150,7 +150,7 @@ fn the_bar_of_the_conversation_is_dragged(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_picture_of_the_chat_is_seen_in_the_whole_screen(cx: &mut TestAppContext) {
+fn a_picture_of_the_chat_opens_over_the_conversation_and_then_in_the_whole_screen(cx: &mut TestAppContext) {
     let (_profile, shell, cx) = open("timeline-picture", cx);
     shell.update(cx, |shell, cx| {
         let mut sync = said(400..401);
@@ -166,14 +166,30 @@ fn a_picture_of_the_chat_is_seen_in_the_whole_screen(cx: &mut TestAppContext) {
         cx.notify();
     });
     cx.run_until_parked();
-    let picture = cx.debug_bounds("matrix-picture-$said400").unwrap();
-    cx.simulate_click(picture.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("social-viewer").is_some());
-    assert!(cx.debug_bounds("matrix-terminal-messages").is_some());
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
+    let press = |cx: &mut VisualTestContext, name: &'static str| {
+        let place = cx.debug_bounds(name).unwrap().center();
+        cx.simulate_click(place, Modifiers::default());
+        cx.run_until_parked();
+    };
+    // In the conversation there is no empty space around it.
+    let picture = cx.debug_bounds("matrix-picture-$said400").unwrap().size;
+    assert!(picture.width == px(64.) && picture.height < px(42.), "{picture:?}");
+    press(cx, "matrix-picture-$said400");
+    let chat = cx.debug_bounds("matrix-chat").unwrap();
+    assert_eq!(cx.debug_bounds("matrix-picture-open"), Some(chat));
     assert!(cx.debug_bounds("social-viewer").is_none());
+    press(cx, "matrix-picture-whole");
+    assert!(cx.debug_bounds("social-viewer").is_some());
+    assert!(cx.debug_bounds("matrix-picture-open").is_none());
+    for shown in [true, false] {
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("social-viewer").is_none());
+        assert_eq!(cx.debug_bounds("matrix-picture-open").is_some(), shown);
+    }
+    press(cx, "matrix-picture-$said400");
+    press(cx, "matrix-picture-open");
+    assert!(cx.debug_bounds("matrix-picture-open").is_none());
 }
 
 #[gpui::test]

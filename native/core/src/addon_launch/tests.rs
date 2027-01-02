@@ -476,3 +476,24 @@ fn executables_tell_their_system_and_size() {
     assert_eq!(probe(b""), Executable::default());
     assert_eq!(executable(&f.root().join("absent")), Executable::default());
 }
+
+#[test]
+fn a_generator_in_the_files_of_the_game_turns_off_the_ones_that_open_it() {
+    let f = Fixture::new();
+    for (id, category, launches) in [
+        ("frames", FRAMES, true),
+        ("files", FRAMES, false),
+        ("clips", Some(Category::Captures), true),
+    ] {
+        f.install(id, category, launches);
+    }
+    let mut settings = AdvancedSettings::default();
+    select(&mut settings, f.root(), "clips", on(json!({}))).unwrap();
+    assert!(turn_off_competing(&mut settings, f.root(), "files").unwrap().is_empty());
+    select(&mut settings, f.root(), "frames", on(json!({"a": 1}))).unwrap();
+    assert!(turn_off_competing(&mut settings, f.root(), "clips").unwrap().is_empty());
+    assert_eq!(turn_off_competing(&mut settings, f.root(), "files").unwrap(), ["frames name"]);
+    let kept = selection(&settings, "frames").unwrap();
+    assert_eq!((kept.enabled, kept.data), (false, json!({"enabled": false, "a": 1})));
+    assert!(selection(&settings, "clips").unwrap().enabled);
+}

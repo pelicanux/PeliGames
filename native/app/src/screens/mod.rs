@@ -30,6 +30,7 @@ pub(crate) mod titlebar;
 pub(crate) mod trophies;
 pub(crate) mod welcome;
 pub(crate) mod window_frame;
+pub(crate) mod window_size;
 mod window_state;
 use crate::{navigation::*, state::Shell, widgets::*};
 use gpui::{prelude::*, *};

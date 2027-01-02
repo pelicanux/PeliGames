@@ -211,6 +211,7 @@ pub mod launcher_updates;
 pub mod matrix;
 pub mod notifications;
 pub mod uninstall;
+pub mod window_size;
 
 mod banners;
 

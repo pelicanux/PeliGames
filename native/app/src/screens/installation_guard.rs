@@ -92,6 +92,8 @@ impl Shell {
             .any(|cancel| !cancel.load(std::sync::atomic::Ordering::Relaxed));
         if running {
             self.push_notice("info", None, self.entry_text("closeWhileInstalling"), None, cx);
+        } else {
+            self.write_window_size();
         }
         !running
     }

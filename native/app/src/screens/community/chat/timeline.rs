@@ -4,7 +4,7 @@ use super::super::channels::CommunityRoom;
 use super::super::crt::*;
 use super::state::message_mentions_me;
 use crate::{
-    screens::community::gallery::Post,
+    screens::{community::gallery::Post, social::Look},
     state::Shell,
     widgets::scrollbar::{ScrollbarState, drags_thumb, vertical_scrollbar},
 };
@@ -168,7 +168,7 @@ impl Shell {
             .into_any_element()
     }
 
-    /// Shows the picture of a message of the open room in the whole screen.
+    /// Shows the picture of a message of the open room over the conversation.
     pub(super) fn view_matrix_picture(
         &mut self,
         message: &str,
@@ -181,6 +181,13 @@ impl Shell {
         if let Some(sent) = sent.filter(|_| !self.visiting(cx)).map(Post::of) {
             self.social.update(cx, |social, cx| social.view_sent(sent, window, cx));
         }
+    }
+
+    /// The picture that was opened from the conversation, over it.
+    pub(super) fn matrix_open_picture(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let messages = &self.timeline_room()?.messages;
+        let look = Look::over_chat(self.preferences.scale, cx);
+        self.social.update(cx, |social, cx| social.picture_in_chat(self, messages, look, cx))
     }
 
     fn timeline_room(&self) -> Option<&CommunityRoom> {

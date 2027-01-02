@@ -7,7 +7,7 @@ use crate::{
 use peligames_addon_kit::native_ui::{GraphicsDevice, Launch};
 #[cfg(not(test))]
 use peligames_core::gpu;
-use peligames_core::{addon_launch, mangohud_config, steam};
+use peligames_core::{addon_launch, advanced_settings::AdvancedSettings, mangohud_config, steam};
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -61,10 +61,43 @@ impl DesktopServices {
         selection: &Value,
     ) -> Result<(), String> {
         let choice = addon_launch::choice(selection)?;
-        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
         if !supported(game) {
             return Err("O PeliGames não controla a inicialização deste jogo.".into());
         }
+        self.change_addon_launch(sources, game, |advanced| {
+            addon_launch::select(advanced, self.root(), addon_id, choice)
+        })
+    }
+
+    /// Turns off what would run together with `addon_id`, which lives in the files of the game.
+    /// Answers the names; when they cannot be turned off, also why.
+    pub fn turn_off_competing_launch(
+        &self,
+        addon_id: &str,
+        sources: &Sources,
+        game: &LibraryGame,
+    ) -> Result<Vec<String>, (Vec<String>, String)> {
+        if !supported(game) {
+            return Ok(vec![]);
+        }
+        let launch = self.addon_launch_context(addon_id, sources, game);
+        let names = launch.map_err(|error| (vec![], error))?.competing;
+        if !names.is_empty() {
+            let changed = self.change_addon_launch(sources, game, |advanced| {
+                addon_launch::turn_off_competing(advanced, self.root(), addon_id).map(drop)
+            });
+            changed.map_err(|error| (names.clone(), error))?;
+        }
+        Ok(names)
+    }
+
+    fn change_addon_launch(
+        &self,
+        sources: &Sources,
+        game: &LibraryGame,
+        change: impl FnOnce(&mut AdvancedSettings) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let _guard = LOCK.lock().map_err(|_| "Launch configuration is busy")?;
         let running = self
             .execution_statuses(&sources.home)?
             .iter()
@@ -77,7 +110,7 @@ impl DesktopServices {
             return Err("Use a cópia gravável desta instalação.".into());
         }
         let mut advanced = self.game_advanced_settings(sources, game)?;
-        addon_launch::select(&mut advanced, self.root(), addon_id, choice)?;
+        change(&mut advanced)?;
         self.save_launch_settings(sources, game, meta, advanced)?;
         Ok(())
     }

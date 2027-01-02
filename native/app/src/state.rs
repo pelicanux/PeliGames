@@ -29,6 +29,7 @@ pub struct Shell {
     pub tab: GameTab,
     pub settings_page: SettingsPage,
     pub maintenance: crate::screens::maintenance::State,
+    pub(crate) window_size: crate::screens::window_size::State,
     pub connections: crate::screens::connections::backend::Runtime,
     pub community: crate::screens::community::CommunityState,
     pub covers: crate::screens::covers::State,
@@ -274,6 +275,7 @@ impl Shell {
             chrome_ui: Default::default(),
             settings_page: SettingsPage::Interface,
             maintenance: Default::default(),
+            window_size: Default::default(),
             connections: crate::screens::connections::backend::Runtime::new(),
             community,
             covers,
@@ -445,6 +447,7 @@ impl Shell {
             return;
         }
         self.dismiss_library_context();
+        self.social.update(cx, |social, _| social.leave_sent());
         self.installation_proton_open = false;
         self.hints.close();
         self.library_popup = None;

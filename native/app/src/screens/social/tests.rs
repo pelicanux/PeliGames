@@ -522,7 +522,10 @@ fn a_picture_is_seen_in_the_whole_screen_and_closer(cx: &mut TestAppContext) {
     assert!(!covers(&mut window), "the window is back as it was");
 
     window.click("social-open-$post0");
+    // Only the button takes the whole screen.
     window.click("social-opened-picture");
+    assert!(!window.shows("social-viewer"));
+    window.click("social-opened-view-$post0");
     assert!(window.shows("social-viewer"));
     window.click("social-view-close");
     assert!(!window.shows("social-viewer") && window.shows("social-opened"));

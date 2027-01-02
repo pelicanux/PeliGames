@@ -22,6 +22,8 @@
   "reset_advanced": "Advanced",
   "reset_advanced_hint": "Resets PeliGames advanced options, including Gamescope and custom wrappers for this game.",
   "diagnostics": "Diagnostics",
+  "window_size": "Remember the window size",
+  "window_size_hint": "PeliGames opens with the size it had when you closed it.",
   "channel_hint": "They arrive earlier, but may have bugs.",
   "tour": "PeliGames tour",
   "tour_hint": "See the features and shortcuts again.",

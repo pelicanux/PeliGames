@@ -79,6 +79,16 @@ impl Shell {
         let launcher = vec![
             switch(
                 cx,
+                "maintenance-window-size",
+                "maximize",
+                self.mt("window_size"),
+                self.mt("window_size_hint"),
+                self.preferences.window_size.remember,
+            )
+            .on_click(cx.listener(|s, _, window, cx| s.switch_window_size(window, cx)))
+            .into_any_element(),
+            switch(
+                cx,
                 "maintenance-channel",
                 "hub-bolt",
                 p("experimentalUpdates"),

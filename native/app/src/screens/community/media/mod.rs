@@ -43,12 +43,16 @@ pub(crate) fn avatar_tile(
         })
 }
 
-/// Renders a contained rounded image attachment or resolved GIF preview inside a message card.
+/// Renders a contained rounded image attachment or resolved GIF preview inside a message card,
+/// without room to spare around it.
 pub(super) fn contained_image_box(image: Arc<RenderImage>, max_w: f32, max_h: f32) -> Div {
+    let own = image.size(0);
+    let (width, height) = (own.width.0.max(1) as f32, own.height.0.max(1) as f32);
+    let fits = (max_w / width).min(max_h / height).min(1.0);
     div().mt(px(4.0)).child(
         img(image)
-            .max_w(px(max_w))
-            .max_h(px(max_h))
+            .w(px(width * fits))
+            .h(px(height * fits))
             .rounded(px(6.0))
             .object_fit(ObjectFit::Contain),
     )

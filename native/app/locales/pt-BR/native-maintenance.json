@@ -22,6 +22,8 @@
   "reset_advanced": "Avançado",
   "reset_advanced_hint": "Restaura as opções avançadas do PeliGames, inclusive Gamescope e wrappers personalizados deste jogo.",
   "diagnostics": "Diagnóstico",
+  "window_size": "Lembrar o tamanho da janela",
+  "window_size_hint": "O PeliGames abre do tamanho que estava quando você fechou.",
   "channel_hint": "Chegam antes, mas podem ter erros.",
   "tour": "Apresentação do PeliGames",
   "tour_hint": "Reveja os recursos e os atalhos.",

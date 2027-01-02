@@ -23,6 +23,7 @@ pub struct Preferences {
     /// How the full-screen mode draws the buttons of the controller.
     pub button_style: crate::gamepad::ButtonStyle,
     pub full_screen: crate::full_screen::Preferences,
+    pub window_size: crate::window_size::Preferences,
     pub frame_rate_meter: bool,
     pub scan_steam_protons: bool,
     #[serde(default)]
@@ -53,6 +54,7 @@ impl Default for Preferences {
             trophy_sounds: true,
             button_style: Default::default(),
             full_screen: Default::default(),
+            window_size: Default::default(),
             frame_rate_meter: false,
             scan_steam_protons: false,
             custom_folders: Vec::new(),
